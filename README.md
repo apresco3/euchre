@@ -1,1 +1,1 @@
-# Euchre
+# euchre
