@@ -1,0 +1,21 @@
+{
+  "created_utc": "2026-12-06T21:52:05.695291+00:00",
+  "selected_candidate": "ohio-follow",
+  "pilot_report": "ohio-component-pilot.json",
+  "selection": "Most pilot match wins, prefer a single group on ties. No pilot result is treated as promotion evidence.",
+  "pilot_wins": 17,
+  "pilot_matches": 32,
+  "holdout_seed": 905000,
+  "holdout_last_seed": 905063,
+  "holdout_pairs": 64,
+  "holdout_matches": 128,
+  "samples_each": 96,
+  "baseline": "search",
+  "promotion_rule": "Candidate must win more than half, paired normal interval must exclude 0.5 on the positive side, and exact paired sign-test p<0.05. Otherwise retain existing default. No data-dependent extension.",
+  "source": {
+    "bot_rules_models_sha256": "cc633bf0717cd64e1353c3989d7e2f0a3a2c8de108ab39aa28105e08f300cc6a",
+    "python": "3.14.4",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+  },
+  "revision_note": "A dealer-lone pickup projection was corrected after the pilot. It affects the combined policy when loner and discard groups are both enabled, not any single-group candidate or the selected follow-only candidate. Holdout source is recorded here and in the resulting report."
+}

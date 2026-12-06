@@ -1,0 +1,73 @@
+{
+  "method": "Maximum likelihood grid fit of noisy sigmoid call/loner propensity to SearchBot decisions; 25% unmodeled action mixture remains.",
+  "training_deals": 256,
+  "training_samples": 32,
+  "seed": 100000,
+  "contexts": {
+    "1:1": {
+      "call_threshold": 4.1,
+      "call_temperature": 0.4,
+      "lone_threshold": 4.3,
+      "lone_temperature": 0.25,
+      "call_examples": 256,
+      "lone_examples": 21
+    },
+    "1:2": {
+      "call_threshold": 2.7,
+      "call_temperature": 0.4,
+      "lone_threshold": 5.0,
+      "lone_temperature": 0.25,
+      "call_examples": 256,
+      "lone_examples": 95
+    },
+    "1:3": {
+      "call_threshold": 4.4,
+      "call_temperature": 0.4,
+      "lone_threshold": 4.0,
+      "lone_temperature": 0.25,
+      "call_examples": 256,
+      "lone_examples": 21
+    },
+    "1:0": {
+      "call_threshold": 2.3,
+      "call_temperature": 0.4,
+      "lone_threshold": 4.2,
+      "lone_temperature": 0.25,
+      "call_examples": 256,
+      "lone_examples": 157
+    },
+    "2:1": {
+      "call_threshold": 2.3,
+      "call_temperature": 0.55,
+      "lone_threshold": 4.2,
+      "lone_temperature": 0.25,
+      "call_examples": 256,
+      "lone_examples": 170
+    },
+    "2:2": {
+      "call_threshold": 2.4,
+      "call_temperature": 0.55,
+      "lone_threshold": 4.7,
+      "lone_temperature": 0.25,
+      "call_examples": 256,
+      "lone_examples": 163
+    },
+    "2:3": {
+      "call_threshold": 1.2,
+      "call_temperature": 1.5,
+      "lone_threshold": 4.6,
+      "lone_temperature": 0.25,
+      "call_examples": 256,
+      "lone_examples": 191
+    },
+    "2:0": {
+      "call_threshold": 3.0,
+      "call_temperature": 0.65,
+      "lone_threshold": 4.3,
+      "lone_temperature": 0.25,
+      "call_examples": 0,
+      "lone_examples": 256
+    }
+  },
+  "limitations": "Approximate behavior model at score 0\u20130; not an equilibrium policy. Auction positions are sampled through forced legal passes. Suit preference temperature is not fitted."
+}

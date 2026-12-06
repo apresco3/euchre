@@ -1,0 +1,26 @@
+{
+  "method": "Paired duplicate hands; search partnership swaps with baseline on the same deal. 95% normal CI uses deal-pair means.",
+  "deals": 300,
+  "hands": 600,
+  "samples": 96,
+  "seed": 12026,
+  "baseline": "random",
+  "point_difference_per_hand": 1.2366666666666666,
+  "paired_95_ci": [
+    1.1441872125221362,
+    1.329146120811197
+  ],
+  "hand_outcomes": {
+    "wins": 473,
+    "losses": 127,
+    "ties": 0
+  },
+  "points": {
+    "search": 900,
+    "baseline": 158
+  },
+  "decision_seconds_mean": 0.07865427372472121,
+  "decision_seconds_p95": 0.1833395000139717,
+  "elapsed_seconds": 349.8730968750024,
+  "limitations": "This measures performance against one baseline, not optimality or general strength. No bidding-likelihood inference; rollout and determinization biases remain."
+}

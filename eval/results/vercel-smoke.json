@@ -1,0 +1,46 @@
+{
+  "url": "https://euchre-room.vercel.app",
+  "completed_at_utc": "2026-12-06T22:24:04.945556+00:00",
+  "elapsed_seconds": 74.1,
+  "matches": [
+    {
+      "mode": "play",
+      "strength": "fast",
+      "seed": 92410,
+      "scores": [
+        2,
+        11
+      ],
+      "hands": 11,
+      "decisions": 284,
+      "human_actions": 77,
+      "restore_checks": 10,
+      "requests": 295,
+      "mean_request_seconds": 0.132,
+      "p95_request_seconds": 0.311,
+      "max_request_seconds": 0.646,
+      "authentication": "none",
+      "hidden_hand_checks": true
+    },
+    {
+      "mode": "watch",
+      "strength": "standard",
+      "seed": 92411,
+      "scores": [
+        10,
+        9
+      ],
+      "hands": 13,
+      "decisions": 322,
+      "human_actions": 0,
+      "restore_checks": 11,
+      "requests": 334,
+      "mean_request_seconds": 0.222,
+      "p95_request_seconds": 0.571,
+      "max_request_seconds": 0.948,
+      "authentication": "none",
+      "hidden_hand_checks": false
+    }
+  ],
+  "purpose": "Deployment smoke checks, not bot-strength evidence; human actions use first legal action."
+}

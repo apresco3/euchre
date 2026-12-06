@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102c28">
+  <title>The Euchre Room</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect width='60' height='60' rx='14' fill='%23102c28'/%3E%3Ctext x='30' y='44' text-anchor='middle' font-size='44' fill='%23dfc28a'%3E♠%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/cards.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="The Euchre Room home"><span class="brand-mark">♠</span><span>THE EUCHRE ROOM<small>A game of imperfect information.</small></span></a>
+    <div class="header-actions"><span class="local-badge">LOCAL TABLE</span><button id="insights-toggle" class="quiet" aria-controls="insights" aria-expanded="false">Decisions</button><button id="fullscreen-toggle" class="quiet" aria-label="Enter fullscreen">Fullscreen</button><button id="rules-open" class="quiet">How to play</button><button id="new-open" class="outline">New table</button></div>
+  </header>
+  <main>
+    <section class="game-column" aria-label="Euchre table">
+      <div class="table-heading"><div><span id="mode-label" class="eyebrow">YOUR SEAT IS READY</span><h1 id="table-title">Take a seat.</h1></div><span id="hand-label" class="hand-label">FIRST TO 10</span></div>
+      <div id="table-status" class="table-status" hidden aria-label="Table status"><span id="table-hand"></span><span id="dealer-status"></span><span id="turn-status" aria-live="polite"></span><span id="contract-status"></span></div>
+      <div id="table" class="table">
+        <div class="felt-lines" aria-hidden="true"></div>
+        <div class="seat north" id="seat-2"></div>
+        <div class="seat west" id="seat-1"></div>
+        <div class="seat east" id="seat-3"></div>
+        <div id="table-center" class="table-center"><div class="welcome-spade">♠</div><p>Your next hand awaits.</p></div>
+        <section id="table-marker" class="table-marker" aria-label="Trump and team scores" hidden></section>
+        <div class="seat south" id="seat-0"></div>
+      </div>
+      <div class="transport" id="transport" hidden>
+        <div class="transport-buttons"><button id="pause" class="outline">Pause</button><button id="step" class="quiet">Step once</button></div>
+        <label class="speed-label">Pace <select id="speed"><option value="1800">Leisurely</option><option value="800" selected>Steady</option><option value="150">Quick</option></select></label>
+        <label class="reveal-label" id="reveal-label"><input type="checkbox" id="reveal" checked> Reveal hands</label>
+        <label class="motion-label"><input type="checkbox" id="motion" checked> Animations</label>
+      </div>
+      <section class="action-panel" aria-labelledby="prompt"><div class="prompt-line"><span class="eyebrow" id="phase-label">WELCOME TO THE TABLE</span><span id="thinking" hidden>Considering the hand<span class="thinking-dots">…</span></span></div><h2 id="prompt" aria-live="polite">Play a hand. Or study the game.</h2><p id="prompt-detail">Partner with a search bot, or watch four bots think their way around the table.</p><div id="actions"><button id="welcome-play" class="primary">Play against bots</button><button id="welcome-watch" class="outline">Watch a game</button></div></section>
+      <div id="error" role="alert" hidden></div>
+    </section>
+    <aside id="insights" aria-label="Scores and bot decisions">
+      <section class="score-panel"><div class="panel-heading"><span class="eyebrow">THE SCORE</span><span>First to 10</span></div><div class="score-teams"><div><span id="our-team">South & North</span><strong id="score-0">0</strong><small id="tricks-0">0 tricks this hand</small></div><span class="score-divider">/</span><div><span>West & East</span><strong id="score-1">0</strong><small id="tricks-1">0 tricks this hand</small></div></div><div class="trump-strip"><span>TRUMP</span><strong id="trump-label">Not yet called</strong><span id="caller-label"></span></div></section>
+      <section class="insight-panel"><div class="panel-heading"><span class="eyebrow">INSIDE THE DECISION</span><span id="search-badge">Search bot</span></div><h2 id="decision-title">Strong play. Open reasoning.</h2><p id="decision-text">The bot samples possible hidden hands and compares the legal choices. It never reads an opponent’s actual cards.</p><div id="decision-stats"></div><div id="estimates"></div><p id="bot-note" class="fineprint">Search estimates are approximate, not a guarantee of optimal play. Late-hand search is exact within each sampled deal.</p></section>
+      <section class="history-panel"><div class="panel-heading"><span class="eyebrow">TABLE NOTES</span><span id="seed-label"></span></div><ol id="events"><li>A fresh deck. A little uncertainty.</li></ol></section>
+    </aside>
+  </main>
+  <button id="insights-scrim" aria-label="Close decisions" tabindex="-1"></button>
+  <footer><span>24 cards. Two partnerships. Every decision counts.</span><span id="footer-status">Standard Euchre · Stick the dealer</span></footer>
+  <dialog id="new-dialog" aria-labelledby="new-title">
+    <form id="new-form"><button type="button" class="dialog-close" id="new-close" aria-label="Close new table dialog">×</button><span class="eyebrow">A FRESH DECK</span><h2 id="new-title">Make yourself at home.</h2><p>Choose your seat at the table.</p>
+      <fieldset class="mode-options"><legend>Game mode</legend><label><input type="radio" name="mode" value="play" checked><span><strong>Play</strong><small>You sit South. North is your bot partner.</small></span></label><label><input type="radio" name="mode" value="watch"><span><strong>Watch</strong><small>Four bots. Every hand and decision on view.</small></span></label></fieldset>
+      <label class="form-label" for="strategy">Bot strategy</label><select id="strategy"><option value="validated">Validated search</option><option value="equity">Score-aware beta</option></select>
+      <p class="fineprint">Score-aware beta estimates the chance of winning the match using the score and rotating dealer. It has not shown a reliable gain over Validated search at UI depths.</p>
+      <label class="form-label" for="strength">Search depth</label><select id="strength"><option value="fast">Quick · 32 sampled deals</option><option value="standard" selected>Standard · 96 sampled deals</option><option value="deep">Deep · 256 sampled deals</option></select>
+      <p class="fineprint">More samples reduce sampling noise and take longer. No training, account, or API key needed.</p>
+      <label class="form-label" for="seed">Deal seed <span>(optional, for replay)</span></label><input id="seed" type="number" min="0" max="9007199254740991" step="1" placeholder="Random each game">
+      <p id="new-error" class="fineprint" role="alert" hidden></p>
+      <button type="submit" class="primary full">Deal the cards</button>
+    </form>
+  </dialog>
+  <dialog id="rules-dialog" aria-labelledby="rules-title"><button class="dialog-close" id="rules-close" aria-label="Close rules">×</button><span class="eyebrow">THE SHORT VERSION</span><h2 id="rules-title">How to play Euchre</h2><p>You and the player across from you are partners. Win tricks together to reach 10 points.</p><ol class="rules-list"><li><strong>Call trump.</strong> Starting left of the dealer, order up the face-up suit or pass. The dealer picks up that card and discards. If all pass, choose another suit in round two. The dealer must call if it comes back around.</li><li><strong>Follow suit.</strong> Play a card of the led suit if you have one. Otherwise play any card. The highest trump wins, or the highest card in the led suit.</li><li><strong>Know the bowers.</strong> The trump jack is highest, followed by the other jack of the same color. That second jack counts as trump, including when following suit. Then A, K, Q, 10, 9. Other suits rank A, K, Q, J, 10, 9.</li><li><strong>Make your bid.</strong> The callers need at least 3 of 5 tricks for 1 point. All 5 earns 2. Get fewer than 3 and defenders score 2.</li><li><strong>Go alone.</strong> The caller may sit their partner out. Taking all 5 tricks alone earns 4 points; 3 or 4 still earns 1.</li></ol><p class="fineprint">In Play mode, click a legal card to play or discard it. In Watch mode, pause and step to study choices. Opponents’ alternative card choices and hidden discards stay private in Play mode.</p></dialog>
+</body>
+</html>

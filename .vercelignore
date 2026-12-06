@@ -1,0 +1,10 @@
+.venv
+.git
+.env
+.env.*
+tests
+eval
+docs
+__pycache__
+.pytest_cache
+Start Euchre.command

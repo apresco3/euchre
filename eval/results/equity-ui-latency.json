@@ -1,0 +1,123 @@
+{
+  "method": "Profile bot decisions on reproducible public-information game positions.\n\nPositions follow a heuristic policy, not the measured bot, so each search depth\nsees exactly the same hands, scores, auctions and partial tricks. This measures\nlatency and legality; it is not a playing-strength or probability-calibration test.",
+  "strategy": "equity",
+  "hands": 16,
+  "seed": 81000,
+  "python": "3.14.4",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "results": [
+    {
+      "samples": 32,
+      "all": {
+        "decisions": 255,
+        "wall_seconds_mean": 0.025875515651469137,
+        "wall_seconds_median": 0.024889249994885176,
+        "wall_seconds_p95": 0.0636686249927152,
+        "wall_seconds_max": 0.07857666700147092,
+        "cpu_seconds_mean": 0.025785811764705867
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 61,
+          "wall_seconds_mean": 0.041074856508859114,
+          "wall_seconds_median": 0.036471416999120265,
+          "wall_seconds_p95": 0.06981129199266434,
+          "wall_seconds_max": 0.07857666700147092,
+          "cpu_seconds_mean": 0.04095285245901636
+        },
+        "discard": {
+          "decisions": 11,
+          "wall_seconds_mean": 0.06399195428027517,
+          "wall_seconds_median": 0.06355333302053623,
+          "wall_seconds_p95": 0.06980391600518487,
+          "wall_seconds_max": 0.06980391600518487,
+          "cpu_seconds_mean": 0.0636551818181818
+        },
+        "play": {
+          "decisions": 183,
+          "wall_seconds_mean": 0.018517916650279766,
+          "wall_seconds_median": 0.012938542000483721,
+          "wall_seconds_p95": 0.04706804201123305,
+          "wall_seconds_max": 0.050603291019797325,
+          "cpu_seconds_mean": 0.018453830601092885
+        }
+      }
+    },
+    {
+      "samples": 96,
+      "all": {
+        "decisions": 255,
+        "wall_seconds_mean": 0.07877347158409619,
+        "wall_seconds_median": 0.07562675001099706,
+        "wall_seconds_p95": 0.19229199999244884,
+        "wall_seconds_max": 0.22247054098988883,
+        "cpu_seconds_mean": 0.07806856470588232
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 61,
+          "wall_seconds_mean": 0.12478086206590619,
+          "wall_seconds_median": 0.11010187500505708,
+          "wall_seconds_p95": 0.21209612500388175,
+          "wall_seconds_max": 0.22247054098988883,
+          "cpu_seconds_mean": 0.12401109836065573
+        },
+        "discard": {
+          "decisions": 11,
+          "wall_seconds_mean": 0.19000955681919798,
+          "wall_seconds_median": 0.19011041699559428,
+          "wall_seconds_p95": 0.19854379200842232,
+          "wall_seconds_max": 0.19854379200842232,
+          "cpu_seconds_mean": 0.188894636363636
+        },
+        "play": {
+          "decisions": 183,
+          "wall_seconds_mean": 0.05675135269351406,
+          "wall_seconds_median": 0.04264195798896253,
+          "wall_seconds_p95": 0.14188325000577606,
+          "wall_seconds_max": 0.16019512500497513,
+          "cpu_seconds_mean": 0.05609271038251364
+        }
+      }
+    },
+    {
+      "samples": 256,
+      "all": {
+        "decisions": 255,
+        "wall_seconds_mean": 0.21267820607001126,
+        "wall_seconds_median": 0.20379108301131055,
+        "wall_seconds_p95": 0.524484791996656,
+        "wall_seconds_max": 0.5989432499918621,
+        "cpu_seconds_mean": 0.21017531372549025
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 61,
+          "wall_seconds_mean": 0.3363581823922701,
+          "wall_seconds_median": 0.29401145901647396,
+          "wall_seconds_p95": 0.5644527919939719,
+          "wall_seconds_max": 0.5989432499918621,
+          "cpu_seconds_mean": 0.33333850819672056
+        },
+        "discard": {
+          "decisions": 11,
+          "wall_seconds_mean": 0.5180699585418386,
+          "wall_seconds_median": 0.5128360000089742,
+          "wall_seconds_p95": 0.551985334022902,
+          "wall_seconds_max": 0.551985334022902,
+          "cpu_seconds_mean": 0.513703181818181
+        },
+        "play": {
+          "decisions": 183,
+          "wall_seconds_mean": 0.1530946659998042,
+          "wall_seconds_median": 0.11264037498040125,
+          "wall_seconds_p95": 0.38481891600531526,
+          "wall_seconds_max": 0.44474916701437905,
+          "cpu_seconds_mean": 0.15087607103825174
+        }
+      }
+    }
+  ],
+  "elapsed_seconds": 80.95536833402002,
+  "limitations": "Hardware and other machine workloads affect latency. CPU times exclude time waiting for CPU; wall times include it. These heuristic-policy positions are a reproducible workload, not a worst-case bound or strength benchmark."
+}
