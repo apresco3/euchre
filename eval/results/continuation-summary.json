@@ -1,0 +1,113 @@
+{
+  "additional_matches": 1024,
+  "additional_hands": 10983,
+  "results": [
+    {
+      "report": "equity-standard-validation.json",
+      "candidate": "equity",
+      "baseline": "search (two-trick horizon)",
+      "samples": 96,
+      "matches": 128,
+      "hands": 1356,
+      "candidate_wins": 70,
+      "baseline_wins": 58,
+      "paired_95_ci": [
+        0.4902999361712934,
+        0.6034500638287066
+      ],
+      "exact_paired_p": 0.1795654296875
+    },
+    {
+      "report": "equity-fast-validation.json",
+      "candidate": "equity",
+      "baseline": "search",
+      "samples": 32,
+      "matches": 128,
+      "hands": 1391,
+      "candidate_wins": 61,
+      "baseline_wins": 67,
+      "paired_95_ci": [
+        0.39961209378040224,
+        0.5535129062195978
+      ],
+      "exact_paired_p": 0.6900379657745361
+    },
+    {
+      "report": "equity-deeper-pilot.json",
+      "candidate": "equity-deeper",
+      "baseline": "equity (two-trick horizon)",
+      "samples": 32,
+      "matches": 128,
+      "hands": 1333,
+      "candidate_wins": 58,
+      "baseline_wins": 70,
+      "paired_95_ci": [
+        0.3924856832483156,
+        0.5137643167516844
+      ],
+      "exact_paired_p": 0.210113525390625
+    },
+    {
+      "report": "equity-uniform-pilot.json",
+      "candidate": "equity-uniform",
+      "baseline": "equity",
+      "samples": 32,
+      "matches": 128,
+      "hands": 1405,
+      "candidate_wins": 59,
+      "baseline_wins": 69,
+      "paired_95_ci": [
+        0.4061334575130021,
+        0.5157415424869979
+      ],
+      "exact_paired_p": 0.266845703125
+    },
+    {
+      "report": "equity-policy-pilot.json",
+      "candidate": "equity-policy",
+      "baseline": "equity",
+      "samples": 32,
+      "matches": 128,
+      "hands": 1421,
+      "candidate_wins": 64,
+      "baseline_wins": 64,
+      "paired_95_ci": [
+        0.43452099573145603,
+        0.565479004268544
+      ],
+      "exact_paired_p": 1.0
+    },
+    {
+      "report": "equity-standard-replication.json",
+      "candidate": "equity",
+      "baseline": "search",
+      "samples": 96,
+      "matches": 256,
+      "hands": 2729,
+      "candidate_wins": 128,
+      "baseline_wins": 128,
+      "paired_95_ci": [
+        0.4538819983223453,
+        0.5461180016776547
+      ],
+      "exact_paired_p": 1.0
+    },
+    {
+      "report": "equity-standard-heuristic-matches.json",
+      "candidate": "equity",
+      "baseline": "heuristic",
+      "samples": 96,
+      "matches": 128,
+      "hands": 1348,
+      "candidate_wins": 86,
+      "baseline_wins": 42,
+      "paired_95_ci": [
+        0.5987689958196167,
+        0.7449810041803833
+      ],
+      "exact_paired_p": 5.947612226009369e-05
+    }
+  ],
+  "decision": "Retain established SearchBot as UI default. The score-aware beta did not reproduce a reliable strength gain at UI budgets, including a fixed-size 256-match Standard replication that tied 128-128. Other variants remain CLI experiments. No pooled win-rate claim across different budgets, opponents, and algorithms.",
+  "checks": "210 tests passed; final Play and Watch browser QA; all UI depths latency-profiled; owned QA server stopped, existing user server preserved."
+}

@@ -1,0 +1,13 @@
+{
+  "created_utc": "2026-12-06T04:26:29.847357+00:00",
+  "purpose": "Fixed-size, fresh-seed replication of the score-aware bot at the UI Standard budget after an inconclusive 70-58 pilot.",
+  "candidate": "equity",
+  "baseline": "search",
+  "samples_each": 96,
+  "pairs": 128,
+  "matches": 256,
+  "seed": 76000,
+  "seed_last": 76127,
+  "primary_statistic": "Exact two-sided paired sign test among decisive duplicate seed pairs; p<0.05 and higher match wins for positive evidence. Report all results, including an inconclusive or negative result. Do not extend this run based on its results.",
+  "other_variants": "Deeper horizon and uniform allocation remain separate experimental comparisons; their results are not pooled with this replication."
+}

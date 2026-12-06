@@ -1,0 +1,45 @@
+{
+  "scope": "All 14 Ohio Euchre lesson pages, including all five advanced examples. Six candidate groups plus full bundle; preserve current setup unless validated improvement.",
+  "recorded_matches": 416,
+  "recorded_hands": 4450,
+  "promotion_decision": "Retain existing SearchBot UI default. Full policy did not show a gain. Selected follow-only candidate scored 66-62 but paired CI includes 0.5 and exact p=.824. No reliable gain demonstrated.",
+  "promoted": false,
+  "holdout": {
+    "candidate": "ohio-follow",
+    "baseline": "search",
+    "samples": 96,
+    "seed": 905000,
+    "pairs": 64,
+    "matches": 128,
+    "candidate_wins": 66,
+    "baseline_wins": 62,
+    "paired_95_ci": [
+      0.44671199878752116,
+      0.5845380012124789
+    ],
+    "paired_sign_test_pvalue": 0.8238029479980469
+  },
+  "full_control": {
+    "candidate": "ohio",
+    "baseline": "search",
+    "samples": 96,
+    "seed": 906000,
+    "pairs": 32,
+    "matches": 64,
+    "candidate_wins": 28,
+    "baseline_wins": 36,
+    "paired_95_ci": [
+      0.3319837957712717,
+      0.5430162042287283
+    ],
+    "paired_sign_test_pvalue": 0.3876953125
+  },
+  "tests_passed": 269,
+  "audit": "../../docs/ohio-strategy-audit.md",
+  "source": {
+    "bot_rules_models_sha256": "cc633bf0717cd64e1353c3989d7e2f0a3a2c8de108ab39aa28105e08f300cc6a",
+    "python": "3.14.4",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+  },
+  "limitations": "Pilot results are exploratory selection data; no pooling of win rates across different variants/budgets. Source hashes and the post-pilot combined-policy correctness fix are recorded. Benchmarks against these opponents do not prove globally optimal play."
+}

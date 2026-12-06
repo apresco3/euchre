@@ -1,0 +1,45 @@
+{
+  "training_deals": 1000,
+  "training_samples": 4,
+  "seed": 200000,
+  "smoothing_count": 1,
+  "outcomes": [
+    {
+      "dealer_points": 1,
+      "other_points": 0,
+      "count": 388,
+      "probability": 0.3856858846918489
+    },
+    {
+      "dealer_points": 2,
+      "other_points": 0,
+      "count": 240,
+      "probability": 0.23856858846918488
+    },
+    {
+      "dealer_points": 4,
+      "other_points": 0,
+      "count": 29,
+      "probability": 0.02882703777335984
+    },
+    {
+      "dealer_points": 0,
+      "other_points": 1,
+      "count": 171,
+      "probability": 0.16998011928429424
+    },
+    {
+      "dealer_points": 0,
+      "other_points": 2,
+      "count": 168,
+      "probability": 0.16699801192842942
+    },
+    {
+      "dealer_points": 0,
+      "other_points": 4,
+      "count": 10,
+      "probability": 0.009940357852882704
+    }
+  ],
+  "limitations": "IID future hand outcomes conditional only on dealer team, fitted at score zero using low-budget search self-play. Actual bidding/play depends on score, opponent, and history. This is an approximate match-equity objective, not optimal Euchre play."
+}

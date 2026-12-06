@@ -1,0 +1,21 @@
+{
+  "method": "Full games to 10. Each seed/dealer pair is played with candidate and baseline partnerships swapped. 95% normal CI uses paired seed means.",
+  "candidate": "deeper (three-trick exact sampled-world horizon)",
+  "baseline": "search (two-trick horizon)",
+  "pairs": 24,
+  "matches": 48,
+  "hands": 521,
+  "samples": 16,
+  "seed": 43000,
+  "candidate_wins": 27,
+  "baseline_wins": 21,
+  "candidate_match_win_rate": 0.5625,
+  "paired_95_ci": [
+    0.45513827565155046,
+    0.6698617243484496
+  ],
+  "candidate_decision_seconds_mean": 0.05279742291117973,
+  "candidate_decision_seconds_p95": 0.1468793749809265,
+  "elapsed_seconds": 268.79022637501475,
+  "limitations": "Performance against the previous bot only, not an optimality certificate. Exact sampled-world play still has determinization bias. A CI overlapping 0.5 is inconclusive for a win-rate improvement."
+}

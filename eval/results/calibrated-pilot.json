@@ -1,0 +1,27 @@
+{
+  "method": "Paired duplicate hands; search partnership swaps with baseline on the same deal. 95% normal CI uses deal-pair means.",
+  "deals": 150,
+  "hands": 300,
+  "samples": 32,
+  "seed": 34000,
+  "baseline": "search",
+  "agent": "calibrated",
+  "point_difference_per_hand": 0.006666666666666667,
+  "paired_95_ci": [
+    -0.11277034027795511,
+    0.12610367361128844
+  ],
+  "hand_outcomes": {
+    "wins": 151,
+    "losses": 149,
+    "ties": 0
+  },
+  "points": {
+    "search": 231,
+    "baseline": 229
+  },
+  "decision_seconds_mean": 0.031055868220022886,
+  "decision_seconds_p95": 0.07548820800730027,
+  "elapsed_seconds": 141.25649029100896,
+  "limitations": "This measures performance against one baseline, not optimality or general strength. Inference uses an approximate bidding model; rollout and determinization biases remain."
+}
