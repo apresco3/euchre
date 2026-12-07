@@ -12,12 +12,16 @@ from urllib.parse import urlparse, parse_qs
 
 from agents.search import SearchBot
 from agents.equity import EquitySearchBot
+from agents.opponent import OPPONENT_AGENTS
 from engine.game import Game
 
 WEB = Path(__file__).parent / "web"
 SUITS = {"clubs":"♣","diamonds":"♦","hearts":"♥","spades":"♠"}
 NAMES = ["South", "West", "North", "East"]
 STRENGTHS = {"fast":32, "standard":96, "deep":256}
+DEFAULT_STRATEGY = "validated"
+INFERENCE_AGENT = "opponent-bids"
+STRATEGIES = {"validated": SearchBot, "equity": EquitySearchBot, "opponent": OPPONENT_AGENTS[INFERENCE_AGENT]}
 
 
 def card_json(card):
@@ -49,7 +53,7 @@ class Session:
 
     def __post_init__(self):
         self.game = Game.new(self.seed)
-        bot_type=EquitySearchBot if self.strategy=="equity" else SearchBot
+        bot_type=STRATEGIES[self.strategy]
         self.bot = bot_type(STRENGTHS[self.strength],self.seed+1)
         self.events.append("Hand 1 · South deals")
 
@@ -176,10 +180,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data,dict):raise ValueError("Expected an object")
             if self.path=="/api/new":
                 mode,strength=data.get("mode","play"),data.get("strength","standard")
-                strategy=data.get("strategy","validated")
+                strategy=data.get("strategy",DEFAULT_STRATEGY)
                 if mode not in ("play","watch") or strength not in STRENGTHS:
                     raise ValueError("Unknown mode or strength")
-                if strategy not in ("validated","equity"):
+                if strategy not in STRATEGIES:
                     raise ValueError("Unknown bot strategy")
                 seed=data.get("seed")
                 seed=secrets.randbelow(2**31) if seed in (None,"") else int(seed)

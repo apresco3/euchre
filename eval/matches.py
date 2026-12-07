@@ -16,12 +16,13 @@ from agents.equity import EquitySearchBot,EquityDeeperSearchBot,UniformEquitySea
 from engine.game import Game
 from eval.provenance import provenance
 from agents.ohio import OHIO_AGENTS
+from agents.opponent import OPPONENT_AGENTS
 
 CANDIDATES = {
     "deeper": DeeperSearchBot, "calibrated": CalibratedInferenceBot,
     "policy": PolicySearchBot, "equity": EquitySearchBot,
     "equity-deeper": EquityDeeperSearchBot, "equity-uniform": UniformEquitySearchBot,
-    "equity-policy": EquityPolicyRolloutBot, **OHIO_AGENTS,
+    "equity-policy": EquityPolicyRolloutBot, **OHIO_AGENTS, **OPPONENT_AGENTS,
 }
 
 
@@ -46,9 +47,20 @@ def play_pair(index, samples, seed, agent, baseline_name="search", baseline_samp
         baseline_seed=seed+index*2+candidate_team+100000
         if baseline_name=="heuristic":baseline=HeuristicBot()
         elif baseline_name=="random":baseline=RandomBot(baseline_seed)
+        elif baseline_name=="mixed":baseline=None
         else:baseline=({"search":SearchBot,"equity":EquitySearchBot}[baseline_name])(baseline_samples or samples,baseline_seed)
+        mixed_bots={}
+        if baseline_name=="mixed":
+            # Fixed observable-policy population, not a learner with access to hands.
+            # The two opposing seats receive adjacent styles and swap consistently
+            # when candidate teams swap; index rotates styles across deal pairs.
+            for seat in range(4):
+                style=(index+seat//2)%3
+                mixed_bots[seat]=(SearchBot(baseline_samples or samples,baseline_seed+seat)
+                                  if style==0 else HeuristicBot() if style==1
+                                  else RandomBot(baseline_seed+seat))
         while game.phase!="game_over":
-            bot=candidate if game.turn%2==candidate_team else baseline
+            bot=candidate if game.turn%2==candidate_team else mixed_bots.get(game.turn,baseline)
             decision=bot.decide(game.observe())
             if bot is candidate and decision.samples:latencies.append(decision.elapsed)
             game.apply(decision.action)
@@ -60,7 +72,7 @@ def play_pair(index, samples, seed, agent, baseline_name="search", baseline_samp
 def benchmark_matches(pairs=24, samples=32, seed=43000, progress=None, agent="deeper", workers=1, baseline="search", baseline_samples=None):
     if pairs<2 or samples<1 or workers<1 or (baseline_samples is not None and baseline_samples<1):
         raise ValueError("Use at least 2 pairs, 1 sample, and 1 worker")
-    if agent not in CANDIDATES or baseline not in ("search","equity","heuristic","random"):
+    if agent not in CANDIDATES or baseline not in ("search","equity","heuristic","random","mixed"):
         raise ValueError("Unknown candidate or baseline")
     source=provenance()
     started=perf_counter()
@@ -86,7 +98,8 @@ def benchmark_matches(pairs=24, samples=32, seed=43000, progress=None, agent="de
     return {
         "method":"Full games to 10. Each seed/dealer pair is played with candidate and baseline partnerships swapped. 95% normal CI uses paired seed means.",
         "provenance":source,
-        "candidate":agent,"baseline":baseline,"baseline_samples":(baseline_samples or samples) if baseline in ("search","equity") else None,
+        "candidate":agent,"baseline":baseline,
+        "baseline_population":"Fixed rotation of SearchBot, HeuristicBot and RandomBot by pair index and opposing seat" if baseline=="mixed" else baseline,"baseline_samples":(baseline_samples or samples) if baseline in ("search","equity","mixed") else None,
         "pairs":pairs,"matches":pairs*2,"hands":hands,"samples":samples,"seed":seed,"workers":workers,
         "candidate_wins":candidate_wins,"baseline_wins":pairs*2-candidate_wins,
         "candidate_match_win_rate":mean,"paired_95_ci":[max(0,mean-margin),min(1,mean+margin)] if margin is not None else None,
@@ -105,7 +118,7 @@ def main():
     parser.add_argument("--samples",type=int,default=32)
     parser.add_argument("--seed",type=int,default=43000)
     parser.add_argument("--agent",choices=list(CANDIDATES),default="deeper")
-    parser.add_argument("--baseline",choices=["search","equity","heuristic","random"],default="search")
+    parser.add_argument("--baseline",choices=["search","equity","heuristic","random","mixed"],default="search")
     parser.add_argument("--baseline-samples",type=int,help="Defaults to the candidate sample count")
     parser.add_argument("--workers",type=int,default=1,help="Independent worker processes; seeded outcomes are unchanged")
     parser.add_argument("--output",type=Path)

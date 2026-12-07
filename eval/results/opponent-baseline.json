@@ -1,0 +1,35 @@
+{
+  "purpose": "Frozen pre-inference default reference; source must remain unchanged throughout candidate study",
+  "git_commit": "f4485871bd949d44a36cf461084622d97ba0a511",
+  "baseline": "SearchBot",
+  "ui_samples": {
+    "fast": 32,
+    "standard": 96,
+    "deep": 256
+  },
+  "files": {
+    "engine/cards.py": "c100e274e266599e6679b11d49e4766480f2e65eb4538266012b3d03988cb48a",
+    "engine/game.py": "5b6f7a758c5f5fc23eba3ee658ee14dc6306b325806aae450d0325cba7c46c44",
+    "agents/bots.py": "76e0c4f56375fe223682ec467d741d4e1ff5835102120092d2bee2848cd007be",
+    "agents/search.py": "94963c1c89bf48b0fb82daf20f2357d2e19b6507606519a390e5f6cf6ea3bd27"
+  },
+  "training_seed_range": [
+    1200000,
+    1200999
+  ],
+  "calibration_seed_range": [
+    1201000,
+    1201199
+  ],
+  "pilot_seed_range": [
+    1210000,
+    1210099
+  ],
+  "holdout": {
+    "seed": 1220000,
+    "pairs": 64,
+    "samples": 96,
+    "baseline_samples": 96,
+    "promotion": "paired_95_ci[0] > 0.5 AND paired_sign_test_pvalue < 0.05 plus correctness/calibration/latency checks"
+  }
+}

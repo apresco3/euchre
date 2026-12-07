@@ -1,0 +1,460 @@
+{
+  "purpose": "Offline hidden-card prediction diagnostics, separate from playing strength.\n\nTruth is used only after predictions have been computed. Agents receive an\nObservation and their own RNG, never the game or the truth-owner mapping.\nPrior and posterior scores use the identical proposal pool to isolate evidence\nweighting from sampling variance. Lower multiclass Brier/log loss is better.\n",
+  "provenance": {
+    "bot_rules_models_sha256": "491c2204507325bfb4b27101afd6448e70544e5eba94d8702db12a5d07567c8f",
+    "python": "3.14.4",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+  },
+  "seed": 1201100,
+  "deals": 64,
+  "positions": 276,
+  "proposals": 192,
+  "trace_population": "mixed",
+  "trace_search_samples": 32,
+  "results": [
+    {
+      "prior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7261775387376602,
+        "mean_clipped_log_loss": 1.3236252115814537,
+        "zero_truth_support": 0
+      },
+      "posterior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7166841125507902,
+        "mean_clipped_log_loss": 1.30557834337705,
+        "zero_truth_support": 0
+      },
+      "positions": 276,
+      "posterior_minus_prior_brier": -0.009493426186869991,
+      "posterior_minus_prior_log_loss": -0.01804686820440371,
+      "candidate": "opponent",
+      "by_stage": {
+        "bid": {
+          "prior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.7463302047164351,
+            "mean_clipped_log_loss": 1.3762425886130631,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.7397657348568027,
+            "mean_clipped_log_loss": 1.3652959279566963,
+            "zero_truth_support": 0
+          },
+          "positions": 20,
+          "posterior_minus_prior_brier": -0.006564469859632327,
+          "posterior_minus_prior_log_loss": -0.010946660656366847
+        },
+        "play-after-0-tricks": {
+          "prior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.734915341306266,
+            "mean_clipped_log_loss": 1.3513122532485897,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.7348986806800568,
+            "mean_clipped_log_loss": 1.3516575974695284,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -1.6660626209197282e-05,
+          "posterior_minus_prior_log_loss": 0.00034534422093868145
+        },
+        "play-after-1-tricks": {
+          "prior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.7358855225271002,
+            "mean_clipped_log_loss": 1.3466104995746868,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.728063017711439,
+            "mean_clipped_log_loss": 1.3317940039972485,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.007822504815661158,
+          "posterior_minus_prior_log_loss": -0.01481649557743836
+        },
+        "play-after-2-tricks": {
+          "prior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.7201148632534602,
+            "mean_clipped_log_loss": 1.3024920329602232,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.7081662511932248,
+            "mean_clipped_log_loss": 1.2795789003045899,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.011948612060235342,
+          "posterior_minus_prior_log_loss": -0.022913132655633328
+        },
+        "play-after-3-tricks": {
+          "prior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.6932503935353903,
+            "mean_clipped_log_loss": 1.2392149054744934,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.6660544106756418,
+            "mean_clipped_log_loss": 1.1862140329612818,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.027195982859748558,
+          "posterior_minus_prior_log_loss": -0.053000872513211617
+        }
+      },
+      "diagnostics": {
+        "mean_ess": 143.75779363628095,
+        "proposals_per_position": 192,
+        "positions_with_evidence": 259
+      }
+    },
+    {
+      "prior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7261775387376602,
+        "mean_clipped_log_loss": 1.3236252115814537,
+        "zero_truth_support": 0
+      },
+      "posterior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7246212034400057,
+        "mean_clipped_log_loss": 1.3208349232203505,
+        "zero_truth_support": 0
+      },
+      "positions": 276,
+      "posterior_minus_prior_brier": -0.001556335297654532,
+      "posterior_minus_prior_log_loss": -0.002790288361103288,
+      "candidate": "opponent-bids",
+      "by_stage": {
+        "bid": {
+          "prior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.7463302047164351,
+            "mean_clipped_log_loss": 1.3762425886130631,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.7397657348568027,
+            "mean_clipped_log_loss": 1.3652959279566963,
+            "zero_truth_support": 0
+          },
+          "positions": 20,
+          "posterior_minus_prior_brier": -0.006564469859632327,
+          "posterior_minus_prior_log_loss": -0.010946660656366847
+        },
+        "play-after-0-tricks": {
+          "prior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.734915341306266,
+            "mean_clipped_log_loss": 1.3513122532485897,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.7348986806800568,
+            "mean_clipped_log_loss": 1.3516575974695284,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -1.6660626209197282e-05,
+          "posterior_minus_prior_log_loss": 0.00034534422093868145
+        },
+        "play-after-1-tricks": {
+          "prior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.7358855225271002,
+            "mean_clipped_log_loss": 1.3466104995746868,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.7342283789108563,
+            "mean_clipped_log_loss": 1.3426670714086881,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.0016571436162438058,
+          "posterior_minus_prior_log_loss": -0.003943428165998686
+        },
+        "play-after-2-tricks": {
+          "prior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.7201148632534602,
+            "mean_clipped_log_loss": 1.3024920329602232,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.720244402825684,
+            "mean_clipped_log_loss": 1.3028421003314743,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": 0.00012953957222383572,
+          "posterior_minus_prior_log_loss": 0.0003500673712510949
+        },
+        "play-after-3-tricks": {
+          "prior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.6932503935353903,
+            "mean_clipped_log_loss": 1.2392149054744934,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.689641587033434,
+            "mean_clipped_log_loss": 1.2329556813448548,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.0036088065019562743,
+          "posterior_minus_prior_log_loss": -0.006259224129638641
+        }
+      },
+      "diagnostics": {
+        "mean_ess": 175.0498907444406,
+        "proposals_per_position": 192,
+        "positions_with_evidence": 248
+      }
+    },
+    {
+      "prior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7261775387376602,
+        "mean_clipped_log_loss": 1.3236252115814537,
+        "zero_truth_support": 0
+      },
+      "posterior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7167364303338317,
+        "mean_clipped_log_loss": 1.3053866527403433,
+        "zero_truth_support": 0
+      },
+      "positions": 276,
+      "posterior_minus_prior_brier": -0.009441108403828502,
+      "posterior_minus_prior_log_loss": -0.018238558841110475,
+      "candidate": "opponent-heuristic",
+      "by_stage": {
+        "bid": {
+          "prior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.7463302047164351,
+            "mean_clipped_log_loss": 1.3762425886130631,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.7423853225133027,
+            "mean_clipped_log_loss": 1.369866174098616,
+            "zero_truth_support": 0
+          },
+          "positions": 20,
+          "posterior_minus_prior_brier": -0.003944882203132383,
+          "posterior_minus_prior_log_loss": -0.0063764145144471485
+        },
+        "play-after-0-tricks": {
+          "prior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.734915341306266,
+            "mean_clipped_log_loss": 1.3513122532485897,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.7335238886448315,
+            "mean_clipped_log_loss": 1.3488523067779774,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.001391452661434478,
+          "posterior_minus_prior_log_loss": -0.0024599464706123175
+        },
+        "play-after-1-tricks": {
+          "prior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.7358855225271002,
+            "mean_clipped_log_loss": 1.3466104995746868,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.7287644969397276,
+            "mean_clipped_log_loss": 1.3330142901335493,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.007121025587372598,
+          "posterior_minus_prior_log_loss": -0.013596209441137486
+        },
+        "play-after-2-tricks": {
+          "prior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.7201148632534602,
+            "mean_clipped_log_loss": 1.3024920329602232,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.7083102589158753,
+            "mean_clipped_log_loss": 1.2804449095513593,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.0118046043375849,
+          "posterior_minus_prior_log_loss": -0.022047123408863945
+        },
+        "play-after-3-tricks": {
+          "prior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.6932503935353903,
+            "mean_clipped_log_loss": 1.2392149054744934,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.6661960692834529,
+            "mean_clipped_log_loss": 1.184706811178697,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.027054324251937434,
+          "posterior_minus_prior_log_loss": -0.054508094295796505
+        }
+      },
+      "diagnostics": {
+        "mean_ess": 151.4907417391878,
+        "proposals_per_position": 192,
+        "positions_with_evidence": 259
+      }
+    },
+    {
+      "prior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7261775387376602,
+        "mean_clipped_log_loss": 1.3236252115814537,
+        "zero_truth_support": 0
+      },
+      "posterior": {
+        "cards": 4142,
+        "mean_multiclass_brier": 0.7199968295551917,
+        "mean_clipped_log_loss": 1.3119985558483371,
+        "zero_truth_support": 0
+      },
+      "positions": 276,
+      "posterior_minus_prior_brier": -0.006180709182468491,
+      "posterior_minus_prior_log_loss": -0.011626655733116609,
+      "candidate": "opponent-soft",
+      "by_stage": {
+        "bid": {
+          "prior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.7463302047164351,
+            "mean_clipped_log_loss": 1.3762425886130631,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 360,
+            "mean_multiclass_brier": 0.743426595282615,
+            "mean_clipped_log_loss": 1.37133335540757,
+            "zero_truth_support": 0
+          },
+          "positions": 20,
+          "posterior_minus_prior_brier": -0.0029036094338200646,
+          "posterior_minus_prior_log_loss": -0.004909233205493191
+        },
+        "play-after-0-tricks": {
+          "prior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.734915341306266,
+            "mean_clipped_log_loss": 1.3513122532485897,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1212,
+            "mean_multiclass_brier": 0.734322487235246,
+            "mean_clipped_log_loss": 1.3502995048375195,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.0005928540710200547,
+          "posterior_minus_prior_log_loss": -0.0010127484110702412
+        },
+        "play-after-1-tricks": {
+          "prior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.7358855225271002,
+            "mean_clipped_log_loss": 1.3466104995746868,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 1025,
+            "mean_multiclass_brier": 0.731440853204374,
+            "mean_clipped_log_loss": 1.3382438382813917,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.004444669322726136,
+          "posterior_minus_prior_log_loss": -0.008366661293295108
+        },
+        "play-after-2-tricks": {
+          "prior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.7201148632534602,
+            "mean_clipped_log_loss": 1.3024920329602232,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 859,
+            "mean_multiclass_brier": 0.7119895169277036,
+            "mean_clipped_log_loss": 1.287722608025,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.008125346325756566,
+          "posterior_minus_prior_log_loss": -0.014769424935223263
+        },
+        "play-after-3-tricks": {
+          "prior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.6932503935353903,
+            "mean_clipped_log_loss": 1.2392149054744934,
+            "zero_truth_support": 0
+          },
+          "posterior": {
+            "cards": 686,
+            "mean_multiclass_brier": 0.6753186145938251,
+            "mean_clipped_log_loss": 1.2043751544928747,
+            "zero_truth_support": 0
+          },
+          "positions": 64,
+          "posterior_minus_prior_brier": -0.01793177894156517,
+          "posterior_minus_prior_log_loss": -0.03483975098161873
+        }
+      },
+      "diagnostics": {
+        "mean_ess": 179.79959014669947,
+        "proposals_per_position": 192,
+        "positions_with_evidence": 259
+      }
+    }
+  ],
+  "elapsed_seconds": 119.18124341598013,
+  "prior_description": "Uniform weights on the exact-uniform proposal pool returned by the candidate. This isolates evidence weighting; it is not a separate run of the current SearchBot allocation fallback.",
+  "scoring": "Card-weighted five-category multiclass Brier (sum over owner categories) and log probability of actual owner; lower is better. Log loss clips probabilities at 1e-12 and separately counts zero truth support. Known own/played/upcard/own-discard cards are excluded.",
+  "limitations": "Offline private truth is confined to scoring. These are synthetic held-out traces, not human calibration data. Positions/cards in one hand are correlated; raw card count is not an independent sample count. Finite-particle log loss is sensitive to zero support. Better belief scores alone do not prove stronger play or authorize promotion."
+}

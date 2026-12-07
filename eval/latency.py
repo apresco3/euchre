@@ -18,8 +18,9 @@ from agents.search import SearchBot
 from engine.game import Game
 from eval.provenance import provenance
 from agents.ohio import OHIO_AGENTS
+from agents.opponent import OPPONENT_AGENTS
 
-CANDIDATES={"search":SearchBot,"equity":EquitySearchBot,**OHIO_AGENTS}
+CANDIDATES={"search":SearchBot,"equity":EquitySearchBot,**OHIO_AGENTS,**OPPONENT_AGENTS}
 
 
 def summarize(rows):

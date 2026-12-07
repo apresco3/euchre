@@ -4,8 +4,8 @@ The production app is **https://euchre-room.vercel.app** in the Vercel project
 `apresco3s-projects/euchre-room`. It was deployed from this local workspace using
 the Vercel CLI; publishing did not require pushing the unfinished Git branch.
 
-The public site and API work without a Vercel account. The deployment uses the
-existing validated bot, with Play and Watch modes, all three search budgets,
+The public site and API work without a Vercel account. The deployment supports Play and Watch modes and all three search budgets,
+with the established validated bot and explicitly selectable research strategies,
 dealer/turn indicators and card animations. Production is served by a Python
 3.12 function in `api/index.py` and static files from `web/`.
 
@@ -13,9 +13,10 @@ dealer/turn indicators and card animations. Production is served by a Python
 
 Run the tests, then `npx vercel@latest deploy --prod` from this directory.
 The ignored `.vercel/project.json` links this checkout to the correct project.
-The GitHub repository was connected when Vercel created the project; the current
-working-tree implementation has not been committed or pushed by this deployment.
-Until that is done, use CLI deployments from this checkout to publish updates.
+Source is tracked on the GitHub `feature/cards-and-deck` branch. CLI deployments
+from this checkout publish the tested working tree; a Git push by itself is not
+the release verification step. Keep production strategy labels and defaults in
+sync with the recorded adoption decision before publishing.
 
 `EUCHRE_SESSION_KEY` is configured as a Vercel Secret for Production and Preview.
 A local backup is in the ignored `.vercel/session-key` file with owner-only

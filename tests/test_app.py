@@ -139,3 +139,24 @@ def test_launcher_uses_actual_free_port_and_closes_server(monkeypatch,capsys):
     assert opened==["http://127.0.0.1:43210"]
     assert "http://127.0.0.1:43210" in capsys.readouterr().out
     assert closed==[True]
+
+
+@pytest.mark.parametrize("mode", ["play", "watch"])
+def test_opponent_strategy_is_explicit_and_respects_observation_privacy(server, mode):
+    from app import DEFAULT_STRATEGY, STRATEGIES
+    url,httpd=server
+    assert DEFAULT_STRATEGY in STRATEGIES
+    status,new=post(url,"/api/new",{"mode":mode,"strategy":"opponent","strength":"fast","seed":62100})
+    assert status==200 and new["state"]["strategy"]=="opponent"
+    sid,s=new["session"],new["state"]
+    assert isinstance(httpd.sessions[sid].bot,STRATEGIES["opponent"])
+    httpd.sessions[sid].bot.samples=2
+    for _ in range(3):
+        if s["human_turn"]:break
+        status,s=post(url,"/api/step",{"session":sid,"revision":s["revision"]})
+        assert status==200,s
+        if mode=="play":
+            assert all(c is None for seat in (1,2,3) for c in s["hands"][seat])
+            assert not s["decision"]["estimates"]
+        else:
+            assert s["decision"]["estimates"]

@@ -1,0 +1,9 @@
+{
+  "purpose": "Exploratory candidate selection, recorded before observing pilot results. Never authorizes promotion.",
+  "candidates": ["opponent", "opponent-bids", "opponent-heuristic", "opponent-soft"],
+  "stage_one": {"seed": 1210000, "pairs_per_candidate": 16, "samples": 32, "baseline": "search", "baseline_samples": 32},
+  "stage_two": {"seed": 1210050, "pairs_per_candidate": 16, "samples": 96, "baseline": "search", "baseline_samples": 96},
+  "selection": "Take the two highest stage-one candidate win totals to stage two; break ties by lower observed mean decision latency, then candidate name. Freeze the highest stage-two win total, using the same tie breakers. Belief diagnostics and code review may disqualify an unsafe or clearly miscalibrated candidate, but never promote one without the separate fixed holdout.",
+  "holdout": {"seed": 1220000, "pairs": 64, "samples": 96, "baseline_samples": 96},
+  "promotion": "Holdout paired 95% interval lower bound > 0.5 and exact paired sign test p < 0.05, with correctness, belief calibration, robustness and practical latency checks satisfactory. Otherwise retain base. No replacement holdout after an inconclusive result."
+}

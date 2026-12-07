@@ -242,7 +242,7 @@ function render() {
   $('mode-label').textContent = s.mode === 'play'?'YOU & NORTH VS WEST & EAST':'FOUR BOTS. AN OPEN TABLE.';
   $('table-title').textContent = s.phase==='game_over'?'A game well played.':s.mode==='play'?'Your seat. Your call.':'Watch the hand unfold.';
   $('hand-label').textContent = `HAND ${s.hand_number} · ${s.strength.toUpperCase()} SEARCH`;
-  $('bot-note').textContent=s.strategy==='equity'?'Score-aware beta estimates match win chances with a fitted model. It has not shown a reliable gain over Validated search at UI depths.':'Search estimates are approximate, not a guarantee of optimal play. Late-hand search is exact within each sampled deal.';
+  $('bot-note').textContent=s.strategy==='opponent'?'Opponent inference weights possible hidden hands using opponents’ bids and passes. These are uncertain estimates, never access to actual hidden cards. This experimental strategy is not proven optimal.':s.strategy==='equity'?'Score-aware beta estimates match win chances with a fitted model. It has not shown a reliable gain over Validated search at UI depths.':'Search estimates are approximate, not a guarantee of optimal play. Late-hand search is exact within each sampled deal.';
   $('our-team').textContent = s.mode==='play'?'You & North':'South & North';
   $('score-0').textContent = s.scores[0]; $('score-1').textContent = s.scores[1];
   for (let p=0;p<2;p++) $('tricks-'+p).textContent = `${s.tricks[p]} trick${s.tricks[p]===1?'':'s'} this hand`;
@@ -391,7 +391,7 @@ async function newGame(event) {
   $('new-error').hidden=true;
   try {
     const result=await api('/api/new',{mode:document.querySelector('input[name="mode"]:checked').value,strength:$('strength').value,strategy:$('strategy').value,seed:$('seed').value});
-    if($('strategy').value==='equity' && result.state.strategy!=='equity') throw new Error('Restart the local server to enable Score-aware beta, then refresh this page.');
+    if(result.state.strategy!==$('strategy').value) throw new Error('Restart the local server to enable the selected strategy, then refresh this page.');
     session=result.session;acceptState(result.state);paused=false;dealPending=true;
     $('new-dialog').close();render();
   } catch(e) {$('new-error').textContent=e.message;$('new-error').hidden=false;}

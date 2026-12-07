@@ -1,0 +1,113 @@
+{
+  "purpose": "Exploratory selection only; no default promotion",
+  "complete": true,
+  "provenance": {
+    "bot_rules_models_sha256": "491c2204507325bfb4b27101afd6448e70544e5eba94d8702db12a5d07567c8f",
+    "python": "3.14.4",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+  },
+  "results": [
+    {
+      "method": "Full games to 10. Each seed/dealer pair is played with candidate and baseline partnerships swapped. 95% normal CI uses paired seed means.",
+      "provenance": {
+        "bot_rules_models_sha256": "491c2204507325bfb4b27101afd6448e70544e5eba94d8702db12a5d07567c8f",
+        "python": "3.14.4",
+        "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+      },
+      "candidate": "opponent-bids",
+      "baseline": "search",
+      "baseline_population": "search",
+      "baseline_samples": 96,
+      "pairs": 16,
+      "matches": 32,
+      "hands": 336,
+      "samples": 96,
+      "seed": 1210050,
+      "workers": 4,
+      "candidate_wins": 18,
+      "baseline_wins": 14,
+      "candidate_match_win_rate": 0.5625,
+      "paired_95_ci": [
+        0.4788165687446633,
+        0.6461834312553367
+      ],
+      "pair_win_rates": [
+        0.5,
+        0.5,
+        1,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        1,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "paired_sign_test_pvalue": 0.5,
+      "latency_note": "Wall-clock decision times include contention from concurrent benchmark workers; profile with workers=1 for interactive latency.",
+      "candidate_decision_seconds_mean": 0.17152283767675336,
+      "candidate_decision_seconds_p95": 0.30327025000588037,
+      "elapsed_seconds": 170.12056912502158,
+      "limitations": "Performance against the named baseline only, not an optimality certificate. Exact sampled-world play still has determinization bias. The normal CI can be inaccurate with few decisive seed pairs; consult the exact paired sign test as well. A CI overlapping 0.5 or sign-test p >= 0.05 is inconclusive for improvement."
+    },
+    {
+      "method": "Full games to 10. Each seed/dealer pair is played with candidate and baseline partnerships swapped. 95% normal CI uses paired seed means.",
+      "provenance": {
+        "bot_rules_models_sha256": "491c2204507325bfb4b27101afd6448e70544e5eba94d8702db12a5d07567c8f",
+        "python": "3.14.4",
+        "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+      },
+      "candidate": "opponent-heuristic",
+      "baseline": "search",
+      "baseline_population": "search",
+      "baseline_samples": 96,
+      "pairs": 16,
+      "matches": 32,
+      "hands": 325,
+      "samples": 96,
+      "seed": 1210050,
+      "workers": 4,
+      "candidate_wins": 16,
+      "baseline_wins": 16,
+      "candidate_match_win_rate": 0.5,
+      "paired_95_ci": [
+        0.373482544023891,
+        0.626517455976109
+      ],
+      "pair_win_rates": [
+        0,
+        0.5,
+        1,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0,
+        0.5,
+        0.5,
+        1,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "paired_sign_test_pvalue": 1.0,
+      "latency_note": "Wall-clock decision times include contention from concurrent benchmark workers; profile with workers=1 for interactive latency.",
+      "candidate_decision_seconds_mean": 0.21794519031239845,
+      "candidate_decision_seconds_p95": 0.42495712501113303,
+      "elapsed_seconds": 196.53512545800186,
+      "limitations": "Performance against the named baseline only, not an optimality certificate. Exact sampled-world play still has determinization bias. The normal CI can be inaccurate with few decisive seed pairs; consult the exact paired sign test as well. A CI overlapping 0.5 or sign-test p >= 0.05 is inconclusive for improvement."
+    }
+  ],
+  "ranking": [
+    "opponent-bids",
+    "opponent-heuristic"
+  ]
+}

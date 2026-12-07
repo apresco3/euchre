@@ -1,0 +1,36 @@
+{
+  "purpose": "Anonymous production lifecycle checks; never a playing-strength benchmark.",
+  "url": "https://euchre-room.vercel.app",
+  "elapsed_seconds": 183.4696359160007,
+  "matches": [
+    {
+      "mode": "play",
+      "decisions": 356,
+      "hands": 14,
+      "scores": [
+        11,
+        8
+      ],
+      "requests": 372,
+      "restore_checks": 15,
+      "inference_explanations": 220,
+      "slowest_request_seconds": 2.519644457992399,
+      "privacy_checked": true
+    },
+    {
+      "mode": "watch",
+      "decisions": 210,
+      "hands": 9,
+      "scores": [
+        11,
+        8
+      ],
+      "requests": 220,
+      "restore_checks": 9,
+      "inference_explanations": 142,
+      "slowest_request_seconds": 2.0267124160018284,
+      "privacy_checked": false
+    }
+  ],
+  "limitations": "Lifecycle, privacy and recovery checks only. Human moves select the first legal action; results do not measure strength. No checkpoint tokens or hidden hands are saved in this report."
+}

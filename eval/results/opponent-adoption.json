@@ -1,0 +1,196 @@
+{
+  "decision": "retain validated default; offer opponent-bids as explicitly optional beta",
+  "default_strategy": "validated",
+  "ui_inference_candidate": "opponent-bids",
+  "promoted": false,
+  "statistical_promotion_gate_passed": false,
+  "reason": "Fixed Standard-depth holdout did not demonstrate improvement; no post-hoc replacement holdout or tuning.",
+  "main_result": {
+    "candidate": "opponent-bids",
+    "baseline": "search",
+    "samples": 96,
+    "baseline_samples": 96,
+    "pairs": 64,
+    "matches": 128,
+    "hands": 1408,
+    "candidate_wins": 61,
+    "baseline_wins": 67,
+    "candidate_match_win_rate": 0.4765625,
+    "paired_95_ci": [
+      0.417069470383778,
+      0.5360555296162219
+    ],
+    "paired_sign_test_pvalue": 0.60723876953125
+  },
+  "provenance": {
+    "bot_rules_models_sha256": "491c2204507325bfb4b27101afd6448e70544e5eba94d8702db12a5d07567c8f",
+    "python": "3.14.4",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+  },
+  "baseline_source_unchanged": true,
+  "model_sha256": "f056c2018aebd7a6d3805efc07e24833140d3538e0873d1b9dceea6058fb5b4d",
+  "independent_belief_results": [
+    {
+      "candidate": "opponent",
+      "brier_delta": -0.009493426186869991,
+      "log_loss_delta": -0.01804686820440371
+    },
+    {
+      "candidate": "opponent-bids",
+      "brier_delta": -0.001556335297654532,
+      "log_loss_delta": -0.002790288361103288
+    },
+    {
+      "candidate": "opponent-heuristic",
+      "brier_delta": -0.009441108403828502,
+      "log_loss_delta": -0.018238558841110475
+    },
+    {
+      "candidate": "opponent-soft",
+      "brier_delta": -0.006180709182468491,
+      "log_loss_delta": -0.011626655733116609
+    }
+  ],
+  "secondary_robustness": [
+    {
+      "baseline": "heuristic",
+      "candidate_wins": 22,
+      "matches": 32
+    },
+    {
+      "baseline": "mixed",
+      "candidate_wins": 27,
+      "matches": 32
+    }
+  ],
+  "latency": [
+    {
+      "samples": 32,
+      "all": {
+        "decisions": 263,
+        "wall_seconds_mean": 0.06078700032244532,
+        "wall_seconds_median": 0.05485816701548174,
+        "wall_seconds_p95": 0.10565195899107493,
+        "wall_seconds_max": 0.16132729200762697,
+        "cpu_seconds_mean": 0.06013180228136885
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 67,
+          "wall_seconds_mean": 0.061530424759778844,
+          "wall_seconds_median": 0.0507524170097895,
+          "wall_seconds_p95": 0.1162926250253804,
+          "wall_seconds_max": 0.12145008298102766,
+          "cpu_seconds_mean": 0.061212298507462695
+        },
+        "discard": {
+          "decisions": 9,
+          "wall_seconds_mean": 0.08301946288621467,
+          "wall_seconds_median": 0.0840610419982113,
+          "wall_seconds_p95": 0.09515400000964291,
+          "wall_seconds_max": 0.09515400000964291,
+          "cpu_seconds_mean": 0.0825971111111112
+        },
+        "play": {
+          "decisions": 187,
+          "wall_seconds_mean": 0.059450628127925155,
+          "wall_seconds_median": 0.05622245799168013,
+          "wall_seconds_p95": 0.09766341699287295,
+          "wall_seconds_max": 0.16132729200762697,
+          "cpu_seconds_mean": 0.058663454545454574
+        }
+      }
+    },
+    {
+      "samples": 96,
+      "all": {
+        "decisions": 263,
+        "wall_seconds_mean": 0.17931589953251229,
+        "wall_seconds_median": 0.16363704099785537,
+        "wall_seconds_p95": 0.314632708003046,
+        "wall_seconds_max": 0.36703633298748173,
+        "cpu_seconds_mean": 0.17835614828897337
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 67,
+          "wall_seconds_mean": 0.1806744614484852,
+          "wall_seconds_median": 0.14901241700863466,
+          "wall_seconds_p95": 0.3393989589822013,
+          "wall_seconds_max": 0.36703633298748173,
+          "cpu_seconds_mean": 0.18045405970149253
+        },
+        "discard": {
+          "decisions": 9,
+          "wall_seconds_mean": 0.24487264367053285,
+          "wall_seconds_median": 0.2515653329901397,
+          "wall_seconds_p95": 0.26614745901315473,
+          "wall_seconds_max": 0.26614745901315473,
+          "cpu_seconds_mean": 0.24400944444444483
+        },
+        "play": {
+          "decisions": 187,
+          "wall_seconds_mean": 0.17567400463618946,
+          "wall_seconds_median": 0.1667966250097379,
+          "wall_seconds_p95": 0.29727808298775926,
+          "wall_seconds_max": 0.3489439169934485,
+          "cpu_seconds_mean": 0.1744447058823529
+        }
+      }
+    },
+    {
+      "samples": 256,
+      "all": {
+        "decisions": 263,
+        "wall_seconds_mean": 0.47832890365287367,
+        "wall_seconds_median": 0.4403810829971917,
+        "wall_seconds_p95": 0.8455852089973632,
+        "wall_seconds_max": 0.9909606669971254,
+        "cpu_seconds_mean": 0.47609116349809927
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 67,
+          "wall_seconds_mean": 0.4877690914032265,
+          "wall_seconds_median": 0.39211229200009257,
+          "wall_seconds_p95": 0.9171312920225319,
+          "wall_seconds_max": 0.9909606669971254,
+          "cpu_seconds_mean": 0.4855121791044775
+        },
+        "discard": {
+          "decisions": 9,
+          "wall_seconds_mean": 0.645487981334251,
+          "wall_seconds_median": 0.6391091249824967,
+          "wall_seconds_p95": 0.7210596659861039,
+          "wall_seconds_max": 0.7210596659861039,
+          "cpu_seconds_mean": 0.6442311111111141
+        },
+        "play": {
+          "decisions": 187,
+          "wall_seconds_mean": 0.46690150109455264,
+          "wall_seconds_median": 0.4542567080061417,
+          "wall_seconds_p95": 0.7730239999946207,
+          "wall_seconds_max": 0.9113815420132596,
+          "cpu_seconds_mean": 0.4646234224598935
+        }
+      }
+    }
+  ],
+  "tests": {
+    "python_passed": 315,
+    "javascript_passed": 7,
+    "selected_candidate_app_hosted_recheck_passed": 20
+  },
+  "public_smoke": {
+    "successful_requests": 592,
+    "restores": 24,
+    "matches": 2
+  },
+  "limitations": [
+    "Synthetic opponents/traces are not human validation.",
+    "Better average belief scores do not prove stronger play.",
+    "Exact-uniform prior and posterior resampling differ from the base sampler, so this is a combined-candidate test.",
+    "Latent dealer discard prior and behavioral likelihoods are approximate; no persistent individual-player adaptation.",
+    "Determinization and sampled-world exact endgames retain strategy-fusion limitations."
+  ]
+}

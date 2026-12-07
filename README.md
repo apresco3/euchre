@@ -26,6 +26,7 @@ Open [The Euchre Room](http://127.0.0.1:8000). Stop with Ctrl+C. Use `python3 ap
 - **Bidding on the table:** your Pass, suit choices and Go alone toggle appear in a central picker. Every player's completed pass or trump call appears as a central announcement for at least 1.4 seconds before another decision can advance. Calls name the suit and indicate lone attempts. This remains readable with animations disabled; the forced dealer gets only legal suits, without a Pass button.
 - **Table cues and motion:** the dealer has a full DEALER badge and a persistent status label. Turn markers, public bid bubbles, and the trump/caller status remain visible. Cards animate from hands into tricks; completed tricks move to their winner and can be reviewed. Dealing is animated. Turn animations off with the checkbox; that choice persists across refreshes, and system reduced-motion preferences take priority.
 - **Bot strategy:** Validated search is the established default. **Score-aware beta** instead values actions by estimated chance of eventually winning the match, using scores and the rotating dealer. It is available in Play and Watch; its action comparisons show percentages. It has not demonstrated a consistent strength gain over Validated search at UI budgets. Restart an already-running server after updating to enable this option.
+- **Opponent inference beta:** the optional playable candidate uses public bids and passes as probabilistic evidence about hidden hands. Separate research variants also model public card choices. It retains support for unusual play, never sees real opponents’ cards, and does not learn across seats or during a live game. The established default stays selected unless the separate fresh-seed promotion gate succeeds. [Research plan](docs/opponent-modeling-plan.md), [implementation and results](docs/opponent-modeling.md).
 - **Search depth:** Quick uses 32 shared sampled deals per decision, Standard 96, and Deep 256. All bots at a table use the same depth. More samples reduce noise, but do not guarantee better decisions on every hand.
 - **Replay:** set a deal seed when creating a table. With the same depth and player actions, bot choices are reproducible. Refresh restores the current table, paused, while the server remains running. Sessions are in memory; restarting clears them.
 
@@ -273,3 +274,20 @@ Tests cover card identities, all scoring cases, bowers and follow-suit legality,
 ## License
 
 TBD (retained from the original project).
+
+
+## Opponent-modeling study
+
+Four new probabilistic-inference candidates model public bids and/or card choices
+without reading live hidden hands. A small behavior model was fitted on 1,000
+training hands and calibrated on 100 separate hands. Independent same-pool belief
+diagnostics improved average hidden-card prediction scores, but the frozen
+bid-only candidate won **61–67** in the **128-match Standard-depth holdout**
+(paired 95% interval **41.7–53.6%**, exact paired p **0.607**). This did not
+establish a strength gain, so **Validated search remains the default**.
+
+You can select **Opponent inference beta** to try the bid-only candidate in Play
+or Watch. The learned bid+play, heuristic bid+play and softer posterior variants
+remain research CLI candidates. See the [research and implementation report](docs/opponent-modeling.md)
+and [pre-recorded plan](docs/opponent-modeling-plan.md). The results do not
+establish optimal play or rule out better future opponent models.

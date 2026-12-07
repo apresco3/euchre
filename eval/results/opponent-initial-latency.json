@@ -1,0 +1,73 @@
+{
+  "method": "Profile bot decisions on reproducible public-information game positions.\n\nPositions follow a heuristic policy, not the measured bot, so each search depth\nsees exactly the same hands, scores, auctions and partial tricks. This measures\nlatency and legality; it is not a playing-strength or probability-calibration test.",
+  "strategy": "opponent",
+  "hands": 4,
+  "seed": 1201190,
+  "provenance": {
+    "bot_rules_models_sha256": "6f322f3b6985fecf7d54cb34f87062999614cdf1be8abbc10f88363149b92747",
+    "python": "3.14.4",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O"
+  },
+  "results": [
+    {
+      "samples": 32,
+      "all": {
+        "decisions": 69,
+        "wall_seconds_mean": 0.0842277530447472,
+        "wall_seconds_median": 0.08794500000658445,
+        "wall_seconds_p95": 0.12794141701306216,
+        "wall_seconds_max": 0.13354295800672844,
+        "cpu_seconds_mean": 0.08372043478260868
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 23,
+          "wall_seconds_mean": 0.06572383160844607,
+          "wall_seconds_median": 0.05436533398460597,
+          "wall_seconds_p95": 0.11957912499201484,
+          "wall_seconds_max": 0.12117120900074951,
+          "cpu_seconds_mean": 0.06556126086956524
+        },
+        "play": {
+          "decisions": 46,
+          "wall_seconds_mean": 0.09347971376289775,
+          "wall_seconds_median": 0.09304427100869361,
+          "wall_seconds_p95": 0.12928487500175834,
+          "wall_seconds_max": 0.13354295800672844,
+          "cpu_seconds_mean": 0.09280002173913042
+        }
+      }
+    },
+    {
+      "samples": 96,
+      "all": {
+        "decisions": 69,
+        "wall_seconds_mean": 0.2526966190000193,
+        "wall_seconds_median": 0.2619867500034161,
+        "wall_seconds_p95": 0.3809781249728985,
+        "wall_seconds_max": 0.3944048749981448,
+        "cpu_seconds_mean": 0.2510779420289857
+      },
+      "by_phase": {
+        "bid": {
+          "decisions": 23,
+          "wall_seconds_mean": 0.2005699384367883,
+          "wall_seconds_median": 0.16616591601632535,
+          "wall_seconds_p95": 0.3591018750157673,
+          "wall_seconds_max": 0.36135437499615364,
+          "cpu_seconds_mean": 0.1976849565217393
+        },
+        "play": {
+          "decisions": 46,
+          "wall_seconds_mean": 0.2787599592816348,
+          "wall_seconds_median": 0.27788087500084657,
+          "wall_seconds_p95": 0.38850095801171847,
+          "wall_seconds_max": 0.3944048749981448,
+          "cpu_seconds_mean": 0.2777744347826089
+        }
+      }
+    }
+  ],
+  "elapsed_seconds": 23.259691416984424,
+  "limitations": "Hardware and other machine workloads affect latency. CPU times exclude time waiting for CPU; wall times include it. These heuristic-policy positions are a reproducible workload, not a worst-case bound or strength benchmark."
+}

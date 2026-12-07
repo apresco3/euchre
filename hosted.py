@@ -12,7 +12,7 @@ from dataclasses import fields
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from app import Session, STRENGTHS
+from app import Session, STRENGTHS, STRATEGIES, DEFAULT_STRATEGY
 from engine.cards import Card, Rank, Suit
 from engine.game import Game, Trick
 
@@ -118,10 +118,10 @@ def dispatch(route, data, checkpoints):
     try:
         if route == "new":
             mode, strength = data.get("mode", "play"), data.get("strength", "standard")
-            strategy = data.get("strategy", "validated")
+            strategy = data.get("strategy", DEFAULT_STRATEGY)
             if mode not in ("play", "watch") or strength not in STRENGTHS:
                 raise ValueError("Unknown mode or strength")
-            if strategy not in ("validated", "equity"):
+            if strategy not in STRATEGIES:
                 raise ValueError("Unknown bot strategy")
             seed = data.get("seed")
             seed = secrets.randbelow(2**53) if seed in (None, "") else int(seed)

@@ -27,7 +27,7 @@ def test_checkpoint_preserves_every_game_field_and_both_rngs():
 
 
 @pytest.mark.parametrize("mode", ["play", "watch"])
-@pytest.mark.parametrize("strategy", ["validated", "equity"])
+@pytest.mark.parametrize("strategy", ["validated", "equity", "opponent"])
 def test_complete_match_across_fresh_instances(monkeypatch, mode, strategy):
     monkeypatch.setitem(__import__("app").STRENGTHS, "fast", 2)
     key = Fernet.generate_key()
@@ -91,10 +91,11 @@ def test_hosted_permissions_revision_and_invalid_input():
     assert dispatch("state", {"session": sid}, cp)[0] == 400
 
 
-def test_recovered_bot_continues_identically(monkeypatch):
+@pytest.mark.parametrize("strategy", ["validated", "opponent"])
+def test_recovered_bot_continues_identically(monkeypatch, strategy):
     monkeypatch.setitem(__import__("app").STRENGTHS, "fast", 2)
     cp = Checkpoints(Fernet.generate_key())
-    original = Session("watch", "fast", 739)
+    original = Session("watch", "fast", 739, strategy)
     restored = cp.open("same", cp.seal("same", original))
     assert restored.game.rng.getstate() == original.game.rng.getstate()
     assert restored.bot.rng.getstate() == original.bot.rng.getstate()

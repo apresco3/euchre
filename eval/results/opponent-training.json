@@ -1,0 +1,95 @@
+{
+  "calibration": {
+    "bid": {
+      "contamination": 0.05,
+      "temperature": 0.6
+    },
+    "play": {
+      "contamination": 0.1,
+      "temperature": 0.8
+    }
+  },
+  "calibration_metrics": {
+    "bid": {
+      "cross_entropy": 0.41784698332431014,
+      "examples": 333,
+      "noisy_heuristic_cross_entropy": 0.693507440067132,
+      "search_only_cross_entropy": 0.4339030788624698,
+      "top1_accuracy": 0.8468468468468469,
+      "uniform_cross_entropy": 1.1841973514113844
+    },
+    "play": {
+      "cross_entropy": 0.6471263806567161,
+      "examples": 1138,
+      "noisy_heuristic_cross_entropy": 0.7287336719806704,
+      "search_only_cross_entropy": 0.6581442043685244,
+      "top1_accuracy": 0.7926186291739895,
+      "uniform_cross_entropy": 1.0793483931805385
+    }
+  },
+  "feature_count": {
+    "bid": 65,
+    "play": 29
+  },
+  "generation_note": "Weights fitted once on 1000 training hands. Calibration expanded from 64 to 100 hands before any strength pilot; initial_training_metrics use the explicitly recorded earlier calibration parameters. Final calibration_metrics use all 100 calibration hands.",
+  "initial_fit_elapsed_seconds": 163.28072833298938,
+  "initial_training_metrics": {
+    "bid": {
+      "cross_entropy": 0.5683697703527131,
+      "examples": 3093,
+      "noisy_heuristic_cross_entropy": 0.819656629486308,
+      "search_only_cross_entropy": 0.50339853381533,
+      "top1_accuracy": 0.783381829938571,
+      "uniform_cross_entropy": 1.1812917841878179
+    },
+    "play": {
+      "cross_entropy": 0.632676301856079,
+      "examples": 11223,
+      "noisy_heuristic_cross_entropy": 0.7158814291725903,
+      "search_only_cross_entropy": 0.6455964357601038,
+      "top1_accuracy": 0.7965784549585673,
+      "uniform_cross_entropy": 1.0645213401777684
+    }
+  },
+  "initial_training_metrics_calibration": {
+    "bid": {
+      "contamination": 0.05,
+      "temperature": 0.6
+    },
+    "play": {
+      "contamination": 0.05,
+      "temperature": 1.0
+    }
+  },
+  "limitations": "Calibration data select temperature/contamination; metrics there are selection diagnostics, not a final generalization test or strength proof. Pooled behavior model is not personalized opponent learning. Features receive only actor Observation. No inference-pilot or match-holdout seeds are used.",
+  "model_sha256": "f056c2018aebd7a6d3805efc07e24833140d3538e0873d1b9dceea6058fb5b4d",
+  "purpose": "Fit a small observation/action model on disjoint synthetic actor decisions.\n\nData generation observes each acting seat through Game.observe(); private cards\nare never passed into features. Training and calibration seed ranges are separate\nfrom the opponent-inference pilot and match holdout. No online fitting occurs.\n",
+  "reproduction_command": ".venv/bin/python -m eval.train_behavior --train-deals 1000 --calibration-deals 100 --samples 32 --workers 2 --epochs 60",
+  "training": {
+    "behavior_mix": {
+      "heuristic": 0.15,
+      "random": 0.05,
+      "search": 0.8
+    },
+    "calibration_actor_examples": {
+      "heuristic": 227,
+      "random": 75,
+      "search": 1169
+    },
+    "calibration_deals": 100,
+    "calibration_examples": 1471,
+    "calibration_seed_start": 1201000,
+    "epochs": 60,
+    "generator_sha256": "ce97418e922333f869529793742194a566069a6353e14b655c0073820846b845",
+    "score_sampling": "Independent uniform integer scores 0..9; dealer rotates with seed%4.",
+    "search_samples": 32,
+    "training_actor_examples": {
+      "heuristic": 2183,
+      "random": 740,
+      "search": 11393
+    },
+    "training_deals": 1000,
+    "training_examples": 14316,
+    "training_seed_start": 1200000
+  }
+}
