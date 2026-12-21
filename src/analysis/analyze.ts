@@ -3,7 +3,8 @@ import type { MatchState } from "../engine/match";
 import { matchHands, replayHand } from "../engine/timeline";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
-import { type ActionValue, evaluatePerDeal, mean } from "../ai/search";
+import { type ActionValue, mean } from "../ai/search";
+import { evaluateWithRollouts } from "../ai/rollout";
 import { cardValue, heuristicAction } from "../ai/heuristic";
 import { RANKS, type Suit } from "../engine/cards";
 
@@ -81,11 +82,19 @@ export interface GameReview {
 }
 
 export interface AnalysisOptions {
-  /** Sampled deals per decision. */
+  /** Deals of the hidden cards per decision, from your point of view. */
   readonly samples: number;
+  /** Deals each player samples for their own plays during a rollout. */
+  readonly playerSamples?: number;
+  /** Solve exactly once this many tricks or fewer remain. */
+  readonly exactTricks?: number;
 }
 
-export const DEFAULT_ANALYSIS: AnalysisOptions = { samples: 160 };
+/**
+ * About 10 s per hand on a laptop; hands are analyzed in the background
+ * while the next one is played.
+ */
+export const DEFAULT_ANALYSIS: AnalysisOptions = { samples: 80, playerSamples: 16, exactTricks: 2 };
 
 export { matchHands, replayHand };
 
@@ -109,7 +118,15 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
     return { step, seat, before, chosen, chosenValue: 0, best: chosen, bestValue: 0, values, loss: 0, grade: "forced" };
   }
   const view = observe(before, seat);
-  const { actions, perDeal } = evaluatePerDeal(view, { samples: options.samples, seed });
+  // After each option, the rest of the hand is played by players who only
+  // know what they have seen, so nobody (you included) plays as if they
+  // could see the hidden cards.
+  const { actions, perDeal } = evaluateWithRollouts(view, {
+    deals: options.samples,
+    playerSamples: options.playerSamples ?? 16,
+    exactTricks: options.exactTricks ?? 2,
+    seed,
+  });
   const values = actions.map((action, i) => ({ action, value: mean(perDeal[i]!) }));
   const chosenIndex = actions.findIndex((a) => actionEquals(a, chosen));
   if (chosenIndex < 0) throw new Error("The chosen action wasn't legal");
@@ -174,19 +191,33 @@ export function analyzeMatch(
 ): GameReview {
   const total = countDecisions(match, seat);
   let done = 0;
-  const hands: HandReview[] = matchHands(match).map((finished, i) => {
-    const handNumber = i + 1;
-    const states = replayHand(match, handNumber, finished);
-    const decisions: DecisionReview[] = [];
-    finished.log.forEach(({ seat: actor, action }, step) => {
-      if (actor !== seat) return;
-      const seed = mixSeed(match.seed ^ 0x5eed, handNumber * 1000 + step);
-      decisions.push(reviewDecision(states[step]!, action, step, options, seed));
-      onProgress?.(++done, total);
-    });
-    return { handNumber, start: states[0]!, end: states.at(-1)!, states, decisions };
-  });
+  const hands = matchHands(match).map((finished, i) =>
+    analyzeHand({ seed: match.seed, rules: match.rules }, i + 1, finished, seat, options, () => onProgress?.(++done, total)),
+  );
   return summarize(seat, hands);
+}
+
+/**
+ * Reviews `seat`'s decisions in one finished hand. Hands are independent, so
+ * each can be analyzed as soon as it ends, while the next one is played.
+ */
+export function analyzeHand(
+  match: Pick<MatchState, "seed" | "rules">,
+  handNumber: number,
+  finished: HandState,
+  seat: Seat,
+  options: AnalysisOptions = DEFAULT_ANALYSIS,
+  onDecision?: () => void,
+): HandReview {
+  const states = replayHand(match, handNumber, finished);
+  const decisions: DecisionReview[] = [];
+  finished.log.forEach(({ seat: actor, action }, step) => {
+    if (actor !== seat) return;
+    const seed = mixSeed(match.seed ^ 0x5eed, handNumber * 1000 + step);
+    decisions.push(reviewDecision(states[step]!, action, step, options, seed));
+    onDecision?.();
+  });
+  return { handNumber, start: states[0]!, end: states.at(-1)!, states, decisions };
 }
 
 export function summarize(seat: Seat, hands: HandReview[]): GameReview {

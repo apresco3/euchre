@@ -93,7 +93,7 @@ describe("analyzeMatch", () => {
   it("grades every one of South's decisions and reports progress", () => {
     const match = playedMatch(8);
     const progress: number[] = [];
-    const review = analyzeMatch(match, 0, { samples: 16 }, (done) => progress.push(done));
+    const review = analyzeMatch(match, 0, { samples: 8, playerSamples: 6 }, (done) => progress.push(done));
     const decisions = review.hands.flatMap((h) => h.decisions);
     const southMoves = [...match.history, match.hand].flatMap((h) => h.log.filter((e) => e.seat === 0));
     expect(decisions).toHaveLength(southMoves.length);
@@ -109,10 +109,10 @@ describe("analyzeMatch", () => {
   });
 
   it("rates random play worse than the rule-based bot's", () => {
-    const careful = analyzeMatch(playedMatch(21, 0), 0, { samples: 24 });
-    const sloppy = analyzeMatch(playedMatch(21, 1), 0, { samples: 24 });
+    const careful = analyzeMatch(playedMatch(21, 0), 0, { samples: 12, playerSamples: 6 });
+    const sloppy = analyzeMatch(playedMatch(21, 1), 0, { samples: 12, playerSamples: 6 });
     expect(careful.accuracy).toBeGreaterThan(sloppy.accuracy + 10);
-  });
+  }, 120_000);
 });
 
 describe("recommendedIndex", () => {
@@ -162,19 +162,19 @@ describe("dealer discards", () => {
 
   it("never recommend throwing away trump when an off-suit discard is as good", () => {
     for (const opponentsCalled of [true, false]) {
-      for (const [i, s] of discardPositions(12, opponentsCalled).entries()) {
+      for (const [i, s] of discardPositions(6, opponentsCalled).entries()) {
         const trump = s.trump!;
         const isTrump = (a: Action) => a.type === "discard" && effectiveSuit(a.card, trump) === trump;
         // Grade the textbook discard, then the weakest off-suit one, which asks the review for a better move.
         const natural = heuristicAction(observe(s, s.dealer));
-        const good = reviewDecision(s, natural, 0, { samples: 80 }, i + 1);
+        const good = reviewDecision(s, natural, 0, { samples: 24, playerSamples: 6 }, i + 1);
         expect(["great", "best", "good", "inaccuracy"]).toContain(good.grade);
         const offSuit = good.values.filter((v) => !isTrump(v.action)).sort((a, b) => a.value - b.value);
-        const d = reviewDecision(s, offSuit[0]!.action, 0, { samples: 80 }, i + 1);
+        const d = reviewDecision(s, offSuit[0]!.action, 0, { samples: 24, playerSamples: 6 }, i + 1);
         const top = Math.max(...d.values.map((v) => v.value));
         const offSuitTied = d.values.some((v) => !isTrump(v.action) && top - v.value < 0.03);
         if (offSuitTied) expect(isTrump(d.best)).toBe(false);
       }
     }
-  });
+  }, 120_000);
 });

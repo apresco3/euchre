@@ -21,6 +21,14 @@ export interface GameSettings {
   readonly autoplay?: boolean;
 }
 
+/** Hooks for following a live match from outside; they must not block the game. */
+export interface GameEvents {
+  /** A new match is about to be dealt. */
+  readonly onMatchStart?: (match: MatchState) => void;
+  /** A hand just reached its end (the last entry of the match's hands), before its result is shown. */
+  readonly onHandFinished?: (match: MatchState) => void;
+}
+
 /** What to do after a match: a fresh deal, or the same cards again. */
 export type MatchEndChoice = "new" | "rematch";
 
@@ -36,6 +44,7 @@ export class GameController {
     private readonly settings: GameSettings,
     /** Called when a match ends; resolves with what the player wants next. */
     private readonly onMatchOver: (match: MatchState) => Promise<MatchEndChoice>,
+    private readonly events: GameEvents = {},
   ) {
     this.match = createMatch({ seed: randomSeed() });
   }
@@ -48,6 +57,7 @@ export class GameController {
   async newMatch(seed = randomSeed()): Promise<void> {
     const gen = ++this.generation;
     this.match = createMatch({ seed });
+    this.notify(this.events.onMatchStart);
     await this.run(gen);
   }
 
@@ -59,6 +69,15 @@ export class GameController {
     this.refreshHud();
     this.table.setInteractive(new Set(), null);
     this.relayout();
+  }
+
+  /** Tells a listener about the current match; its failures never stop the game. */
+  private notify(listener: ((match: MatchState) => void) | undefined): void {
+    try {
+      listener?.(this.match);
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   private alive(gen: number): boolean {
@@ -73,6 +92,7 @@ export class GameController {
       this.refreshHud();
 
       if (hand.phase === "done") {
+        this.notify(this.events.onHandFinished);
         await this.finishHand(gen);
         if (!this.alive(gen)) return;
         if (this.match.winner !== null) {
@@ -114,6 +134,13 @@ export class GameController {
   /** Re-lays the table instantly, e.g. after the window changes size. */
   relayout(): void {
     void this.table.sync(this.layout(this.match.hand), { instant: true });
+  }
+
+  /** Puts the table and scores back to the current match, e.g. after a review or replay showed other positions. */
+  restore(): void {
+    this.hud.clearBids();
+    this.refreshHud();
+    this.relayout();
   }
 
   /** Gathers the cards to the dealer and deals them out. */

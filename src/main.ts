@@ -1,6 +1,6 @@
 import "./style.css";
 import { SEATS } from "./engine/hand";
-import { analyzeInWorker } from "./analysis/client";
+import { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
 import { GameController, HUMAN, type MatchEndChoice } from "./game/controller";
 import type { GameReview } from "./analysis/analyze";
@@ -29,12 +29,30 @@ placeSeats();
 /** The review or replay on screen, if any; it owns the table layout while open. */
 let overlay: { relayout(): void } | null = null;
 
-const game = new GameController(table, hud, { botSamples: 32, autoplay }, afterMatch);
+/** Reviews the match being played, hand by hand as each one ends, so little is left to analyze afterwards. */
+let live: { match: MatchState; analysis: MatchAnalysis } | null = null;
+
+const game = new GameController(table, hud, { botSamples: 32, autoplay }, afterMatch, {
+  onMatchStart() {
+    live?.analysis.dispose();
+    live = null;
+  },
+  onHandFinished(match) {
+    // Each hand makes a new match object; the seed and the hands so far tell whether it is the same match.
+    if (!live || live.match.seed !== match.seed) live = { match, analysis: new MatchAnalysis(HUMAN) };
+    live.match = match;
+    live.analysis.addHand(match, match.history.length + 1);
+  },
+});
 
 /** The end-of-game panel. Review and replay come back here; the choice that leaves starts the next match. */
 function afterMatch(match: MatchState): Promise<MatchEndChoice> {
   const [us, them] = match.scores;
-  return matchMenu(match, match.winner === 0 ? "You win!" : `${TEAM_NAMES[1]} win`, [`Final score ${us}–${them}`], false);
+  if (live?.match !== match) {
+    live?.analysis.dispose();
+    live = { match, analysis: new MatchAnalysis(HUMAN) };
+  }
+  return matchMenu(match, match.winner === 0 ? "You win!" : `${TEAM_NAMES[1]} win`, [`Final score ${us}–${them}`], false, live.analysis);
 }
 
 /** A game someone shared: look through it, or play the same cards yourself. */
@@ -45,14 +63,23 @@ async function openShared(match: MatchState, name: string | null): Promise<void>
   const winner = TEAM_NAMES[match.winner!];
   const [a, b] = match.scores;
   const hands = match.history.length + 1;
-  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", [`${winner} won ${a}–${b} in ${hands} hands`], true);
+  // Nothing was analyzed while a shared game was played, so its review starts from scratch.
+  const analysis = new MatchAnalysis(HUMAN);
+  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", [`${winner} won ${a}–${b} in ${hands} hands`], true, analysis);
+  analysis.dispose();
   setPlayerName(null);
   hud.refreshNames();
   clearSharedLink();
   void game.newMatch(choice === "rematch" ? match.seed : undefined);
 }
 
-async function matchMenu(match: MatchState, title: string, lines: string[], shared: boolean): Promise<MatchEndChoice> {
+async function matchMenu(
+  match: MatchState,
+  title: string,
+  lines: string[],
+  shared: boolean,
+  analysis: MatchAnalysis,
+): Promise<MatchEndChoice> {
   let review: GameReview | null = null;
   for (;;) {
     const choice = await hud.showPanel(title, lines, [
@@ -63,14 +90,14 @@ async function matchMenu(match: MatchState, title: string, lines: string[], shar
       { id: "new", label: "New game" },
     ]);
     if (choice === "review") {
-      review ??= await analyze(match);
+      review ??= await analyze(match, analysis);
       if (review) await open((done) => new ReviewView(review!, table, hud, HUMAN, done));
     } else if (choice === "replay") {
       await open((done) => new ReplayView(match, table, hud, HUMAN, done));
     } else if (choice === "share") {
       await shareMatch(hud, match);
     } else return choice as MatchEndChoice;
-    game.relayout();
+    game.restore();
   }
 }
 
@@ -84,21 +111,29 @@ function open(make: (done: () => void) => { relayout(): void }): Promise<void> {
   });
 }
 
-/** Analyzes a finished match with a progress bar; null if cancelled or it failed. */
-async function analyze(match: MatchState): Promise<GameReview | null> {
+/**
+ * Waits for the analysis of a finished match with a progress bar; null if cancelled or it failed.
+ * Cancelling only stops waiting: hands already analyzed are kept for the next try.
+ */
+async function analyze(match: MatchState, analysis: MatchAnalysis): Promise<GameReview | null> {
   let cancelled = false;
-  const job = analyzeInWorker(match, HUMAN, (done, total) => progress.update(done / total, `Checked ${done} of ${total} decisions`));
+  let cancel = () => {};
   const progress = hud.showProgress(`Analyzing ${playerPossessive()} game`, () => {
     cancelled = true;
-    job.cancel();
+    cancel();
   });
+  const job = analysis.finish(match, (done, total) => progress.update(total ? done / total : 1, `Checked ${done} of ${total} decisions`));
+  cancel = job.cancel;
   try {
     const review = await job.promise;
     progress.close();
     return cancelled ? null : review;
   } catch (error) {
     progress.close();
-    if (!cancelled) await hud.showPanel("Couldn't analyze the game", [String(error)], [{ id: "ok", label: "Back", primary: true }]);
+    // A disposed analysis belonged to a match that has since been abandoned.
+    if (!cancelled && !analysis.disposed) {
+      await hud.showPanel("Couldn't analyze the game", [String(error)], [{ id: "ok", label: "Back", primary: true }]);
+    }
     return null;
   }
 }

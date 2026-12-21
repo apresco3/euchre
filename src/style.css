@@ -197,6 +197,36 @@ body {
   display: grid;
 }
 
+.caller-chip {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  background: #fbf8f1;
+  color: #2a2110;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.seat.caller .caller-chip {
+  display: flex;
+}
+
+.caller-chip .suit {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.caller-chip .suit.black {
+  color: #1c1f26;
+}
+
+.caller-chip .suit.red {
+  color: #c3202f;
+}
+
 .bubble {
   position: absolute;
   transform: translate(-50%, 0) scale(0.9);
@@ -392,6 +422,20 @@ body {
   /* Just the suit, so it never runs into the score box. */
   .trump-text {
     display: none;
+  }
+}
+
+/* A phone held upright: the bid buttons sit just above your hand, off the middle of the table. */
+@media (max-width: 700px) and (max-aspect-ratio: 5/8) {
+  .prompt {
+    top: auto;
+    bottom: calc(100% - var(--hand-top, 80%) + 26px);
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 12px 14px;
+    gap: 10px;
   }
 }
 

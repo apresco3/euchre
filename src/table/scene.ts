@@ -52,6 +52,11 @@ export interface SyncOptions {
   readonly instant?: boolean;
 }
 
+/** What a tall phone changes about the view, at full strength (see resize). */
+const TALL_ZOOM = 1.6;
+const TALL_TILT = 0.13;
+const TALL_LIFT = 1.3;
+
 export class Table3D {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -63,6 +68,8 @@ export class Table3D {
   private hovered: string | null = null;
   /** Speeds animations up (or to zero with reduced motion). */
   speed = 1;
+  /** How much the view is a tall phone's: 0 on desktop and landscape, up to 1 (see resize). */
+  private tall = 0;
   /** Called after every resize so overlays can reposition. */
   onResize: (() => void) | null = null;
 
@@ -144,10 +151,16 @@ export class Table3D {
     this.camera.fov = 40;
     // Fit the table's width; look down more steeply on tall, narrow screens.
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const dist = Math.max(10.9, 5.9 / (tan * aspect));
-    const elevation = aspect < 1 ? 1.12 : 0.88;
-    this.camera.position.set(0, dist * Math.sin(elevation), dist * Math.cos(elevation) + 0.75);
-    this.camera.lookAt(0, 0, 0.75);
+    // On a phone held upright (0 at 3:4 and wider, 1 at 1:2 and narrower) come in closer, so the
+    // rim runs off the sides and the cards get the width, and look from higher up, which uses the height.
+    const tall = THREE.MathUtils.clamp((0.75 - aspect) / 0.25, 0, 1);
+    this.tall = tall;
+    const dist = Math.max(10.9, (5.9 - TALL_ZOOM * tall) / (tan * aspect));
+    const elevation = aspect < 1 ? 1.12 + TALL_TILT * tall : 0.88;
+    // Aiming nearer than the center lifts the table toward the top of the screen, clear of your hand.
+    const aim = 0.75 + TALL_LIFT * tall;
+    this.camera.position.set(0, dist * Math.sin(elevation), dist * Math.cos(elevation) + aim);
+    this.camera.lookAt(0, 0, aim);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     this.onResize?.();
@@ -182,12 +195,19 @@ export class Table3D {
 
   /** Where a seat's name label should go. */
   seatAnchor(seat: Seat): THREE.Vector3 {
-    // Your label sits beside your hand rather than under it.
+    const narrow = this.tall > 0.5;
+    // Where a label at the rim would be pushed in over the cards (the rim is off screen, or the view is as
+    // small as a phone's review), West and East are named beside their cards, away from their trick piles.
+    const cramped = narrow || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560);
     if (seat === 0) {
       const f = this.handFrame();
+      // Your label sits beside your hand rather than under it; above it where there is no room beside.
+      if (narrow) return f.center.clone().add(f.right.clone().multiplyScalar(-1.25)).add(f.up.clone().multiplyScalar(0.86));
       return f.center.clone().add(f.right.clone().multiplyScalar(-2.4)).add(f.up.clone().multiplyScalar(-0.25));
     }
-    const p = seatDir(seat).clone().multiplyScalar(4.55);
+    if (cramped && seat !== 2) return new THREE.Vector3(seat === 1 ? -3.5 : 3.5, 0.2, seat === 1 ? -1.7 : 1.7);
+    // Partner's label moves out to the rim there, clear of their cards.
+    const p = seatDir(seat).clone().multiplyScalar(cramped ? 4.8 : 4.55);
     p.y = 0.2;
     return p;
   }

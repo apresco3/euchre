@@ -69,6 +69,8 @@ export class Hud {
   private readonly note = el("div", "note");
   private readonly overlay = el("div", "overlay");
   readonly menu = el("div", "menu");
+  private seatPoints: readonly { x: number; y: number }[] = [];
+  private seatBounds = { width: window.innerWidth, height: window.innerHeight };
 
   constructor(parent: HTMLElement) {
     const score = el("div", "panel score-box");
@@ -87,7 +89,7 @@ export class Hud {
 
     this.seats = SEATS.map((seat) => {
       const label = el("div", `seat seat-${seat}`);
-      label.append(el("span", "seat-name", SEAT_NAMES[seat]!), el("span", "dealer-chip", "D"), el("span", "seat-status"));
+      label.append(el("span", "seat-name", SEAT_NAMES[seat]!), el("span", "dealer-chip", "D"), el("span", "caller-chip"), el("span", "seat-status"));
       return label;
     });
     this.bubbles = SEATS.map((seat) => el("div", `bubble bubble-${seat}`));
@@ -99,16 +101,31 @@ export class Hud {
 
   /** Places seat labels and bubbles at these screen points. */
   positionSeats(points: readonly { x: number; y: number }[], bounds = { width: window.innerWidth, height: window.innerHeight }): void {
-    points.forEach((p, seat) => {
+    this.seatPoints = points;
+    this.seatBounds = bounds;
+    this.placeSeats();
+  }
+
+  /** Puts labels and bubbles at the last given points, kept on screen whatever their width is now. */
+  private placeSeats(): void {
+    const bounds = this.seatBounds;
+    const inside = (x: number, node: HTMLElement) => {
+      const margin = Math.min(Math.max(54, node.offsetWidth / 2 + 6), bounds.width / 2);
+      return Math.max(margin, Math.min(bounds.width - margin, x));
+    };
+    this.seatPoints.forEach((p, seat) => {
       const label = this.seats[seat]!;
       const bubble = this.bubbles[seat]!;
       const y = Math.min(p.y, bounds.height - 36);
-      const x = Math.max(54, Math.min(bounds.width - 54, p.x));
+      const x = inside(p.x, label);
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
-      bubble.style.left = `${x}px`;
+      bubble.style.left = `${inside(x, bubble)}px`;
       bubble.style.top = `${seat === 0 ? y - 56 : y + 24}px`;
     });
+    // Lets the stylesheet keep the bid prompt clear of your hand on a phone.
+    const you = this.seatPoints[0];
+    if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y, bounds.height - 36))}px`);
   }
 
   /** Updates name labels after setPlayerName. */
@@ -130,6 +147,7 @@ export class Hud {
 
   setDealer(dealer: Seat): void {
     this.seats.forEach((s, seat) => s.classList.toggle("dealer", seat === dealer));
+    this.placeSeats();
   }
 
   setTurn(seat: Seat | null): void {
@@ -141,11 +159,22 @@ export class Hud {
       s.classList.toggle("out", i === seat);
       s.querySelector(".seat-status")!.textContent = i === seat ? "sitting out" : "";
     });
+    this.placeSeats();
   }
 
   setTrump(trump: Suit | null, maker: Seat | null, alone: boolean): void {
     this.trumpBox.hidden = trump === null;
     this.trumpBox.replaceChildren();
+    // The caller's own label carries the suit too, so it shows where the trump box has no room for a name.
+    this.seats.forEach((s, seat) => {
+      const chip = s.querySelector(".caller-chip") as HTMLElement;
+      const called = trump !== null && seat === maker;
+      s.classList.toggle("caller", called);
+      chip.replaceChildren(...(called ? [suitSpan(trump), alone ? "alone" : "called"] : []));
+      if (called) chip.setAttribute("aria-label", `called ${SUIT_NAMES[trump]}${alone ? ", alone" : ""}`);
+      else chip.removeAttribute("aria-label");
+    });
+    this.placeSeats();
     if (trump === null || maker === null) return;
     const big = suitSpan(trump, "trump-symbol");
     const text = el("div", "trump-text");
@@ -159,6 +188,7 @@ export class Hud {
     const bubble = this.bubbles[seat]!;
     bubble.replaceChildren(...(typeof content === "string" ? [content] : content));
     bubble.classList.add("show");
+    this.placeSeats();
   }
 
   clearBids(): void {
