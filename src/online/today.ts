@@ -37,10 +37,10 @@ export async function submitToday(dateKey: string, hands: readonly number[]): Pr
   return { ok: true };
 }
 
-/** The day's board, best first: the higher score, then whoever posted earlier. Empty when it can't be read. */
-export async function todayBoard(dateKey: string, limit = 50): Promise<TodayRow[]> {
-  if (!DATE_KEY.test(dateKey)) return [];
+/** The day's board, best first: the higher score, then whoever posted earlier. Null when it can't be read (offline, or the board's migration hasn't been run). */
+export async function todayBoard(dateKey: string, limit = 50): Promise<TodayRow[] | null> {
+  if (!DATE_KEY.test(dateKey)) return null;
   const { data, error } = await supabase.rpc("today_board", { p_date: dateKey, p_limit: limit });
-  if (error || !Array.isArray(data)) return [];
+  if (error || !Array.isArray(data)) return null;
   return (data as { name: string; net: number; hands: number[]; you: boolean | null }[]).map((r) => ({ name: r.name, net: r.net, hands: r.hands, you: r.you === true }));
 }

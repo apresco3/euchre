@@ -57,7 +57,8 @@ language sql stable security definer set search_path = '' as $$
   limit least(greatest(p_limit, 1), 200);
 $$;
 
-revoke all on function public.today_board(text, integer) from public;
+-- Signed-in players only (Supabase grants new functions to anon by default, so that is taken back by name).
+revoke all on function public.today_board(text, integer) from public, anon;
 grant execute on function public.today_board(text, integer) to authenticated;
 
 revoke all on public.today_results from anon, authenticated;

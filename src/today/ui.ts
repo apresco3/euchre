@@ -85,7 +85,12 @@ function botResult(seed: number): Promise<BotResult> {
 const chip = el("div", "chip today-chip");
 
 function showChip(hud: Hud, match: MatchState, counted: boolean): void {
-  chip.textContent = `${counted ? "Today's deal" : "Not counted"} · Hand ${handInPlay(match)} of ${TODAY_HANDS}`;
+  const hand = handInPlay(match);
+  // A phone has room for a few words beside the cards: "Today · 2 of 4".
+  const long = el("span", "today-chip-long", `${counted ? "Today's deal" : "Not counted"} · Hand ${hand} of ${TODAY_HANDS}`);
+  const short = el("span", "today-chip-short", `${counted ? "Today" : "Not counted"} · ${hand} of ${TODAY_HANDS}`);
+  short.setAttribute("aria-hidden", "true");
+  chip.replaceChildren(long, short);
   chip.title = counted ? "Four hands, the same for everyone today" : "Today's deal, played again: your result for the day stays as it is";
   if (!chip.isConnected) (hud.root.querySelector(".corner .chips") ?? hud.root.querySelector(".corner"))?.append(chip);
 }
@@ -181,7 +186,8 @@ function startPlay(host: TodayHost, day: Day, match: MatchState, counted: boolea
 async function finished(host: TodayHost, day: Day, match: MatchState, counted: boolean): Promise<void> {
   chip.remove();
   const you = handPoints(match);
-  let kind: View["kind"] = counted ? "counted" : "again";
+  // A set the development autoplay went through counts for nothing.
+  let kind: View["kind"] = counted && !host.autoplay ? "counted" : "again";
   if (counted && !host.autoplay) {
     const { first } = recordToday(dayKey(day), { at: Date.now(), you, moves: setMoves(match) });
     if (first) host.stored(true);
@@ -487,7 +493,7 @@ async function showResult(host: TodayHost, view: View): Promise<void> {
   }
   own?.dispose();
   its?.dispose();
-  clearPlay();
+  if (!host.autoplay) clearPlay();
   // "Play the hands again": the same deals, dealt afresh, and nothing of it recorded.
   if (again) startPlay(host, view.day, todayMatch(view.day), false);
   else leave(host);

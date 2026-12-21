@@ -346,7 +346,10 @@ async function openShared(match: MatchState, name: string | null, linked: BotLev
   setPlayerName(null);
   hud.refreshNames();
   clearSharedLink();
-  if (choice === "leave") return resumeOwn();
+  // Today's deal had the table before the link was opened (or was picked from this game's menu): back to it.
+  if (choice === "leave" || (choice === "new" && todayActive())) return resumeOwn();
+  // Playing the shared game's cards is a game of its own: Today's deal waits to be picked up from Practice.
+  setTodayActive(false);
   // Looking at someone's game doesn't cost you your own: a match you had under way picks back up.
   const mine = choice === "new" && !autoplay ? loadSavedMatch() : null;
   if (mine) void game.resume(mine.match, mine.level);
@@ -924,9 +927,7 @@ else if (shared) {
     .showPanel("This game link doesn't work", ["It may have been cut off when it was copied."], [{ id: "new", label: "New game", primary: true }])
     .then(() => {
       clearSharedLink();
-      const mine = autoplay ? null : loadSavedMatch();
-      if (mine) void game.resume(mine.match, mine.level);
-      else void game.newMatch();
+      resumeOwn();
     });
 } else if (todayOpen) {
   labelNewGame(true);

@@ -25,22 +25,25 @@ const TOP = 5;
 
 /**
  * Fills `container` with the day's board, for a signed-in player ("signed-out" otherwise, with nothing
- * drawn). The bot's score, when given, sits among the players where it ranks: above anyone it beat,
+ * drawn; null when the board can't be read). The bot's score, when given, sits among the players where it ranks: above anyone it beat,
  * below anyone level with it or better.
  */
-export async function mountTodayBoard(container: HTMLElement, dateKey: string, bot: number | null): Promise<"shown" | "signed-out"> {
+export async function mountTodayBoard(container: HTMLElement, dateKey: string, bot: number | null): Promise<"shown" | "signed-out" | null> {
   if (!(await signedIn())) return "signed-out";
+  // Read before anything is drawn: a board that can't be read (offline, no table yet) leaves no trace.
+  const read = await todayBoard(dateKey);
+  if (!read) return null;
   const box = el("div", "daily-board");
   const title = el("div", "panel-title", "Today's board");
   const list = el("ol", "daily-list");
-  const status = el("div", "setting-hint", "Loading…");
+  const status = el("div", "setting-hint", "");
   status.setAttribute("role", "status");
   const more = el("button", "link-btn daily-more");
   more.type = "button";
   more.hidden = true;
   box.append(title, list, status, more);
   container.replaceChildren(box);
-  let rows: TodayRow[] = [];
+  const rows: TodayRow[] = read;
   let all = false;
   const draw = () => {
     const mine = rows.findIndex((r) => r.you);
@@ -67,7 +70,6 @@ export async function mountTodayBoard(container: HTMLElement, dateKey: string, b
     all = !all;
     draw();
   });
-  rows = await todayBoard(dateKey);
   draw();
   status.textContent = rows.length === 0 ? "Nobody has posted a result yet." : "";
   status.hidden = rows.length > 0;

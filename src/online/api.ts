@@ -66,7 +66,7 @@ export async function submitToday(dateKey: string, hands: readonly number[]): Pr
 export async function todayBoard(dateKey: string): Promise<TodayRow[]> {
   if (!onlineEnabled) return [];
   try {
-    return await (await import("./today")).todayBoard(dateKey);
+    return (await (await import("./today")).todayBoard(dateKey)) ?? [];
   } catch {
     return [];
   }
@@ -76,7 +76,7 @@ export async function todayBoard(dateKey: string): Promise<TodayRow[]> {
  * Draws the day's board for Today's deal into `container`, for a signed-in player; `bot` is the Expert
  * bot's score that day, shown as a row among the players (null leaves it out). Resolves with "shown",
  * with "signed-out" when there is nobody signed in to show it to (nothing is drawn), or with null
- * when the online features are off or didn't load.
+ * when the online features are off, didn't load, or the board can't be read.
  */
 export async function mountTodayBoard(container: HTMLElement, dateKey: string, bot: number | null): Promise<"shown" | "signed-out" | null> {
   if (!onlineEnabled) return null;

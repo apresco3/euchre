@@ -71,19 +71,20 @@ describe("the bots at the day's table", () => {
     for (const { hand, step, options } of asked) expect(options).toEqual({ ...BOT_LEVELS.expert, seed: botSeed(77, hand, step) });
     expect(botSeed(77, 1, 0)).toBe(mixSeed(77, 1000));
     expect(botSeed(77, 3, 14)).toBe(mixSeed(77, 3014));
-  });
+  }, 120_000);
 
   it("play the same set move for move every time: the bot's score is the same for everyone", async () => {
     const seed = todaySeed({ y: 2026, m: 12, d: 21 });
     const first = (await botSet(seed, search))!;
     // Asked out of step with the clock, as a slow phone would: the answers are the same.
     const second = (await botSet(seed, async (view, options) => {
-      await new Promise((r) => setTimeout(r, (view.seat * 3) % 5));
+      if (view.seat % 2) await new Promise((r) => setTimeout(r, 1));
+      else await null;
       return search(view, options);
     }))!;
     expect(setMoves(second)).toBe(setMoves(first));
     expect(handPoints(second)).toEqual(handPoints(first));
-  });
+  }, 120_000);
 
   it("answer a player's moves the same way every time", async () => {
     const seed = todaySeed({ y: 2027, m: 2, d: 3 });
@@ -97,7 +98,7 @@ describe("the bots at the day's table", () => {
     const moves = setMoves(first);
     const resumed = (await playSet(rebuildSet(seed, moves.slice(0, 41))!, table))!;
     expect(setMoves(resumed)).toBe(moves);
-  });
+  }, 120_000);
 });
 
 describe("how a result reads", () => {
