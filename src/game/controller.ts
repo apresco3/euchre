@@ -36,6 +36,8 @@ export interface GameEvents {
   readonly onMatchStart?: (match: MatchState) => void;
   /** A hand just reached its end (the last entry of the match's hands), before its result is shown. */
   readonly onHandFinished?: (match: MatchState) => void;
+  /** The match moved on: a hand was dealt or a move was made. */
+  readonly onChange?: (match: MatchState) => void;
 }
 
 /** What to do after a match: a fresh deal, or the same cards again. */
@@ -364,6 +366,7 @@ export class GameController {
   /** Gathers the cards to the dealer and deals them out. */
   private async deal(gen: number): Promise<void> {
     const hand = this.match.hand;
+    this.notify(this.events.onChange);
     this.clearQueue();
     this.botStreak = 0;
     this.hud.clearBids();
@@ -460,6 +463,7 @@ export class GameController {
     const before = this.match.hand;
     this.match = applyMatchAction(this.match, action);
     this.save();
+    this.notify(this.events.onChange);
     const after = this.match.hand;
     const pace = this.pace(before);
     // A queued bid key was for the round it was pressed in.

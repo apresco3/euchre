@@ -97,7 +97,8 @@ export function loadPractice(): Stored {
   }
 }
 
-function save(stored: Stored): void {
+/** Writes everything Practice keeps; also how progress merged from your account is put in place. */
+export function savePractice(stored: Stored): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ v: VERSION, ...stored }));
   } catch {
@@ -129,7 +130,7 @@ export function withResult(progress: Progress, puzzle: Pick<PuzzleData, "id" | "
 export function recordResult(puzzle: Pick<PuzzleData, "id" | "cat" | "level">, solved: boolean): Progress {
   const stored = loadPractice();
   stored.progress = withResult(stored.progress, puzzle, solved);
-  save(stored);
+  savePractice(stored);
   return stored.progress;
 }
 
@@ -171,7 +172,7 @@ export function addMine(key: string, puzzles: readonly PuzzleData[]): Stored {
   const have = new Set(stored.mine.map((m) => m.id));
   stored.mine = [...puzzles.filter((p) => !have.has(p.id)), ...stored.mine].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, MINE_LIMIT);
   if (!stored.scanned.includes(key)) stored.scanned = [key, ...stored.scanned].slice(0, 400);
-  save(stored);
+  savePractice(stored);
   return stored;
 }
 
@@ -182,7 +183,7 @@ export function addMine(key: string, puzzles: readonly PuzzleData[]): Stored {
 export function resetProgress(): Stored {
   const stored = loadPractice();
   stored.progress = emptyProgress();
-  save(stored);
+  savePractice(stored);
   return stored;
 }
 
