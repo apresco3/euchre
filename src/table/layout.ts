@@ -10,7 +10,14 @@ export const CARD_H = 1.0;
 export interface Placement {
   readonly position: THREE.Vector3;
   readonly quaternion: THREE.Quaternion;
+  /** Size relative to a normal card; 1 when left out. */
+  readonly scale?: number;
 }
+
+/** How much bigger than a hand card the cards in the middle (the trick, the upcard) are drawn, unless the view says. */
+export const DEFAULT_TABLE_SCALE = 1.3;
+/** The kitty is a small squared stack, so it can't be mistaken for a pile of won tricks. */
+const KITTY_SCALE = 0.7;
 
 /** Unit vector from the table center toward a seat (South is toward the camera). */
 export function seatDir(seat: Seat): THREE.Vector3 {
@@ -72,6 +79,8 @@ export interface HandFrame {
   readonly up: THREE.Vector3;
   /** Toward the camera. */
   readonly toward: THREE.Vector3;
+  /** How big the view wants the cards in the middle of the table (see DEFAULT_TABLE_SCALE). */
+  readonly tableScale?: number;
 }
 
 export interface LayoutOptions {
@@ -85,8 +94,9 @@ export interface LayoutOptions {
 /** Placements for all 24 cards, keyed by cardKey. */
 export function layoutTable(state: HandState, human: Seat, options: LayoutOptions = {}): Map<string, Placement> {
   const out = new Map<string, Placement>();
-  const place = (card: Card, position: THREE.Vector3, quaternion: THREE.Quaternion) =>
-    out.set(cardKey(card), { position, quaternion });
+  const place = (card: Card, position: THREE.Vector3, quaternion: THREE.Quaternion, scale = 1) =>
+    out.set(cardKey(card), { position, quaternion, scale });
+  const tableScale = options.hand?.tableScale ?? DEFAULT_TABLE_SCALE;
 
   // Hands.
   for (const seat of SEATS) {
@@ -96,13 +106,13 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
     else layoutOtherHand(seat, options.revealAll ? sortHand(cards, state.trump) : cards, options.revealAll ?? false, place);
   }
 
-  // The trick in the middle.
+  // The trick in the middle: each card in front of its player, upright for you and enlarged so it reads at a glance.
   const center = options.centerTrick ?? state.trick;
   if (center) {
     center.plays.forEach((p, i) => {
-      const pos = seatDir(p.seat).clone().multiplyScalar(0.85);
-      pos.y = 0.02 + i * 0.004;
-      place(p.card, pos, lying(SEAT_YAW[p.seat]!, true, jitter(p.card, 1) * 0.18));
+      const pos = trickSpot(p.seat, tableScale);
+      pos.y = 0.03 + i * 0.004;
+      place(p.card, pos, lying(0, true, TRICK_LEAN[p.seat]! + jitter(p.card, 1) * 0.05), tableScale);
     });
   }
 
@@ -120,30 +130,52 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
     });
   }
 
-  // Kitty near the dealer, with the upcard face up on it during the first round.
-  const kittyBase = seatDir(state.dealer).clone().multiplyScalar(2.05).add(seatRight(state.dealer).multiplyScalar(-0.5));
+  // The kitty: a small squared stack beside the dealer. The upcard lies face up toward the dealer's side of the
+  // middle during the first round, upright and enlarged like a played card; turned down, it joins the kitty.
+  // It sits where the dealer's tricks will go (there are none yet while it shows); with everything revealed it
+  // stays out all hand, so it goes on their other side.
+  const kittySide = options.revealAll ? -1.85 : 1.85;
+  const kittyBase = seatDir(state.dealer).clone().multiplyScalar(2.55).add(seatRight(state.dealer).multiplyScalar(kittySide));
   const kitty: Card[] = [...state.kitty];
   const inPlay = (card: Card) =>
     state.hands.some((h) => h.some((c) => cardEquals(c, card))) ||
     out.has(cardKey(card));
   if (state.discarded) kitty.push(state.discarded);
   const upcardLoose = !inPlay(state.upcard) && !(state.discarded && cardEquals(state.discarded, state.upcard));
+  // Once play starts the dealer puts the kitty away (it shrinks to nothing at their edge of the table), unless all is revealed.
+  const away = (state.phase === "play" || state.phase === "done") && !options.revealAll;
+  const awayPos = seatDir(state.dealer).clone().multiplyScalar(4.7).add(seatRight(state.dealer).multiplyScalar(-1.2));
   kitty.forEach((card, i) => {
-    const pos = kittyBase.clone();
+    const pos = (away ? awayPos : kittyBase).clone();
     pos.y = 0.01 + i * 0.006;
-    place(card, pos, lying(SEAT_YAW[state.dealer]!, false, jitter(card, 3) * 0.05));
+    place(card, pos, lying(SEAT_YAW[state.dealer]!, false), away ? 0.001 : KITTY_SCALE);
   });
-  if (upcardLoose) {
+  if (upcardLoose && state.phase === "bid1") {
+    const pos = seatDir(state.dealer).clone().multiplyScalar(0.55 * tableScale);
+    pos.y = 0.03;
+    place(state.upcard, pos, lying(0, true), tableScale);
+  } else if (upcardLoose && away) {
+    place(state.upcard, awayPos.clone().setY(0.04), lying(SEAT_YAW[state.dealer]!, false), 0.001);
+  } else if (upcardLoose) {
     const pos = kittyBase.clone();
     pos.y = 0.01 + kitty.length * 0.006 + 0.004;
-    const faceUp = state.phase === "bid1" || options.revealAll === true;
-    place(state.upcard, pos, lying(SEAT_YAW[state.dealer]!, faceUp, faceUp ? 0 : 0.04));
+    const faceUp = options.revealAll === true;
+    place(state.upcard, pos, faceUp ? lying(0, true) : lying(SEAT_YAW[state.dealer]!, false, 0.06), faceUp ? 1 : KITTY_SCALE);
   }
 
   return out;
 }
 
-type Place = (card: Card, position: THREE.Vector3, quaternion: THREE.Quaternion) => void;
+type Place = (card: Card, position: THREE.Vector3, quaternion: THREE.Quaternion, scale?: number) => void;
+
+/** A slight lean toward whoever played the card, so the trick still reads as four players' cards. */
+const TRICK_LEAN = [0, 0.1, 0, -0.1];
+
+/** Where a seat's card lies in the trick: a cross around the center, spread to fit the cards' size. */
+function trickSpot(seat: Seat, scale: number): THREE.Vector3 {
+  const reach = seat % 2 === 0 ? 0.56 * CARD_H : 1.12 * CARD_W;
+  return seatDir(seat).clone().multiplyScalar(reach * scale);
+}
 
 const DEFAULT_HAND: HandFrame = {
   center: new THREE.Vector3(0, 0.55, 4.05),

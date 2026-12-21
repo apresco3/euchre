@@ -1,12 +1,16 @@
 import { BotClient } from "../ai/client";
-import { cardKey } from "../engine/cards";
-import { type Action, type HandState, type Seat, type Trick, legalActions, teamOf } from "../engine/hand";
+import { cardKey, effectiveSuit } from "../engine/cards";
+import { type Action, type HandState, type Seat, type Trick, ledSuit, legalActions, teamOf } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { mixSeed } from "../engine/rng";
+import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { type Placement, dealOrder, deckPlacement, layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, suitSpan } from "../ui/hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, suitSpan } from "../ui/hud";
+import { playSound } from "../ui/sound";
+import { handSummary } from "../ui/summary";
+import { saveMatch } from "./save";
 
 /** Runs a match: deals, asks you or the bots for each move, and animates the table. */
 
@@ -19,6 +23,10 @@ export interface GameSettings {
   readonly botSamples: number;
   /** Development aid: a bot plays your seat and result panels are skipped. */
   readonly autoplay?: boolean;
+  /** Leave each finished trick in the middle until the player taps. */
+  pauseAfterTrick?: boolean;
+  /** Play the player's last card of a hand for them. */
+  autoPlayLast?: boolean;
 }
 
 /** Hooks for following a live match from outside; they must not block the game. */
@@ -37,6 +45,8 @@ export class GameController {
   private readonly bot = new BotClient();
   /** Set while a new match is requested mid-game, to abandon the current loop. */
   private generation = 0;
+  /** While you are choosing a card: which ones are allowed, and why the others aren't. */
+  private picking: { legal: ReadonlySet<string>; refusal: (string | Node)[]; note: string } | null = null;
 
   constructor(
     private readonly table: Table3D,
@@ -53,20 +63,91 @@ export class GameController {
     return this.match;
   }
 
-  /** Starts a new match, abandoning any in progress. The same seed deals the same cards. */
-  async newMatch(seed = randomSeed()): Promise<void> {
+  /** Whether a match is under way that a new game would throw away. */
+  get inProgress(): boolean {
+    return this.match.winner === null && (this.match.history.length > 0 || this.match.hand.log.length > 0);
+  }
+
+  /** Starts a new match, abandoning any in progress. Passing a match deals the same cards again. */
+  async newMatch(same?: MatchState): Promise<void> {
+    const gen = this.begin(
+      same
+        ? createMatch({ seed: same.seed, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer })
+        : createMatch({ seed: randomSeed() }),
+    );
+    this.save();
+    await this.run(gen, true);
+  }
+
+  /** Picks a saved, unfinished match back up where it stopped. */
+  async resume(saved: MatchState): Promise<void> {
+    // Saved between hands: the result was already seen, so go straight to the next deal.
+    const match = saved.hand.phase === "done" && saved.winner === null ? nextHand(saved) : saved;
+    const gen = this.begin(match);
+    const hand = match.hand;
+    const fresh = hand.log.length === 0;
+    if (!fresh) {
+      this.refreshHud();
+      await this.table.sync(this.layout(hand), { instant: true });
+      // Bids made so far stay up until the first card, as they would have.
+      if (hand.tricks.length === 0 && (hand.trick?.plays.length ?? 0) === 0) {
+        for (const e of hand.log) {
+          if (e.action.type !== "discard" && e.action.type !== "play") this.hud.showBid(e.seat, bidLabel(e.action, e.seat === hand.dealer));
+        }
+      }
+    }
+    await this.run(gen, fresh);
+  }
+
+  /** Clears the table's state for a match that is about to be played. */
+  private begin(match: MatchState): number {
     const gen = ++this.generation;
-    this.match = createMatch({ seed });
+    this.picking = null;
+    this.hud.dismiss();
+    this.hud.clearBids();
+    this.table.setGlow([]);
+    this.table.setInteractive(new Set(), null);
+    this.match = match;
     this.notify(this.events.onMatchStart);
-    await this.run(gen);
+    return gen;
+  }
+
+  private save(): void {
+    if (!this.settings.autoplay) saveMatch(this.match);
+  }
+
+  /** Shows or hides the last finished trick of this hand. */
+  toggleLastTrick(show = !this.hud.lastTrickShown): void {
+    const trick = this.match.hand.tricks.at(-1);
+    if (show && trick) this.hud.showLastTrick(trick);
+    else this.hud.hideLastTrick();
+  }
+
+  /** A click on a card that isn't a playable one: a won trick shows the last trick; a card you may not play says why. */
+  cardClicked(key: string): void {
+    const hand = this.match.hand;
+    if (hand.tricks.some((t) => t.plays.some((p) => cardKey(p.card) === key))) {
+      this.toggleLastTrick();
+      return;
+    }
+    const picking = this.picking;
+    if (picking && !picking.legal.has(key) && hand.hands[HUMAN]!.some((c) => cardKey(c) === key)) {
+      this.table.shake(key);
+      this.hud.flashNote(picking.refusal, picking.note);
+    }
   }
 
   /** Shows a finished match on the table without playing, e.g. one opened from a shared link. */
   show(match: MatchState): void {
     this.generation++;
     this.match = match;
+    this.picking = null;
+    this.hud.dismiss();
     this.hud.clearBids();
+    this.table.setGlow([]);
     this.refreshHud();
+    this.hud.lastTrickButton.hidden = true;
+    this.table.setPeekable(new Set());
     this.table.setInteractive(new Set(), null);
     this.relayout();
   }
@@ -84,9 +165,9 @@ export class GameController {
     return gen === this.generation;
   }
 
-  private async run(gen: number): Promise<void> {
+  private async run(gen: number, deal: boolean): Promise<void> {
     this.hud.setScores(this.match.scores);
-    await this.deal(gen);
+    if (deal) await this.deal(gen);
     while (this.alive(gen)) {
       const hand = this.match.hand;
       this.refreshHud();
@@ -96,9 +177,10 @@ export class GameController {
         await this.finishHand(gen);
         if (!this.alive(gen)) return;
         if (this.match.winner !== null) {
+          this.hud.lastTrickButton.hidden = true;
           const choice = await this.onMatchOver(this.match);
           if (!this.alive(gen)) return;
-          void this.newMatch(choice === "rematch" ? this.match.seed : undefined);
+          void this.newMatch(choice === "rematch" ? this.match : undefined);
           return;
         }
         this.match = nextHand(this.match);
@@ -117,14 +199,36 @@ export class GameController {
     const hand = this.match.hand;
     this.hud.setScores(this.match.scores);
     this.hud.setDealer(hand.dealer);
-    this.hud.setTurn(hand.phase === "done" ? null : hand.turn);
+    this.hud.setTurn(hand.phase === "done" ? null : hand.turn, this.turnTag(hand));
     this.hud.setTrump(hand.trump, hand.maker, hand.alone);
     this.hud.setSittingOut(hand.phase === "bid1" || hand.phase === "bid2" ? null : hand.sittingOut);
+    // Once the upcard is turned face down, a chip keeps saying what it was.
+    const pickedUp = hand.log.some((e) => e.action.type === "orderUp");
+    this.hud.setTurnedDown(hand.phase !== "bid1" && !pickedUp ? hand.upcard : null);
     if (hand.phase === "play" || hand.phase === "done") {
       const tricks = [0, 0];
       for (const t of hand.tricks) tricks[teamOf(t.winner!)]!++;
       this.hud.setTricks(tricks);
     } else this.hud.setTricks(null);
+    this.hud.lastTrickButton.hidden = hand.tricks.length === 0 || this.match.winner !== null;
+    this.table.setPeekable(new Set(hand.tricks.flatMap((t) => t.plays.map((p) => cardKey(p.card)))));
+    if (hand.tricks.length === 0) this.hud.hideLastTrick();
+  }
+
+  /** The words beside your name when it is your move. They say what is expected, never what to do. */
+  private turnTag(hand: HandState): string {
+    if (hand.turn !== HUMAN || this.settings.autoplay) return "";
+    switch (hand.phase) {
+      case "bid1":
+      case "bid2":
+        return "Your bid";
+      case "discard":
+        return "Your discard";
+      case "play":
+        return hand.trick!.plays.length === 0 ? "Your lead" : "Your turn";
+      case "done":
+        return "";
+    }
   }
 
   private layout(hand: HandState, centerTrick: Trick | null = null) {
@@ -139,6 +243,7 @@ export class GameController {
   /** Puts the table and scores back to the current match, e.g. after a review or replay showed other positions. */
   restore(): void {
     this.hud.clearBids();
+    this.hud.hideLastTrick();
     this.refreshHud();
     this.relayout();
   }
@@ -154,6 +259,7 @@ export class GameController {
     all.forEach((card, i) => gather.set(cardKey(card), deckPlacement(hand.dealer, 23 - i)));
     await this.table.sync(gather, { duration: 350 });
     if (!this.alive(gen)) return;
+    playSound("deal");
     const order = dealOrder(hand);
     const delays = new Map([...order].map(([k, i]) => [k, i * 70]));
     await this.table.sync(this.layout(hand), { delays, duration: 380 });
@@ -167,10 +273,10 @@ export class GameController {
         const suits = [...new Set(legal.flatMap((a) => (a.type === "callTrump" ? [a.suit] : [])))];
         return this.hud.askBid({
           round: hand.phase === "bid1" ? 1 : 2,
-          isDealer: hand.dealer === HUMAN,
+          dealer: hand.dealer,
           suits,
           canPass: legal.some((a) => a.type === "pass"),
-          upcardSuit: hand.upcard.suit,
+          upcard: hand.upcard,
         });
       }
       case "discard":
@@ -181,17 +287,24 @@ export class GameController {
     }
   }
 
-  private pickCard(hand: HandState): Promise<Action> {
+  private async pickCard(hand: HandState): Promise<Action> {
     const legal = legalActions(hand);
     const byKey = new Map(legal.flatMap((a) => (a.type === "play" || a.type === "discard" ? [[cardKey(a.card), a] as const] : [])));
-    const handKeys = hand.hands[HUMAN]!.map(cardKey);
-    this.hud.setNote(hand.phase === "discard" ? "Choose a card to discard" : "");
+    const cards = hand.hands[HUMAN]!;
+    if (hand.phase === "play" && cards.length === 1 && this.settings.autoPlayLast) {
+      await sleep(450 * this.table.speed);
+      return legal[0]!;
+    }
+    const note = hand.phase === "discard" ? "Choose a card to discard" : "";
+    this.hud.setNote(note);
     return new Promise((resolve) => {
+      this.picking = { legal: new Set(byKey.keys()), refusal: followNote(hand), note };
       this.table.setInteractive(new Set(byKey.keys()), (key) => {
+        this.picking = null;
         this.table.setInteractive(new Set(), null);
         this.hud.setNote("");
         resolve(byKey.get(key)!);
-      }, handKeys);
+      }, cards.map(cardKey));
     });
   }
 
@@ -207,6 +320,7 @@ export class GameController {
   private async apply(seat: Seat, action: Action, gen: number): Promise<void> {
     const before = this.match.hand;
     this.match = applyMatchAction(this.match, action);
+    this.save();
     const after = this.match.hand;
 
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") {
@@ -214,35 +328,52 @@ export class GameController {
     }
     if (action.type === "play" && before.tricks.length === 0 && before.trick!.plays.length === 0) this.hud.clearBids();
     this.refreshHud();
+    if (action.type === "play" || action.type === "discard") playSound("card");
 
     const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
     if (finishedTrick) {
+      // The trick stays in the middle a moment, its winner's card and name lit, before it goes to their pile.
+      const trick = after.tricks.at(-1)!;
+      const winner = trick.winner!;
       this.hud.setTurn(null);
-      await this.table.sync(this.layout(after, after.tricks.at(-1)!), { duration: 320 });
-      await sleep(1000 * this.table.speed);
+      await this.table.sync(this.layout(after, trick), { duration: 320 });
       if (!this.alive(gen)) return;
+      this.hud.setTurn(winner);
+      this.table.setGlow([cardKey(trick.plays.find((p) => p.seat === winner)!.card)]);
+      if (this.settings.pauseAfterTrick && !this.settings.autoplay) await this.hud.waitForTap("Tap to continue");
+      else await sleep(1100 * this.table.speed);
+      if (!this.alive(gen)) return;
+      this.table.setGlow([]);
+      playSound("collect");
     }
     await this.table.sync(this.layout(after), { duration: finishedTrick ? 520 : 380 });
   }
 
   private async finishHand(gen: number): Promise<void> {
-    const result = this.match.hand.result!;
+    const hand = this.match.hand;
     this.hud.setTurn(null);
-    if (result.kind === "thrownIn") {
-      await this.hud.showPanel("Thrown in", ["Everyone passed. The deal moves on."], [{ id: "next", label: "Next hand", primary: true }]);
-      return;
-    }
-    if (this.match.winner !== null || this.settings.autoplay) return;
+    if (this.settings.autoplay && hand.result!.kind !== "thrownIn") return;
     await sleep(500 * this.table.speed);
     if (!this.alive(gen)) return;
-    const hand = this.match.hand;
-    const makers = TEAM_NAMES[result.makers];
-    const scorers = TEAM_NAMES[result.scoringTeam];
-    const headline =
-      result.scoringTeam !== result.makers ? "Euchred!" : result.points === 4 ? "Loner march!" : result.points === 2 ? "March!" : "Made it";
-    const detail = `${makers} called ${SUIT_NAMES[hand.trump!]} and took ${result.makerTricks} ${result.makerTricks === 1 ? "trick" : "tricks"}.`;
-    await this.hud.showPanel(headline, [detail, `${scorers} +${result.points}`], [{ id: "next", label: "Next hand", primary: true }]);
+    const { headline, lines } = handSummary(hand, this.match.scores);
+    const next = this.match.winner !== null ? "Final result" : "Next hand";
+    await this.hud.showPanel(headline, lines, [{ id: "next", label: next, primary: true }]);
   }
+}
+
+/** Why a card can't be played: the rule, not advice. */
+function followNote(hand: HandState): (string | Node)[] {
+  if (hand.phase !== "play" || hand.trump === null || !hand.trick) return [];
+  const led = ledSuit(hand.trick, hand.trump);
+  if (led === null) return [];
+  const note: (string | Node)[] = ["You must follow suit: ", suitSpan(led), ` ${SUIT_NAMES[led].toLowerCase()}${led === hand.trump ? " (trump)" : ""} led`];
+  const left = hand.hands[HUMAN]!.find((c) => c.suit !== hand.trump && effectiveSuit(c, hand.trump) === hand.trump);
+  const first = hand.trick.plays[0]!.card;
+  const ledLeft = led === hand.trump && first.suit !== hand.trump;
+  // The left bower is the one card whose printed suit isn't the suit it counts as.
+  const bower = ledLeft ? first : led === hand.trump ? left : undefined;
+  if (bower) note.push(" · the ", cardText(bower), " counts as trump");
+  return note;
 }
 
 export function bidLabel(action: Action, isDealer: boolean): (string | Node)[] {

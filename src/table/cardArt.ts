@@ -9,7 +9,13 @@ const RADIUS = 24;
 export const RED = "#c3202f";
 export const BLACK = "#1c1f26";
 export const isRed = (suit: Suit) => suit === "hearts" || suit === "diamonds";
-export const suitColor = (suit: Suit) => (isRed(suit) ? RED : BLACK);
+/** Four-color deck: clubs green and diamonds blue, so suits of one color can't be confused. */
+export const FOUR_COLORS: Record<Suit, string> = { spades: BLACK, hearts: RED, clubs: "#1f7a43", diamonds: "#1d5fb4" };
+let fourColor = false;
+export function setFourColor(on: boolean): void {
+  fourColor = on;
+}
+export const suitColor = (suit: Suit) => (fourColor ? FOUR_COLORS[suit] : isRed(suit) ? RED : BLACK);
 
 /** Traces a suit symbol centered at (x, y) fitting in a `size` box, then fills it. */
 export function drawSuit(ctx: CanvasRenderingContext2D, suit: Suit, x: number, y: number, size: number, color = suitColor(suit)): void {
@@ -91,6 +97,7 @@ const PIPS: Record<"9" | "10", [number, number][]> = {
   ],
 };
 
+const COURT_TINT: Record<string, string> = { [FOUR_COLORS.clubs]: "#e0efe5", [FOUR_COLORS.diamonds]: "#e0e9f6" };
 const FACE_NAMES = { J: "J", Q: "Q", K: "K" } as const;
 
 export function drawCardFace(card: Card): HTMLCanvasElement {
@@ -137,7 +144,7 @@ export function drawCardFace(card: Card): HTMLCanvasElement {
     const w = ART_W - 2 * x;
     const h = ART_H - 2 * y;
     roundedRect(ctx, x, y, w, h, 14);
-    ctx.fillStyle = isRed(card.suit) ? "#f7e4e2" : "#e4e8ef";
+    ctx.fillStyle = COURT_TINT[color] ?? (isRed(card.suit) ? "#f7e4e2" : "#e4e8ef");
     ctx.fill();
     ctx.lineWidth = 4;
     ctx.strokeStyle = color;

@@ -111,6 +111,21 @@ export function sampleDeal(view: PlayerView, rng: () => number): HandState {
 
 /** Randomized backtracking: most-constrained cards first. */
 function assign(pool: Card[], slots: Slot[], trump: Suit | null, rng: () => number): void {
+  if (slots.every((s) => s.voids.size === 0)) {
+    // Nobody has shown a void: any split is possible, so shuffle and deal.
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+    }
+    let next = 0;
+    for (const slot of slots) {
+      while (slot.capacity > 0) {
+        slot.cards.push(pool[next++]!);
+        slot.capacity--;
+      }
+    }
+    return;
+  }
   const fits = (card: Card, slot: Slot) =>
     slot.voids.size === 0 || !slot.voids.has(trump === null ? card.suit : effectiveSuit(card, trump));
   const order = pool
@@ -153,7 +168,7 @@ function biddingHand(deal: HandState, seat: Seat, pickedUp: boolean): Card[] {
   return cards.filter((c) => !cardEquals(c, deal.upcard));
 }
 
-/** How well a deal fits the bids other players made, by the rule-based bidder. */
+/** How well a deal fits the bids other players made, going by how the table bots bid. */
 export function bidWeight(view: PlayerView, deal: HandState): number {
   const rounds = bidRounds(view.bids, view.dealer);
   let weight = 1;

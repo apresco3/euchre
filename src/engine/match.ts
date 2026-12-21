@@ -29,10 +29,16 @@ export interface MatchState {
 export interface NewMatchOptions {
   readonly seed: number;
   readonly rules?: Rules;
+  /** Who deals the first hand. Left out, it is drawn from the seed. */
   readonly firstDealer?: Seat;
 }
 
-export function createMatch({ seed, rules = DEFAULT_RULES, firstDealer = 3 }: NewMatchOptions): MatchState {
+/** The first dealer of a match that doesn't name one: any seat, fixed by the seed. */
+export function firstDealerFor(seed: number): Seat {
+  return (mixSeed(seed >>> 0, 0xdea1e4) & 3) as Seat;
+}
+
+export function createMatch({ seed, rules = DEFAULT_RULES, firstDealer = firstDealerFor(seed) }: NewMatchOptions): MatchState {
   return {
     rules,
     seed: seed >>> 0,

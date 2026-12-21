@@ -73,7 +73,8 @@ export class DoubleDummy {
   private readonly makers: number;
   private readonly sittingOut: number;
   private readonly players: number;
-  private readonly memo = new Map<string, number>();
+  /** Bounds for positions at a trick boundary, keyed by two numbers that pack the four hands and the leader. */
+  private readonly memo = new Map<number, Map<number, number>>();
   /** Search nodes visited, for benchmarking. */
   nodes = 0;
 
@@ -147,10 +148,14 @@ export class DoubleDummy {
     const remaining = popcount(this.hands[leader]!);
     if (remaining === 0) return 0;
     const h = this.hands;
-    const key = `${h[0]},${h[1]},${h[2]},${h[3]},${leader}`;
+    // Each hand is a 24-bit mask, so two hands (and the leader) fit exactly in one number.
+    const keyA = h[0]! + h[1]! * 0x1000000;
+    const keyB = h[2]! + h[3]! * 0x1000000 + leader * 0x1000000000000;
+    let inner = this.memo.get(keyA);
+    if (!inner) this.memo.set(keyA, (inner = new Map()));
     let lo = 0;
     let hi = remaining;
-    const entry = this.memo.get(key);
+    const entry = inner.get(keyB);
     if (entry !== undefined) {
       lo = entry >> 4;
       hi = entry & 15;
@@ -163,7 +168,7 @@ export class DoubleDummy {
     if (v <= a) hi = Math.min(hi, v);
     else if (v >= b) lo = Math.max(lo, v);
     else lo = hi = v;
-    this.memo.set(key, (lo << 4) | hi);
+    inner.set(keyB, (lo << 4) | hi);
     return v;
   }
 

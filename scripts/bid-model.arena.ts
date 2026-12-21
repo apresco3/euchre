@@ -1,0 +1,82 @@
+import { it } from "vitest";
+import { SUITS } from "../src/engine/cards";
+import { type Seat, applyAction, dealHand } from "../src/engine/hand";
+import { deckFor } from "../src/engine/match";
+import { observe } from "../src/engine/view";
+import { BOT_BIDDING, bidPosition, bidStrength } from "../src/ai/heuristic";
+import { chooseAction } from "../src/ai/search";
+import { env, selected } from "./lib";
+
+/**
+ * Fits BOT_BIDDING in src/ai/heuristic.ts: deals random hands, lets the
+ * table's search bots bid them, and for each round and position finds the
+ * hand strength at which a bot is as likely to call as to pass.
+ *
+ *   RUN=bid-model npm run arena
+ *
+ * SEEDS sets the number of deals (default 600), FIRST_SEED the first one.
+ * Copy the printed numbers into BOT_BIDDING when the bots' bidding changes.
+ * The bots themselves use these numbers to guess later bids, so fit, paste
+ * and fit once more to let them settle.
+ */
+
+interface Row {
+  readonly round: 1 | 2;
+  readonly position: number;
+  readonly strength: number;
+  readonly called: boolean;
+  readonly alone: boolean;
+}
+
+/** Maximum-likelihood logistic cut-off and softness by grid search. */
+function fit(rows: readonly { strength: number; yes: boolean }[]): { call: number; soft: number } {
+  let best = { call: 0, soft: 1, ll: -Infinity };
+  for (let call = 3; call <= 9; call += 0.1) {
+    for (let soft = 0.3; soft <= 2; soft += 0.1) {
+      let ll = 0;
+      for (const r of rows) {
+        const p = Math.min(1 - 1e-6, Math.max(1e-6, 1 / (1 + Math.exp(-(r.strength - call) / soft))));
+        ll += Math.log(r.yes ? p : 1 - p);
+      }
+      if (ll > best.ll) best = { call, soft, ll };
+    }
+  }
+  return { call: +best.call.toFixed(1), soft: +best.soft.toFixed(1) };
+}
+
+it.runIf(selected("bid-model"))("fit the bots' bidding cut-offs", () => {
+  const first = Number(env.FIRST_SEED ?? 1);
+  const seeds = Number(env.SEEDS ?? 600);
+  const rows: Row[] = [];
+  for (let seed = first; seed < first + seeds; seed++) {
+    let s = dealHand(deckFor(seed, 77), (seed % 4) as Seat);
+    for (let k = 0; s.phase === "bid1" || s.phase === "bid2"; k++) {
+      const view = observe(s, s.turn);
+      const round = s.phase === "bid1" ? 1 : 2;
+      const suits = round === 1 ? [s.upcard.suit] : SUITS.filter((x) => x !== s.upcard.suit);
+      const strength = Math.max(...suits.map((suit) => bidStrength(view.hand, suit, { seat: s.turn, dealer: s.dealer, upcard: s.upcard, round })));
+      const { action } = chooseAction(view, { samples: 96, seed: seed * 31 + k });
+      const stuck = round === 2 && s.turn === s.dealer && s.rules.stickTheDealer;
+      const alone = (action.type === "orderUp" || action.type === "callTrump") && action.alone;
+      if (!stuck) rows.push({ round, position: bidPosition(s.turn, s.dealer), strength, called: action.type !== "pass", alone });
+      s = applyAction(s, action);
+    }
+  }
+  for (const round of [1, 2] as const) {
+    for (let position = 0; position < 4; position++) {
+      const here = rows.filter((r) => r.round === round && r.position === position);
+      if (here.length < 20) continue;
+      const calls = here.filter((r) => r.called).map((r) => r.strength).sort((a, b) => a - b);
+      const now = (round === 1 ? BOT_BIDDING.round1 : BOT_BIDDING.round2)[position]!;
+      const { call, soft } = fit(here.map((r) => ({ strength: r.strength, yes: r.called })));
+      console.log(
+        `round ${round} position ${position}: ${here.length} bids, ${calls.length} calls; fit { call: ${call}, soft: ${soft}, floor: ${(calls[0] ?? call).toFixed(1)} }` +
+          ` (now call ${now.call}, soft ${now.soft}, floor ${now.floor})`,
+      );
+    }
+  }
+  const calls = rows.filter((r) => r.called);
+  const alone = fit(calls.map((r) => ({ strength: r.strength, yes: r.alone })));
+  const weakest = Math.min(...calls.filter((r) => r.alone).map((r) => r.strength));
+  console.log(`alone: ${calls.filter((r) => r.alone).length} of ${calls.length} calls; fit alone ${alone.call}, aloneSoft ${alone.soft}, weakest ${weakest.toFixed(1)} (now ${BOT_BIDDING.alone}, ${BOT_BIDDING.aloneSoft})`);
+});

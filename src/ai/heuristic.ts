@@ -84,47 +84,120 @@ export function bidStrength(hand: readonly Card[], trump: Suit, ctx: BidContext)
 export const CALL_ROUND_1 = 7;
 export const CALL_ROUND_2 = 6.5;
 export const GO_ALONE = 10.5;
-const SOFTNESS = 0.8;
+
+/** Where a seat bids relative to the dealer: 0 is first to speak (left of the dealer), 3 is the dealer. */
+export const bidPosition = (seat: Seat, dealer: Seat): number => (seat - dealer + 3) % 4;
+
+/**
+ * How the table's search bots bid, summed up as hand-strength cut-offs by
+ * round and position. They call lighter than the plain rule-based player
+ * above (who waits for 7 whatever the seat): the dealer picks up on 5.5,
+ * and in round 2 most hands with anything in a suit get named. Fitted to the bots' own bids by `RUN=bid-model npm run arena`:
+ * `call` is the strength at which a bot is as likely to call as to pass,
+ * `soft` how gradual the switch is, and `floor` the strength under which a
+ * bot practically never calls.
+ */
+export const BOT_BIDDING = {
+  round1: [
+    { call: 7.0, soft: 0.7, floor: 3.9 },
+    { call: 6.0, soft: 0.6, floor: 3.7 },
+    { call: 6.2, soft: 0.4, floor: 4.5 },
+    { call: 5.5, soft: 0.5, floor: 4.0 },
+  ],
+  round2: [
+    { call: 3.8, soft: 1.3, floor: 1.5 },
+    { call: 4.0, soft: 1.2, floor: 2.4 },
+    { call: 4.5, soft: 1.2, floor: 2.5 },
+    // The dealer in round 2 is usually stuck; these apply when stick the dealer is off.
+    { call: 4.5, soft: 1.0, floor: 2.5 },
+  ],
+  alone: 8.2,
+  aloneSoft: 0.6,
+} as const;
 
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
 /** Round-2 suits this seat may name. */
 const round2Suits = (upcard: Card) => SUITS.filter((s) => s !== upcard.suit);
 
+const cutoffs = (ctx: BidContext) => (ctx.round === 1 ? BOT_BIDDING.round1 : BOT_BIDDING.round2)[bidPosition(ctx.seat, ctx.dealer)]!;
+
 /**
- * How likely the rule-based player would be to make this bid with this hand.
+ * How likely a table bot would be to make this bid with this hand.
  * Used to weight sampled hidden hands: a hand that would have ordered up is
  * an unlikely fit for a player who passed.
  */
 export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: BidContext & { stuck: boolean }): number {
   const { action } = entry;
-  const call = (s: number, threshold: number) => sigmoid((s - threshold) / SOFTNESS);
+  const { call: threshold, soft } = cutoffs(ctx);
+  const call = (s: number) => sigmoid((s - threshold) / soft);
   const aloneFactor = (s: number, alone: boolean) => {
-    const p = sigmoid((s - GO_ALONE) / SOFTNESS);
+    const p = sigmoid((s - BOT_BIDDING.alone) / BOT_BIDDING.aloneSoft);
     return alone ? p : 1 - p;
   };
 
   if (ctx.round === 1) {
     const s = bidStrength(hand, ctx.upcard.suit, ctx);
-    if (action.type === "pass") return 1 - call(s, CALL_ROUND_1);
-    if (action.type === "orderUp") return call(s, CALL_ROUND_1) * aloneFactor(s, action.alone);
+    if (action.type === "pass") return 1 - call(s);
+    if (action.type === "orderUp") return call(s) * aloneFactor(s, action.alone);
     return 1;
   }
 
   const strengths = round2Suits(ctx.upcard).map((suit) => ({ suit, s: bidStrength(hand, suit, ctx) }));
   if (action.type === "pass") {
-    return strengths.reduce((p, { s }) => p * (1 - call(s, CALL_ROUND_2)), 1);
+    // A bot passes when even its best suit isn't worth a call.
+    return 1 - call(Math.max(...strengths.map((x) => x.s)));
   }
   if (action.type === "callTrump") {
     const s = strengths.find((x) => x.suit === action.suit)!.s;
-    if (ctx.stuck) {
-      const total = strengths.reduce((sum, x) => sum + Math.exp(x.s / SOFTNESS), 0);
-      return (Math.exp(s / SOFTNESS) / total) * aloneFactor(s, action.alone);
-    }
-    return call(s, CALL_ROUND_2) * aloneFactor(s, action.alone);
+    // Of the suits it could name, a bot nearly always names its strongest.
+    const total = strengths.reduce((sum, x) => sum + Math.exp(x.s / SUIT_SOFTNESS), 0);
+    const suitShare = Math.exp(s / SUIT_SOFTNESS) / total;
+    return (ctx.stuck ? 1 : call(s)) * suitShare * aloneFactor(s, action.alone);
   }
   return 1;
 }
+
+const SUIT_SOFTNESS = 0.8;
+
+/**
+ * True when the hand is so far from a call that a table bot passes without
+ * thinking: lets playouts skip a search for the many hopeless hands.
+ */
+export function quickPass(view: PlayerView): boolean {
+  const { hand, seat, dealer, upcard } = view;
+  if (view.phase === "bid1") {
+    const ctx = { seat, dealer, upcard, round: 1 } as const;
+    return bidStrength(hand, upcard.suit, ctx) < cutoffs(ctx).floor;
+  }
+  if (view.phase !== "bid2" || (view.rules.stickTheDealer && seat === dealer)) return false;
+  const ctx = { seat, dealer, upcard, round: 2 } as const;
+  return round2Suits(upcard).every((suit) => bidStrength(hand, suit, ctx) < cutoffs(ctx).floor);
+}
+
+/**
+ * Bids a table bot could plausibly make with this hand: lets playouts score
+ * only those. Leaves out going alone on hands far too weak for it and, in
+ * round 2, suits well behind the hand's best.
+ */
+export function plausibleBid(view: PlayerView): (action: Action) => boolean {
+  const { hand, seat, dealer, upcard } = view;
+  const round = view.phase === "bid1" ? 1 : 2;
+  const ctx = { seat, dealer, upcard, round } as const;
+  const strength = new Map<Suit, number>();
+  for (const suit of round === 1 ? [upcard.suit] : round2Suits(upcard)) strength.set(suit, bidStrength(hand, suit, ctx));
+  const top = Math.max(...strength.values());
+  return (action) => {
+    if (action.type !== "orderUp" && action.type !== "callTrump") return true;
+    const s = strength.get(action.type === "orderUp" ? upcard.suit : action.suit)!;
+    if (action.alone && s < ALONE_FLOOR) return false;
+    return s >= top - SUIT_WINDOW;
+  };
+}
+/** No bot went alone below this strength in the fitting data. */
+const ALONE_FLOOR = 5.7;
+/** Bots named a suit this far behind their strongest only a handful of times. */
+const SUIT_WINDOW = 1.5;
 
 /** Comparable power of a card when nothing in particular is led: trump high, then rank. */
 function looseStrength(card: Card, trump: Suit): number {
@@ -136,12 +209,26 @@ const lowest = (cards: Card[], trump: Suit) =>
 
 /** The rule-based player's choice for the seat to move. */
 export function heuristicAction(view: PlayerView): Action {
+  return ruleAction(view, CALL_ROUND_1, CALL_ROUND_2, GO_ALONE);
+}
+
+/**
+ * A fast guess at a table bot's move: the rule-based player, but bidding at
+ * the bots' own cut-offs. The search uses it to fill in bids still to come.
+ */
+export function botLikeAction(view: PlayerView): Action {
+  if (view.phase !== "bid1" && view.phase !== "bid2") return heuristicAction(view);
+  const position = bidPosition(view.seat, view.dealer);
+  return ruleAction(view, BOT_BIDDING.round1[position]!.call, BOT_BIDDING.round2[position]!.call, BOT_BIDDING.alone);
+}
+
+function ruleAction(view: PlayerView, callRound1: number, callRound2: number, goAlone: number): Action {
   const { hand, seat, dealer, upcard } = view;
   switch (view.phase) {
     case "bid1": {
       const s = bidStrength(hand, upcard.suit, { seat, dealer, upcard, round: 1 });
-      if (s < CALL_ROUND_1) return { type: "pass" };
-      return { type: "orderUp", alone: s >= GO_ALONE };
+      if (s < callRound1) return { type: "pass" };
+      return { type: "orderUp", alone: s >= goAlone };
     }
     case "bid2": {
       let best: { suit: Suit; s: number } | null = null;
@@ -150,8 +237,8 @@ export function heuristicAction(view: PlayerView): Action {
         if (best === null || s > best.s) best = { suit, s };
       }
       const stuck = view.rules.stickTheDealer && seat === dealer;
-      if (best!.s < CALL_ROUND_2 && !stuck) return { type: "pass" };
-      return { type: "callTrump", suit: best!.suit, alone: best!.s >= GO_ALONE };
+      if (best!.s < callRound2 && !stuck) return { type: "pass" };
+      return { type: "callTrump", suit: best!.suit, alone: best!.s >= goAlone };
     }
     case "discard":
       return { type: "discard", card: bestDiscard(hand, view.trump!) };

@@ -1,39 +1,32 @@
-import type { HandState, Seat } from "../engine/hand";
-import type { MatchState } from "../engine/match";
-import { type AnalysisOptions, type HandReview, analyzeHand } from "./analyze";
+import type { Action, HandState } from "../engine/hand";
+import { type AnalysisOptions, type DecisionReview, reviewDecision } from "./analyze";
 
-/** One finished hand to review. Jobs are handled one at a time, in the order they arrive. */
+/** One decision to review: the hand just before it and what was done. */
 export interface AnalysisRequest {
-  readonly type: "hand";
+  readonly type: "decision";
   readonly id: number;
-  readonly match: Pick<MatchState, "seed" | "rules">;
-  readonly handNumber: number;
-  readonly finished: HandState;
-  readonly seat: Seat;
+  readonly before: HandState;
+  readonly chosen: Action;
+  /** Index of the action in the hand's log. */
+  readonly step: number;
   readonly options: AnalysisOptions;
+  readonly seed: number;
 }
 
 export type AnalysisMessage =
-  /** One more of the job's decisions has been reviewed. */
-  | { readonly type: "progress"; readonly id: number }
-  | { readonly type: "hand"; readonly id: number; readonly review: HandReview }
+  | { readonly type: "decision"; readonly id: number; readonly review: DecisionReview }
   | { readonly type: "error"; readonly id: number; readonly error: string };
 
-/** Reviews hands off the main thread, as they finish and after the match. */
+/** Reviews decisions off the main thread. The page runs several of these side by side. */
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<AnalysisRequest>) => void) | null;
   postMessage(message: AnalysisMessage): void;
 };
 
-// Each job runs to completion inside its message handler, so the worker's own
-// message queue keeps the jobs in order.
 scope.onmessage = ({ data }) => {
   const { id } = data;
   try {
-    const review = analyzeHand(data.match, data.handNumber, data.finished, data.seat, data.options, () =>
-      scope.postMessage({ type: "progress", id }),
-    );
-    scope.postMessage({ type: "hand", id, review });
+    scope.postMessage({ type: "decision", id, review: reviewDecision(data.before, data.chosen, data.step, data.options, data.seed) });
   } catch (error) {
     scope.postMessage({ type: "error", id, error: error instanceof Error ? error.message : String(error) });
   }

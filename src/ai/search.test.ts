@@ -4,7 +4,8 @@ import { deckFor } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
-import { chooseAction, evaluateActions } from "./search";
+import { parseCard } from "../engine/cards";
+import { type ActionValue, BOT_LEVELS, CALL_MARGIN, chooseAction, evaluateActions, pickIndex } from "./search";
 
 const opts = { samples: 48, seed: 9 };
 
@@ -42,5 +43,37 @@ describe("search bot", () => {
       expect(values.map((v) => v.action)).toEqual(legalActions(s));
       for (const v of values) expect(Math.abs(v.value)).toBeLessThanOrEqual(4);
     }
+  });
+
+  it("passes unless calling beats it by the call margin", () => {
+    const s = dealHand(deckFor(4, 1), 2);
+    const view = observe(s, s.turn);
+    const bids = (edge: number): ActionValue[] => [
+      { action: { type: "pass" }, value: 0 },
+      { action: { type: "orderUp", alone: false }, value: edge },
+      { action: { type: "orderUp", alone: true }, value: edge - 1 },
+    ];
+    expect(pickIndex(bids(CALL_MARGIN - 0.05), view)).toBe(0);
+    expect(pickIndex(bids(CALL_MARGIN + 0.05), view)).toBe(1);
+    expect(pickIndex(bids(0.05), view, BOT_LEVELS.casual)).toBe(1);
+  });
+
+  it("gives up the cheapest card when several are worth the same", () => {
+    let s = handWith({
+      dealer: 0,
+      hands: ["AS 9C KC 9D AD", "JH JD AH KH QH", "KS QS JS 10S 9S", "AC QC JC 10C 10D"],
+      upcard: "9H",
+      kitty: "10H KD QD",
+    });
+    s = applyAction(s, { type: "orderUp", alone: false });
+    s = applyAction(s, { type: "discard", card: parseCard("9H") });
+    // West leads the right bower; South, last to play, has no trump and can throw anything.
+    s = applyAction(s, { type: "play", card: parseCard("JH") });
+    s = applyAction(s, { type: "play", card: parseCard("9S") });
+    s = applyAction(s, { type: "play", card: parseCard("10D") });
+    const view = observe(s, 0);
+    const values: ActionValue[] = legalActions(s).map((action) => ({ action, value: -1 }));
+    const picked = values[pickIndex(values, view)]!.action;
+    expect(picked.type === "play" && picked.card.rank).toBe("9");
   });
 });

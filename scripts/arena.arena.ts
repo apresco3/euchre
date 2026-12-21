@@ -1,63 +1,28 @@
 import { it } from "vitest";
-import { type Action, type HandState, legalActions, teamOf } from "../src/engine/hand";
-import { applyMatchAction, createMatch, nextHand } from "../src/engine/match";
-import { createRng, mixSeed } from "../src/engine/rng";
-import { observe } from "../src/engine/view";
-import { heuristicAction } from "../src/ai/heuristic";
-import { chooseAction } from "../src/ai/search";
-
-type Bot = { name: string; act: (hand: HandState, salt: number) => Action };
-
-const randomBot: Bot = {
-  name: "random",
-  act: (hand, salt) => {
-    const legal = legalActions(hand);
-    return legal[Math.floor(createRng(salt)() * legal.length)]!;
-  },
-};
-const heuristicBot: Bot = { name: "rules", act: (hand) => heuristicAction(observe(hand, hand.turn)) };
-const searchBot = (samples: number): Bot => ({
-  name: `search${samples}`,
-  act: (hand, salt) => chooseAction(observe(hand, hand.turn), { samples, seed: salt }).action,
-});
+import { type Bot, arena, env, legacyBot, selected, randomBot, report, rulesBot, searchBot } from "./lib";
 
 /**
- * Plays duplicate-style pairs: each seed is played twice with the teams
- * swapped, so luck of the cards cancels out.
+ * Bot-vs-bot duplicate matches. `npm run arena` runs the default set;
+ * ARENA=name picks one matchup, SEEDS and FIRST_SEED size and shard it.
  */
-function arena(a: Bot, b: Bot, seeds: number) {
-  let winsA = 0;
-  let pointsA = 0;
-  let hands = 0;
-  const start = performance.now();
-  for (let seed = 1; seed <= seeds; seed++) {
-    for (const aTeam of [0, 1] as const) {
-      let match = createMatch({ seed });
-      let salt = 0;
-      while (true) {
-        if (match.hand.phase === "done") {
-          hands++;
-          const r = match.hand.result!;
-          if (r.kind === "played") pointsA += r.scoringTeam === aTeam ? r.points : -r.points;
-          if (match.winner !== null) break;
-          match = nextHand(match);
-          continue;
-        }
-        const bot = teamOf(match.hand.turn) === aTeam ? a : b;
-        match = applyMatchAction(match, bot.act(match.hand, mixSeed(seed * 2 + aTeam, salt++)));
-      }
-      if (match.winner === aTeam) winsA++;
-    }
-  }
-  const games = seeds * 2;
-  console.log(
-    `${a.name} vs ${b.name}: won ${winsA}/${games} (${((100 * winsA) / games).toFixed(0)}%),` +
-      ` ${(pointsA / hands).toFixed(2)} points per hand, ${((performance.now() - start) / 1000).toFixed(1)}s`,
-  );
-}
+const matchups: Record<string, () => [Bot, Bot, number]> = {
+  rules: () => [rulesBot, randomBot, 100],
+  search: () => [searchBot(32), rulesBot, 50],
+  deals: () => [searchBot(96), searchBot(32), 30],
+  // The current bot against the bot before tie-breaking and the call margin.
+  legacy: () => [searchBot(96), legacyBot(96), 40],
+  tiebreak: () => [searchBot(96, { callMargin: 0 }, "ties-only96"), legacyBot(96), 40],
+  later: () => [searchBot(96), searchBot(96, { laterBids: "rules" }, "rules-later96"), 40],
+  alone: () => [searchBot(96, { aloneMargin: 0.2 }, "alone-margin96"), searchBot(96), 40],
+  margin0: () => [searchBot(96, { callMargin: 0 }, "margin0-96"), searchBot(96, { callMargin: 0.25 }, "margin25-96"), 40],
+  margin5: () => [searchBot(96, { callMargin: 0.5 }, "margin50-96"), searchBot(96, { callMargin: 0.25 }, "margin25-96"), 40],
+  margin: () => [searchBot(96), searchBot(96, { callMargin: 0 }, "no-margin96"), 40],
+};
 
-it("arena", () => {
-  arena(heuristicBot, randomBot, 100);
-  arena(searchBot(32), heuristicBot, 50);
-  arena(searchBot(96), searchBot(32), 30);
+it.runIf(selected("bots", true))("arena", () => {
+  const names = env.ARENA ? env.ARENA.split(",") : ["rules", "search", "deals", "legacy"];
+  for (const name of names) {
+    const [a, b, seeds] = matchups[name]!();
+    console.log(report(a, b, arena(a, b, Number(env.SEEDS ?? seeds), Number(env.FIRST_SEED ?? 1))));
+  }
 });
