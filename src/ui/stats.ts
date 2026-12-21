@@ -1,10 +1,12 @@
 import { type HistoryEntry, type Totals, totals } from "../game/history";
 import { type Hud, choosePanel, el } from "./hud";
 import { LEVEL_LABELS } from "./settings";
+import { type Progress, START_RATING, loadPractice, overall, solvedCount } from "../puzzles/store";
+import { CATEGORIES, CATEGORY_LABELS } from "../puzzles/types";
 
 /** The Stats screen: totals over your finished games, the accuracy trend, and the games themselves. */
 
-export type StatsChoice = { type: "close" } | { type: "clear" } | { type: "replay" | "review"; entry: HistoryEntry };
+export type StatsChoice = { type: "close" } | { type: "clear" } | { type: "practice" } | { type: "replay" | "review"; entry: HistoryEntry };
 
 const percent = (part: number, whole: number) => (whole === 0 ? "–" : `${Math.round((100 * part) / whole)}%`);
 const oneDecimal = (n: number) => n.toFixed(1);
@@ -92,17 +94,58 @@ function gameRow(entry: HistoryEntry, index: number): HTMLLIElement {
   return row;
 }
 
+/**
+ * How Practice is going: the rating, puzzles solved, the best streak, and for each kind of decision the
+ * share of puzzles solved at the first move.
+ */
+function practiceBlock(progress: Progress): HTMLDivElement {
+  const box = el("div", "practice-stats");
+  const sum = overall(progress);
+  const head = el("div", "practice-stats-head");
+  const figures = el("span", "practice-stats-figures");
+  if (sum.tried === 0) figures.append("Puzzles from bot games and from your own mistakes. None tried yet.");
+  else {
+    const rating = el("strong", "", String(Math.round(progress.rating)));
+    rating.title = `Starts at ${START_RATING}; goes up when the first move is the best one, by more on harder puzzles`;
+    figures.append("Rating ", rating, ` · ${solvedCount(progress)} solved · ${percent(sum.solved, sum.tried)} at the first move · best streak ${progress.bestStreak}`);
+  }
+  const go = el("button", "chip chip-btn", sum.tried === 0 ? "Start practice" : "Practice");
+  go.type = "button";
+  go.addEventListener("click", () => choosePanel(go, "practice"));
+  head.append(figures, go);
+  box.append(head);
+  if (sum.tried > 0) {
+    const list = el("ul", "practice-cats");
+    list.setAttribute("aria-label", "Puzzles solved at the first move, by kind");
+    for (const c of CATEGORIES) {
+      const t = progress.cats[c];
+      const row = el("li", "practice-cat");
+      const bar = el("span", "practice-cat-bar");
+      bar.setAttribute("aria-hidden", "true");
+      const fill = el("span", "practice-cat-fill");
+      fill.style.width = t.tried ? `${(100 * t.solved) / t.tried}%` : "0";
+      bar.append(fill);
+      row.append(el("span", "practice-cat-name", CATEGORY_LABELS[c]), bar, el("span", "practice-cat-value", t.tried ? `${percent(t.solved, t.tried)} · ${t.solved} of ${t.tried}` : "–"));
+      list.append(row);
+    }
+    box.append(list);
+  }
+  return box;
+}
+
 /** Shows the stats and resolves with what was asked for: close, clear the history, or open one of the games. */
 export async function openStats(hud: Hud, entries: readonly HistoryEntry[]): Promise<StatsChoice> {
   const body = el("div", "sheet stats-sheet");
   const scroll = el("div", "sheet-scroll");
   if (entries.length === 0) {
     scroll.append(el("p", "sheet-empty", "No finished games yet. Play one to the end and it is kept here, with its replay and review."));
+    scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
   } else {
     const sum = totals(entries);
     scroll.append(tiles(sum));
     const chart = trendChart(sum.trend);
     if (chart) scroll.append(chart);
+    scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
     const list = el("ol", "game-list");
     list.setAttribute("aria-label", "Past games, newest first");
     entries.forEach((entry, i) => list.append(gameRow(entry, i)));
@@ -114,5 +157,5 @@ export async function openStats(hud: Hud, entries: readonly HistoryEntry[]): Pro
   const [kind, index] = choice.split(":");
   const entry = entries[Number(index)];
   if ((kind === "replay" || kind === "review") && entry) return { type: kind, entry };
-  return { type: choice === "clear" ? "clear" : "close" };
+  return { type: choice === "clear" ? "clear" : choice === "practice" ? "practice" : "close" };
 }

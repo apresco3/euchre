@@ -1,15 +1,15 @@
-import * as THREE from "three";
 import "./review.css";
 import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview } from "../analysis/analyze";
 import { insightFor, reasonsFor } from "../analysis/reasons";
 import { observe } from "../engine/view";
-import { type Card, cardEquals, cardKey } from "../engine/cards";
-import { type Action, type HandState, type Seat, type Trick, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
-import { type Placement, layoutTable, seatDir, sortHand } from "../table/layout";
+import { type Card, cardKey } from "../engine/cards";
+import { type Action, type HandState, type Seat, actionEquals, teamOf } from "../engine/hand";
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
-import { bidLabel, followNote } from "../game/controller";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, getUiScale, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { SpotTable, clearKitty, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
+
+export { clearKitty };
 
 /**
  * The post-game review: a summary of the game (accuracy, key moments, hand by
@@ -164,7 +164,7 @@ function reword(text: string, seat: Seat): string {
   return playerIsYou() && out.startsWith("You ") ? out.replace(" and hasn't ", " and haven't ") : out;
 }
 
-function situation(d: DecisionReview): string {
+export function situation(d: DecisionReview): string {
   const s = d.before;
   switch (s.phase) {
     case "bid1":
@@ -189,7 +189,7 @@ function handSummary(hand: HandReview): string {
   return `${makers} called ${SUIT_NAMES[hand.end.trump!]}${r.alone ? " alone" : ""}: ${outcome}`;
 }
 
-const signed = (v: number) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
+export const signed = (v: number) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
 const points = (v: number) => (Math.abs(v) < 0.005 ? "0" : v.toFixed(2));
 const isBidding = (d: DecisionReview) => d.before.phase !== "play";
 
@@ -353,56 +353,6 @@ interface Retry {
   tries: number;
   /** Per spot: whether the first move tried was the best (null until one is tried). */
   readonly firstTry: (boolean | null)[];
-  /** Goes up each time the table asks again, so an answer to an earlier asking is dropped. */
-  token: number;
-  /** What the table shows: the position, and a trick just completed that stays in the middle. */
-  shown: HandState;
-  center: Trick | null;
-}
-
-/** How a move tried again compares with the best one, from the review's values. */
-interface Verdict {
-  readonly grade: Grade | null;
-  /** Expected points below the best move; null when the review has no value for the move. */
-  readonly gap: number | null;
-  readonly value: number | null;
-  readonly isBest: boolean;
-  readonly same: boolean;
-}
-
-const DISCARD_NOTE = "Choose a card to discard";
-
-const SEAT_YAW = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
-
-/**
- * With hands face up the table is fuller than in play: the dealer's fan is
- * spread wide and the next player's won tricks lie just past its end, right
- * where the kitty and a turned-down upcard would go. This moves those (the
- * cards in no hand and no trick) to a clear spot in front of the dealer's
- * fan, the upcard face up and a little smaller than a hand card.
- */
-export function clearKitty(layout: Map<string, Placement>, s: HandState, upcardFaceUp: boolean): Map<string, Placement> {
-  const held = (card: Card) => s.hands.some((h) => h.some((c) => cardEquals(c, card)));
-  const played = (card: Card) => [...s.tricks, ...(s.trick ? [s.trick] : [])].some((t) => t.plays.some((p) => cardEquals(p.card, card)));
-  const dir = seatDir(s.dealer);
-  const right = dir.clone().negate().cross(new THREE.Vector3(0, 1, 0));
-  // In front of the fan and inside its end: short of the next player's tricks, the trick in the middle and,
-  // on a phone, the dealer's name tag beside their cards.
-  const spot = dir.clone().multiplyScalar(2.1).add(right.multiplyScalar(-1.15));
-  const stack = [...s.kitty, ...(s.discarded ? [s.discarded] : [])].filter((c) => !cardEquals(c, s.upcard));
-  stack.forEach((card, i) => {
-    const at = layout.get(cardKey(card));
-    // Put away once play starts (unless every hand is shown): leave it there.
-    if (!at || (at.scale ?? 1) < 0.1) return;
-    layout.set(cardKey(card), { ...at, position: spot.clone().setY(0.01 + i * 0.006) });
-  });
-  const loose = !held(s.upcard) && !played(s.upcard) && s.phase !== "bid1" && !(s.discarded && cardEquals(s.discarded, s.upcard) && !upcardFaceUp);
-  const at = layout.get(cardKey(s.upcard));
-  if (loose && at && upcardFaceUp) {
-    const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-    layout.set(cardKey(s.upcard), { position: spot.clone().setY(0.01 + stack.length * 0.006 + 0.004), quaternion, scale: 0.8 });
-  }
-  return layout;
 }
 
 export class ReviewView {
@@ -424,6 +374,10 @@ export class ReviewView {
   private readonly own: OwnMove[] = [];
   /** The retry under way, if any: it owns the table and the panel until it is left. */
   private retry: Retry | null = null;
+  /** The position the table last showed, kept for a seat that has no moves listed yet. */
+  private onTable: HandState | null = null;
+  /** The table and the bid prompt while a spot is being retried. */
+  private readonly spot: SpotTable;
   private readonly retryView = el("section", "review-retry");
   /** A fuller version of the review that arrived during a retry; swapped in when the retry is left. */
   private deferred: { review: GameReview; failed: boolean } | null = null;
@@ -480,6 +434,7 @@ export class ReviewView {
   ) {
     // A review opened early is followed by fuller versions; start from the latest to have come in.
     this.review = latestReview(review);
+    this.spot = new SpotTable(table, hud, human);
     this.extras = extras(this.review);
     const ui = options.ui;
     this.seat = ui?.seat ?? human;
@@ -585,6 +540,8 @@ export class ReviewView {
     if (seatChanged || !current || !now) {
       // Another seat's moves, or the first of them to arrive: the table changes too.
       this.go(this.index);
+      // A seat whose moves aren't in yet: the position stays, with that seat's hand now face up.
+      if (!now && this.onTable) void this.table.sync(this.layout(this.onTable), { duration: 300 });
     } else {
       this.mark(now.row);
       // Only a move whose review changed is drawn again; the table is as it was.
@@ -1167,7 +1124,9 @@ export class ReviewView {
     b.setAttribute("aria-label", "Show all hands");
     b.title = this.showAll
       ? `Every hand is face up. Moves are still judged only on what ${subj(this.seat)} could see. (H)`
-      : `The table shows only what ${subj(this.seat)} could see. Click to turn every hand face up. (H)`;
+      : this.seat === this.human
+        ? `The table shows only what ${subj(this.seat)} could see. Click to turn every hand face up. (H)`
+        : `The table shows ${poss(this.seat)} hand beside ${poss(this.human)} own; the moves are judged on ${poss(this.seat)} cards alone. Click to turn every hand face up. (H)`;
   }
 
   private watch(): void {
@@ -1210,12 +1169,12 @@ export class ReviewView {
     if (bot) this.detail.append(bot);
 
     if (d.grade !== "forced") {
-      this.detail.append(this.optionsBox(d));
+      this.detail.append(optionsBox(d, { title: this.optionsTitle(), chosenTag: isYou(d.seat) ? "you" : "played" }));
       this.detail.append(this.actual(hand));
     }
 
     {
-      const texts = this.facts(d);
+      const texts = factsOf(d, this.human);
       if (texts.length > 0) {
         const ul = el("ul", "detail-reasons");
         for (const t of texts) ul.append(el("li", "", t));
@@ -1223,72 +1182,10 @@ export class ReviewView {
       }
     }
 
-    this.detail.append(this.context(d));
+    this.detail.append(contextBox(d));
 
     this.detail.scrollTop = 0;
     this.movesView.scrollTop = 0;
-  }
-
-  /** Every option at a decision with its expected points and odds, the recommended one first. `tried` marks a move from a retry. */
-  private optionsBox(d: DecisionReview, retry = false, tried: Action | null = null): HTMLElement {
-    {
-      const options = el("div", "options");
-      const title = el("div", "options-title");
-      title.append(...this.optionsTitle());
-      options.append(title);
-      // The recommended move leads, then the rest from the highest down. Options
-      // within the tie margin of the top count as equally good and say so, so a
-      // row a hair above the recommended one doesn't read as a contradiction.
-      const rank = (v: (typeof d.values)[number]) => (actionEquals(v.action, d.best) ? 2 : actionEquals(v.action, d.chosen) ? 1 : 0);
-      const sorted = [...d.values].sort((a, b) => Number(rank(b) === 2) - Number(rank(a) === 2) || b.value - a.value || rank(b) - rank(a));
-      const max = Math.max(...sorted.map((v) => Math.abs(v.value)), 0.5);
-      const top = Math.max(...sorted.map((v) => v.value));
-      const rows = el("ul", "option-list");
-      for (const v of sorted) {
-        const isChosen = actionEquals(v.action, d.chosen);
-        const isBest = actionEquals(v.action, d.best);
-        const row = el("li", "option-row");
-        if (isChosen) row.classList.add("chosen");
-        const name = el("span", "option-name");
-        name.append(...actionLabel(v.action, d.before));
-        if (isChosen) name.append(el("span", "option-tag yours", retry ? "in the game" : isYou(d.seat) ? "you" : "played"));
-        if (tried && actionEquals(v.action, tried) && !isChosen) name.append(el("span", "option-tag yours", "retry"));
-        if (isBest) name.append(el("span", "option-tag best", "best"));
-        else if (top - v.value < THRESHOLDS.best || v.value >= d.bestValue) {
-          const tag = el("span", "option-tag level", "as good");
-          tag.title = "Within the margin of error of the best move";
-          name.append(tag);
-        }
-        const bar = el("span", "option-bar");
-        bar.setAttribute("aria-hidden", "true");
-        const fill = el("span", `option-fill ${v.value < 0 ? "negative" : ""}`);
-        fill.style.width = `${(Math.abs(v.value) / max) * 50}%`;
-        bar.append(fill);
-        const value = el("span", "option-value", signed(v.value));
-        value.title = `About ${signed(v.value)} points for ${poss(d.seat)} team this hand, on average`;
-        row.append(name, bar, value);
-        row.append(...oddsLines(v, teamOf(d.seat)));
-        rows.append(row);
-      }
-      options.append(rows);
-      const deals = num(d.deals);
-      if (deals !== null && deals > 0) {
-        options.append(el("p", "options-note", `Averaged over ${deals} ways the unseen cards could lie, given the bidding and the cards played.`));
-      }
-      // What the tints on the cards in the hand mean (see renderTable).
-      if (d.best.type === "play" || d.best.type === "discard") {
-        const key = el("p", "options-note options-key");
-        const swatch = (color: string) => {
-          const dot = el("span", "key-swatch");
-          dot.style.background = color;
-          return dot;
-        };
-        key.append("On the table: ", swatch("#2f8f2f"), " the best card");
-        if (PROBLEMS.has(d.grade) && !retry) key.append(" · ", swatch(GRADE_COLORS[d.grade]), ` the card ${subj(d.seat)} played`);
-        options.append(key);
-      }
-      return options;
-    }
   }
 
   /** What the table's bot would have done at each decision, once asked: the move, or null if it couldn't be worked out. */
@@ -1362,21 +1259,6 @@ export class ReviewView {
     return `${made}: ${TEAM_NAMES[r.scoringTeam]} +${r.points}`;
   }
 
-  /** Whose game it is, for the analysis' texts: null when it is the reader's own. */
-  private nameOf(seat: Seat): string | null {
-    return isYou(seat) ? null : SEAT_NAMES[seat]!;
-  }
-
-  /** What the player knew that bears on the move, worded for whoever is reading. */
-  private facts(d: DecisionReview): string[] {
-    try {
-      return reasonsFor(observe(d.before, d.seat), d.chosen, d.best, d.values, this.nameOf(d.seat)).map((r) => reword(r, d.seat));
-    } catch {
-      // Stored facts are worded for the reader ("you"), which is only right for the player's own moves.
-      return d.seat === this.human ? (d.reasons ?? []).filter((r) => typeof r === "string" && r.trim() !== "") : [];
-    }
-  }
-
   /** One or two sentences on what the grade means for this move. */
   private explain(d: DecisionReview): HTMLParagraphElement {
     const p = el("p", "detail-explain");
@@ -1415,7 +1297,7 @@ export class ReviewView {
     if (raw - d.loss > 0.05) p.append(` The numbers below differ by ${raw.toFixed(2)}; part of that is treated as noise in the estimate.`);
     let insight: string | null = null;
     try {
-      insight = insightFor(observe(d.before, d.seat), d.chosen, d.best, d.values, this.nameOf(d.seat));
+      insight = insightFor(observe(d.before, d.seat), d.chosen, d.best, d.values, nameOf(d.seat));
       if (insight) insight = reword(insight, d.seat);
     } catch {
       // An older review may lack what this needs; the numbers still stand.
@@ -1423,82 +1305,6 @@ export class ReviewView {
     if (insight) p.append(" ", el("span", "detail-insight", insight));
     return p;
   }
-
-  /** What the player knew: the bidding so far, the upcard, trump, and the cards already played. */
-  private context(d: DecisionReview): HTMLElement {
-    const s = d.before;
-    const box = el("div", "detail-context");
-    const line = (label: string, content: (string | Node)[]) => {
-      const row = el("div", "ctx-row");
-      const body = el("span", "ctx-body");
-      body.append(...content);
-      row.append(el("span", "ctx-label", label), body);
-      box.append(row);
-    };
-    const seatName = (seat: Seat) => SEAT_NAMES[seat]!;
-
-    // The upcard: still up, turned down, or in the dealer's hand.
-    const orderedBy = s.log.find((e) => e.action.type === "orderUp");
-    const pickedUp = orderedBy !== undefined && s.sittingOut !== s.dealer;
-    const up: (string | Node)[] = [...cardLabel(s.upcard)];
-    if (s.phase === "bid1") up.push(` turned up · ${seatName(s.dealer)} ${verb(s.dealer, "deal", "deals")}`);
-    else if (pickedUp) up.push(` picked up by ${s.dealer === 0 && playerIsYou() ? "you" : seatName(s.dealer)} (dealer)`);
-    else if (orderedBy) up.push(` ordered up · ${seatName(s.dealer)} (dealer) sits out`);
-    else up.push(` turned down · ${seatName(s.dealer)} ${verb(s.dealer, "deal", "deals")}`);
-    line("Upcard", up);
-
-    // Bids so far, by round.
-    const bids = s.log.filter((e) => e.action.type === "pass" || e.action.type === "orderUp" || e.action.type === "callTrump");
-    const chip = (e: (typeof bids)[number]) => {
-      const c = el("span", `bid-chip ${e.action.type === "pass" ? "pass" : "call"}`);
-      c.append(`${seatName(e.seat)} `);
-      const alone = "alone" in e.action && e.action.alone ? " alone" : "";
-      if (e.action.type === "pass") c.append(verb(e.seat, "pass", "passes"));
-      else if (e.action.type === "orderUp") c.append(e.seat === s.dealer ? verb(e.seat, "pick it up", "picks it up") : verb(e.seat, "order it up", "orders it up"), alone);
-      else if (e.action.type === "callTrump") c.append(verb(e.seat, "call ", "calls "), suitSpan(e.action.suit), alone);
-      return c;
-    };
-    const rounds = [bids.slice(0, 4), bids.slice(4)];
-    // A call inside the first four bids ends round 1, so nothing spills into round 2.
-    rounds.forEach((round, r) => {
-      if (round.length > 0) line(`Round ${r + 1}`, round.map(chip));
-    });
-    if (bids.length === 0) line("Round 1", [`${Subj(d.seat)} ${verb(d.seat, "are", "is")} first to speak`]);
-
-    if (s.trump && s.maker !== null && s.phase === "play") {
-      line("Trump", [suitSpan(s.trump), ` ${SUIT_NAMES[s.trump]}, called by ${s.maker === 0 && playerIsYou() ? "you" : seatName(s.maker)}${s.alone ? ", alone" : ""}`]);
-    }
-    if (s.phase === "play" && s.discarded && s.dealer === d.seat) {
-      line("Discarded", [...cardLabel(s.discarded), ` (only ${subj(d.seat)} ${verb(d.seat, "know", "knows")} this)`]);
-    }
-
-    // Tricks already played: face down on the table now, but seen when they were played.
-    if (s.tricks.length > 0) {
-      const seen = el("details", "ctx-played");
-      const cards = s.tricks.reduce((n, t) => n + t.plays.length, 0);
-      seen.append(el("summary", "", `Cards played so far (${cards})`));
-      s.tricks.forEach((t, k) => {
-        const row = el("div", "played-trick");
-        row.append(el("span", "ctx-label", `Trick ${k + 1}`));
-        const body = el("span", "ctx-body");
-        t.plays.forEach((p, j) => {
-          const play = el("span", p.seat === t.winner ? "played won" : "played");
-          play.append(`${seatName(p.seat)} `, ...cardLabel(p.card));
-          if (p.seat === t.winner) play.title = `${seatName(p.seat)} won the trick`;
-          body.append(play, j < t.plays.length - 1 ? " · " : "");
-        });
-        row.append(body);
-        seen.append(row);
-      });
-      seen.open = ReviewView.playedOpen;
-      seen.addEventListener("toggle", () => (ReviewView.playedOpen = seen.open));
-      box.append(seen);
-    }
-    return box;
-  }
-
-  /** Whether "Cards played so far" stays open from move to move. */
-  private static playedOpen = false;
 
   // Retry
 
@@ -1532,7 +1338,7 @@ export class ReviewView {
     }
     const queue = this.problems();
     const at = Math.max(0, from ? queue.findIndex((i) => i.decision === from) : 0);
-    this.retry = { queue, at, state: "asking", picked: null, tries: 0, firstTry: queue.map(() => null), token: 0, shown: queue[at]!.decision.before, center: null };
+    this.retry = { queue, at, state: "asking", picked: null, tries: 0, firstTry: queue.map(() => null) };
     this.panel.dataset.mode = "retry";
     this.retryView.hidden = false;
     document.body.classList.add("retrying");
@@ -1547,13 +1353,12 @@ export class ReviewView {
     const r = this.retry;
     if (!r) return;
     const spot = r.queue[r.at]!;
-    this.disarm();
+    this.spot.release();
     this.retry = null;
     delete this.panel.dataset.mode;
     this.retryView.hidden = true;
     this.retryView.replaceChildren();
     document.body.classList.remove("retrying");
-    this.clearPromptPlace();
     const i = this.items.findIndex((x) => x.decision === spot.decision);
     if (i >= 0) this.index = i;
     this.table.resize();
@@ -1566,123 +1371,33 @@ export class ReviewView {
     (tab === "moves" ? (this.items[this.index]?.row ?? this.panel) : this.tabs.summary).focus({ preventScroll: true });
   }
 
-  /** Centers the bid buttons and notes over the table, which is narrower than the window beside the panel. */
-  private placePrompt(): void {
-    const canvas = document.getElementById("table");
-    if (!canvas) return;
-    const z = getUiScale();
-    this.hud.root.style.setProperty("--retry-mid", `${canvas.clientWidth / 2 / z}px`);
-    this.hud.root.style.setProperty("--retry-max", `${canvas.clientWidth / z - 16}px`);
-  }
-
-  private clearPromptPlace(): void {
-    this.hud.root.style.removeProperty("--retry-mid");
-    this.hud.root.style.removeProperty("--retry-max");
-  }
-
-  /** Takes down whatever was waiting for a move: the bid buttons, the playable cards, the note. */
-  private disarm(): void {
-    this.table.setInteractive(new Set(), null);
-    this.hud.cancelBid();
-    this.hud.setNote("");
-  }
-
-  /** The cards that may be played or discarded at a position, by card key. */
-  private cardActions(s: HandState): Map<string, Action> {
-    return new Map(legalActions(s).flatMap((a) => (a.type === "play" || a.type === "discard" ? [[cardKey(a.card), a] as const] : [])));
-  }
-
   /** Lays the position out as the player saw it and waits for their move. */
   private ask(): void {
     const r = this.retry;
     if (!r) return;
     const { decision: d, hand } = r.queue[r.at]!;
-    const s = d.before;
-    this.disarm();
     r.state = "asking";
     r.picked = null;
-    r.shown = s;
-    r.center = null;
-    const token = ++r.token;
-    this.renderHud(d, hand);
-    const tag = s.phase === "play" ? (s.trick!.plays.length === 0 ? "Your lead" : "Your turn") : s.phase === "discard" ? "Your discard" : "Your bid";
-    this.hud.setTurn(s.turn, isYou(d.seat) ? tag : "");
-    this.table.setHighlights(new Map());
-    this.placePrompt();
-    void this.table.sync(this.layout(s), { duration: 300 });
-    const answer = (action: Action) => {
-      if (this.retry === r && r.token === token && r.state === "asking") this.answer(action);
-    };
-    if (s.phase === "bid1" || s.phase === "bid2") {
-      const legal = legalActions(s);
-      const suits = [...new Set(legal.flatMap((a) => (a.type === "callTrump" ? [a.suit] : [])))];
-      void this.hud.askBid({ round: s.phase === "bid1" ? 1 : 2, dealer: s.dealer, suits, canPass: legal.some((a) => a.type === "pass"), upcard: s.upcard }).then(answer);
-    } else {
-      const byKey = this.cardActions(s);
-      const pick = (key: string) => {
-        const action = byKey.get(key);
-        if (action) answer(action);
-      };
-      this.table.setInteractive(new Set(byKey.keys()), pick, s.hands[d.seat]!.map(cardKey));
-      if (s.phase === "discard") this.hud.setNote(DISCARD_NOTE);
-    }
+    this.spot.ask(d, this.scoresBefore(hand), (action) => {
+      if (this.retry === r && r.state === "asking") this.answer(action);
+    });
     this.renderRetry();
-    this.live.textContent = `Retry: hand ${hand.handNumber}, ${situation(d)}. In the game: ${plain(actionLabel(d.chosen, s))}.`;
-  }
-
-  /** How a move compares with the best one, from the values the review already has. */
-  private verdict(d: DecisionReview, action: Action): Verdict {
-    const same = actionEquals(action, d.chosen);
-    const isBest = actionEquals(action, d.best);
-    const v = d.values.find((x) => actionEquals(x.action, action));
-    if (!v || !Number.isFinite(v.value)) return { grade: null, gap: null, value: null, isBest, same };
-    // The move made in the game keeps the grade and the figure the review gave it.
-    const gap = isBest ? 0 : same ? d.loss : Math.max(0, d.bestValue - v.value);
-    const t = THRESHOLDS;
-    const grade: Grade = same ? d.grade : gap < t.best ? "best" : gap < t.good ? "good" : gap < t.inaccuracy ? "inaccuracy" : gap < t.mistake ? "mistake" : "blunder";
-    return { grade, gap, value: v.value, isBest, same };
-  }
-
-  /** Shows a move made at the retried position: the card in the trick (or thrown away), or the bid beside the name. */
-  private lay(d: DecisionReview, hand: HandReview, action: Action, tint: number | null): void {
-    const r = this.retry!;
-    const s = d.before;
-    let after = s;
-    let center: Trick | null = null;
-    try {
-      const next = applyAction(s, action);
-      if (next.phase !== "done") {
-        after = next;
-        if (next.tricks.length > s.tricks.length) center = next.tricks.at(-1)!;
-      }
-    } catch {
-      // Not a legal move in this position: the table stays as it was.
-    }
-    r.shown = after;
-    r.center = center;
-    this.renderHud(d, hand);
-    this.hud.setTurn(null);
-    if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") this.hud.showBid(d.seat, bidLabel(action, d.seat === s.dealer));
-    const highlights = new Map<string, number>();
-    if ((action.type === "play" || action.type === "discard") && tint !== null) highlights.set(cardKey(action.card), tint);
-    this.table.setHighlights(highlights);
-    void this.table.sync(this.layout(after, center), { duration: 320 });
+    this.live.textContent = `Retry: hand ${hand.handNumber}, ${situation(d)}. In the game: ${plain(actionLabel(d.chosen, d.before))}.`;
   }
 
   private answer(action: Action): void {
     const r = this.retry;
     if (!r) return;
     const { decision: d, hand } = r.queue[r.at]!;
-    this.disarm();
-    const v = this.verdict(d, action);
+    const v = verdictOf(d, action);
     if (r.tries === 0 && r.firstTry[r.at] === null) r.firstTry[r.at] = v.grade === "best";
     r.tries++;
     r.picked = action;
     r.state = "answered";
     const fine = v.grade === "best" || v.grade === "good";
-    this.lay(d, hand, action, v.grade === null ? null : fine ? 0x2f8f2f : parseInt(GRADE_COLORS[v.grade].slice(1), 16));
+    this.spot.lay(d, this.scoresBefore(hand), action, v.grade === null ? null : fine ? 0x2f8f2f : parseInt(GRADE_COLORS[v.grade].slice(1), 16));
     this.renderRetry();
-    this.live.textContent = `${plain(actionLabel(action, d.before))}: ${this.verdictHead(v)}`;
+    this.live.textContent = `${plain(actionLabel(action, d.before))}: ${verdictHead(v)}`;
   }
 
   /** "Try again": the same position, asked afresh. */
@@ -1697,11 +1412,10 @@ export class ReviewView {
     if (!r || r.state === "shown") return;
     const { decision: d, hand } = r.queue[r.at]!;
     // Already found: there is nothing more to show.
-    if (r.state === "answered" && r.picked && this.verdict(d, r.picked).grade === "best") return;
-    this.disarm();
+    if (r.state === "answered" && r.picked && verdictOf(d, r.picked).grade === "best") return;
     if (r.firstTry[r.at] === null) r.firstTry[r.at] = false;
     r.state = "shown";
-    this.lay(d, hand, d.best, 0x2f8f2f);
+    this.spot.lay(d, this.scoresBefore(hand), d.best, 0x2f8f2f);
     this.renderRetry();
     this.live.textContent = `The best move: ${plain(actionLabel(d.best, d.before))}.`;
   }
@@ -1719,59 +1433,12 @@ export class ReviewView {
 
   /** The number keys: the card in that place in the hand, as in the game. */
   private retryPickIndex(index: number): void {
-    const r = this.retry;
-    if (!r || r.state !== "asking") return;
-    const d = r.queue[r.at]!.decision;
-    const s = d.before;
-    if (s.phase !== "play" && s.phase !== "discard") return;
-    const card = sortHand(s.hands[d.seat]!, s.trump)[index];
-    if (!card) return;
-    const action = this.cardActions(s).get(cardKey(card));
-    if (action && r.state === "asking") this.answer(action);
-    else this.refuse(cardKey(card));
+    if (this.retry?.state === "asking") this.spot.pickIndex(index);
   }
 
   /** A click on a card that isn't a playable one, passed on by the page: during a retry a card that may not be played says why. */
   cardClicked(key: string): void {
-    const r = this.retry;
-    if (!r || r.state !== "asking") return;
-    const d = r.queue[r.at]!.decision;
-    const s = d.before;
-    if ((s.phase !== "play" && s.phase !== "discard") || !s.hands[d.seat]!.some((c) => cardKey(c) === key)) return;
-    if (!this.cardActions(s).has(key)) this.refuse(key);
-  }
-
-  private refuse(key: string): void {
-    const s = this.retry!.shown;
-    this.table.shake(key);
-    this.hud.flashNote(followNote(s), s.phase === "discard" ? DISCARD_NOTE : "");
-  }
-
-  /** The sentence on what separates a move from the best one, in the reader's words; null when there is none. */
-  private insight(d: DecisionReview, chosen: Action): string | null {
-    try {
-      const text = insightFor(observe(d.before, d.seat), chosen, d.best, d.values, this.nameOf(d.seat));
-      return text ? reword(text, d.seat) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** That sentence for a move just tried, only when it doesn't give the best move away. */
-  private hint(d: DecisionReview, tried: Action): string | null {
-    const text = this.insight(d, tried);
-    if (!text) return null;
-    const best = d.best;
-    if (best.type === "play" || best.type === "discard") return text.includes(`${best.card.rank}${SUIT_SYMBOLS[best.card.suit]}`) ? null : text;
-    return best.type === "pass" ? text : null;
-  }
-
-  private verdictHead(v: Verdict): string {
-    if (v.grade === null || v.gap === null) return "Not rated";
-    if (v.grade === "best" || v.grade === "great") return v.isBest ? "Best move!" : "As good as the best!";
-    if (v.same) return `The same move as in the game: ${GRADE_LABELS[v.grade].toLowerCase()}`;
-    if (v.grade === "good") return `Good: ${v.gap.toFixed(2)} below the best`;
-    return `Still ${v.grade === "inaccuracy" ? "an inaccuracy" : `a ${v.grade}`}: ${v.gap.toFixed(2)} below the best`;
+    if (this.retry?.state === "asking") this.spot.cardClicked(key);
   }
 
   private renderRetry(): void {
@@ -1798,7 +1465,7 @@ export class ReviewView {
     was.append("In the game: ", strong(d.chosen), " ", this.badge(d, true), " ", loss);
     body.append(top, where, was);
 
-    const v = r.picked ? this.verdict(d, r.picked) : null;
+    const v = r.picked ? verdictOf(d, r.picked) : null;
     const solved = r.state === "shown" || (r.state === "answered" && v?.grade === "best");
     const gain = `${d.loss.toFixed(2)} more than the move in the game`;
     if (r.state === "asking") {
@@ -1822,7 +1489,7 @@ export class ReviewView {
         head.append(el("span", "", "Not rated"));
         text.append(strong(r.picked!), " isn't among the options the review scored here, so it can't be rated.");
       } else {
-        head.append(gradeBadge(v!.grade), el("span", "", this.verdictHead(v!)));
+        head.append(gradeBadge(v!.grade), el("span", "", verdictHead(v!)));
         if (v!.grade === "best") text.append(strong(r.picked!), ` is worth about ${signed(v!.value!)} expected points, ${gain}.`);
         else if (v!.same) text.append(`It gave up about ${d.loss.toFixed(2)} expected points. Try a different move.`);
         else {
@@ -1833,7 +1500,7 @@ export class ReviewView {
         }
       }
       box.append(head, text);
-      const why = solved ? this.insight(d, d.chosen) : r.picked ? this.hint(d, r.picked) : null;
+      const why = solved ? insightOf(d, d.chosen) : r.picked ? hintFor(d, r.picked) : null;
       if (why) box.append(el("p", "retry-why", why));
       body.append(box);
       const last = r.at === r.queue.length - 1;
@@ -1843,8 +1510,8 @@ export class ReviewView {
         body.append(el("p", "retry-tally", `That was the last one. Best move at the first try on ${hits} of ${tried}.`));
       }
       if (solved) {
-        body.append(this.optionsBox(d, true, r.state === "answered" ? r.picked : null));
-        const facts = this.facts(d);
+        body.append(optionsBox(d, { title: this.optionsTitle(), chosenTag: "in the game", tried: r.state === "answered" ? r.picked : null, bestOnly: true }));
+        const facts = factsOf(d, this.human);
         if (facts.length > 0) {
           const ul = el("ul", "detail-reasons");
           for (const t of facts) ul.append(el("li", "", t));
@@ -1852,7 +1519,7 @@ export class ReviewView {
         }
       }
     }
-    body.append(this.context(d));
+    body.append(contextBox(d));
 
     const actions = el("nav", "retry-actions");
     actions.setAttribute("aria-label", "Retry");
@@ -1877,52 +1544,14 @@ export class ReviewView {
 
   // The table
 
-  /**
-   * The table at a decision. Unless every hand is shown, only what the player
-   * could see is face up: their cards, the trick in play, and the upcard,
-   * whether still on the kitty, turned down, or in the dealer's hand.
-   */
-  private layout(s: HandState, centerTrick: Trick | null = null): Map<string, Placement> {
-    const hand = this.table.handFrame();
-    // Another seat's move is seen from their chair: their hand is the one face up, the player's is turned away.
-    const viewer = this.seat;
-    // A retry is played on what the player could see, whatever "Show all hands" is set to.
-    const showAll = this.showAll && !this.retry;
-    const out = layoutTable(s, this.human, { hand, revealAll: showAll, viewer, centerTrick });
-    if (showAll) return clearKitty(out, s, true);
-    const key = cardKey(s.upcard);
-    const dealerHolds = s.hands[s.dealer]!.some((c) => cardEquals(c, s.upcard));
-    const played = s.tricks.some((t) => t.plays.some((p) => cardEquals(p.card, s.upcard))) || (s.trick?.plays.some((p) => cardEquals(p.card, s.upcard)) ?? false);
-    if (played) return out;
-    if (dealerHolds) {
-      // Everyone saw the dealer take it: face up in their fan until it is played.
-      if (s.dealer === viewer || s.sittingOut === s.dealer) return out;
-      if (s.dealer === this.human) {
-        // In the player's turned-away hand: this one card faces out, as it does in play.
-        const open = layoutTable(s, this.human, { hand }).get(key);
-        if (open) out.set(key, open);
-        return out;
-      }
-      const at = out.get(key);
-      if (at) {
-        const position = at.position.clone();
-        position.y += 0.03;
-        const quaternion = new THREE.Quaternion()
-          .setFromAxisAngle(new THREE.Vector3(0, 1, 0), SEAT_YAW[s.dealer]!)
-          .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
-        out.set(key, { ...at, position, quaternion });
-      }
-      return out;
-    }
-    // Turned down: everyone saw it, so it stays face up on the kitty. Unless it was the dealer's own discard.
-    if (s.discarded && cardEquals(s.discarded, s.upcard)) return out;
-    const open = layoutTable(s, this.human, { hand, revealAll: true }).get(key);
-    if (open) out.set(key, open);
-    return clearKitty(out, s, true);
+  /** The table at a position, seen from the seat whose moves are listed (see seenLayout). */
+  private layout(s: HandState) {
+    return seenLayout(this.table, s, this.human, this.seat, this.showAll);
   }
 
   private renderTable(d: DecisionReview, hand: HandReview): void {
     const s = d.before;
+    this.onTable = s;
     this.renderHud(d, hand);
 
     const highlights = new Map<string, number>();
@@ -1937,28 +1566,7 @@ export class ReviewView {
 
   /** The scores, names, trump and bids as they stood at a decision. */
   private renderHud(d: DecisionReview, hand: HandReview): void {
-    const s = d.before;
-    const scores = this.scoresBefore(hand);
-    this.hud.setScores(scores);
-    this.hud.setDealer(s.dealer);
-    this.hud.setTurn(s.turn);
-    this.hud.setTrump(s.trump, s.maker, s.alone);
-    this.hud.setSittingOut(s.phase === "play" ? s.sittingOut : null);
-    if (s.phase === "play") {
-      const tricks = [0, 0];
-      for (const t of s.tricks) tricks[teamOf(t.winner!)]!++;
-      this.hud.setTricks(tricks);
-    } else this.hud.setTricks(null);
-
-    // What each player has said so far, while the bidding is still going on.
-    this.hud.clearBids();
-    if (s.phase !== "play") {
-      for (const e of s.log) {
-        if (e.action.type === "pass" || e.action.type === "orderUp" || e.action.type === "callTrump") {
-          this.hud.showBid(e.seat, bidLabel(e.action, e.seat === s.dealer));
-        }
-      }
-    }
+    showSpotHud(this.hud, d.before, this.scoresBefore(hand));
   }
 
   /** The match score when this decision's hand was dealt. */
@@ -1974,13 +1582,9 @@ export class ReviewView {
 
   /** Re-lays the current position instantly, e.g. after a resize. */
   relayout(): void {
-    if (this.retry) {
-      this.placePrompt();
-      void this.table.sync(this.layout(this.retry.shown, this.retry.center), { instant: true });
-      return;
-    }
-    const d = this.items[this.index]?.decision;
-    if (d) void this.table.sync(this.layout(d.before), { instant: true });
+    if (this.retry) return this.spot.relayout();
+    const s = this.items[this.index]?.decision.before ?? this.onTable;
+    if (s) void this.table.sync(this.layout(s), { instant: true });
     this.scrollToRow();
   }
 
@@ -1988,11 +1592,9 @@ export class ReviewView {
     if (this.closed) return;
     this.closed = true;
     if (this.retry) {
-      this.disarm();
+      this.spot.release();
       this.retry = null;
       document.body.classList.remove("retrying");
-      this.clearPromptPlace();
-      this.hud.setTurn(null);
     }
     window.removeEventListener("keydown", this.keyHandler);
     this.panel.remove();
@@ -2003,3 +1605,189 @@ export class ReviewView {
     this.onClose();
   }
 }
+
+/** Whose game it is, for the analysis' texts: null when it is the reader's own. */
+function nameOf(seat: Seat): string | null {
+  return isYou(seat) ? null : SEAT_NAMES[seat]!;
+}
+
+/** What the player knew that bears on the move, worded for whoever is reading. */
+export function factsOf(d: DecisionReview, human: Seat): string[] {
+  try {
+    return reasonsFor(observe(d.before, d.seat), d.chosen, d.best, d.values, nameOf(d.seat)).map((r) => reword(r, d.seat));
+  } catch {
+    // Stored facts are worded for the reader ("you"), which is only right for the player's own moves.
+    return d.seat === human ? (d.reasons ?? []).filter((r) => typeof r === "string" && r.trim() !== "") : [];
+  }
+}
+
+/** The sentence on what separates a move from the best one, in the reader's words; null when there is none. */
+export function insightOf(d: DecisionReview, chosen: Action): string | null {
+  try {
+    const text = insightFor(observe(d.before, d.seat), chosen, d.best, d.values, nameOf(d.seat));
+    return text ? reword(text, d.seat) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** That sentence for a move just tried, only when it doesn't give the best move away. */
+export function hintFor(d: DecisionReview, tried: Action): string | null {
+  const text = insightOf(d, tried);
+  if (!text) return null;
+  const best = d.best;
+  if (best.type === "play" || best.type === "discard") return text.includes(`${best.card.rank}${SUIT_SYMBOLS[best.card.suit]}`) ? null : text;
+  return best.type === "pass" ? text : null;
+}
+
+export interface OptionsBoxSettings {
+  /** The line above the options. */
+  readonly title: (string | Node)[];
+  /** The tag on the move the decision was reviewed for: "you", "in the game", "the routine move". */
+  readonly chosenTag: string;
+  /** A move tried again, tagged "retry" (or `triedTag`). */
+  readonly tried?: Action | null;
+  readonly triedTag?: string;
+  /** Leave the reviewed move's own color out of the key to the tints on the table. */
+  readonly bestOnly?: boolean;
+}
+
+/** Every option at a decision with its expected points and odds, the recommended one first. */
+export function optionsBox(d: DecisionReview, settings: OptionsBoxSettings): HTMLElement {
+  const { tried = null, bestOnly = false } = settings;
+  {
+    const options = el("div", "options");
+    const title = el("div", "options-title");
+    title.append(...settings.title);
+    options.append(title);
+    // The recommended move leads, then the rest from the highest down. Options
+    // within the tie margin of the top count as equally good and say so, so a
+    // row a hair above the recommended one doesn't read as a contradiction.
+    const rank = (v: (typeof d.values)[number]) => (actionEquals(v.action, d.best) ? 2 : actionEquals(v.action, d.chosen) ? 1 : 0);
+    const sorted = [...d.values].sort((a, b) => Number(rank(b) === 2) - Number(rank(a) === 2) || b.value - a.value || rank(b) - rank(a));
+    const max = Math.max(...sorted.map((v) => Math.abs(v.value)), 0.5);
+    const top = Math.max(...sorted.map((v) => v.value));
+    const rows = el("ul", "option-list");
+    for (const v of sorted) {
+      const isChosen = actionEquals(v.action, d.chosen);
+      const isBest = actionEquals(v.action, d.best);
+      const row = el("li", "option-row");
+      if (isChosen) row.classList.add("chosen");
+      const name = el("span", "option-name");
+      name.append(...actionLabel(v.action, d.before));
+      if (isChosen) name.append(el("span", "option-tag yours", settings.chosenTag));
+      if (tried && actionEquals(v.action, tried) && !isChosen) name.append(el("span", "option-tag yours", settings.triedTag ?? "retry"));
+      if (isBest) name.append(el("span", "option-tag best", "best"));
+      else if (top - v.value < THRESHOLDS.best || v.value >= d.bestValue) {
+        const tag = el("span", "option-tag level", "as good");
+        tag.title = "Within the margin of error of the best move";
+        name.append(tag);
+      }
+      const bar = el("span", "option-bar");
+      bar.setAttribute("aria-hidden", "true");
+      const fill = el("span", `option-fill ${v.value < 0 ? "negative" : ""}`);
+      fill.style.width = `${(Math.abs(v.value) / max) * 50}%`;
+      bar.append(fill);
+      const value = el("span", "option-value", signed(v.value));
+      value.title = `About ${signed(v.value)} points for ${poss(d.seat)} team this hand, on average`;
+      row.append(name, bar, value);
+      row.append(...oddsLines(v, teamOf(d.seat)));
+      rows.append(row);
+    }
+    options.append(rows);
+    const deals = num(d.deals);
+    if (deals !== null && deals > 0) {
+      options.append(el("p", "options-note", `Averaged over ${deals} ways the unseen cards could lie, given the bidding and the cards played.`));
+    }
+    // What the tints on the cards in the hand mean (see renderTable).
+    if (d.best.type === "play" || d.best.type === "discard") {
+      const key = el("p", "options-note options-key");
+      const swatch = (color: string) => {
+        const dot = el("span", "key-swatch");
+        dot.style.background = color;
+        return dot;
+      };
+      key.append("On the table: ", swatch("#2f8f2f"), " the best card");
+      if (PROBLEMS.has(d.grade) && !bestOnly) key.append(" · ", swatch(GRADE_COLORS[d.grade]), ` the card ${subj(d.seat)} played`);
+      options.append(key);
+    }
+    return options;
+  }
+}
+
+
+/** What the player knew: the bidding so far, the upcard, trump, and the cards already played. */
+export function contextBox(d: DecisionReview): HTMLElement {
+  const s = d.before;
+  const box = el("div", "detail-context");
+  const line = (label: string, content: (string | Node)[]) => {
+    const row = el("div", "ctx-row");
+    const body = el("span", "ctx-body");
+    body.append(...content);
+    row.append(el("span", "ctx-label", label), body);
+    box.append(row);
+  };
+  const seatName = (seat: Seat) => SEAT_NAMES[seat]!;
+
+  // The upcard: still up, turned down, or in the dealer's hand.
+  const orderedBy = s.log.find((e) => e.action.type === "orderUp");
+  const pickedUp = orderedBy !== undefined && s.sittingOut !== s.dealer;
+  const up: (string | Node)[] = [...cardLabel(s.upcard)];
+  if (s.phase === "bid1") up.push(` turned up · ${seatName(s.dealer)} ${verb(s.dealer, "deal", "deals")}`);
+  else if (pickedUp) up.push(` picked up by ${s.dealer === 0 && playerIsYou() ? "you" : seatName(s.dealer)} (dealer)`);
+  else if (orderedBy) up.push(` ordered up · ${seatName(s.dealer)} (dealer) sits out`);
+  else up.push(` turned down · ${seatName(s.dealer)} ${verb(s.dealer, "deal", "deals")}`);
+  line("Upcard", up);
+
+  // Bids so far, by round.
+  const bids = s.log.filter((e) => e.action.type === "pass" || e.action.type === "orderUp" || e.action.type === "callTrump");
+  const chip = (e: (typeof bids)[number]) => {
+    const c = el("span", `bid-chip ${e.action.type === "pass" ? "pass" : "call"}`);
+    c.append(`${seatName(e.seat)} `);
+    const alone = "alone" in e.action && e.action.alone ? " alone" : "";
+    if (e.action.type === "pass") c.append(verb(e.seat, "pass", "passes"));
+    else if (e.action.type === "orderUp") c.append(e.seat === s.dealer ? verb(e.seat, "pick it up", "picks it up") : verb(e.seat, "order it up", "orders it up"), alone);
+    else if (e.action.type === "callTrump") c.append(verb(e.seat, "call ", "calls "), suitSpan(e.action.suit), alone);
+    return c;
+  };
+  const rounds = [bids.slice(0, 4), bids.slice(4)];
+  // A call inside the first four bids ends round 1, so nothing spills into round 2.
+  rounds.forEach((round, r) => {
+    if (round.length > 0) line(`Round ${r + 1}`, round.map(chip));
+  });
+  if (bids.length === 0) line("Round 1", [`${Subj(d.seat)} ${verb(d.seat, "are", "is")} first to speak`]);
+
+  if (s.trump && s.maker !== null && s.phase === "play") {
+    line("Trump", [suitSpan(s.trump), ` ${SUIT_NAMES[s.trump]}, called by ${s.maker === 0 && playerIsYou() ? "you" : seatName(s.maker)}${s.alone ? ", alone" : ""}`]);
+  }
+  if (s.phase === "play" && s.discarded && s.dealer === d.seat) {
+    line("Discarded", [...cardLabel(s.discarded), ` (only ${subj(d.seat)} ${verb(d.seat, "know", "knows")} this)`]);
+  }
+
+  // Tricks already played: face down on the table now, but seen when they were played.
+  if (s.tricks.length > 0) {
+    const seen = el("details", "ctx-played");
+    const cards = s.tricks.reduce((n, t) => n + t.plays.length, 0);
+    seen.append(el("summary", "", `Cards played so far (${cards})`));
+    s.tricks.forEach((t, k) => {
+      const row = el("div", "played-trick");
+      row.append(el("span", "ctx-label", `Trick ${k + 1}`));
+      const body = el("span", "ctx-body");
+      t.plays.forEach((p, j) => {
+        const play = el("span", p.seat === t.winner ? "played won" : "played");
+        play.append(`${seatName(p.seat)} `, ...cardLabel(p.card));
+        if (p.seat === t.winner) play.title = `${seatName(p.seat)} won the trick`;
+        body.append(play, j < t.plays.length - 1 ? " · " : "");
+      });
+      row.append(body);
+      seen.append(row);
+    });
+    seen.open = playedOpen;
+    seen.addEventListener("toggle", () => (playedOpen = seen.open));
+    box.append(seen);
+  }
+  return box;
+}
+
+/** Whether "Cards played so far" stays open from move to move. */
+let playedOpen = false;

@@ -92,8 +92,8 @@ export interface LayoutOptions {
   /** While you sit out a partner's lone hand, sink your cards half off the bottom of the view. */
   readonly lowerSittingOut?: boolean;
   /**
-   * Whose eyes the table is seen through (the review of another seat's move): that seat's hand is laid face
-   * up and yours is turned away. Yours by default.
+   * A seat whose hand is laid face up as well as yours (the review of another seat's move). The table
+   * is still seen from your chair: your own hand stays face up in its usual place.
    */
   readonly viewer?: Seat;
 }
@@ -111,9 +111,7 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
     const cards = state.hands[seat]!;
     if (seat === human) {
       const out = options.lowerSittingOut === true && seat === state.sittingOut && !options.revealAll;
-      const hidden = viewer !== human && !options.revealAll;
-      // Turned away, the cards keep the order they were dealt in (a sorted fan would give suits away) and sit lower.
-      layoutHumanHand(hidden ? [...cards] : sortHand(cards, state.trump), place, options.hand ?? DEFAULT_HAND, out ? -0.62 : hidden ? -0.3 : 0, hidden);
+      layoutHumanHand(sortHand(cards, state.trump), place, options.hand ?? DEFAULT_HAND, out ? -0.62 : 0);
     }
     else if (seat === state.sittingOut && !options.revealAll) layoutSittingOut(seat, cards, place);
     else {
@@ -202,7 +200,7 @@ const DEFAULT_HAND: HandFrame = {
 };
 
 /** Your cards: a gentle fan along the hand frame. */
-function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame, rise = 0, faceDown = false): void {
+function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame, rise = 0): void {
   const n = cards.length;
   const spacing = 0.64;
   cards.forEach((card, i) => {
@@ -213,7 +211,6 @@ function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame, rise = 0
       .add(frame.up.clone().multiplyScalar(rise - t * t * 0.02))
       .add(frame.toward.clone().multiplyScalar(i * 0.006));
     const q = frame.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_Z, -t * 0.05));
-    if (faceDown) q.multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_Y, Math.PI));
     place(card, pos, q);
   });
 }

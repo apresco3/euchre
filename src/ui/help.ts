@@ -117,6 +117,18 @@ function content(): HTMLDivElement {
         [keys("Esc"), "Close the review or the replay"],
       ]),
     ),
+    section(
+      "Practice",
+      "Practice (the target in the menu, or in Settings on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and the routine move is not it. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too.",
+      "Make the move on the table as you would in the game. The first move is the one that counts: your rating goes up when it is the best one, by more on harder puzzles. Stats shows how you are doing by kind of decision.",
+      rows("help-rows help-keys", [
+        [keys("1", "–", "6"), "Play or discard the card in that place; the bid keys work as in the game"],
+        [keys("R"), "Try the puzzle again"],
+        [keys("B"), "Show the answer"],
+        [keys("N"), "Next puzzle (skips one you haven't answered)"],
+        [keys("Esc"), "Leave practice"],
+      ]),
+    ),
   );
   const body = el("div", "sheet help-sheet");
   body.append(scroll);

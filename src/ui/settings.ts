@@ -67,10 +67,10 @@ export interface SettingsContext {
 
 /**
  * Opens the settings sheet. Each change is saved and passed to `apply` at once.
- * Resolves when it closes: "help" or "stats" if one of those sheets was asked for
+ * Resolves when it closes: "help", "stats" or "practice" if one of those was asked for
  * (they are also in the header, except on a phone held upright, where there is no room).
  */
-export async function openSettings(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<"done" | "help" | "stats"> {
+export async function openSettings(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<"done" | "help" | "stats" | "practice"> {
   const changed = () => {
     store(settings);
     apply(settings);
@@ -137,11 +137,12 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
 
   const buttons = [
     { id: "done", label: "Done", primary: true },
+    { id: "practice", label: "Practice" },
     { id: "stats", label: "Stats" },
     { id: "help", label: "How to play" },
   ];
   const picked = await hud.showPanel("Settings", [body], buttons, { escapeId: "done", className: "settings-panel" });
-  return picked === "help" || picked === "stats" ? picked : "done";
+  return picked === "help" || picked === "stats" || picked === "practice" ? picked : "done";
 }
 
 /** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */

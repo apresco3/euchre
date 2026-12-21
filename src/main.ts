@@ -59,6 +59,8 @@ const loadReviewUi = lazy(async () => {
 });
 const loadStats = lazy(() => import("./ui/stats"));
 const loadShareSheet = lazy(() => import("./ui/shareSheet"));
+/** Practice: the puzzle pack, the puzzle screen and the look through your own games for mistakes. */
+const loadPractice = lazy(() => import("./ui/practice"));
 
 /**
  * Waits for one of those parts, asking to try again if it can't be fetched (the connection dropped before
@@ -211,14 +213,32 @@ async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndCho
     live = { match, analysis: newLiveAnalysis(kit) };
   }
   const lines = [`Final score ${us}–${them} · ${LEVEL_LABELS[level]} bots`, matchStats(match)];
-  // The history keeps your accuracy once the game has been reviewed.
-  const reviewed = autoplay ? undefined : (review: GameReview) => recordReviewAccuracy(match, review.accuracy);
+  // The history keeps your accuracy once the game has been reviewed, and Practice your mistakes.
+  const reviewed = autoplay
+    ? undefined
+    : (review: GameReview) => {
+        recordReviewAccuracy(match, review.accuracy);
+        keepMistakes(match, review, Date.now());
+      };
   return matchMenu(match, match.winner === 0 ? "You win!" : `${TEAM_NAMES[1]} win`, lines, false, live.analysis, level, reviewed);
 }
 
+/** Once a game of yours has been reviewed in full, its mistakes and blunders become Practice puzzles. */
+function keepMistakes(match: MatchState, review: GameReview, at: number): void {
+  if (review.pending) return;
+  loadPractice().then(
+    (practice) => practice.harvest(match, review, at),
+    () => {}, // Not fetched: Practice looks through the game itself when it is next opened.
+  );
+}
+
+/** While someone else's shared game is being looked at: the name South goes by. */
+let guestName: string | null = null;
+
 /** A game someone shared: look through it, or play the same cards yourself. */
 async function openShared(match: MatchState, name: string | null): Promise<void> {
-  setPlayerName(name ?? "Player");
+  guestName = name ?? "Player";
+  setPlayerName(guestName);
   hud.refreshNames();
   game.show(match);
   const winner = TEAM_NAMES[match.winner!];
@@ -229,6 +249,7 @@ async function openShared(match: MatchState, name: string | null): Promise<void>
   const lines = [`${winner} won ${a}–${b} in ${hands} hands`, matchStats(match)];
   const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, DEFAULT_LEVEL);
   analysis.dispose();
+  guestName = null;
   setPlayerName(null);
   hud.refreshNames();
   clearSharedLink();
@@ -362,6 +383,7 @@ async function matchMenu(
         { id: "rematch", label: shared ? "Play these cards" : "Play same cards" },
         { id: "new", label: "New game" },
         // The header is out of reach under this dialog, so its sheets are offered here.
+        { id: "practice", label: "Practice", minor: true },
         { id: "stats", label: "Stats", minor: true },
         { id: "settings", label: "Settings", minor: true },
       ],
@@ -370,9 +392,9 @@ async function matchMenu(
     if (choice === "review") await reviewFlow(study);
     else if (choice === "replay") await replayFlow(study);
     else if (choice === "share") await (await need(loadShareSheet)).shareMatch(hud, match);
-    else if (choice === "stats" || choice === "settings") {
-      // A past game opened from Stats borrows the table; this match goes back on it afterwards.
-      const borrowed = choice === "stats" ? await statsLoop() : await settingsSheet(null);
+    else if (choice === "stats" || choice === "settings" || choice === "practice") {
+      // A past game opened from Stats (or a puzzle) borrows the table; this match goes back on it afterwards.
+      const borrowed = choice === "stats" ? await statsLoop() : choice === "practice" ? await practiceLoop() : await settingsSheet(null);
       if (borrowed) game.show(match);
     } else return choice as MatchEndChoice;
     game.restore();
@@ -390,6 +412,10 @@ async function statsLoop(): Promise<boolean> {
   for (;;) {
     const choice = await openStats(hud, loadHistory());
     if (choice.type === "close") break;
+    if (choice.type === "practice") {
+      if (await practiceLoop()) borrowed = true;
+      continue;
+    }
     if (choice.type === "clear") {
       const sure = await hud.showPanel(
         "Clear your history?",
@@ -419,6 +445,42 @@ async function statsLoop(): Promise<boolean> {
   return borrowed;
 }
 
+/**
+ * Practice: the sheet where a set of puzzles is picked, and the puzzles. A puzzle takes over the table;
+ * resolves with whether one did, so the caller can put back what was there (see resumeOwn).
+ */
+async function practiceLoop(): Promise<boolean> {
+  const practice = await need(loadPractice);
+  // The puzzles are yours whoever's game is on the table: South is "You" while they are up.
+  const guest = guestName;
+  if (guest) {
+    setPlayerName(null);
+    hud.refreshNames();
+  }
+  try {
+    return await runPractice(practice);
+  } finally {
+    if (guest) {
+      setPlayerName(guest);
+      hud.refreshNames();
+    }
+  }
+}
+
+function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>): Promise<boolean> {
+  return practice.practiceLoop({
+    hud,
+    table,
+    history: loadHistory,
+    // The game on the table stops there (it is saved after every move) and gives the table up.
+    takeTable: () => game.show(game.current),
+    open: async (make) => {
+      await open(make);
+      game.restore();
+    },
+  });
+}
+
 /** After Stats showed a past game on the table: the match under way (it is saved after every move) is picked back up. */
 function resumeOwn(): void {
   const mine = autoplay ? null : loadSavedMatch();
@@ -429,7 +491,11 @@ function resumeOwn(): void {
 function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
   try {
     const match = decodeMatch(entry.code);
-    return { match, level: entry.level, analysis: new kit.MatchAnalysis(HUMAN), review: null, onReview: (review) => recordReviewAccuracy(match, review.accuracy) };
+    const onReview = (review: GameReview) => {
+      recordReviewAccuracy(match, review.accuracy);
+      keepMistakes(match, review, entry.at);
+    };
+    return { match, level: entry.level, analysis: new kit.MatchAnalysis(HUMAN), review: null, onReview };
   } catch {
     return null;
   }
@@ -524,7 +590,7 @@ async function sheet(show: () => Promise<unknown>): Promise<void> {
   }
 }
 
-/** The Settings sheet, and Help or Stats when opened from it. Resolves with whether Stats put a past game on the table. */
+/** The Settings sheet, and Help, Stats or Practice when opened from it. Resolves with whether Stats or Practice took over the table. */
 async function settingsSheet(matchLevel: BotLevel | null): Promise<boolean> {
   const picked = await openSettings(
     hud,
@@ -537,6 +603,7 @@ async function settingsSheet(matchLevel: BotLevel | null): Promise<boolean> {
   );
   if (picked === "help") await openHelp(hud);
   else if (picked === "stats") return statsLoop();
+  else if (picked === "practice") return practiceLoop();
   return false;
 }
 
@@ -550,7 +617,15 @@ const showStats = () =>
     if (await statsLoop()) resumeOwn();
   });
 
-// On a phone held upright the header only has room for Settings and New game; these two are in Settings there.
+const showPractice = () =>
+  sheet(async () => {
+    if (await practiceLoop()) resumeOwn();
+  });
+
+// On a phone held upright the header only has room for Settings and New game; these three are in Settings there.
+const practiceButton = iconButton("Practice", '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="5.200"/><circle cx="12" cy="12" r="1.200"/>', () => {
+  if (!overlay) void showPractice();
+});
 const statsButton = iconButton("Stats", '<path d="M5 20v-7M12 20V4M19 20v-11"/>', () => {
   if (!overlay) void showStats();
 });
@@ -569,7 +644,8 @@ hud.menu.setAttribute("role", "toolbar");
 hud.menu.setAttribute("aria-label", "Game menu");
 statsButton.classList.add("wide-only");
 helpButton.classList.add("wide-only");
-hud.menu.append(statsButton, helpButton, settingsButton, newGame);
+practiceButton.classList.add("wide-only");
+hud.menu.append(practiceButton, statsButton, helpButton, settingsButton, newGame);
 
 hud.lastTrickButton.addEventListener("click", () => game.toggleLastTrick());
 
@@ -625,6 +701,7 @@ function warmUp(): void {
       loadReviewUi().catch(quiet);
       loadStats().catch(quiet);
       loadShareSheet().catch(quiet);
+      loadPractice().catch(quiet);
     });
   });
 }
