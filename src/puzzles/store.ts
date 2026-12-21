@@ -81,7 +81,18 @@ export function parseStored(text: string | null): Stored {
         if (r && count(r.n) && typeof r.solved === "boolean" && typeof r.last === "boolean") out.progress.done[id] = { n: r.n, solved: r.solved, last: r.last };
       }
     }
-    if (Array.isArray(raw.mine)) out.mine = (raw.mine as PuzzleData[]).filter((m) => m && typeof m.id === "string" && typeof m.acts === "string" && Array.isArray(m.opts)).slice(0, MINE_LIMIT);
+    if (Array.isArray(raw.mine)) {
+      out.mine = (raw.mine as PuzzleData[])
+        .filter((m) => m && typeof m.id === "string" && typeof m.acts === "string" && Array.isArray(m.opts))
+        .slice(0, MINE_LIMIT)
+        .map((m) => {
+          // The match score came later: a mistake stored without one (or with one that doesn't read) just has none.
+          const s: unknown = m.score;
+          if (s === undefined || (Array.isArray(s) && s.length === 2 && s.every(count))) return m;
+          const { score: _dropped, ...rest } = m;
+          return rest;
+        });
+    }
     if (Array.isArray(raw.scanned)) out.scanned = raw.scanned.filter((k): k is string => typeof k === "string").slice(0, 400);
   } catch {
     // Unreadable: start afresh.

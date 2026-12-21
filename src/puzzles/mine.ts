@@ -21,7 +21,12 @@ const HUMAN: Seat = 0;
 export function minePuzzles(match: MatchState, review: GameReview, at: number): PuzzleData[] {
   const key = gameKey(encodeMatch(match));
   const out: PuzzleData[] = [];
+  // The match score as each hand was dealt (South's team first), for the score box beside the puzzle.
+  const running: [number, number] = [0, 0];
   for (const hand of review.hands) {
+    const score: [number, number] = [running[0], running[1]];
+    const result = hand.end.result;
+    if (result?.kind === "played") running[result.scoringTeam]! += result.points;
     for (const d of hand.decisions) {
       if (d.seat !== HUMAN || d.provisional || d.loss < THRESHOLDS.inaccuracy || (d.grade !== "mistake" && d.grade !== "blunder")) continue;
       const puzzle: PuzzleData = {
@@ -39,6 +44,7 @@ export function minePuzzles(match: MatchState, review: GameReview, at: number): 
         cat: categorize(d.before, d.best, d.chosen),
         level: levelOf(d.loss, true),
         at,
+        score,
       };
       try {
         // Only kept if it reads back as the same spot (a match with unusual rules would not).

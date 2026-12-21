@@ -66,4 +66,9 @@ export interface PuzzleData {
   readonly botFound?: boolean;
   /** The player's own mistake: when the game was played. */
   readonly at?: number;
+  /**
+   * The player's own mistake: the match score when the hand was dealt, South's team first. Left out
+   * of the pack's puzzles (they come from no match) and of mistakes stored before it was kept.
+   */
+  readonly score?: readonly [number, number];
 }

@@ -345,6 +345,7 @@ export class GameController {
   private layout(hand: HandState, centerTrick: Trick | null = null) {
     // The game is always seen from your own chair (a review may have turned the table to another's).
     this.table.setBottom(HUMAN);
+    this.table.setRevealed(false);
     return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
   }
 
@@ -507,12 +508,12 @@ export class GameController {
 const SITTING_OUT_NOTE = "Partner is going alone. You sit this hand out.";
 
 /** Why a card can't be played: the rule, not advice. */
-export function followNote(hand: HandState): (string | Node)[] {
+export function followNote(hand: HandState, seat: Seat = HUMAN): (string | Node)[] {
   if (hand.phase !== "play" || hand.trump === null || !hand.trick) return [];
   const led = ledSuit(hand.trick, hand.trump);
   if (led === null) return [];
   const note: (string | Node)[] = ["You must follow suit: ", suitSpan(led), ` ${SUIT_NAMES[led].toLowerCase()}${led === hand.trump ? " (trump)" : ""} led`];
-  const left = hand.hands[HUMAN]!.find((c) => c.suit !== hand.trump && effectiveSuit(c, hand.trump) === hand.trump);
+  const left = hand.hands[seat]!.find((c) => c.suit !== hand.trump && effectiveSuit(c, hand.trump) === hand.trump);
   const first = hand.trick.plays[0]!.card;
   const ledLeft = led === hand.trump && first.suit !== hand.trump;
   // The left bower is the one card whose printed suit isn't the suit it counts as.

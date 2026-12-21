@@ -138,7 +138,7 @@ const placeSeats = () => {
     { width: canvas.clientWidth, height: canvas.clientHeight },
     SEATS.map((s) => {
       const at = table.bubbleAnchor(s);
-      return at && table.project(at);
+      return at ? table.project(at) : table.bubbleAbove(s) ? "above" : null;
     }),
     table.bottom,
   );
@@ -243,7 +243,9 @@ function keepMistakes(match: MatchState, review: GameReview, at: number): void {
 let guestName: string | null = null;
 
 /** A game someone shared: look through it, or play the same cards yourself. */
-async function openShared(match: MatchState, name: string | null): Promise<void> {
+async function openShared(match: MatchState, name: string | null, linked: BotLevel | null): Promise<void> {
+  // The bots the game was played against, when the link says (older links don't: Experts then).
+  const level = linked ?? DEFAULT_LEVEL;
   guestName = name ?? "Player";
   setPlayerName(guestName);
   hud.refreshNames();
@@ -253,8 +255,9 @@ async function openShared(match: MatchState, name: string | null): Promise<void>
   const hands = match.history.length + 1;
   // Nothing was analyzed while a shared game was played, so its review starts from scratch.
   const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
-  const lines = [`${winner} won ${a}–${b} in ${hands} hands`, matchStats(match)];
-  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, DEFAULT_LEVEL);
+  analysis.setLevel(level);
+  const lines = [`${winner} won ${Math.max(a, b)}–${Math.min(a, b)} in ${hands} hands${linked ? ` · ${LEVEL_LABELS[linked]} bots` : ""}`, matchStats(match)];
+  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, level);
   analysis.dispose();
   guestName = null;
   setPlayerName(null);
@@ -398,7 +401,7 @@ async function matchMenu(
     );
     if (choice === "review") await reviewFlow(study);
     else if (choice === "replay") await replayFlow(study);
-    else if (choice === "share") await (await need(loadShareSheet)).shareMatch(hud, match);
+    else if (choice === "share") await (await need(loadShareSheet)).shareMatch(hud, match, level);
     else if (choice === "stats" || choice === "settings" || choice === "practice") {
       // A past game opened from Stats (or a puzzle) borrows the table; this match goes back on it afterwards.
       const borrowed = choice === "stats" ? await statsLoop() : choice === "practice" ? await practiceLoop() : await settingsSheet(null);
@@ -676,7 +679,7 @@ window.addEventListener("keyup", (e) => {
 const shared = readSharedLink();
 const saved = shared || autoplay ? null : loadSavedMatch();
 const finished = shared || autoplay || saved ? null : loadFinishedMatch();
-if (shared?.ok) void openShared(shared.match, shared.name);
+if (shared?.ok) void openShared(shared.match, shared.name, shared.level);
 else if (shared) {
   void hud
     .showPanel("This game link doesn't work", ["It may have been cut off when it was copied."], [{ id: "new", label: "New game", primary: true }])

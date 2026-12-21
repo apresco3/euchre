@@ -1176,8 +1176,9 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   padding-right: 20px;
 }
 
+/* The panel is at most 90vw wide, borders and padding included: the sheet fits inside that. */
 .sheet {
-  width: min(480px, calc(100vw - 72px));
+  width: min(480px, calc(90vw - 42px));
   text-align: left;
 }
 
@@ -1489,7 +1490,7 @@ kbd {
     padding-right: 14px;
   }
   .sheet {
-    width: calc(100vw - 52px);
+    width: calc(90vw - 30px);
   }
   .stat-tiles {
     grid-template-columns: repeat(2, 1fr);

@@ -1313,9 +1313,19 @@ export class ReviewView {
     return this.own.filter((i) => PROBLEMS.has(i.decision.grade));
   }
 
-  /** Whether a move can be tried again: one of the player's own that gave something up. */
+  /**
+   * Whether a move can be tried again: one that gave something up, the player's own or, with the table
+   * turned to another seat's chair, that seat's (settled ones only: a grade still being checked may go).
+   */
   private canRetry(d: DecisionReview): boolean {
-    return d.seat === this.human && PROBLEMS.has(d.grade);
+    if (!PROBLEMS.has(d.grade)) return false;
+    return d.seat === this.human || (d.seat === this.seat && !this.checking(d));
+  }
+
+  /** A seat's inaccuracies, mistakes and blunders that can be tried again, in the order they were made. */
+  private problemsOf(seat: Seat): OwnMove[] {
+    if (seat === this.human) return this.problems();
+    return this.review.hands.flatMap((hand) => decisionsOf(hand, seat, this.human).filter((d) => PROBLEMS.has(d.grade) && !this.checking(d)).map((decision) => ({ decision, hand })));
   }
 
   /** A tab picked in the header; during a retry that leaves it. */
@@ -1330,13 +1340,17 @@ export class ReviewView {
    * cards, and judged at once from the values the review has for every option.
    */
   private startRetry(from?: DecisionReview): void {
-    if (this.retry || (from && !this.canRetry(from)) || this.problems().length === 0) return;
-    if (this.seat !== this.human) {
-      this.seat = this.human;
-      if (this.options.ui) this.options.ui.seat = this.human;
+    if (this.retry || (from && !this.canRetry(from))) return;
+    // One move picked in the list is retried from its player's chair (the table is already turned there),
+    // and the walk goes on through that seat's mistakes; "Retry mistakes" is always the player's own.
+    const seat = from ? from.seat : this.human;
+    if (this.problemsOf(seat).length === 0) return;
+    if (this.seat !== seat) {
+      this.seat = seat;
+      if (this.options.ui) this.options.ui.seat = seat;
       this.rebuild(true);
     }
-    const queue = this.problems();
+    const queue = this.problemsOf(seat);
     const at = Math.max(0, from ? queue.findIndex((i) => i.decision === from) : 0);
     this.retry = { queue, at, state: "asking", picked: null, tries: 0, firstTry: queue.map(() => null) };
     this.panel.dataset.mode = "retry";
@@ -1608,6 +1622,7 @@ export class ReviewView {
     this.hud.clearBids();
     // The table goes back to the player's own chair.
     this.table.setBottom(this.human);
+    this.table.setRevealed(false);
     this.table.resize();
     this.onClose();
   }
