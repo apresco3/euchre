@@ -10,6 +10,7 @@ export function analyzeInWorker(
   onProgress: (done: number, total: number) => void,
   options: AnalysisOptions = DEFAULT_ANALYSIS,
 ): { promise: Promise<GameReview>; cancel: () => void } {
+  let cancel = () => {};
   const worker = new Worker(new URL("./analysis.worker.ts", import.meta.url), { type: "module" });
   const promise = new Promise<GameReview>((resolve, reject) => {
     worker.onmessage = ({ data }: MessageEvent<AnalysisMessage>) => {
@@ -26,6 +27,10 @@ export function analyzeInWorker(
     };
     const request: AnalysisRequest = { match, seat, options };
     worker.postMessage(request);
+    cancel = () => {
+      worker.terminate();
+      reject(new Error("Cancelled"));
+    };
   });
-  return { promise, cancel: () => worker.terminate() };
+  return { promise, cancel: () => cancel() };
 }

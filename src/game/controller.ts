@@ -21,7 +21,8 @@ export interface GameSettings {
   readonly autoplay?: boolean;
 }
 
-export type MatchEndChoice = "new" | "review";
+/** What to do after a match: a fresh deal, or the same cards again. */
+export type MatchEndChoice = "new" | "rematch";
 
 export class GameController {
   private match: MatchState;
@@ -43,10 +44,10 @@ export class GameController {
     return this.match;
   }
 
-  /** Starts a new match, abandoning any in progress. */
-  async newMatch(): Promise<void> {
+  /** Starts a new match, abandoning any in progress. The same seed deals the same cards. */
+  async newMatch(seed = randomSeed()): Promise<void> {
     const gen = ++this.generation;
-    this.match = createMatch({ seed: randomSeed() });
+    this.match = createMatch({ seed });
     await this.run(gen);
   }
 
@@ -67,10 +68,7 @@ export class GameController {
         if (this.match.winner !== null) {
           const choice = await this.onMatchOver(this.match);
           if (!this.alive(gen)) return;
-          if (choice === "new") {
-            void this.newMatch();
-            return;
-          }
+          void this.newMatch(choice === "rematch" ? this.match.seed : undefined);
           return;
         }
         this.match = nextHand(this.match);

@@ -1,5 +1,6 @@
-import { type Action, type HandState, type Seat, actionEquals, applyAction, dealHand, legalActions } from "../engine/hand";
-import { type MatchState, deckFor } from "../engine/match";
+import { type Action, type HandState, type Seat, actionEquals, legalActions } from "../engine/hand";
+import type { MatchState } from "../engine/match";
+import { matchHands, replayHand } from "../engine/timeline";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
 import { type ActionValue, evaluateActions } from "../ai/search";
@@ -84,17 +85,7 @@ export interface AnalysisOptions {
 
 export const DEFAULT_ANALYSIS: AnalysisOptions = { samples: 160 };
 
-/** Replays a finished hand from its deal, returning every intermediate state. */
-export function replayHand(match: MatchState, handNumber: number, finished: HandState): HandState[] {
-  const states = [dealHand(deckFor(match.seed, handNumber), finished.dealer, match.rules)];
-  for (const { action } of finished.log) states.push(applyAction(states.at(-1)!, action));
-  return states;
-}
-
-/** All hands of a match in order, finished or not. */
-export function matchHands(match: MatchState): HandState[] {
-  return [...match.history, match.hand];
-}
+export { matchHands, replayHand };
 
 /** Number of decisions `seat` made in the match (for progress bars). */
 export function countDecisions(match: MatchState, seat: Seat): number {

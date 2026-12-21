@@ -4,6 +4,8 @@ Classic four-player euchre on a 3D table in the browser: you and a bot partner a
 
 There are no hints or commentary during play. After the game, **Review game** grades each of your bids, discards and plays as Great move, Best, Good, Inaccuracy, Mistake or Blunder, much like a chess game review. Moves are judged only on what you could see at the time, never on cards revealed later, so a sound play that happened to lose still grades well.
 
+**Watch replay** plays the whole game back on the table, with every hand face up (or just yours), and lets you step, scrub, skip between hands and change speed. **Play same cards** starts a new match with the same deals.
+
 Everything, bots and analysis included, runs in the browser, so the site is static.
 
 ## How the bots and the review work
@@ -32,7 +34,8 @@ Dev URL options: `?autoplay` lets a bot play your seat and skips hand-result pan
 - `src/ai/`: rule-based bot, hidden-card sampler, face-up solver, search bot, bot worker.
 - `src/analysis/`: post-game analysis and its worker.
 - `src/table/`: three.js scene, card art and card layout.
-- `src/ui/`: HTML overlay (scores, bids, results) and the review screen.
+- `src/ui/`: HTML overlay (scores, bids, results), the review screen and the replay viewer.
+- `src/engine/timeline.ts`: rebuilds every moment of a match from its seed and actions, for replay and review.
 - `src/game/`: the game loop.
 
 ## Deploy

@@ -157,12 +157,17 @@ export class Table3D {
   handFrame(): HandFrame {
     const cam = this.camera;
     const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-    // Close enough for big cards, far enough that five cards fit across.
-    const dist = Math.max(8.8, 3.8 / (2 * tan * cam.aspect));
-    const halfHeight = dist * tan;
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    // Close enough for big cards, far enough that five cards fit across...
+    let dist = Math.max(8.8, 3.8 / (2 * tan * cam.aspect));
+    // ...but never so far that the hand sinks into the table (wide, short screens).
+    // The frame's height falls linearly with distance: y(d) = base + d * slope.
+    const base = cam.position.y + 0.62 * up.y;
+    const slope = forward.y - tan * up.y;
+    if (slope < 0) dist = Math.min(dist, (0.85 - base) / slope);
+    const halfHeight = dist * tan;
     const center = cam.position.clone().add(forward.clone().multiplyScalar(dist)).add(up.clone().multiplyScalar(-(halfHeight - 0.62)));
     const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.22);
     return { center, quaternion: cam.quaternion.clone().multiply(tilt), right, up, toward: forward.negate() };

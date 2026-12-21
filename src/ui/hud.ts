@@ -119,6 +119,7 @@ export class Hud {
     text.append(el("div", "trump-label", `${SUIT_NAMES[trump]} are trump`));
     text.append(el("div", "trump-caller", `Called by ${maker === 0 ? "you" : SEAT_NAMES[maker]}${alone ? ", alone" : ""}`));
     this.trumpBox.append(big, text);
+    this.trumpBox.setAttribute("aria-label", `${SUIT_NAMES[trump]} are trump`);
   }
 
   showBid(seat: Seat, content: string | (string | Node)[]): void {

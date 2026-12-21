@@ -275,6 +275,12 @@ export class ReviewView {
     return scores;
   }
 
+  /** Re-lays the current position instantly, e.g. after a resize. */
+  relayout(): void {
+    const d = this.items[this.index]?.decision;
+    if (d) void this.table.sync(layoutTable(d.before, this.human, { hand: this.table.handFrame(), revealAll: true }), { instant: true });
+  }
+
   close(): void {
     window.removeEventListener("keydown", this.keyHandler);
     this.panel.remove();

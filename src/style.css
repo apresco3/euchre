@@ -389,7 +389,8 @@ body {
     height: 36px;
     font-size: 28px;
   }
-  .trump-caller {
+  /* Just the suit, so it never runs into the score box. */
+  .trump-text {
     display: none;
   }
 }
@@ -761,5 +762,133 @@ body.reviewing .trump-box {
   }
   .review-detail {
     min-height: 0;
+  }
+}
+
+/* Replay */
+
+body.replaying #table {
+  height: calc(100vh - 96px);
+}
+
+body.replaying .menu,
+body.replaying .prompt,
+body.replaying .note {
+  display: none !important;
+}
+
+.replay-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 96px;
+  box-sizing: border-box;
+  padding: 10px 16px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  background: #171a18;
+  border-top: 1px solid var(--line);
+}
+
+.replay-info {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replay-where {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.replay-caption {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replay-caption .suit.black {
+  color: #e9e9e9;
+}
+
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-controls .btn {
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+.replay-controls .btn.icon {
+  min-width: 40px;
+  padding: 6px 8px;
+}
+
+.replay-speed {
+  min-width: 48px;
+}
+
+.replay-reveal {
+  min-width: 96px;
+}
+
+.replay-close {
+  margin-left: 6px;
+}
+
+.replay-scrub {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  body.replaying #table {
+    height: calc(100vh - 132px);
+  }
+  .replay-bar {
+    height: 132px;
+    padding: 8px 10px 10px;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 8px;
+  }
+  .replay-info {
+    gap: 8px;
+  }
+  .replay-scrub {
+    grid-row: 2;
+  }
+  .replay-controls {
+    grid-row: 3;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .replay-controls .btn.icon {
+    min-width: 0;
+    flex: 1;
+    padding: 6px 4px;
+  }
+  .replay-reveal {
+    min-width: 0;
+  }
+  .replay-controls .btn {
+    font-size: 13px;
+    padding: 6px 8px;
   }
 }

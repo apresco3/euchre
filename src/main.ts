@@ -2,7 +2,9 @@ import "./style.css";
 import { SEATS } from "./engine/hand";
 import { analyzeInWorker } from "./analysis/client";
 import type { MatchState } from "./engine/match";
-import { GameController, HUMAN } from "./game/controller";
+import { GameController, HUMAN, type MatchEndChoice } from "./game/controller";
+import type { GameReview } from "./analysis/analyze";
+import { ReplayView } from "./ui/replay";
 import { ReviewView } from "./ui/review";
 import { Table3D } from "./table/scene";
 import { Hud, TEAM_NAMES } from "./ui/hud";
@@ -23,46 +25,70 @@ const placeSeats = () =>
   );
 placeSeats();
 
-const game = new GameController(table, hud, { botSamples: 32, autoplay }, async (match) => {
+/** The review or replay on screen, if any; it owns the table layout while open. */
+let overlay: { relayout(): void } | null = null;
+
+const game = new GameController(table, hud, { botSamples: 32, autoplay }, afterMatch);
+
+/** The end-of-game panel. Review and replay come back here; the choice that leaves starts the next match. */
+async function afterMatch(match: MatchState): Promise<MatchEndChoice> {
   const won = match.winner === 0;
   const [us, them] = match.scores;
-  const choice = await hud.showPanel(
-    won ? "You win!" : `${TEAM_NAMES[1]} win`,
-    [`Final score ${us}–${them}`],
-    [
-      { id: "review", label: "Review game", primary: true },
-      { id: "new", label: "New game" },
-    ],
-  );
-  if (choice === "review") void reviewMatch(match);
-  return choice as "new" | "review";
-});
+  let review: GameReview | null = null;
+  for (;;) {
+    const choice = await hud.showPanel(
+      won ? "You win!" : `${TEAM_NAMES[1]} win`,
+      [`Final score ${us}–${them}`],
+      [
+        { id: "review", label: "Review game", primary: true },
+        { id: "replay", label: "Watch replay" },
+        { id: "rematch", label: "Play same cards" },
+        { id: "new", label: "New game" },
+      ],
+    );
+    if (choice === "review") {
+      review ??= await analyze(match);
+      if (review) await open((done) => new ReviewView(review!, table, hud, HUMAN, done));
+    } else if (choice === "replay") {
+      await open((done) => new ReplayView(match, table, hud, HUMAN, done));
+    } else return choice as MatchEndChoice;
+    game.relayout();
+  }
+}
 
-/** Analyzes a finished match, then opens the review. */
-async function reviewMatch(match: MatchState): Promise<void> {
+/** Shows a review or replay and resolves when it closes. */
+function open(make: (done: () => void) => { relayout(): void }): Promise<void> {
+  return new Promise((resolve) => {
+    overlay = make(() => {
+      overlay = null;
+      resolve();
+    });
+  });
+}
+
+/** Analyzes a finished match with a progress bar; null if cancelled or it failed. */
+async function analyze(match: MatchState): Promise<GameReview | null> {
   let cancelled = false;
   const job = analyzeInWorker(match, HUMAN, (done, total) => progress.update(done / total, `Checked ${done} of ${total} decisions`));
   const progress = hud.showProgress("Analyzing your game", () => {
     cancelled = true;
     job.cancel();
-    void game.newMatch();
   });
   try {
     const review = await job.promise;
     progress.close();
-    if (cancelled) return;
-    new ReviewView(review, table, hud, HUMAN, () => void game.newMatch());
+    return cancelled ? null : review;
   } catch (error) {
     progress.close();
-    if (cancelled) return;
-    await hud.showPanel("Couldn't analyze the game", [String(error)], [{ id: "ok", label: "New game", primary: true }]);
-    void game.newMatch();
+    if (!cancelled) await hud.showPanel("Couldn't analyze the game", [String(error)], [{ id: "ok", label: "Back", primary: true }]);
+    return null;
   }
 }
 
 table.onResize = () => {
   placeSeats();
-  game.relayout();
+  if (overlay) overlay.relayout();
+  else game.relayout();
 };
 
 const newGame = document.createElement("button");
