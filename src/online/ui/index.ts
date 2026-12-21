@@ -268,7 +268,8 @@ export function startOnline(ctx: OnlineContext): Online {
       const head = el("div", "setting-name", "Your account");
       const who = el("div", "setting-hint", `Signed in as ${account.email ?? "a player"}. Your games, practice and settings follow you to every device you sign in on.`);
       const nameRow = el("div", "share-row");
-      const name = textField("Display name", account.name, MAX_NAME);
+      // Nothing is taken from Google: until a name is picked the field is empty and others see "Player".
+      const name = textField("Pick a name others will see", account.name === "Player" ? "" : account.name, MAX_NAME);
       name.setAttribute("aria-label", "Display name");
       const save = el("button", "btn secondary", "Save");
       save.type = "button";
