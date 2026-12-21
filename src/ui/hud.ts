@@ -448,6 +448,10 @@ export class Hud {
       }
     };
     this.seatPoints.forEach(place);
+    // Lets the stylesheet keep the bid prompt clear of your hand on a phone. Set before the tags are
+    // measured against the prompt, or a turned phone would compare them with where it used to be.
+    const you = this.seatPoints[this.bottom];
+    if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y / z, bounds.height - 36))}px`);
     // A tag that touches anything else on the table gives up its seat number first, and is placed again without it.
     const numbered = this.seats.filter((label, who) => label.classList.contains("placed") && this.seatPoints[who]);
     if (numbered.length > 0) {
@@ -465,9 +469,6 @@ export class Hud {
         place(this.seatPoints[who]!, who);
       }
     }
-    // Lets the stylesheet keep the bid prompt clear of your hand on a phone.
-    const you = this.seatPoints[this.bottom];
-    if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y / z, bounds.height - 36))}px`);
   }
 
   /** Updates name labels after setPlayerName. */

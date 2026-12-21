@@ -150,9 +150,11 @@ export function startOnline(ctx: OnlineContext): Online {
   // --- Account and sync ------------------------------------------------------------------------
 
   let syncTimer = 0;
+  let tried = 0;
   const sync = async (): Promise<void> => {
     const account = currentAccount();
     if (!account || account.guest || !navigator.onLine) return;
+    tried = Date.now();
     const outcome = await syncNow(account);
     if (outcome?.settingsChanged) ctx.settingsSynced();
   };
@@ -169,15 +171,24 @@ export function startOnline(ctx: OnlineContext): Online {
   void startAuth().catch(() => {});
   window.addEventListener("online", () => syncSoon(500));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") syncSoon(300);
+    if (document.visibilityState === "visible") {
+      syncSoon(300);
+      return;
+    }
+    // Leaving (a locked phone, another tab): send what is still waiting now, since the page may not run again
+    // for hours. Should it be cut off half way, the next sync picks up from what did arrive.
+    const account = currentAccount();
+    if (account && !account.guest && localChanged(account)) void sync();
   });
   // What the game stores (a finished game, a puzzle answered, a setting) is noticed here and sent up;
   // every few minutes the account is read anyway, for what other devices have done.
   window.setInterval(() => {
     const account = currentAccount();
     if (!account || account.guest || document.visibilityState !== "visible") return;
+    // After a failure, not so often.
+    if (syncStatus().error && Date.now() - tried < 30_000) return;
     if (localChanged(account) || Date.now() - syncStatus().at > 5 * 60_000) void sync();
-  }, 20_000);
+  }, 5_000);
 
   // --- Sharing a game live ---------------------------------------------------------------------
 

@@ -1243,7 +1243,7 @@
 
 /* Phones */
 
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .lab-header {
     padding-left: 12px;
     padding-right: 12px;

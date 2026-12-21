@@ -266,25 +266,31 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   opacity: 0.55;
 }
 
-/* The seat number from the dealer ("S1"): a quiet fact beside the name, drawn close to it. */
+/* The seat number from the dealer ("S1"): a quiet badge beside the name, centered in the tag like the dealer's D. */
 .seat-place {
   display: none;
-  margin-left: -1px;
-  /* Centered like the chips, a smaller word rides high: this sets it back on the name's baseline,
-     by less where the name is small and the number, held at a readable size, is nearly as big. */
-  translate: 0 calc((1em - max(0.78em, 10px)) * 0.36);
-  color: var(--muted);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.seat-place-tag {
-  font-size: max(0.78em, 10px);
 }
 
 .seat.placed:not(.no-place) .seat-place {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+}
+
+.seat-place-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid rgba(244, 239, 227, 0.22);
+  border-radius: 999px;
+  background: rgba(244, 239, 227, 0.09);
+  color: rgba(244, 239, 227, 0.82);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .seat-place-said {
@@ -1178,7 +1184,7 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   display: none;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .hud .menu .btn.wide-only {
     display: none;
   }
@@ -2235,7 +2241,7 @@ button.recap-trick.selected {
 
 /* ---- A dialog that comes up from the bottom edge on a phone held upright: its buttons are where the thumb is ---- */
 
-@media (max-width: 520px) and (min-aspect-ratio: 1/3) and (max-aspect-ratio: 4/5) {
+@media (max-width: 520px) and (min-aspect-ratio: 1/3) and (max-aspect-ratio: 4/5), (max-width: 700px) and (min-aspect-ratio: 1/3) and (max-aspect-ratio: 5/8) {
   .overlay:has(> .bottom-sheet) {
     place-items: end stretch;
   }
@@ -2500,7 +2506,7 @@ button.recap-trick.selected {
 }
 
 /* A narrow screen: Pass and three suits make two rows of two, Pass top left. */
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .prompt .prompt-buttons[data-count="4"] {
     grid-auto-flow: row;
     grid-template-columns: 1fr 1fr;
@@ -2577,7 +2583,7 @@ button.recap-trick.selected {
 }
 
 /* Three in a group on a narrow screen: the first across, the other two under it. */
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .result .btn-group .prompt-buttons:has(> :nth-child(3)) {
     grid-auto-flow: row;
     grid-template-columns: 1fr 1fr;
@@ -2589,7 +2595,7 @@ button.recap-trick.selected {
 
 /* The rating's notes ("Your best yet · Settling: game 9 of 10") on a line of their own under it, where
    the strip is too narrow to hold them beside it: placed there, not left to wrap. */
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .match-over .rating-row .rating-note {
     flex-basis: 100%;
     margin-left: 0;
