@@ -1,4 +1,5 @@
 import { CLEARED_KEY, HISTORY_LIMIT, type HistoryEntry, loadHistory, parseHistory, storeHistory } from "../game/history";
+import { type DailyLog, dailyStored, loadDaily, mergeDaily, parseDaily, storeDaily } from "../puzzles/daily";
 import { type Stored, loadPractice, overall, parseStored, savePractice } from "../puzzles/store";
 import { puzzlesCounted, readWorld, seeded } from "../progress/index";
 import { mergeProgressStates } from "../progress/merge";
@@ -44,6 +45,8 @@ interface StateRow {
   settings: unknown;
   /** Missing until the migration that adds it has been run (see `progressColumn`). */
   progress?: unknown;
+  /** The daily puzzle's days (puzzles/daily.ts); missing until its migration has been run (see `dailyColumn`). */
+  daily?: unknown;
   history_cleared_at: number;
   rev: number;
 }
@@ -84,7 +87,7 @@ function localClearedAt(): number {
 /** Everything a sync looks at, as one text: when it hasn't changed, there is nothing to send. */
 function fingerprint(): string {
   try {
-    return ["euchre.history", "euchre.practice", "euchre.settings", PROGRESS_KEY, CLEARED_KEY].map((key) => localStorage.getItem(key) ?? "").join("\u0001");
+    return ["euchre.history", "euchre.practice", "euchre.settings", PROGRESS_KEY, CLEARED_KEY, "euchre.daily"].map((key) => localStorage.getItem(key) ?? "").join("\u0001");
   } catch {
     return "";
   }
@@ -108,7 +111,12 @@ function fromRows(rows: readonly GameRow[]): HistoryEntry[] {
   return parseHistory(JSON.stringify({ v: 1, entries }));
 }
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** A value as text with every object's keys in order: the database hands jsonb back with its keys rearranged. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
+
+/** Whether two values hold the same, whatever order their keys come in (else every sync would write the row again). */
+const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
 
 export interface SyncOutcome {
   /** Whether the settings on this device changed (so they need putting into effect). */
@@ -121,17 +129,22 @@ export interface SyncOutcome {
  * A site deployed before that migration is run finds out at its first sync and goes on syncing the rest.
  */
 let progressColumn = true;
+/** The same for the `daily` column (supabase/migrations/20261221030000_daily.sql). */
+let dailyColumn = true;
 
 async function syncOnce(account: Account): Promise<SyncOutcome> {
   const user = account.id;
-  const readState = () => supabase.from("user_state").select(`practice, settings, ${progressColumn ? "progress, " : ""}history_cleared_at, rev`).eq("user_id", user).maybeSingle();
+  const readState = () => supabase.from("user_state").select(`practice, settings, ${progressColumn ? "progress, " : ""}${dailyColumn ? "daily, " : ""}history_cleared_at, rev`).eq("user_id", user).maybeSingle();
   let [games, state] = await Promise.all([
     supabase.from("games").select("code, at, level, score_us, score_them, won, accuracy, tally").eq("user_id", user).order("at", { ascending: false }).limit(HISTORY_LIMIT),
     readState(),
   ]);
   if (games.error) throw games.error;
-  if (state.error && progressColumn && /progress/.test(state.error.message)) {
-    progressColumn = false;
+  // A column the database doesn't have yet is named in the error: leave it out and read again.
+  for (let round = 0; round < 2 && state.error; round++) {
+    if (progressColumn && /progress/.test(state.error.message)) progressColumn = false;
+    else if (dailyColumn && /daily/.test(state.error.message)) dailyColumn = false;
+    else break;
     state = await readState();
   }
   if (state.error) throw state.error;
@@ -162,6 +175,12 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
   const progress: ProgressState = { ...mergeProgressStates(localProgress, remoteProgress, baseProgress), puzzlesSeen: overall(practice.progress).solved };
   if (!same(progress, storedProgress)) saveProgressState(progress);
 
+  // The daily puzzle's days: every day either side answered, the first answer of a day standing.
+  const remoteDaily: DailyLog | null = dailyColumn && row?.daily && typeof row.daily === "object" ? dailyStored(parseDaily(JSON.stringify(row.daily))).days : null;
+  const localDaily = loadDaily();
+  const daily = remoteDaily ? mergeDaily(localDaily, remoteDaily) : localDaily;
+  if (!same(daily, localDaily)) storeDaily(daily);
+
   const localSettings = loadSettings();
   const merged = mergeSettings(localSettings, remoteSettings, base?.settings ?? null);
   const settingsChanged = !same(merged, localSettings);
@@ -188,12 +207,12 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
     if (error) throw error;
   }
   const sent = syncedPart(progress);
-  const next = { practice, settings, history_cleared_at: clearedAt, ...(progressColumn ? { progress: sent } : {}) };
+  const next = { practice, settings, history_cleared_at: clearedAt, ...(progressColumn ? { progress: sent } : {}), ...(dailyColumn ? { daily: dailyStored(daily) } : {}) };
   if (!row) {
     const { error } = await supabase.from("user_state").insert({ user_id: user, ...next, rev: 1 });
     // Another device got there first: go round again and merge with what it wrote.
     if (error) throw new Retry();
-  } else if (!same(practice, remotePractice) || !same(settings, remoteSettings) || clearedAt !== Number(row.history_cleared_at) || (progressColumn && !same(sent, remoteProgress && syncedPart(remoteProgress)))) {
+  } else if (!same(practice, remotePractice) || !same(settings, remoteSettings) || clearedAt !== Number(row.history_cleared_at) || (progressColumn && !same(sent, remoteProgress && syncedPart(remoteProgress))) || (dailyColumn && !same(daily, remoteDaily ?? {}))) {
     const { data, error } = await supabase.from("user_state").update({ ...next, rev: row.rev + 1 }).eq("user_id", user).eq("rev", row.rev).select("rev");
     if (error) throw error;
     if (!data || data.length === 0) throw new Retry();

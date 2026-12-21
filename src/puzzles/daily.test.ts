@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dailyPuzzle, dailyShareText, dailyStreak, dayKey, dayNumber, dayOf, parseDaily } from "./daily";
+import { addDays, dailyPuzzle, dailyShareText, dailyStreak, dayKey, dayNumber, dayOf, mergeDaily, parseDaily } from "./daily";
 import type { PuzzleData } from "./types";
 
 const pack = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}` }) as PuzzleData);
@@ -47,5 +47,41 @@ describe("the daily puzzle", () => {
     expect(parseDaily("{")).toEqual({});
     expect(dailyShareText(start, { id: "a", solved: true }, 3)).toBe("Euchre Room daily · Dec 21 · solved first try 🔥 3");
     expect(dailyShareText(start, { id: "a", solved: false }, 0)).toBe("Euchre Room daily · Dec 21 · missed");
+  });
+});
+
+describe("mergeDaily (a signed-in player's days from two devices)", () => {
+  const day = (id: string, solved: boolean, at?: number) => ({ id, solved, ...(at === undefined ? {} : { at }) });
+
+  it("keeps every day either side has", () => {
+    const merged = mergeDaily({ "2026-12-20": day("a", true, 5) }, { "2026-12-21": day("b", false, 9) });
+    expect(merged).toEqual({ "2026-12-21": day("b", false, 9), "2026-12-20": day("a", true, 5) });
+    expect(Object.keys(merged)).toEqual(["2026-12-21", "2026-12-20"]);
+  });
+
+  it("keeps the first answer of a day answered on both", () => {
+    expect(mergeDaily({ "2026-12-21": day("a", false, 100) }, { "2026-12-21": day("a", true, 200) })["2026-12-21"]).toEqual(day("a", false, 100));
+    expect(mergeDaily({ "2026-12-21": day("a", true, 300) }, { "2026-12-21": day("a", false, 200) })["2026-12-21"]).toEqual(day("a", false, 200));
+  });
+
+  it("takes an answer from before times were kept as the earlier, and the account's when nothing tells them apart", () => {
+    expect(mergeDaily({ "2026-12-21": day("a", true) }, { "2026-12-21": day("a", false, 200) })["2026-12-21"]).toEqual(day("a", true));
+    expect(mergeDaily({ "2026-12-21": day("a", false, 200) }, { "2026-12-21": day("a", true) })["2026-12-21"]).toEqual(day("a", true));
+    expect(mergeDaily({ "2026-12-21": day("a", false) }, { "2026-12-21": day("a", true) })["2026-12-21"]).toEqual(day("a", true));
+  });
+
+  it("gives both devices the same log whichever syncs first, and the streak with it", () => {
+    const one = { "2026-12-19": day("a", true, 1), "2026-12-21": day("c", true, 30) };
+    const two = { "2026-12-20": day("b", true, 2), "2026-12-21": day("c", false, 40) };
+    const account = mergeDaily(one, {});
+    const second = mergeDaily(two, account);
+    const first = mergeDaily(one, second);
+    expect(first).toEqual(second);
+    expect(dailyStreak(first, { y: 2026, m: 12, d: 21 })).toBe(3);
+  });
+
+  it("reads the time back, and old entries without one", () => {
+    const text = JSON.stringify({ v: 1, days: { "2026-12-20": { id: "a", solved: true }, "2026-12-21": { id: "b", solved: false, at: 77 } } });
+    expect(parseDaily(text)).toEqual({ "2026-12-20": day("a", true), "2026-12-21": day("b", false, 77) });
   });
 });
