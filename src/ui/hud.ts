@@ -77,6 +77,8 @@ export interface PanelButton {
   readonly id: string;
   readonly label: string;
   readonly primary?: boolean;
+  /** A lesser choice: set in a quieter row under the main buttons. */
+  readonly minor?: boolean;
 }
 
 export interface PanelOptions {
@@ -94,6 +96,46 @@ export function choosePanel(from: Element, id: string): void {
 export function typingOrShortcut(e: KeyboardEvent): boolean {
   const field = (e.target instanceof HTMLInputElement && e.target.type !== "checkbox") || e.target instanceof HTMLTextAreaElement;
   return e.metaKey || e.ctrlKey || e.altKey || field;
+}
+
+/**
+ * How much larger than its designed size the interface is drawn: 1 up to a laptop screen, more on a big
+ * monitor where fixed pixel sizes would look small. The stylesheet zooms the HUD, the dialogs, the review
+ * and the replay bar by `--ui-scale`.
+ */
+let uiScale = 1;
+
+export function getUiScale(): number {
+  return uiScale;
+}
+
+/** Works the scale out from the window's size. Returns whether it changed. */
+export function updateUiScale(width = window.innerWidth, height = window.innerHeight): boolean {
+  // Sized for about 1536x864; phones and laptops stay at 1, and the growth past that is damped a little.
+  const raw = Math.min(width / 1536, height / 864);
+  const next = raw <= 1 ? 1 : Math.min(2, Math.round((1 + (raw - 1) * 0.8) * 20) / 20);
+  const changed = next !== uiScale;
+  uiScale = next;
+  document.documentElement.style.setProperty("--ui-scale", String(next));
+  return changed;
+}
+
+/** The four cards of a trick in a cross, who played each, who led and who took it. */
+export function trickView(trick: Trick): HTMLDivElement {
+  const box = el("div", "trick-view");
+  const cross = el("div", "peek-cross");
+  for (const play of trick.plays) {
+    const cell = el("div", `peek-seat peek-${play.seat}${play.seat === trick.winner ? " winner" : ""}`);
+    const tags = [play.seat === trick.leader ? "led" : "", play.seat === trick.winner ? "won" : ""].filter(Boolean).join(", ");
+    const name = el("div", "peek-name", SEAT_NAMES[play.seat]!);
+    if (tags) name.append(el("span", "peek-tag", tags));
+    cell.append(miniCard(play.card), name);
+    cross.append(cell);
+  }
+  const winner = trick.winner!;
+  const who = winner === 0 && playerIsYou() ? "You" : SEAT_NAMES[winner]!;
+  box.append(cross, el("div", `peek-result team-${teamOf(winner)}`, `${who} took it`));
+  return box;
 }
 
 export class Hud {
@@ -120,6 +162,8 @@ export class Hud {
   private backdropCloses = false;
   /** The key listener of the bid prompt on screen, if any. */
   private bidKeys: ((e: KeyboardEvent) => void) | null = null;
+  /** The bid prompt's buttons by their key, while it is up. */
+  private bidTargets: Map<string, HTMLElement> | null = null;
   private noteTimer = 0;
   private seatPoints: readonly { x: number; y: number }[] = [];
   private bubblePoints: readonly ({ x: number; y: number } | null)[] = [];
@@ -180,7 +224,7 @@ export class Hud {
 
   /** Screen y of the top of your hand: the bid buttons and notes sit just above it. */
   setHandTop(y: number): void {
-    this.root.style.setProperty("--hand-edge", `${Math.round(y)}px`);
+    this.root.style.setProperty("--hand-edge", `${Math.round(y / uiScale)}px`);
   }
 
   /** Closes any dialog, bid prompt, note and trick view, e.g. when a new match starts. Their answers never come. */
@@ -206,21 +250,26 @@ export class Hud {
 
   /** Puts labels and bubbles at the last given points, kept on screen whatever their width is now. */
   private placeSeats(): void {
-    const bounds = this.seatBounds;
+    // The HUD is zoomed by the interface scale, so screen points are brought into its own pixels.
+    const z = uiScale;
+    const bounds = { width: this.seatBounds.width / z, height: this.seatBounds.height / z };
     const inside = (x: number, node: HTMLElement) => {
       const margin = Math.min(Math.max(54, node.offsetWidth / 2 + 6), bounds.width / 2);
       return Math.max(margin, Math.min(bounds.width - margin, x));
     };
-    this.seatPoints.forEach((p, seat) => {
+    this.seatPoints.forEach((point, seat) => {
+      const p = { x: point.x / z, y: point.y / z };
       const label = this.seats[seat]!;
       const bubble = this.bubbles[seat]!;
       const y = Math.min(p.y, bounds.height - 36);
       // West's and East's labels grow outward as chips are added, so they don't spread over the cards beside them.
-      const extra = seat === 1 || seat === 3 ? Math.max(0, label.offsetWidth - 96) / 2 : 0;
-      const x = inside(p.x + (seat === 1 ? -extra : extra), label);
+      // Yours sits left of your hand and grows leftward for the same reason.
+      const extra = seat !== 2 ? Math.max(0, label.offsetWidth - 96) / 2 : 0;
+      const x = inside(p.x + (seat === 3 ? extra : -extra), label);
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
-      const own = this.bubblePoints[seat];
+      const at = this.bubblePoints[seat];
+      const own = at ? { x: at.x / z, y: at.y / z } : null;
       if (own) {
         bubble.style.left = `${inside(own.x, bubble)}px`;
         bubble.style.top = `${own.y - 16}px`;
@@ -235,7 +284,7 @@ export class Hud {
     });
     // Lets the stylesheet keep the bid prompt clear of your hand on a phone.
     const you = this.seatPoints[0];
-    if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y, bounds.height - 36))}px`);
+    if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y / z, bounds.height - 36))}px`);
   }
 
   /** Updates name labels after setPlayerName. */
@@ -278,19 +327,7 @@ export class Hud {
   /** The four cards of a trick, who played each and who took it. */
   showLastTrick(trick: Trick, title = "Last trick"): void {
     const card = el("div", "panel peek-card");
-    card.append(el("div", "panel-title", title));
-    const cross = el("div", "peek-cross");
-    for (const play of trick.plays) {
-      const cell = el("div", `peek-seat peek-${play.seat}${play.seat === trick.winner ? " winner" : ""}`);
-      const tags = [play.seat === trick.leader ? "led" : "", play.seat === trick.winner ? "won" : ""].filter(Boolean).join(", ");
-      const name = el("div", "peek-name", SEAT_NAMES[play.seat]!);
-      if (tags) name.append(el("span", "peek-tag", tags));
-      cell.append(miniCard(play.card), name);
-      cross.append(cell);
-    }
-    const winner = trick.winner!;
-    const who = winner === 0 && playerIsYou() ? "You" : SEAT_NAMES[winner]!;
-    card.append(cross, el("div", `peek-result team-${teamOf(winner)}`, `${who} took it`));
+    card.append(el("div", "panel-title", title), ...trickView(trick).children);
     this.peek.replaceChildren(card);
     this.peek.classList.add("show");
   }
@@ -345,6 +382,11 @@ export class Hud {
     for (const b of this.bubbles) b.classList.remove("show");
   }
 
+  /** Takes one seat's bid bubble down, e.g. yours when a prompt or note is about to cover it. */
+  hideBid(seat: Seat): void {
+    this.bubbles[seat]!.classList.remove("show");
+  }
+
   /** A short instruction under your hand, such as "Choose a card to discard". */
   setNote(text: string | (string | Node)[]): void {
     clearTimeout(this.noteTimer);
@@ -389,12 +431,23 @@ export class Hud {
     this.prompt.replaceChildren();
     if (this.bidKeys) window.removeEventListener("keydown", this.bidKeys);
     this.bidKeys = null;
+    this.bidTargets = null;
+  }
+
+  /** Presses the bid prompt's button for a key, as the key itself would; false when there is no prompt or no such button. */
+  pressBidKey(key: string): boolean {
+    const target = this.bidTargets?.get(key.toLowerCase());
+    if (!target || this.prompt.offsetParent === null) return false;
+    target.click();
+    return true;
   }
 
   /** Shows the bid buttons and resolves with your choice. Each button has a key: P, O, the suit's initial; A for alone. */
   askBid(req: BidRequest): Promise<Action> {
     return new Promise((resolve) => {
       this.closePrompt();
+      // Your first-round pass would sit half under the second-round prompt.
+      this.hideBid(0);
       const keys = new Map<string, HTMLElement>();
       const alone = el("input");
       alone.type = "checkbox";
@@ -414,6 +467,7 @@ export class Hud {
         b.append(...(typeof content === "string" ? [content] : content));
         b.addEventListener("click", () => done(action()));
         b.title = `Key: ${key.toUpperCase()}`;
+        b.setAttribute("aria-keyshortcuts", key.toUpperCase());
         keys.set(key, b);
         return b;
       };
@@ -438,7 +492,11 @@ export class Hud {
         title.textContent = req.canPass ? "Name trump or pass" : "You're the dealer: you must name trump";
         sub.append("The ", cardText(req.upcard), ` was turned down, so ${suit.toLowerCase()} can't be called`);
         for (const suit of req.suits) {
-          row.append(button([suitSpan(suit), ` ${SUIT_NAMES[suit]}`], "suit-btn", suit[0]!, () => ({ type: "callTrump", suit, alone: alone.checked })));
+          const symbol = suitSpan(suit);
+          // The suit's name is the button's text; the symbol beside it needn't be read out too.
+          symbol.removeAttribute("aria-label");
+          symbol.setAttribute("aria-hidden", "true");
+          row.append(button([symbol, ` ${SUIT_NAMES[suit]}`], "suit-btn", suit[0]!, () => ({ type: "callTrump", suit, alone: alone.checked })));
         }
         if (req.canPass) row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
       }
@@ -446,6 +504,7 @@ export class Hud {
       this.prompt.setAttribute("aria-label", "Your bid");
       this.prompt.append(title, sub, row, aloneLabel);
       this.prompt.classList.add("show");
+      this.bidTargets = keys;
       this.bidKeys = (e) => {
         const target = keys.get(e.key.toLowerCase());
         if (!target || e.repeat || typingOrShortcut(e) || this.modalOpen || this.prompt.offsetParent === null) return;
@@ -505,12 +564,14 @@ export class Hud {
         resolve(id);
       };
       card.addEventListener("panel-choose", (e) => choose((e as CustomEvent<string>).detail));
+      const minor = el("div", "panel-minor");
       for (const b of buttons) {
-        const node = el("button", `btn ${b.primary ? "primary" : "secondary"}`, b.label);
+        const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}`, b.label);
         node.addEventListener("click", () => choose(b.id));
-        row.append(node);
+        (b.minor ? minor : row).append(node);
       }
       card.append(row);
+      if (minor.childElementCount > 0) card.append(minor);
       this.openModal(card);
       // A dialog with one way out lets Escape take it.
       const escapeId = options.escapeId ?? (buttons.length === 1 ? buttons[0]!.id : undefined);

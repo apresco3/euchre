@@ -3,22 +3,29 @@ import { SEATS } from "./engine/hand";
 import { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
 import { GameController, type GameSettings, HUMAN, type MatchEndChoice } from "./game/controller";
-import { type GameReview, latestReview, nextReview } from "./analysis/analyze";
+import { type DecisionReview, type GameReview, type HandReview, latestReview, nextReview } from "./analysis/analyze";
 import { ReplayView } from "./ui/replay";
-import { type ReviewSpot, ReviewView } from "./ui/review";
+import { type ReviewSpot, type ReviewUi, ReviewView } from "./ui/review";
 import { Table3D } from "./table/scene";
-import { Hud, TEAM_NAMES, playerPossessive, setPlayerName, typingOrShortcut } from "./ui/hud";
+import { Hud, TEAM_NAMES, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
 import { clearSharedLink, readSharedLink, shareMatch } from "./ui/share";
-import { clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
+import { DEFAULT_LEVEL, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
 import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReviewAccuracy } from "./game/history";
 import { decodeMatch } from "./engine/record";
-import type { BotLevel } from "./ai/search";
+import { BOT_LEVELS, type BotLevel } from "./ai/search";
+import { BotClient } from "./ai/client";
+import { mixSeed } from "./engine/rng";
+import { observe } from "./engine/view";
+import type { Action } from "./engine/hand";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, loadSettings, openSettings } from "./ui/settings";
 import { openStats } from "./ui/stats";
 import { isFirstVisit, openHelp } from "./ui/help";
 import { setSoundEnabled } from "./ui/sound";
 import { matchStats } from "./ui/summary";
 import { setFourColor } from "./table/cardArt";
+
+// Before anything is measured: on a big monitor the interface is drawn larger.
+updateUiScale();
 
 const canvas = document.querySelector<HTMLCanvasElement>("#table")!;
 const table = new Table3D(canvas);
@@ -108,7 +115,7 @@ function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndChoice> {
   const lines = [`Final score ${us}–${them} · ${LEVEL_LABELS[level]} bots`, matchStats(match)];
   // The history keeps your accuracy once the game has been reviewed.
   const reviewed = autoplay ? undefined : (review: GameReview) => recordReviewAccuracy(match, review.accuracy);
-  return matchMenu(match, match.winner === 0 ? "You win!" : `${TEAM_NAMES[1]} win`, lines, false, live.analysis, reviewed);
+  return matchMenu(match, match.winner === 0 ? "You win!" : `${TEAM_NAMES[1]} win`, lines, false, live.analysis, level, reviewed);
 }
 
 /** A game someone shared: look through it, or play the same cards yourself. */
@@ -122,7 +129,7 @@ async function openShared(match: MatchState, name: string | null): Promise<void>
   // Nothing was analyzed while a shared game was played, so its review starts from scratch.
   const analysis = new MatchAnalysis(HUMAN);
   const lines = [`${winner} won ${a}–${b} in ${hands} hands`, matchStats(match)];
-  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis);
+  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, DEFAULT_LEVEL);
   analysis.dispose();
   setPlayerName(null);
   hud.refreshNames();
@@ -136,6 +143,8 @@ async function openShared(match: MatchState, name: string | null): Promise<void>
 /** A finished match being looked at: its analysis, and the review once that is done. */
 interface Study {
   readonly match: MatchState;
+  /** The bots the game was played against (the strongest when that isn't known, as for a shared game). */
+  readonly level: BotLevel;
   readonly analysis: MatchAnalysis;
   review: GameReview | null;
   /** Told when the review is ready, and again for each fuller version that follows a `pending` one. */
@@ -161,39 +170,70 @@ function followReview(study: Study, review: GameReview): void {
   );
 }
 
-/** Opens the review (analyzing first if need be); "Watch from here" goes to the replay and back. */
-async function reviewFlow(study: Study): Promise<void> {
+/** The bot the review asks "what would you have done here?"; started the first time it is needed. */
+let reviewBot: BotClient | null = null;
+
+/** What a bot of the game's level does in the player's seat at a decision: the search the table's bots ran, with the seed that move had. */
+function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) => Promise<Action> {
+  return async (hand, d) => {
+    reviewBot ??= new BotClient();
+    const seed = mixSeed(study.match.seed, hand.handNumber * 1000 + d.step);
+    const { action } = await reviewBot.choose(observe(d.before, d.seat), { ...BOT_LEVELS[study.level], seed });
+    return action;
+  };
+}
+
+/**
+ * Opens the review (analyzing first if need be), on the move at `start` if given. "Watch from here" goes to
+ * the replay; the replay comes back to the same move, or to the one whose grade was asked about there.
+ */
+async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promise<void> {
   if (!study.review) {
     const review = await analyze(study.match, study.analysis);
     if (!review) return;
     gotReview(study, review);
   }
-  let at: ReviewSpot | null = null;
+  let at = start;
+  // What the reader had set (whose moves, every hand face up, the filter) comes back with them from the replay.
+  const ui: ReviewUi = {};
   for (;;) {
     const review = latestReview(study.review!);
     let watch: ReviewSpot | null = null;
-    await open((done) => new ReviewView(review, table, hud, HUMAN, done, { startAt: at, onWatch: (spot) => (watch = spot) }));
+    await open(
+      (done) =>
+        new ReviewView(review, table, hud, HUMAN, done, {
+          startAt: at,
+          ui,
+          onWatch: (spot) => (watch = spot),
+          botMove: botMoveFor(study),
+          botLevel: LEVEL_LABELS[study.level],
+        }),
+    );
     if (!watch) break;
-    // "Watch from here": replay from that move, then come back to the same move in the review.
     at = watch;
-    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, review, watch));
+    let asked: ReviewSpot | null = null;
+    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, review, watch, (spot) => (asked = spot)));
+    at = asked ?? at;
   }
 }
 
-/** Plays the match back. Grades show up in the replay as soon as the background analysis is ready. */
+/** Plays the match back. Grades show up in the replay as soon as the background analysis is ready; "Why?" on one opens the review there. */
 async function replayFlow(study: Study): Promise<void> {
+  let asked: ReviewSpot | null = null;
+  const explain = (spot: ReviewSpot) => (asked = spot);
   if (study.review || study.analysis.disposed) {
-    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, study.review));
-    return;
+    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, study.analysis.disposed && !study.review ? undefined : explain));
+  } else {
+    let view: ReplayView | null = null;
+    const job = study.analysis.finish(study.match, () => {});
+    job.promise.then((r) => {
+      gotReview(study, r);
+      view?.setReview(r);
+    }, () => {});
+    await open((done) => (view = new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, explain)));
+    job.cancel();
   }
-  let view: ReplayView | null = null;
-  const job = study.analysis.finish(study.match, () => {});
-  job.promise.then((r) => {
-    gotReview(study, r);
-    view?.setReview(r);
-  }, () => {});
-  await open((done) => (view = new ReplayView(study.match, table, hud, HUMAN, done, study.review)));
-  job.cancel();
+  if (asked && study.review) await reviewFlow(study, asked);
 }
 
 async function matchMenu(
@@ -202,9 +242,10 @@ async function matchMenu(
   lines: (string | Node)[],
   shared: boolean,
   analysis: MatchAnalysis,
+  level: BotLevel,
   onReview?: (review: GameReview) => void,
 ): Promise<MatchEndChoice> {
-  const study: Study = { match, analysis, review: null, onReview };
+  const study: Study = { match, level, analysis, review: null, onReview };
   for (;;) {
     const choice = await hud.showPanel(
       title,
@@ -215,22 +256,29 @@ async function matchMenu(
         ...(shared ? [] : [{ id: "share", label: "Share" }]),
         { id: "rematch", label: shared ? "Play these cards" : "Play same cards" },
         { id: "new", label: "New game" },
+        // The header is out of reach under this dialog, so its sheets are offered here.
+        { id: "stats", label: "Stats", minor: true },
+        { id: "settings", label: "Settings", minor: true },
       ],
       { className: "match-over" },
     );
     if (choice === "review") await reviewFlow(study);
     else if (choice === "replay") await replayFlow(study);
     else if (choice === "share") await shareMatch(hud, match);
-    else return choice as MatchEndChoice;
+    else if (choice === "stats" || choice === "settings") {
+      // A past game opened from Stats borrows the table; this match goes back on it afterwards.
+      const borrowed = choice === "stats" ? await statsLoop() : await settingsSheet(null);
+      if (borrowed) game.show(match);
+    } else return choice as MatchEndChoice;
     game.restore();
   }
 }
 
 /**
- * The Stats screen. Opening one of its past games takes over the table, so a match under way
- * is set aside (it is saved after every move) and picked back up when Stats closes.
+ * The Stats screen. Opening one of its past games takes over the table; resolves with whether one did,
+ * so the caller can put back what was there (see resumeOwn).
  */
-async function statsLoop(): Promise<void> {
+async function statsLoop(): Promise<boolean> {
   const studies = new Map<string, Study>();
   let borrowed = false;
   for (;;) {
@@ -262,7 +310,11 @@ async function statsLoop(): Promise<void> {
     game.restore();
   }
   for (const study of studies.values()) study.analysis.dispose();
-  if (!borrowed) return;
+  return borrowed;
+}
+
+/** After Stats showed a past game on the table: the match under way (it is saved after every move) is picked back up. */
+function resumeOwn(): void {
   const mine = autoplay ? null : loadSavedMatch();
   if (mine) void game.resume(mine.match, mine.level);
   else void game.newMatch();
@@ -271,7 +323,7 @@ async function statsLoop(): Promise<void> {
 function studyOf(entry: HistoryEntry): Study | null {
   try {
     const match = decodeMatch(entry.code);
-    return { match, analysis: new MatchAnalysis(HUMAN), review: null, onReview: (review) => recordReviewAccuracy(match, review.accuracy) };
+    return { match, level: entry.level, analysis: new MatchAnalysis(HUMAN), review: null, onReview: (review) => recordReviewAccuracy(match, review.accuracy) };
   } catch {
     return null;
   }
@@ -315,6 +367,8 @@ async function analyze(match: MatchState, analysis: MatchAnalysis): Promise<Game
 }
 
 table.onResize = () => {
+  // A new scale changes how much room the review and replay take from the table: measure again.
+  if (updateUiScale()) return table.resize();
   placeSeats();
   if (overlay) overlay.relayout();
   else game.relayout();
@@ -363,25 +417,35 @@ async function sheet(show: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/** The Settings sheet, and Help or Stats when opened from it. Resolves with whether Stats put a past game on the table. */
+async function settingsSheet(matchLevel: BotLevel | null): Promise<boolean> {
+  const picked = await openSettings(
+    hud,
+    settings,
+    (s) => {
+      applySettings(s, true);
+      game.adoptLevel();
+    },
+    { matchLevel },
+  );
+  if (picked === "help") await openHelp(hud);
+  else if (picked === "stats") return statsLoop();
+  return false;
+}
+
 const showSettings = () =>
   sheet(async () => {
-    const matchLevel = game.inProgress ? game.level : null;
-    const picked = await openSettings(
-      hud,
-      settings,
-      (s) => {
-        applySettings(s, true);
-        game.adoptLevel();
-      },
-      { matchLevel },
-    );
-    if (picked === "help") await openHelp(hud);
-    else if (picked === "stats") await statsLoop();
+    if (await settingsSheet(game.inProgress ? game.level : null)) resumeOwn();
+  });
+
+const showStats = () =>
+  sheet(async () => {
+    if (await statsLoop()) resumeOwn();
   });
 
 // On a phone held upright the header only has room for Settings and New game; these two are in Settings there.
 const statsButton = iconButton("Stats", '<path d="M5 20v-7M12 20V4M19 20v-11"/>', () => {
-  if (!overlay) void sheet(statsLoop);
+  if (!overlay) void showStats();
 });
 const helpButton = iconButton("How to play", '<circle cx="12" cy="12" r="9.5"/><path d="M9.300 9.200a2.800 2.800 0 1 1 4.300 2.400c-.900.600-1.600 1.200-1.600 2.400M12 17.300v.100"/>', () => void sheet(() => openHelp(hud)));
 const settingsButton = iconButton(
@@ -408,6 +472,8 @@ window.addEventListener("keydown", (e) => {
   if (e.repeat || typingOrShortcut(e) || overlay || hud.modalOpen) return;
   if (e.key.toLowerCase() === "l") game.toggleLastTrick(true);
   else if (e.key >= "1" && e.key <= "6" && e.key.length === 1) game.pickByIndex(Number(e.key) - 1);
+  // A bid key pressed before the bidding reaches you waits for your turn (the prompt has its own keys once it is up).
+  else if (e.key.length === 1 && "poshcd".includes(e.key.toLowerCase())) game.queueBidKey(e.key.toLowerCase());
 });
 window.addEventListener("keyup", (e) => {
   if (e.key.toLowerCase() === "l") game.toggleLastTrick(false);

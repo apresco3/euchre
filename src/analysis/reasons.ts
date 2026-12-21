@@ -245,10 +245,14 @@ function bidInsight(chosen: Action, best: Action, values: readonly ActionValue[]
   if (!isCall(chosen) || !isCall(best) || !mine || !theirs) return null;
   const sameSuit = chosen.type === best.type && (chosen.type !== "callTrump" || (best.type === "callTrump" && chosen.suit === best.suit));
   if (sameSuit && chosen.alone && !best.alone) {
+    if (pct(mine.euchred) === "0%" && pct(theirs.euchred) === "0%") return `Going alone takes all five only ${pct(mine.loner)} of the time; with ${who.possessive} partner in, the sure points are worth more.`;
     return `Going alone takes all five only ${pct(mine.loner)} of the time and is euchred ${pct(mine.euchred)}; with ${who.possessive} partner in it is euchred ${pct(theirs.euchred)}.`;
   }
   if (sameSuit && !chosen.alone && best.alone) {
-    return `Alone, this hand takes all five for 4 points ${pct(theirs.loner)} of the time, and is euchred ${pct(theirs.euchred)} against ${pct(mine.euchred)} with ${who.possessive} partner in.`;
+    const sweeps = `Alone, this hand takes all five for 4 points ${pct(theirs.loner)} of the time`;
+    // Nothing to compare when neither way is euchred (as the percentages round).
+    if (pct(theirs.euchred) === "0%" && pct(mine.euchred) === "0%") return `${sweeps}, and is all but never euchred either way.`;
+    return `${sweeps}, and is euchred ${pct(theirs.euchred)} against ${pct(mine.euchred)} with ${who.possessive} partner in.`;
   }
   if (chosen.type === "callTrump" && best.type === "callTrump") {
     return `${capital(best.suit)} is the stronger suit for this hand: it makes the point ${pct(makes(theirs))} of the time, ${chosen.suit} ${pct(makes(mine))}.`;

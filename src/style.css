@@ -1533,3 +1533,163 @@ kbd {
   font-size: 13px;
   color: var(--muted);
 }
+
+.share-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.share-row .share-link {
+  width: min(300px, 56vw);
+}
+
+.share-row .btn {
+  white-space: nowrap;
+}
+
+/* Behind a dialog the header buttons don't work: show it. The bid prompt steps aside so it doesn't peek out from under the dialog. */
+.menu {
+  transition: opacity 0.2s;
+}
+
+.menu[inert] {
+  opacity: 0.5;
+}
+
+.prompt[inert],
+.note[inert] {
+  visibility: hidden;
+}
+
+/* Trick history in the hand result: each box opens that trick's cards */
+
+button.recap-trick {
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+button.recap-trick:hover {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+button.recap-trick.team-0:hover {
+  border-color: rgba(224, 181, 82, 0.9);
+}
+
+button.recap-trick:active {
+  transform: translateY(1px);
+}
+
+button.recap-trick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button.recap-trick.selected {
+  box-shadow: 0 0 0 2px var(--accent);
+  color: var(--ink);
+}
+
+.recap-shown {
+  margin: 4px auto 10px;
+  padding: 10px 12px 8px;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  animation: note-in-plain 0.15s ease-out;
+}
+
+.recap-shown .panel-title {
+  margin-bottom: 4px;
+}
+
+.result p.recap-hint {
+  margin: -4px 0 8px;
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+
+.recap-shown:not([hidden]) + .recap-hint {
+  display: none;
+}
+
+/* Lesser choices under a dialog's buttons */
+
+.panel-minor {
+  display: flex;
+  justify-content: center;
+  gap: 4px 18px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.link-btn {
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+.link-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/*
+ * Big screens: the interface is laid out in fixed pixels, which look small on a large monitor, so it is
+ * zoomed by --ui-scale (set from the window's size in updateUiScale; 1 on phones and laptops).
+ */
+
+.hud {
+  zoom: var(--ui-scale, 1);
+}
+
+/* A phone on its side has no height for the cross: the opened trick is one row, West to you. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .recap-shown {
+    margin: 2px auto 4px;
+    padding: 5px 10px 4px;
+  }
+  .recap-shown .panel-title {
+    display: none;
+  }
+  .recap-shown .peek-cross {
+    grid-template-areas: "w n e s";
+    grid-template-columns: repeat(4, 86px);
+  }
+  .recap-shown .mini-card {
+    width: 34px;
+    height: 46px;
+  }
+  .recap-shown .mini-rank,
+  .recap-shown .mini-suit {
+    font-size: 16px;
+  }
+  .recap-shown .peek-result {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .result p.recap-hint {
+    display: none;
+  }
+}

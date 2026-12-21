@@ -115,6 +115,29 @@ export const BOT_BIDDING = {
   aloneSoft: 0.6,
 } as const;
 
+/**
+ * Round 2 again, with the suit taken into account. The bots have found the
+ * old rule for themselves: against the dealer (first and third to speak)
+ * they name "next", the suit of the turned-down card's colour, on much
+ * less, since the dealer's side passing says they lack its bowers; the
+ * dealer's partner names next only on much more and prefers the other
+ * colour. `next` is added to the strength of the next suit before the
+ * cut-off applies. With it the model says who is likely to hold what after
+ * a passed-out round far better (see `RUN=bid-model npm run arena`); the
+ * review uses it to deal the hidden cards. The bots' own sampling keeps the
+ * plain summary above, so they play exactly as before.
+ */
+export const BOT_BIDDING_BY_SUIT = [
+  { call: 5.1, soft: 1.1, next: 1.75 },
+  { call: 3.5, soft: 1.1, next: -1.5 },
+  { call: 3.9, soft: 1.8, next: 1.75 },
+  // The dealer in round 2 is usually stuck; unfitted.
+  { call: 4.5, soft: 1.0, next: 0 },
+] as const;
+
+/** The suit of the same colour as `suit`: the one whose jack is its left bower. */
+export const nextSuit = (suit: Suit): Suit => SUITS.find((s) => s !== suit && isLeftBower({ rank: "J", suit: s }, suit))!;
+
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
 /** Round-2 suits this seat may name. */
@@ -125,11 +148,14 @@ const cutoffs = (ctx: BidContext) => (ctx.round === 1 ? BOT_BIDDING.round1 : BOT
 /**
  * How likely a table bot would be to make this bid with this hand.
  * Used to weight sampled hidden hands: a hand that would have ordered up is
- * an unlikely fit for a player who passed.
+ * an unlikely fit for a player who passed. `bySuit` reads round 2 with
+ * BOT_BIDDING_BY_SUIT.
  */
-export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: BidContext & { stuck: boolean }): number {
+export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: BidContext & { stuck: boolean; bySuit?: boolean }): number {
   const { action } = entry;
-  const { call: threshold, soft } = cutoffs(ctx);
+  const position = bidPosition(ctx.seat, ctx.dealer);
+  const bySuit = ctx.round === 2 && ctx.bySuit ? BOT_BIDDING_BY_SUIT[position]! : null;
+  const { call: threshold, soft } = bySuit ?? cutoffs(ctx);
   const call = (s: number) => sigmoid((s - threshold) / soft);
   const aloneFactor = (s: number, alone: boolean) => {
     const p = sigmoid((s - BOT_BIDDING.alone) / BOT_BIDDING.aloneSoft);
@@ -143,17 +169,22 @@ export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: B
     return 1;
   }
 
-  const strengths = round2Suits(ctx.upcard).map((suit) => ({ suit, s: bidStrength(hand, suit, ctx) }));
+  const next = nextSuit(ctx.upcard.suit);
+  const strengths = round2Suits(ctx.upcard).map((suit) => {
+    const raw = bidStrength(hand, suit, ctx);
+    // `s` is what the decision to call goes by; going alone goes by the cards themselves.
+    return { suit, raw, s: raw + (bySuit && suit === next ? bySuit.next : 0) };
+  });
   if (action.type === "pass") {
     // A bot passes when even its best suit isn't worth a call.
     return 1 - call(Math.max(...strengths.map((x) => x.s)));
   }
   if (action.type === "callTrump") {
-    const s = strengths.find((x) => x.suit === action.suit)!.s;
+    const { s, raw } = strengths.find((x) => x.suit === action.suit)!;
     // Of the suits it could name, a bot nearly always names its strongest.
     const total = strengths.reduce((sum, x) => sum + Math.exp(x.s / SUIT_SOFTNESS), 0);
     const suitShare = Math.exp(s / SUIT_SOFTNESS) / total;
-    return (ctx.stuck ? 1 : call(s)) * suitShare * aloneFactor(s, action.alone);
+    return (ctx.stuck ? 1 : call(s)) * suitShare * aloneFactor(raw, action.alone);
   }
   return 1;
 }

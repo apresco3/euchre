@@ -362,13 +362,18 @@ describe("interchangeable", () => {
     expect(groups(s)).toEqual(["KS=KS", "10S=10S"]);
   });
 
-  it("gives interchangeable options the same value and never flags choosing either", () => {
-    const review = reviewDecision(partnersAce(), play("10C"), 0, { samples: 16, playerSamples: 6 }, 1);
+  it("gives interchangeable options the same value and grades choosing either alike", () => {
+    const options = { samples: 16, playerSamples: 6 };
+    const review = reviewDecision(partnersAce(), play("10C"), 0, options, 1);
     const value = (key: string) => review.values.find((v) => cardKey((v.action as { card: Card }).card) === key)!.value;
     expect(value("9C")).toBe(value("10C"));
     expect(value("9H")).toBe(value("QH"));
-    expect(review.loss).toBe(0);
-    expect(review.best).toEqual(play("10C"));
+    // The twin is the same move: same points given up, same grade, and never recommended over the card played.
+    const twin = reviewDecision(partnersAce(), play("9C"), 0, options, 1);
+    expect(twin.loss).toBe(review.loss);
+    expect(twin.grade).toBe(review.grade);
+    expect(review.best).not.toEqual(play("9C"));
+    expect(twin.best).not.toEqual(play("10C"));
   });
 });
 

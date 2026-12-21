@@ -94,8 +94,34 @@ export async function shareMatch(hud: Hud, match: MatchState): Promise<void> {
   box.className = "share-link";
   box.readOnly = true;
   box.value = url;
+  box.setAttribute("aria-label", "Link to this game");
   box.addEventListener("focus", () => box.select());
-  await hud.showPanel(copied ? "Link copied" : "Copy this link", copied ? ["Paste it anywhere to send it.", box] : [box], [
+  // Where the clipboard is off limits (some embedded browsers), the link is there to copy by hand, with a button that tries again.
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "btn secondary share-copy";
+  copy.textContent = copied ? "Copy again" : "Copy";
+  copy.addEventListener("click", async () => {
+    box.focus();
+    box.select();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch {
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+    }
+    copy.textContent = ok ? "Copied" : "Press ⌘C or Ctrl+C";
+  });
+  const row = document.createElement("div");
+  row.className = "share-row";
+  row.append(box, copy);
+  if (!copied) setTimeout(() => box.select(), 0);
+  await hud.showPanel(copied ? "Link copied" : "Copy this link", copied ? ["Paste it anywhere to send it.", row] : ["The link holds the whole game; nothing is stored online.", row], [
     { id: "ok", label: "Done", primary: true },
   ]);
 }

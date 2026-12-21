@@ -53,6 +53,12 @@ export class GameController {
   private waiting: (() => void)[] = [];
   /** While you are choosing a card: which ones are allowed, and why the others aren't. */
   private picking: { legal: ReadonlySet<string>; refusal: (string | Node)[]; note: string; choose: (key: string) => void } | null = null;
+  /** Type-ahead: the card you picked (by click or number key) before it was your turn; played when the turn comes, if it is legal then. */
+  private queuedCard: string | null = null;
+  /** Type-ahead for the bid keys: the last one pressed while the others were still bidding in this round. */
+  private queuedBid: { key: string; phase: HandState["phase"] } | null = null;
+  /** Moves the bots have made in a row since you last had one. */
+  private botStreak = 0;
 
   constructor(
     private readonly table: Table3D,
@@ -123,6 +129,8 @@ export class GameController {
   private begin(match: MatchState, level: BotLevel): number {
     const gen = ++this.generation;
     this.picking = null;
+    this.clearQueue();
+    this.botStreak = 0;
     this.hud.dismiss();
     this.hud.clearBids();
     this.table.setGlow([]);
@@ -167,21 +175,55 @@ export class GameController {
       return;
     }
     const picking = this.picking;
-    if (picking && !picking.legal.has(key) && hand.hands[HUMAN]!.some((c) => cardKey(c) === key)) {
+    const mine = hand.hands[HUMAN]!.some((c) => cardKey(c) === key);
+    if (picking && !picking.legal.has(key) && mine) {
       this.table.shake(key);
       this.hud.flashNote(picking.refusal, picking.note);
-    }
+    } else if (!picking && mine) this.queueCard(key);
+  }
+
+  /**
+   * Type-ahead: a card of yours picked while the bots are playing or a trick is being gathered waits, lifted,
+   * and is played when your turn comes if it is legal then (it shakes like any refused card if not).
+   * Picking it again takes it back.
+   */
+  private queueCard(key: string): void {
+    const hand = this.match.hand;
+    if (this.settings.autoplay || this.match.winner !== null || hand.phase !== "play" || hand.sittingOut === HUMAN) return;
+    this.queuedCard = this.queuedCard === key ? null : key;
+    this.table.setQueued(this.queuedCard);
+  }
+
+  /** Type-ahead for a bid key (P, O or a suit's initial) pressed before the bidding reaches you in this round. */
+  queueBidKey(key: string): void {
+    const hand = this.match.hand;
+    if (this.settings.autoplay || this.match.winner !== null || this.picking) return;
+    if ((hand.phase !== "bid1" && hand.phase !== "bid2") || hand.turn === HUMAN) return;
+    // Only keys the prompt will have: Pass and Order up in the first round, Pass and the three other suits in the second.
+    const suits = hand.phase === "bid2" ? ["spades", "hearts", "clubs", "diamonds"].filter((s) => s !== hand.upcard.suit).map((s) => s[0]) : ["o"];
+    if (key !== "p" && !suits.includes(key)) return;
+    // Nothing to queue once you have spoken in this round, or when the hand's bidding will not come back to you.
+    const round = hand.log.filter((e) => e.action.type === "pass").length >= 4 ? 2 : 1;
+    const spoken = hand.log.filter((e) => e.seat === HUMAN && e.action.type === "pass").length;
+    if (spoken >= round) return;
+    this.queuedBid = { key, phase: hand.phase };
+    this.hud.flashNote(`${key.toUpperCase()} is queued for your bid`, "", 1400);
+  }
+
+  private clearQueue(): void {
+    this.queuedCard = null;
+    this.queuedBid = null;
+    this.table.setQueued(null);
   }
 
   /** Plays (or discards) the card at this place in your hand, counted from the left as it is fanned: the number keys. */
   pickByIndex(index: number): void {
     const picking = this.picking;
-    if (!picking) return;
     const hand = this.match.hand;
     const card = sortHand(hand.hands[HUMAN]!, hand.trump)[index];
     if (!card) return;
     const key = cardKey(card);
-    if (picking.legal.has(key)) picking.choose(key);
+    if (picking?.legal.has(key)) picking.choose(key);
     else this.cardClicked(key);
   }
 
@@ -190,6 +232,7 @@ export class GameController {
     this.generation++;
     this.match = match;
     this.picking = null;
+    this.clearQueue();
     this.hud.dismiss();
     this.hud.clearBids();
     this.table.setGlow([]);
@@ -240,8 +283,10 @@ export class GameController {
       }
 
       const seat = hand.turn;
-      const action = seat === HUMAN && !this.settings.autoplay ? await this.humanAction(hand) : await this.botAction(hand);
+      const yours = seat === HUMAN && !this.settings.autoplay;
+      const action = yours ? await this.humanAction(hand) : await this.botAction(hand);
       if (!this.alive(gen)) return;
+      this.botStreak = yours ? 0 : this.botStreak + 1;
       await this.apply(seat, action, gen);
     }
   }
@@ -287,6 +332,16 @@ export class GameController {
     }
   }
 
+  /**
+   * How long the waits and animations run, as a share of the usual: half while you sit out your partner's
+   * lone hand, or once the bots have played a full round with no move of yours. Only at Normal speed or slower.
+   */
+  private pace(hand: HandState): number {
+    if (this.settings.autoplay || this.table.speed < 1) return 1;
+    const benched = hand.sittingOut === HUMAN && hand.trump !== null;
+    return benched || this.botStreak >= 4 ? 0.5 : 1;
+  }
+
   private layout(hand: HandState, centerTrick: Trick | null = null) {
     return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
   }
@@ -307,6 +362,8 @@ export class GameController {
   /** Gathers the cards to the dealer and deals them out. */
   private async deal(gen: number): Promise<void> {
     const hand = this.match.hand;
+    this.clearQueue();
+    this.botStreak = 0;
     this.hud.clearBids();
     this.refreshHud();
     this.table.setInteractive(new Set(), null);
@@ -327,13 +384,23 @@ export class GameController {
       case "bid2": {
         const legal = legalActions(hand);
         const suits = [...new Set(legal.flatMap((a) => (a.type === "callTrump" ? [a.suit] : [])))];
-        return this.hud.askBid({
+        const bid = this.hud.askBid({
           round: hand.phase === "bid1" ? 1 : 2,
           dealer: hand.dealer,
           suits,
           canPass: legal.some((a) => a.type === "pass"),
           upcard: hand.upcard,
         });
+        // A bid key pressed while the others were bidding this round: answer with it once the prompt has shown.
+        const queued = this.queuedBid;
+        this.queuedBid = null;
+        if (queued && queued.phase === hand.phase) {
+          const generation = this.generation;
+          setTimeout(() => {
+            if (this.alive(generation) && this.match.hand === hand && !this.hud.modalOpen) this.hud.pressBidKey(queued.key);
+          }, 220 * Math.min(1, this.table.speed));
+        }
+        return bid;
       }
       case "discard":
       case "play":
@@ -347,11 +414,16 @@ export class GameController {
     const legal = legalActions(hand);
     const byKey = new Map(legal.flatMap((a) => (a.type === "play" || a.type === "discard" ? [[cardKey(a.card), a] as const] : [])));
     const cards = hand.hands[HUMAN]!;
+    const queued = hand.phase === "play" ? this.queuedCard : null;
+    this.queuedCard = null;
+    this.table.setQueued(null);
     if (hand.phase === "play" && cards.length === 1 && this.settings.autoPlayLast) {
       await sleep(450 * this.table.speed);
       return legal[0]!;
     }
     const note = hand.phase === "discard" ? "Choose a card to discard" : "";
+    // The note goes where your "Picking it up" bubble is.
+    if (note) this.hud.hideBid(HUMAN);
     this.hud.setNote(note);
     return new Promise((resolve) => {
       const choose = (key: string) => {
@@ -362,6 +434,14 @@ export class GameController {
       };
       this.picking = { legal: new Set(byKey.keys()), refusal: followNote(hand), note, choose };
       this.table.setInteractive(new Set(byKey.keys()), choose, cards.map(cardKey));
+      // The card picked ahead of the turn: played if it is legal now, refused with the usual shake if not.
+      if (queued && cards.some((c) => cardKey(c) === queued)) {
+        setTimeout(() => {
+          if (this.picking?.choose !== choose || this.hud.modalOpen) return;
+          if (byKey.has(queued)) choose(queued);
+          else this.cardClicked(queued);
+        }, 140 * Math.min(1, this.table.speed));
+      }
     });
   }
 
@@ -370,7 +450,7 @@ export class GameController {
     const seed = mixSeed(this.match.seed, this.match.handNumber * 1000 + hand.log.length);
     const { action } = await this.bot.choose(observe(hand, hand.turn), { ...BOT_LEVELS[this.matchLevel], seed });
     const thinking = hand.phase === "play" ? 650 : 900;
-    await sleep(Math.max(0, thinking * this.table.speed - (performance.now() - started)));
+    await sleep(Math.max(0, thinking * this.table.speed * this.pace(hand) - (performance.now() - started)));
     return action;
   }
 
@@ -379,6 +459,9 @@ export class GameController {
     this.match = applyMatchAction(this.match, action);
     this.save();
     const after = this.match.hand;
+    const pace = this.pace(before);
+    // A queued bid key was for the round it was pressed in.
+    if (after.phase !== before.phase) this.queuedBid = null;
 
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") {
       this.hud.showBid(seat, bidLabel(action, seat === before.dealer));
@@ -393,21 +476,22 @@ export class GameController {
       const trick = after.tricks.at(-1)!;
       const winner = trick.winner!;
       this.hud.setTurn(null);
-      await this.table.sync(this.layout(after, trick), { duration: 320 });
+      await this.table.sync(this.layout(after, trick), { duration: 320 * pace });
       if (!this.alive(gen)) return;
       this.hud.setTurn(winner);
       this.table.setGlow([cardKey(trick.plays.find((p) => p.seat === winner)!.card)]);
       if (this.settings.pauseAfterTrick && !this.settings.autoplay) await this.hud.waitForTap("Tap to continue");
-      else await sleep(1100 * this.table.speed);
+      else await sleep(1100 * this.table.speed * pace);
       if (!this.alive(gen)) return;
       this.table.setGlow([]);
       playSound("collect");
     }
-    await this.table.sync(this.layout(after), { duration: finishedTrick ? 520 : 380 });
+    await this.table.sync(this.layout(after), { duration: (finishedTrick ? 520 : 380) * pace });
   }
 
   private async finishHand(gen: number): Promise<void> {
     const hand = this.match.hand;
+    this.clearQueue();
     this.hud.setTurn(null);
     if (this.settings.autoplay && hand.result!.kind !== "thrownIn") return;
     await sleep(500 * this.table.speed);

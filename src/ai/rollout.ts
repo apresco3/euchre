@@ -3,7 +3,7 @@ import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { cardKey } from "../engine/cards";
-import { sampleDeals } from "./sampler";
+import { type SamplingOptions, sampleDeals } from "./sampler";
 import { type ActionValue, CALL_MARGIN, type Outcomes, chooseAction } from "./search";
 import { DoubleDummy, makerTricksSoFar, positionOf } from "./solver";
 
@@ -41,6 +41,8 @@ export interface RolloutOptions {
   /** Solve exactly once this many tricks or fewer remain. */
   readonly exactTricks: number;
   readonly seed: number;
+  /** How the deals are drawn. Defaults to REVIEW_SAMPLING. */
+  readonly sampling?: SamplingOptions;
   /**
    * How the deciding player's own later bid is made, when they pass and it
    * comes round again: "best" (default) tries each sensible option and
@@ -58,6 +60,15 @@ export interface RolloutOptions {
 }
 
 export const BID_SAMPLES = 12;
+
+/**
+ * How the deals an option is scored on are drawn (the players inside a
+ * rollout sample as the table bots do). The numbers shown with a review
+ * are read straight off these deals, so they have to be many different
+ * hands, not a few likely ones repeated, and the bid model is not taken
+ * as gospel; see SamplingOptions.
+ */
+export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0, bySuit: true } };
 
 /** Ways a hand can end, in the order of the fields of Outcomes; 8 is a hand thrown in. */
 export const OUTCOME_KEYS = ["euchred", "makerOne", "march", "loner", "oppEuchred", "oppOne", "oppMarch", "oppLoner"] as const satisfies readonly (keyof Outcomes)[];
@@ -304,7 +315,7 @@ export class RolloutEvaluator {
   /** Scores `count` more deals. */
   add(count: number): void {
     const batchSeed = mixSeed(this.options.seed, 104729 * this.batches++);
-    const deals = sampleDeals(this.view, count, createRng(batchSeed));
+    const deals = sampleDeals(this.view, count, createRng(batchSeed), this.options.sampling ?? REVIEW_SAMPLING);
     deals.forEach((deal, d) => {
       const solvers: Solvers = new Map();
       const seed = mixSeed(batchSeed, 7919 * (d + 1));

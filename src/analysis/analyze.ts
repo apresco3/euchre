@@ -5,6 +5,7 @@ import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
 import { type ActionValue, mean, preferredIndex } from "../ai/search";
 import { RolloutEvaluator } from "../ai/rollout";
+import type { SamplingOptions } from "../ai/sampler";
 import { heuristicAction } from "../ai/heuristic";
 import { type Card, type Suit, cardEquals, cardStrength, createDeck, effectiveSuit } from "../engine/cards";
 import type { PlayerView } from "../engine/view";
@@ -210,6 +211,8 @@ export interface AnalysisOptions {
   readonly exactTricks?: number;
   /** Who bids after an option; see RolloutOptions.bidder. */
   readonly bidder?: "bots" | "rules";
+  /** How the deals are drawn; see RolloutOptions.sampling. For measurements: the review uses the default. */
+  readonly sampling?: SamplingOptions;
   /**
    * Stop after the first batch of deals even if the grade is not yet clear;
    * the review is then marked `provisional`. Lets every decision be shown
@@ -334,8 +337,14 @@ function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly numbe
     const behind = paired(perDeal[leader]!, perDeal[i]!);
     if (mean(behind) - RETIRE_CONFIDENCE * standardError(behind) > RETIRE_GAP) evaluator.retire(i);
   }
-  return { values, bestIndex: recommended, loss, lossError, settled: !flagged && !fine };
+  // A Mistake or Blunder is the review's strongest claim, and one batch of deals can put the
+  // size of a big loss off by half a point. It gets a proper sample before it is final.
+  const thin = loss >= THRESHOLDS.inaccuracy && evaluator.deals < SERIOUS_MIN_DEALS;
+  return { values, bestIndex: recommended, loss, lossError, settled: !flagged && !fine && !thin };
 }
+
+/** Deals a Mistake or Blunder rests on before it is final (or the decision's cap, if lower). */
+export const SERIOUS_MIN_DEALS = 160;
 
 /** An option is dropped from further deals once it trails the leader by more than this, this surely. */
 const RETIRE_GAP = 0.1;
@@ -357,6 +366,7 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
     bidSamples: options.bidSamples,
     exactTricks: options.exactTricks ?? 2,
     bidder: options.bidder,
+    sampling: options.sampling,
     seed,
   });
   const chosenIndex = evaluator.actions.findIndex((a) => actionEquals(a, chosen));

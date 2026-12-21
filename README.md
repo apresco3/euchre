@@ -4,13 +4,19 @@ Classic four-player euchre on a 3D table in the browser: you and a bot partner a
 
 There are no hints or commentary during play. After the game, **Review game** grades each of your bids, discards and plays as Great move, Best, Good, Inaccuracy, Mistake or Blunder, much like a chess game review. Moves are judged only on what you could see at the time, never on cards revealed later, so a sound play that happened to lose still grades well.
 
-**Watch replay** plays the whole game back on the table, with every hand face up (or just yours), and lets you step, scrub, skip between hands and change speed. **Play same cards** starts a new match with the same deals.
+In the Moves tab, **You · Partner · West · East** switch whose moves are listed, so the bots' bids and plays can be gone through the same way, each judged on what that seat could see; the table then shows that seat's hand face up and turns yours away (or every hand with **Show all hands**). The other seats are analyzed after your own moves and fill in a little later.
+
+Beside each move the review also shows what one of the table's bots would have done in your seat (the bots' own search, run again on that position), how the hand really went (which the grade never uses), and, after a pass, the odds split by which side ends up naming trump. **How to read this review** on the summary spells out what expected points are and where the grade lines fall.
+
+**Watch replay** plays the whole game back on the table, with every hand face up (or just yours), and lets you step, scrub, skip between hands and change speed. Face-up hands are laid out upright and overlapped so every card's corner reads. **Why?** beside the grade of one of your moves opens that move in the review. **Play same cards** starts a new match with the same deals.
 
 **Share** makes a link to the finished game (about 300 characters; the whole match is in the link's `#` fragment, so nothing is stored on a server). Whoever opens it can watch the replay, run the review, or play the same cards themselves.
 
 **Settings** has the bot difficulty (Casual, Strong, Expert; a game under way keeps the level it started with), animation speed, pausing after each trick, a four-color deck and sounds. **Stats** keeps your last 100 finished games on this device: win rate, average review accuracy and its trend, how often your calls make it, euchres and loners, and every game with its replay and review. **How to play** has the rules this table uses and the controls; it opens by itself on a first visit.
 
-Keyboard: `1`–`5` play the card in that place in your hand (`6` too when discarding), `P` passes, `O` orders up or picks up, `S` `H` `C` `D` name a suit, `A` ticks Go alone, hold `L` for the last trick, `Esc` closes dialogs.
+A card clicked (or a number or bid key pressed) while the bots are still playing waits, lifted out of your hand, and is played when your turn comes if it is legal then; clicking it again takes it back. The result panel after each hand has a box per trick: click one to see the cards played to it. While you sit out your partner's lone hand the bots play at about twice the usual speed. On a large monitor the scores, dialogs, review and replay bar are drawn larger (`--ui-scale`, set from the window's size; 1 up to about 1536×864).
+
+Keyboard: `1`–`5` play the card in that place in your hand (`6` too when discarding), `P` passes, `O` orders up or picks up, `S` `H` `C` `D` name a suit, `A` ticks Go alone, hold `L` for the last trick, `Esc` closes dialogs. In the review `←` `→` step through moves, `↑` `↓` through hands, `M` goes to the next mistake and `H` turns every hand face up; in the replay `Space` plays or pauses.
 
 Everything, bots and analysis included, runs in the browser, so the site is static. After the first visit it also opens offline: a small service worker (`public/sw.js`) keeps the built files, fetching the page itself from the network first so new releases show up on the next visit.
 

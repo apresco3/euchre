@@ -3,6 +3,8 @@ import { type MatchState, applyMatchAction, createMatch, nextHand } from "../src
 import { createRng, mixSeed } from "../src/engine/rng";
 import { observe } from "../src/engine/view";
 import { heuristicAction } from "../src/ai/heuristic";
+import { REVIEW_SAMPLING } from "../src/ai/rollout";
+import type { SamplingOptions } from "../src/ai/sampler";
 import { type SearchOptions, chooseAction, evaluateActions } from "../src/ai/search";
 
 /** Shared helpers for the arena scripts: bots to pit against each other and duplicate matches. */
@@ -121,3 +123,18 @@ export const env = process.env;
 
 /** True when this script was asked for with RUN=name (or, for the default script, when nothing was). */
 export const selected = (name: string, byDefault = false): boolean => (env.RUN ? env.RUN.split(",").includes(name) : byDefault);
+
+/**
+ * How the review draws its deals, with any part overridden for an experiment:
+ * OVERSAMPLE, SPREAD, MAXOVER, FLOOR, BYSUIT=0|1. OVERSAMPLE=4 SPREAD=0 FLOOR=0 BYSUIT=0
+ * is the review as it was before deals were spread out and round 2 was read suit by suit.
+ */
+export function samplingFromEnv(): SamplingOptions {
+  return {
+    oversample: Number(env.OVERSAMPLE ?? REVIEW_SAMPLING.oversample),
+    spread: Number(env.SPREAD ?? REVIEW_SAMPLING.spread),
+    maxOversample: Number(env.MAXOVER ?? REVIEW_SAMPLING.maxOversample),
+    trust: { floor: Number(env.FLOOR ?? REVIEW_SAMPLING.trust!.floor), bySuit: env.BYSUIT ? env.BYSUIT === "1" : REVIEW_SAMPLING.trust!.bySuit },
+  };
+}
+

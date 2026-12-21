@@ -3,10 +3,10 @@ import { type HandState, type Seat, teamOf } from "../engine/hand";
 import type { MatchState } from "../engine/match";
 import { type ReplayFrame, type Timeline, buildTimeline, handStart } from "../engine/timeline";
 import * as THREE from "three";
-import { CARD_H, CARD_W, type Placement, dealOrder, deckPlacement, layoutTable } from "../table/layout";
+import { CARD_H, type Placement, dealOrder, deckPlacement, layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, playerIsYou, playerPossessive, verb } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, getUiScale, playerIsYou, playerPossessive, verb } from "./hud";
 import { type DecisionReview, GRADE_LABELS, type GameReview, latestReview, nextReview } from "../analysis/analyze";
 import { GRADE_COLORS, type ReviewSpot, actionLabel, cardLabel, clearKitty, gradeBadge } from "./review";
 
@@ -91,6 +91,11 @@ export class ReplayView {
     review: GameReview | null = null,
     /** Start here (the moment before that move) instead of at the first deal. */
     startAt: ReviewSpot | null = null,
+    /**
+     * Adds "Why?" beside the grade of the player's move. Called with that move
+     * just before the replay closes itself, so the caller can open the review on it.
+     */
+    private readonly onExplain?: (spot: ReviewSpot) => void,
   ) {
     this.timeline = buildTimeline(match);
     this.playButton = iconButton("▶", "Play", () => this.togglePlay());
@@ -171,14 +176,16 @@ export class ReplayView {
         if (!center?.plays.some((p) => p.seat === this.human && cardKey(p.card) === cardKey(card))) break;
         const at = this.layout(state, justFinishedTrick(f) ? center : null).get(cardKey(card));
         if (!at) break;
-        // The card's top right corner, as it lies facing the player.
-        const corner = at.position.clone().add(new THREE.Vector3(CARD_W * 0.42, 0.02, -CARD_H * 0.42).multiplyScalar(at.scale ?? 1));
-        point = this.table.project(corner);
+        // Just under the card's near edge: the player's card is the nearest of the trick, so the felt there is
+        // clear, and the badge covers none of the cards being looked at.
+        const edge = at.position.clone().add(new THREE.Vector3(0, 0.02, CARD_H * 0.5).multiplyScalar(at.scale ?? 1));
+        const under = this.table.project(edge);
+        point = { x: under.x, y: under.y + 16 };
       } else {
         if (state.log.some((x) => x.action.type === "play") || state.phase === "done") break;
         const at = this.table.project(this.table.seatAnchor(this.human));
         // Above the player's bid bubble, which sits over their name.
-        point = { x: at.x, y: at.y - 76 };
+        point = { x: at.x, y: at.y - 76 * getUiScale() };
       }
       shown = d;
       break;
@@ -190,8 +197,10 @@ export class ReplayView {
       return;
     }
     const canvas = this.table.renderer.domElement.getBoundingClientRect();
-    this.floating.style.left = `${Math.round(canvas.left + point.x)}px`;
-    this.floating.style.top = `${Math.round(canvas.top + point.y)}px`;
+    // The badge is zoomed with the rest of the interface, so its place is given in its own pixels.
+    const z = getUiScale();
+    this.floating.style.left = `${Math.round((canvas.left + point.x) / z)}px`;
+    this.floating.style.top = `${Math.round((canvas.top + point.y) / z)}px`;
     if (this.floating.dataset.key !== key) {
       this.floating.dataset.key = key;
       this.floating.replaceChildren(gradeBadge(shown.grade, true));
@@ -402,6 +411,18 @@ export class ReplayView {
         badge.classList.add("replay-caption-grade");
         if (d.loss >= 0.03) badge.title = `${GRADE_LABELS[d.grade]}: gave up about ${d.loss.toFixed(2)} expected points`;
         this.caption.append(" ", badge);
+        if (this.onExplain) {
+          const spot = { handNumber: hand.handNumber, step: d.step };
+          const why = el("button", "replay-why", "Why?");
+          why.type = "button";
+          why.title = "Open this move in the review";
+          why.setAttribute("aria-label", `Why ${GRADE_LABELS[d.grade]}? Open this move in the review`);
+          why.addEventListener("click", () => {
+            this.onExplain?.(spot);
+            this.close();
+          });
+          this.caption.append(" ", why);
+        }
       }
     }
     this.renderGrade(f);

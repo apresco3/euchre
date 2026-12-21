@@ -8,7 +8,7 @@ import { bidStrength } from "../src/ai/heuristic";
 import { RolloutEvaluator } from "../src/ai/rollout";
 import { sampleDeal } from "../src/ai/sampler";
 import { chooseAction, mean } from "../src/ai/search";
-import { env, searchBot, selected } from "./lib";
+import { env, samplingFromEnv, searchBot, selected } from "./lib";
 
 /**
  * Checks the review's bidding values against the truth: for a set of
@@ -76,6 +76,11 @@ export const SPOTS: Spot[] = [
   // Round 2, after the upcard was turned down.
   spot("1st seat round 2, J♦ A♦ 9♠ K♣ 10♣, 9♥ turned down", 3, 0, "JD AD 9S KC 10C", "9H", 4),
   spot("2nd seat round 2, A♠ K♠ Q♠ 9♥ K♦, 10♣ turned down, one pass", 0, 2, "AS KS QS 9H KD", "10C", 5),
+  // Late in a passed-out auction, where who holds what leans hardest on how the others bid.
+  // The table bots rarely let it get this far, so playouts for these take a long time to find.
+  spot("3rd seat round 2, K♣ 10♣ 9♣ K♥ Q♥, J♠ turned down, two passes", 1, 0, "KC 10C 9C KH QH", "JS", 6),
+  spot("3rd seat round 2, A♦ Q♦ 10♦ A♠ 9♣, 9♥ turned down, two passes", 1, 0, "AD QD 10D AS 9C", "9H", 6),
+  spot("2nd seat round 2, J♥ A♥ 9♥ K♠ 10♣, Q♦ turned down, one pass", 0, 2, "JH AH 9H KS 10C", "QD", 5),
 ];
 
 /** The bid in a spot that calling means: ordering up, or the best suit in round 2. */
@@ -132,7 +137,7 @@ function truth(view: PlayerView, call: Action, deals: number, seed: number): { g
  * table bot, as in the playouts, where the review assumes the best one.
  */
 function reviewed(view: PlayerView, call: Action, bidder: "bots" | "rules"): number {
-  const evaluator = new RolloutEvaluator(view, { playerSamples: Number(env.PLAYER_SAMPLES ?? 16), bidSamples: env.BID_SAMPLES ? Number(env.BID_SAMPLES) : undefined, exactTricks: Number(env.EXACT ?? 2), seed: 11, bidder, ownLaterBids: "bot" });
+  const evaluator = new RolloutEvaluator(view, { playerSamples: Number(env.PLAYER_SAMPLES ?? 16), bidSamples: env.BID_SAMPLES ? Number(env.BID_SAMPLES) : undefined, exactTricks: Number(env.EXACT ?? 2), seed: 11, bidder, ownLaterBids: "bot", sampling: samplingFromEnv() });
   evaluator.add(400);
   const value = (a: Action) => mean(evaluator.perDeal[evaluator.actions.findIndex((x) => actionEquals(x, a))]!);
   return value(call) - value(pass);

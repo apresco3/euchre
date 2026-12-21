@@ -67,6 +67,9 @@ const TALL_ZOOM = 1.6;
 const TALL_TILT = 0.13;
 const TALL_LIFT = 1.3;
 
+/** How far a card picked ahead of your turn stands out of the hand. */
+const QUEUED_LIFT = 0.3;
+
 export class Table3D {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -77,6 +80,7 @@ export class Table3D {
   private onPick: ((key: string) => void) | null = null;
   private benched: ReadonlySet<string> = new Set();
   private hovered: string | null = null;
+  private queued: string | null = null;
   /** Cards that do something when clicked without being playable (the won tricks); they get a pointer cursor. */
   private peekable: ReadonlySet<string> = new Set();
   /** Speeds animations up (or to zero with reduced motion). */
@@ -332,6 +336,16 @@ export class Table3D {
     this.benched = keys;
   }
 
+  /** The card picked ahead of your turn stays lifted until it is played or taken back; null clears it. */
+  setQueued(key: string | null): void {
+    if (this.queued === key) return;
+    const old = this.queued ? this.cards.get(this.queued) : null;
+    if (old && this.hovered !== this.queued) old.liftTarget = 0;
+    this.queued = key;
+    const now = key ? this.cards.get(key) : null;
+    if (now) now.liftTarget = QUEUED_LIFT;
+  }
+
   setPeekable(keys: ReadonlySet<string>): void {
     this.peekable = keys;
   }
@@ -403,7 +417,7 @@ export class Table3D {
       if (!key) this.canvas.style.cursor = "default";
       return;
     }
-    if (this.hovered) this.cards.get(this.hovered)!.liftTarget = 0;
+    if (this.hovered) this.cards.get(this.hovered)!.liftTarget = this.hovered === this.queued ? QUEUED_LIFT : 0;
     this.hovered = key;
     if (key) this.cards.get(key)!.liftTarget = 0.22;
     this.canvas.style.cursor = key ? "pointer" : "default";

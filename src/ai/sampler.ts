@@ -168,8 +168,26 @@ function biddingHand(deal: HandState, seat: Seat, pickedUp: boolean): Card[] {
   return cards.filter((c) => !cardEquals(c, deal.upcard));
 }
 
+/**
+ * How far the bidding is trusted when weighting deals.
+ *
+ * `floor` is the share of every bid taken to say nothing about the cards:
+ * a likelihood L counts as floor + (1 − floor)·L. The bid model is a
+ * summary of how the table bots bid, and no summary is right about every
+ * hand (nor does everyone at a table bid like a bot), so a hand the model
+ * calls all but impossible for a bid is only made unlikely, never ruled out.
+ */
+export interface BidTrust {
+  readonly floor: number;
+  /** Read round-2 bids suit by suit (BOT_BIDDING_BY_SUIT) rather than by the hand's best suit alone. */
+  readonly bySuit?: boolean;
+}
+
+/** The bots' own sampling: the plain bid model taken at its word. */
+export const FULL_TRUST: BidTrust = { floor: 0 };
+
 /** How well a deal fits the bids other players made, going by how the table bots bid. */
-export function bidWeight(view: PlayerView, deal: HandState): number {
+export function bidWeight(view: PlayerView, deal: HandState, trust: BidTrust = FULL_TRUST): number {
   const rounds = bidRounds(view.bids, view.dealer);
   let weight = 1;
   view.bids.forEach((entry, i) => {
@@ -177,23 +195,57 @@ export function bidWeight(view: PlayerView, deal: HandState): number {
     const hand = biddingHand(deal, entry.seat, view.pickedUp);
     const round = rounds[i]!;
     const stuck = round === 2 && view.rules.stickTheDealer && entry.seat === view.dealer;
-    weight *= bidLikelihood(hand, entry, { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck });
+    const likelihood = bidLikelihood(hand, entry, { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck, bySuit: trust.bySuit });
+    weight *= trust.floor + (1 - trust.floor) * likelihood;
   });
   return weight;
+}
+
+export interface SamplingOptions {
+  /** Candidate deals drawn per deal returned, to start with. */
+  readonly oversample?: number;
+  /**
+   * Keep drawing candidates until they are worth this many evenly weighted
+   * ones per deal returned (or `maxOversample` is reached). After a long
+   * auction a few candidates can carry most of the weight, and the deals
+   * returned are then the same few hands over and over: fine for a bot
+   * picking a move, but percentages read off them ("euchred 3%") are not
+   * what they seem. 0 (the default) draws the first lot only.
+   */
+  readonly spread?: number;
+  /** Most candidates per deal returned when `spread` asks for more. */
+  readonly maxOversample?: number;
+  readonly trust?: BidTrust;
+}
+
+/** How many evenly weighted deals a weighted set is worth (Kish's effective sample size). */
+export function effectiveSize(weights: readonly number[]): number {
+  let sum = 0;
+  let squares = 0;
+  for (const w of weights) {
+    sum += w;
+    squares += w * w;
+  }
+  return squares > 0 ? (sum * sum) / squares : 0;
 }
 
 /**
  * Draws `count` deals, favoring those that fit the bidding. Several candidates
  * are drawn per returned deal and resampled by weight.
  */
-export function sampleDeals(view: PlayerView, count: number, rng: () => number, oversample = 4): HandState[] {
+export function sampleDeals(view: PlayerView, count: number, rng: () => number, options: number | SamplingOptions = 4): HandState[] {
+  const { oversample = 4, spread = 0, maxOversample = 64, trust = FULL_TRUST } = typeof options === "number" ? { oversample: options } : options;
   const candidates: HandState[] = [];
   const weights: number[] = [];
-  for (let i = 0; i < count * oversample; i++) {
-    const deal = sampleDeal(view, rng);
-    candidates.push(deal);
-    weights.push(bidWeight(view, deal));
-  }
+  const draw = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      const deal = sampleDeal(view, rng);
+      candidates.push(deal);
+      weights.push(bidWeight(view, deal, trust));
+    }
+  };
+  draw(count * oversample);
+  while (spread > 0 && candidates.length < count * maxOversample && effectiveSize(weights) < spread * count) draw(count * oversample);
   const total = weights.reduce((a, b) => a + b, 0);
   if (!(total > 0)) return candidates.slice(0, count);
 
