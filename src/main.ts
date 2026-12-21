@@ -789,6 +789,8 @@ async function rushDirect(): Promise<boolean> {
   });
 }
 
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** Whether the table is empty with the start card on it: there is no game of yours to go back to. */
 let atHome = false;
 
@@ -808,9 +810,10 @@ function home(): void {
   void hud
     .showStart("Euchre Room", [
       { id: "deal", label: "Deal", primary: true },
-      { id: "today", label: "Today's deal", note: todayLine().replace("4 hands, the same for everyone · ", "4 hands · "), waiting: todayStatus().state !== "done" },
-      { id: "daily", label: "Daily puzzle", note: dailyStatus(), waiting },
-      { id: "rush", label: "Puzzle Rush", note: "3 minutes · three misses end it" },
+      // The card is narrow on a phone: the notes are the short halves of the Menu's lines.
+      { id: "today", label: "Today's deal", note: todayLine(true), waiting: todayStatus().state !== "done" },
+      { id: "daily", label: "Daily puzzle", note: capital(dailyStatus().split(" · ")[1]!), waiting },
+      { id: "rush", label: "Puzzle Rush", note: "3 minutes on the clock" },
     ])
     .then((picked) => {
       if (picked === "deal") void game.newMatch();
@@ -1082,19 +1085,20 @@ registerMenuRow({
   run: async () => ({ borrowed: await dailyDirect() }),
 });
 /** "Hand 2 of 4 · pick it back up": where today's four hands stand. */
-function todayLine(): string {
+function todayLine(short = false): string {
   const status = todayStatus();
-  if (status.state === "new") return "4 hands, the same for everyone · not played yet";
-  if (status.state === "playing") return `Hand ${status.hand} of 4 · pick it back up`;
+  if (status.state === "new") return short ? "Not played yet" : "4 hands, the same for everyone · not played yet";
+  if (status.state === "playing") return short ? `Hand ${status.hand} of 4` : `Hand ${status.hand} of 4 · pick it back up`;
   const points = (n: number) => `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n)}`;
-  return `Played · you ${points(status.score)}${status.bot === null ? "" : `, the Expert bot ${points(status.bot)}`}`;
+  const you = `you ${points(status.score)}${status.bot === null ? "" : `, the bot ${points(status.bot)}`}`;
+  return short ? capital(you) : `Played · ${you}`;
 }
 registerMenuRow({
   id: "today",
   order: MENU_ORDER.today,
   label: "Today's deal",
   icon: '<rect x="4.500" y="3" width="11" height="15" rx="2"/><path d="M8.500 21h9a2 2 0 0 0 2-2V7.500"/>',
-  status: todayLine,
+  status: () => todayLine(),
   waiting: () => todayStatus().state !== "done",
   done: () => todayStatus().state === "done",
   available: tableFree,

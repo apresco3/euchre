@@ -2186,12 +2186,6 @@ button.recap-trick.selected {
   display: grid;
 }
 
-.panel-head-chevron {
-  font-size: 19px;
-  line-height: 1;
-  margin-top: -3px;
-}
-
 @media (pointer: coarse) {
   .panel-head-btn {
     min-height: 44px;
@@ -2358,11 +2352,12 @@ button.recap-trick.selected {
 .start-card {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 51%;
   transform: translate(-50%, -50%);
   box-sizing: border-box;
-  width: min(290px, calc(100vw - 150px));
-  padding: 14px 16px 16px;
+  /* Narrow enough on a phone to stand between West's name and East's. */
+  width: min(290px, calc(100vw - 172px));
+  padding: 14px 14px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2424,18 +2419,25 @@ button.recap-trick.selected {
 
 @media (max-height: 480px) and (min-aspect-ratio: 3/2) {
   .start-card {
-    top: 50%;
-    width: min(560px, calc(100vw - 48px));
+    top: 52%;
+    width: min(500px, calc(100vw - 48px));
     padding: 10px 12px 12px;
     gap: 8px;
   }
   .start-buttons {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
   .btn.start-btn {
-    flex: 1 1 0;
-    min-height: 48px;
+    min-height: 50px;
   }
+}
+
+.start-btn-name,
+.start-btn-note {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---- The bid buttons: Pass first, all the same weight and width, so the prompt never leans toward an answer ---- */
@@ -2499,7 +2501,7 @@ button.recap-trick.selected {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .match-over .btn-groups {
@@ -2546,6 +2548,74 @@ button.recap-trick.selected {
   }
   .btn-group .prompt-buttons:has(> :nth-child(3)) > :first-child {
     grid-column: 1 / -1;
+  }
+}
+
+/* The rating's notes ("Your best yet · Settling: game 9 of 10") on a line of their own under it, where
+   the strip is too narrow to hold them beside it: placed there, not left to wrap. */
+@media (max-width: 520px) {
+  .match-over .rating-row .rating-note {
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+/* A phone on its side: the result on the left, the buttons on the right, all of it under the header
+   (which stays in use), so nothing is cut off and nothing needs a scroll. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .hud.menu-live .overlay {
+    box-sizing: border-box;
+    padding-top: 54px;
+    place-items: start center;
+  }
+  .result.match-over {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 264px;
+    column-gap: 22px;
+    align-items: start;
+    width: min(760px, calc(100vw - 32px));
+    max-width: none;
+    padding: 10px 18px 12px;
+  }
+  .match-over > * {
+    grid-column: 1;
+  }
+  .match-over > .btn-groups {
+    grid-column: 2;
+    grid-row: 1 / span 12;
+    align-self: center;
+    width: auto;
+    margin: 0;
+    gap: 10px;
+  }
+  .match-over .match-sub {
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+  .match-over .did-well {
+    margin: -2px 0 6px;
+    font-size: 13px;
+  }
+  .match-over .last-hand {
+    margin-top: 6px;
+  }
+  .match-over .progress-strip {
+    width: 100%;
+  }
+  /* There is room for the day streak here after all. */
+  .match-over .streak-strip {
+    display: flex;
+  }
+  .match-over .btn-group .prompt-buttons:has(> :nth-child(3)) {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .match-over .btn-group .prompt-buttons:has(> :nth-child(3)) > :first-child {
+    grid-column: 1 / -1;
+  }
+  .match-over .btn-group .btn {
+    min-height: 40px;
   }
 }
 
@@ -2602,7 +2672,7 @@ button.recap-trick.selected {
 
 .btn.welcome-choice {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;

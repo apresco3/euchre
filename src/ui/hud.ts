@@ -794,10 +794,13 @@ export class Hud {
           return side;
         };
         const back = options.backLabel ?? "Back";
+        const chevron = el("span", "panel-head-x");
+        chevron.setAttribute("aria-hidden", "true");
+        chevron.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 6L8.500 12l6 6"/></svg>';
         const cross = el("span", "panel-head-x");
         cross.setAttribute("aria-hidden", "true");
         cross.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-        head.append(corner("left", options.backId, [el("span", "panel-head-chevron", "\u2039"), back], `Back to ${back}`), heading, corner("right", options.closeId, [cross, "Close"], "Close"));
+        head.append(corner("left", options.backId, [chevron, back], `Back to ${back}`), heading, corner("right", options.closeId, [cross, "Close"], "Close"));
         card.append(head);
       } else card.append(heading);
       for (const line of lines) {
