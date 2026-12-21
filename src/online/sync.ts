@@ -2,6 +2,7 @@ import { CLEARED_KEY, HISTORY_LIMIT, type HistoryEntry, loadHistory, parseHistor
 import { type DailyLog, dailyStored, loadDaily, mergeDaily, parseDaily, storeDaily } from "../puzzles/daily";
 import { type Stored, loadPractice, overall, parseStored, savePractice } from "../puzzles/store";
 import { puzzlesCounted, readWorld, seeded } from "../progress/index";
+import { HABITS_KEY, type HabitsState, emptyHabits, loadHabits, mergeHabits, parseHabits, saveHabits } from "../progress/habits";
 import { mergeProgressStates } from "../progress/merge";
 import { PROGRESS_KEY, type ProgressState, type SyncedProgress, loadProgressState, parseProgressState, saveProgressState, syncedPart } from "../progress/store";
 import { type Settings, loadSettings, saveSettings } from "../ui/settings";
@@ -47,6 +48,8 @@ interface StateRow {
   progress?: unknown;
   /** The daily puzzle's days (puzzles/daily.ts); missing until its migration has been run (see `dailyColumn`). */
   daily?: unknown;
+  /** The day streak and the skill tallies (progress/habits.ts); missing until its migration has been run (see `habitsColumn`). */
+  habits?: unknown;
   history_cleared_at: number;
   rev: number;
 }
@@ -87,7 +90,7 @@ function localClearedAt(): number {
 /** Everything a sync looks at, as one text: when it hasn't changed, there is nothing to send. */
 function fingerprint(): string {
   try {
-    return ["euchre.history", "euchre.practice", "euchre.settings", PROGRESS_KEY, CLEARED_KEY, "euchre.daily"].map((key) => localStorage.getItem(key) ?? "").join("\u0001");
+    return ["euchre.history", "euchre.practice", "euchre.settings", PROGRESS_KEY, CLEARED_KEY, "euchre.daily", HABITS_KEY].map((key) => localStorage.getItem(key) ?? "").join("\u0001");
   } catch {
     return "";
   }
@@ -131,19 +134,22 @@ export interface SyncOutcome {
 let progressColumn = true;
 /** The same for the `daily` column (supabase/migrations/20261221030000_daily.sql). */
 let dailyColumn = true;
+/** The same for the `habits` column (supabase/migrations/20261221050000_habits.sql). */
+let habitsColumn = true;
 
 async function syncOnce(account: Account): Promise<SyncOutcome> {
   const user = account.id;
-  const readState = () => supabase.from("user_state").select(`practice, settings, ${progressColumn ? "progress, " : ""}${dailyColumn ? "daily, " : ""}history_cleared_at, rev`).eq("user_id", user).maybeSingle();
+  const readState = () => supabase.from("user_state").select(`practice, settings, ${progressColumn ? "progress, " : ""}${dailyColumn ? "daily, " : ""}${habitsColumn ? "habits, " : ""}history_cleared_at, rev`).eq("user_id", user).maybeSingle();
   let [games, state] = await Promise.all([
     supabase.from("games").select("code, at, level, score_us, score_them, won, accuracy, tally").eq("user_id", user).order("at", { ascending: false }).limit(HISTORY_LIMIT),
     readState(),
   ]);
   if (games.error) throw games.error;
   // A column the database doesn't have yet is named in the error: leave it out and read again.
-  for (let round = 0; round < 2 && state.error; round++) {
+  for (let round = 0; round < 3 && state.error; round++) {
     if (progressColumn && /progress/.test(state.error.message)) progressColumn = false;
     else if (dailyColumn && /daily/.test(state.error.message)) dailyColumn = false;
+    else if (habitsColumn && /habits/.test(state.error.message)) habitsColumn = false;
     else break;
     state = await readState();
   }
@@ -181,6 +187,13 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
   const daily = remoteDaily ? mergeDaily(localDaily, remoteDaily) : localDaily;
   if (!same(daily, localDaily)) storeDaily(daily);
 
+  // The day streak and the skill tallies: a union of both sides, so nothing is counted twice (progress/habits.ts).
+  // Tallies of games cleared from the history go with them.
+  const remoteHabits: HabitsState | null = habitsColumn && row?.habits && typeof row.habits === "object" ? parseHabits(row.habits) : null;
+  const localHabits = loadHabits();
+  const habits = mergeHabits(localHabits, remoteHabits, clearedAt);
+  if (!same(habits, localHabits)) saveHabits(habits);
+
   const localSettings = loadSettings();
   const merged = mergeSettings(localSettings, remoteSettings, base?.settings ?? null);
   const settingsChanged = !same(merged, localSettings);
@@ -207,12 +220,12 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
     if (error) throw error;
   }
   const sent = syncedPart(progress);
-  const next = { practice, settings, history_cleared_at: clearedAt, ...(progressColumn ? { progress: sent } : {}), ...(dailyColumn ? { daily: dailyStored(daily) } : {}) };
+  const next = { practice, settings, history_cleared_at: clearedAt, ...(progressColumn ? { progress: sent } : {}), ...(dailyColumn ? { daily: dailyStored(daily) } : {}), ...(habitsColumn ? { habits } : {}) };
   if (!row) {
     const { error } = await supabase.from("user_state").insert({ user_id: user, ...next, rev: 1 });
     // Another device got there first: go round again and merge with what it wrote.
     if (error) throw new Retry();
-  } else if (!same(practice, remotePractice) || !same(settings, remoteSettings) || clearedAt !== Number(row.history_cleared_at) || (progressColumn && !same(sent, remoteProgress && syncedPart(remoteProgress))) || (dailyColumn && !same(daily, remoteDaily ?? {}))) {
+  } else if (!same(practice, remotePractice) || !same(settings, remoteSettings) || clearedAt !== Number(row.history_cleared_at) || (progressColumn && !same(sent, remoteProgress && syncedPart(remoteProgress))) || (dailyColumn && !same(daily, remoteDaily ?? {})) || (habitsColumn && !same(habits, remoteHabits ?? emptyHabits()))) {
     const { data, error } = await supabase.from("user_state").update({ ...next, rev: row.rev + 1 }).eq("user_id", user).eq("rev", row.rev).select("rev");
     if (error) throw error;
     if (!data || data.length === 0) throw new Retry();

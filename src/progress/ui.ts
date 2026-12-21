@@ -1,7 +1,8 @@
 import "./progress.css";
 import { el } from "../ui/hud";
 import { playSound } from "../ui/sound";
-import { BADGES, type Badge, type BadgeGroup, GROUP_LABELS, type Goal, type MatchOutcome, type Profile, onUnlock } from "./index";
+import { BADGES, type Badge, type BadgeGroup, GROUP_LABELS, type Goal, type MatchOutcome, type Profile, onUnlock, streak } from "./index";
+import { streakStrip } from "./habitsUi";
 import { BOT_RATINGS, PROVISIONAL_GAMES } from "./rating";
 
 /**
@@ -58,7 +59,7 @@ export function outcomeStrip(outcome: MatchOutcome): HTMLDivElement {
 
   const row = el("div", "rating-row");
   const value = el("span", "rating-value", String(outcome.after));
-  const label = el("span", "rating-label", "Rating");
+  const label = el("span", "rating-label", "Game rating");
   row.append(label, value);
   const notes: string[] = [];
   if (outcome.unrated) {
@@ -75,6 +76,14 @@ export function outcomeStrip(outcome: MatchOutcome): HTMLDivElement {
   if (notes.length > 0) row.append(el("span", "rating-note", notes.join(" · ")));
   row.title = `Your game rating. It moves with every game finished against the bots: Casual tables are rated ${BOT_RATINGS.casual}, Strong ${BOT_RATINGS.strong}, Expert ${BOT_RATINGS.expert}.`;
   strip.append(row);
+  // The day streak, with today's dot filled by this game. Never shown for a game counted before (a reload at its result).
+  if (outcome.fresh) {
+    try {
+      strip.append(streakStrip(streak()));
+    } catch (error) {
+      console.error(error);
+    }
+  }
 
   if (outcome.badges.length > 0) {
     const list = el("ul", "badge-row");
@@ -184,8 +193,8 @@ export function profileText(p: Profile): string {
   const g = p.state.game;
   const held = BADGES.filter((b) => p.state.badges[b.id] !== undefined).length;
   const best = Math.max(0, ...p.world.history.flatMap((e) => (e.accuracy === undefined ? [] : [e.accuracy])));
-  const parts = [`Euchre Room · rating ${g.rating}`, `${g.wins}–${g.games - g.wins}`];
-  if (best > 0) parts.push(`best accuracy ${best.toFixed(1)}%`);
+  const parts = [`Euchre Room · game rating ${g.rating}`, `${g.wins}–${g.games - g.wins}`];
+  if (best > 0) parts.push(`best accuracy ${Math.round(best)}%`);
   parts.push(`${held} of ${BADGES.length} badges`);
   return parts.join(" · ");
 }
@@ -224,7 +233,7 @@ export function profileImage(p: Profile): HTMLCanvasElement {
   c.font = font(500, 30);
   c.fillStyle = "#b9b2a2";
   const best = Math.max(0, ...p.world.history.flatMap((e) => (e.accuracy === undefined ? [] : [e.accuracy])));
-  const facts = [`Best ${g.peak}`, `${g.wins} won · ${g.games - g.wins} lost`, ...(g.bestStreak >= 2 ? [`Best run ${g.bestStreak} wins`] : []), ...(best > 0 ? [`Best accuracy ${best.toFixed(1)}%`] : [])];
+  const facts = [`Best ${g.peak}`, `${g.wins} won · ${g.games - g.wins} lost`, ...(g.bestStreak >= 2 ? [`Best run ${g.bestStreak} wins`] : []), ...(best > 0 ? [`Best accuracy ${Math.round(best)}%`] : [])];
   facts.forEach((line, i) => c.fillText(line, 110, 400 + i * 42));
   // The badges held, as chips, in rows on the right.
   const held = BADGES.filter((b) => p.state.badges[b.id] !== undefined);
@@ -328,31 +337,15 @@ async function shareProfile(p: Profile, how: "text" | "image"): Promise<string> 
   return "Saved";
 }
 
-/** The card at the top of Stats: the rating, the week's goals and every badge, held or not. */
-export function profileCard(p: Profile): HTMLDivElement {
-  const card = el("div", "profile");
-  const g = p.state.game;
-  const held = BADGES.filter((b) => p.state.badges[b.id] !== undefined);
+const hasProfile = (p: Profile) => p.state.game.games > 0 || Object.keys(p.state.badges).length > 0;
 
-  const tiles = el("div", "stat-tiles profile-tiles");
-  const rating = tile(String(g.rating), "Game rating", g.games === 0 ? "Finish a game to start it" : g.games < PROVISIONAL_GAMES ? `Settling · best ${g.peak}` : `Best ${g.peak}`);
-  rating.classList.add("rating-tile");
-  if (g.games > 0 && g.games < PROVISIONAL_GAMES) rating.querySelector(".stat-detail")!.replaceChildren(el("span", "keep", "Settling ·"), " ", el("span", "keep", `best ${g.peak}`));
-  rating.title = `Moves with every game finished against the bots. Casual tables are rated ${BOT_RATINGS.casual}, Strong ${BOT_RATINGS.strong}, Expert ${BOT_RATINGS.expert}: beating stronger bots is worth more.`;
-  tiles.append(
-    rating,
-    tile(g.games === 0 ? "–" : `${g.wins}–${g.games - g.wins}`, "Rated games", g.games === 0 ? "Won–lost" : `${g.games} played`),
-    tile(String(g.streak), g.streak === 1 ? "Win in a row" : "Wins in a row", `Best ${g.bestStreak}`),
-  );
-  card.append(tiles);
-
-  const week = el("div", "profile-week");
-  const goals = el("ul", "goals");
-  for (const goal of p.goals) goals.append(goalRow(goal));
-  week.append(el("div", "sheet-heading", "This week"), goals);
-  card.append(week);
-
-  const head = el("div", "profile-badges-head");
+/**
+ * The top of Stats: "Your profile" with Share and Picture beside it, in a place of their own. Null for
+ * someone with no game and no badge yet: there is nothing to send.
+ */
+export function profileHead(p: Profile): HTMLDivElement | null {
+  if (!hasProfile(p)) return null;
+  const head = el("div", "profile-head");
   const share = el("span", "profile-share");
   const said = el("span", "profile-said");
   said.setAttribute("role", "status");
@@ -368,32 +361,116 @@ export function profileCard(p: Profile): HTMLDivElement {
     });
     return b;
   };
-  share.append(said, shareButton("Share", "text", "Copy your rating, record and badges as a line of text"), shareButton("Picture", "image", "Your profile as a picture to send or post"));
-  head.append(el("div", "sheet-heading", `Badges · ${held.length} of ${BADGES.length}`), share);
-  const detail = el("p", "badge-detail", "Tap a badge to see what earns it.");
+  share.append(said, shareButton("Share", "text", "Copy your game rating, record and badges as a line of text"), shareButton("Picture", "image", "Your profile as a picture to send or post"));
+  head.append(el("div", "sheet-heading", "Your profile"), share);
+  return head;
+}
+
+/** The game rating, the record and the run of wins. */
+export function ratingTiles(p: Profile): HTMLDivElement {
+  const g = p.state.game;
+  const tiles = el("div", "stat-tiles profile-tiles");
+  const rating = tile(String(g.rating), "Game rating", g.games === 0 ? "Finish a game to start it" : g.games < PROVISIONAL_GAMES ? `Settling · best ${g.peak}` : `Best ${g.peak}`);
+  rating.classList.add("rating-tile");
+  if (g.games > 0 && g.games < PROVISIONAL_GAMES) rating.querySelector(".stat-detail")!.replaceChildren(el("span", "keep", "Settling ·"), " ", el("span", "keep", `best ${g.peak}`));
+  rating.title = `Moves with every game finished against the bots. Casual tables are rated ${BOT_RATINGS.casual}, Strong ${BOT_RATINGS.strong}, Expert ${BOT_RATINGS.expert}: beating stronger bots is worth more.`;
+  tiles.append(
+    rating,
+    tile(g.games === 0 ? "–" : `${g.wins}–${g.games - g.wins}`, "Rated games", g.games === 0 ? "Won–lost" : `${g.games} played`),
+    tile(String(g.streak), g.streak === 1 ? "Win in a row" : "Wins in a row", `Best ${g.bestStreak}`),
+  );
+  return tiles;
+}
+
+/** This week's three goals. */
+export function goalsList(p: Profile): HTMLUListElement {
+  const goals = el("ul", "goals");
+  for (const goal of p.goals) goals.append(goalRow(goal));
+  return goals;
+}
+
+/**
+ * The badges: the ones held, then the three to go for next with how far along each is, and the whole
+ * catalog behind "All 37 badges" (a newcomer isn't met by a wall of grey discs).
+ */
+export function badgesBlock(p: Profile): HTMLDivElement {
+  const box = el("div", "profile-badges");
+  const held = BADGES.filter((b) => p.state.badges[b.id] !== undefined);
+  box.append(el("div", "sheet-heading", `Badges · ${held.length} of ${BADGES.length}`));
+  const detail = el("p", "badge-detail");
   detail.setAttribute("aria-live", "polite");
-  card.append(head, detail);
   let chosen: HTMLButtonElement | null = null;
+  const cellOf = (b: Badge): HTMLButtonElement => {
+    const at = p.state.badges[b.id];
+    const cell = el("button", `badge-cell${at === undefined ? " locked" : ""}`);
+    cell.type = "button";
+    cell.title = `${b.name}: ${b.how}`;
+    cell.setAttribute("aria-label", `${b.name}. ${b.how} ${at === undefined ? "Not yet unlocked." : `Unlocked ${dateFormat.format(at)}.`}`);
+    cell.append(badgeChip(b, at === undefined));
+    cell.addEventListener("click", () => {
+      chosen?.classList.remove("chosen");
+      chosen = cell;
+      cell.classList.add("chosen");
+      detail.hidden = false;
+      detail.replaceChildren(el("strong", "", b.name), ` · ${b.how} `, el("span", "badge-detail-when", at === undefined ? "Not yet unlocked" : `Unlocked ${dateFormat.format(at)}`));
+    });
+    return cell;
+  };
+
+  if (held.length > 0) {
+    const grid = el("div", "badge-grid badge-held");
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", "Badges you hold");
+    for (const b of held) grid.append(cellOf(b));
+    detail.textContent = "Tap a badge to see what earned it.";
+    box.append(grid, detail);
+  } else {
+    detail.hidden = true;
+  }
+
+  if (p.next.length > 0) {
+    const list = el("ul", "badge-next");
+    list.setAttribute("aria-label", "Badges to go for next");
+    for (const n of p.next) {
+      const item = el("li", "badge-next-item");
+      const text = el("span", "badge-new-text");
+      text.append(el("span", "badge-new-name", n.badge.name), el("span", "badge-new-how", n.badge.how));
+      item.append(badgeChip(n.badge, true), text);
+      // A badge earned in one go (a march, a shutout) has no count to show.
+      if (n.target > 1) {
+        const big = n.target >= 1000;
+        const count = el("span", "badge-next-count", big ? `${n.done} / ${n.target}` : `${n.done} of ${n.target}`);
+        item.append(count);
+      }
+      list.append(item);
+    }
+    box.append(el("div", "badge-group-name", held.length > 0 ? "Next up" : "The first to go for"), list);
+  }
+
+  const all = el("div", "badge-all");
+  all.hidden = true;
+  all.id = "badge-all";
   for (const group of ["table", "review", "practice"] as const) {
     const grid = el("div", "badge-grid");
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", GROUP_LABELS[group]);
-    for (const b of BADGES.filter((x) => x.group === group)) {
-      const at = p.state.badges[b.id];
-      const cell = el("button", `badge-cell${at === undefined ? " locked" : ""}`);
-      cell.type = "button";
-      cell.title = `${b.name}: ${b.how}`;
-      cell.setAttribute("aria-label", `${b.name}. ${b.how} ${at === undefined ? "Not yet unlocked." : `Unlocked ${dateFormat.format(at)}.`}`);
-      cell.append(badgeChip(b, at === undefined));
-      cell.addEventListener("click", () => {
-        chosen?.classList.remove("chosen");
-        chosen = cell;
-        cell.classList.add("chosen");
-        detail.replaceChildren(el("strong", "", b.name), ` · ${b.how} `, el("span", "badge-detail-when", at === undefined ? "Not yet unlocked" : `Unlocked ${dateFormat.format(at)}`));
-      });
-      grid.append(cell);
-    }
-    card.append(el("div", "badge-group-name", GROUP_LABELS[group]), grid);
+    for (const b of BADGES.filter((x) => x.group === group)) grid.append(cellOf(b));
+    all.append(el("div", "badge-group-name", GROUP_LABELS[group]), grid);
   }
-  return card;
+  const toggle = el("button", "link-btn badge-all-toggle", `All ${BADGES.length} badges`);
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", all.id);
+  toggle.addEventListener("click", () => {
+    all.hidden = !all.hidden;
+    toggle.setAttribute("aria-expanded", String(!all.hidden));
+    toggle.textContent = all.hidden ? `All ${BADGES.length} badges` : "Fewer badges";
+    if (!all.hidden && held.length === 0) {
+      detail.hidden = false;
+      detail.textContent = "Tap a badge to see what earns it.";
+      all.before(detail);
+    }
+  });
+  box.append(toggle, all);
+  return box;
 }
