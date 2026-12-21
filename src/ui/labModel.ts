@@ -1,7 +1,6 @@
 import { type Card, type Suit, cardEquals, createDeck } from "../engine/cards";
 import type { Action, HandState, Seat } from "../engine/hand";
 import type { BotLevel } from "../ai/search";
-import { EQUITY_DATA } from "../lab/equityTable";
 import type { Comparison, GridCell, LabOptionResult, LabResult, SamplePlayout } from "../lab/evaluate";
 import type { LabIssue, LabPosition, Place, SeatModel } from "../lab/position";
 
@@ -30,14 +29,12 @@ export const cardShort = (card: Card): string => card.rank + SIGNS[card.suit];
 const LETTERS: Record<Suit, string> = { spades: "S", hearts: "H", clubs: "C", diamonds: "D" };
 
 /**
- * Whether the chance of winning can be shown for these rules. The table for games without stick the
- * dealer was first made from too few hands to print; until the one in equityTable.ts has enough behind
- * it, such positions show points and outcomes only. This is the one place that decides it.
+ * Whether a result's chances of winning can be shown. The engine marks a result whose win table is a
+ * stand-in made from too few hands (`equityProvisional`); such a result shows points and outcomes only.
+ * This is the one place that decides it.
  */
-export function winChanceReady(stickTheDealer: boolean): boolean {
-  return EQUITY_DATA.tables[stickTheDealer ? "blind" : "noStick"].hands >= MIN_TABLE_HANDS;
-}
-export const MIN_TABLE_HANDS = 5000;
+export const winChanceReady = (result: Pick<LabResult, "equityProvisional">): boolean => !result.equityProvisional;
+export const WIN_HIDDEN = "Chance of winning and the score grid aren't shown without stick the dealer yet: the table of how such games end is still being built from enough hands. Points and outcomes are final.";
 
 // The position being set up
 
@@ -131,7 +128,7 @@ export function draftOf(position: LabPosition, seed: number): Draft {
     place: position.position,
     hand: [...position.hand],
     upcard: position.upcard,
-    round: call ? 1 : bids.length >= 4 ? 2 : 1,
+    round: call ? (call.suit === "up" ? 1 : 2) : bids.length >= 4 ? 2 : 1,
     call,
     played: (position.tricks ?? []).flat(),
     discard: position.discard ?? null,
@@ -473,20 +470,37 @@ const games = (gap: number): string => {
 
 const distinct = (result: LabResult, a: number, b: number) => result.options[a]!.sameAs !== result.options[b]!.sameAs;
 
-/** The closest rival to the best option by chance of winning: the comparison that matters. */
+/** The same call with and without "alone": one choice of what to do, made two ways. */
+function twins(result: LabResult, a: number, b: number): boolean {
+  const x = result.options[a]!.action;
+  const y = result.options[b]!.action;
+  return (x.type === "orderUp" && y.type === "orderUp") || (x.type === "callTrump" && y.type === "callTrump" && x.suit === y.suit);
+}
+
+/**
+ * The closest rival to the best option by chance of winning: the comparison that matters. The same
+ * call made alone is passed over while there is another kind of choice (to pass, another suit): "order
+ * up or pass?" is the question, and the options table has the lone call beside it.
+ */
 export function rival(result: LabResult): Comparison | null {
-  return result.againstBest.filter((c) => distinct(result, c.first, c.second)).reduce<Comparison | null>((least, c) => (least === null || c.win.mean < least.win.mean ? c : least), null);
+  const real = result.againstBest.filter((c) => distinct(result, c.first, c.second));
+  const others = real.filter((c) => !twins(result, c.first, c.second));
+  return (others.length > 0 ? others : real).reduce<Comparison | null>((least, c) => (least === null || c.win.mean < least.win.mean ? c : least), null);
 }
 
 /** The option closest in points to the one with the most, or −1. */
 export function rivalByPoints(result: LabResult): number {
   const best = result.bestByPoints;
-  let found = -1;
-  result.options.forEach((o, i) => {
-    if (!o.scored || i === best || !distinct(result, i, best)) return;
-    if (found < 0 || o.points.mean > result.options[found]!.points.mean) found = i;
-  });
-  return found;
+  const pick = (allowTwins: boolean): number => {
+    let found = -1;
+    result.options.forEach((o, i) => {
+      if (!o.scored || i === best || !distinct(result, i, best) || (!allowTwins && twins(result, i, best))) return;
+      if (found < 0 || o.points.mean > result.options[found]!.points.mean) found = i;
+    });
+    return found;
+  };
+  const other = pick(false);
+  return other >= 0 ? other : pick(true);
 }
 
 /**
@@ -506,8 +520,8 @@ export function answer(result: LabResult, context: OptionContext): Answer {
     // The option that wins most games is not the one that scores most points.
     const detail = `${name(t.first)} against ${name(t.second).toLowerCase()}: ${signed(t.points.mean)} ± ${t.points.error.toFixed(2)} points a hand, ${gap(t.win)}, over ${deals}.`;
     if (t.win.verdict === "first") {
-      const cost = t.points.verdict === "second" ? `it costs ${Math.abs(t.points.mean).toFixed(Math.abs(t.points.mean) < 0.095 ? 2 : 1)} points on average` : "it scores no more points on average";
-      return { kind: "trade", pick: t.first, pair: [t.first, t.second], headline: `${name(t.first)}: ${cost} but wins ${games(t.win.mean)} more games from ${score}.`, detail };
+      const cost = t.points.verdict === "second" ? `it costs ${Math.abs(t.points.mean).toFixed(Math.abs(t.points.mean) < 0.095 ? 2 : 1)} points on average but` : "about level on points, and it";
+      return { kind: "trade", pick: t.first, pair: [t.first, t.second], headline: `${name(t.first)}: ${cost} wins ${games(t.win.mean)} more games from ${score}.`, detail };
     }
     return {
       kind: "close",
@@ -604,7 +618,7 @@ export function gridView(grid: readonly (readonly GridCell[])[], first: string, 
       const tone = cell.verdict === "first" ? "first" : cell.verdict === "second" ? "second" : "close";
       const p = Math.abs(cell.mean) * 100;
       const sign = cell.mean < 0 ? MINUS : "+";
-      const text = tone === "close" ? "≈" : sign + (p < 0.95 ? p.toFixed(1).replace(/^0/, "") : String(Math.round(p)));
+      const text = tone === "close" ? "≈" : sign + (p < 0.05 ? "0" : p < 0.95 ? p.toFixed(1).replace(/^0/, "") : String(Math.round(p)));
       const figures = `${points100(cell.mean) || "0.0"} ± ${(100 * cell.error).toFixed(1)}`;
       const says = tone === "first" ? `${first} wins more games` : tone === "second" ? `${second} wins more games` : "too close to call";
       return { us, them, text, tone, strength: tone === "close" ? 0 : Math.min(1, 0.3 + p / 12), spoken: `You ${us}, they ${them}: ${says} (${figures} points of win chance)`, mean: cell.mean, error: cell.error };
