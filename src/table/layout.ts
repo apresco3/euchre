@@ -227,7 +227,8 @@ const DEFAULT_HAND: HandFrame = {
 /** Your cards: a gentle fan along the hand frame. */
 function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame, rise = 0): void {
   const n = cards.length;
-  const spacing = 0.64;
+  // The dealer's six cards, on a phone held upright, are fanned as wide as five: the view is only that wide there.
+  const spacing = n > 5 ? 0.64 - (0.64 - (0.64 * 4) / (n - 1)) * (frame.tall ?? 0) : 0.64;
   cards.forEach((card, i) => {
     const t = i - (n - 1) / 2;
     const pos = frame.center

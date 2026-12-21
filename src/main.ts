@@ -150,6 +150,8 @@ const placeSeats = () => {
     table.bottom,
   );
   hud.setHandTop(table.handTop());
+  // With your name above your hand, the bid buttons and notes go above the name (see style.css).
+  hud.root.classList.toggle("name-above", table.nameAbove);
 };
 placeSeats();
 
@@ -507,7 +509,7 @@ async function statsLoop(): Promise<boolean> {
     if (choice.type === "clear") {
       const sure = await hud.showPanel(
         "Clear your history?",
-        ["Every finished game and its stats will be forgotten. This can't be undone."],
+        ["Every finished game and its stats will be forgotten; your rating and badges stay. This can't be undone."],
         [
           { id: "keep", label: "Keep it", primary: true },
           { id: "clear", label: "Clear history" },

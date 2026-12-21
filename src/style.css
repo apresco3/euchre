@@ -580,6 +580,14 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   color: var(--muted);
 }
 
+/* A dialog's own lines wrap at a readable width instead of stretching the dialog across the table. */
+.result > p {
+  max-width: 440px;
+  text-wrap: balance;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .result .prompt-buttons {
   margin-top: 16px;
 }
@@ -782,6 +790,17 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   font-variant-numeric: tabular-nums;
 }
 
+/* A narrow phone: both team names in full. */
+@media (max-width: 420px) {
+  .stats {
+    gap: 4px 10px;
+  }
+  .stats-head {
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+  }
+}
+
 .match-over .prompt-buttons {
   max-width: 420px;
   margin-left: auto;
@@ -796,12 +815,13 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   gap: 4px;
   margin-top: 12px;
   text-align: left;
-  width: min(440px, 84vw);
+  /* The panel is at most 90vw wide, its padding and border included: the rows fit inside that. */
+  width: min(440px, calc(90vw - 58px));
 }
 
 /* Done on a row of its own, the other sheets side by side under it, all as wide as the settings. */
 .settings-panel .prompt-buttons {
-  width: min(440px, 84vw);
+  width: min(440px, calc(90vw - 58px));
   margin-left: auto;
   margin-right: auto;
 }
@@ -816,6 +836,12 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   padding-left: 6px;
   padding-right: 6px;
   white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .settings-panel .prompt-buttons .btn:not(.primary) {
+    font-size: 14px;
+  }
 }
 
 /* Four of them (Online too) don't fit in one row on a phone: two by two. */
@@ -1009,6 +1035,15 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   }
 }
 
+/* Any other upright view where your name sits over your hand (a tablet, a narrow window): the same, above the name. */
+.hud.name-above .note {
+  bottom: calc(100% - var(--hand-top, 80%) + 24px);
+}
+
+.hud.name-above .prompt {
+  bottom: calc(100% - var(--hand-top, 80%) + 26px);
+}
+
 /* A phone held sideways: little height, so the corners shrink and the bid buttons go in one row. */
 @media (max-height: 480px) and (min-aspect-ratio: 3/2) {
   .corner {
@@ -1143,13 +1178,13 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   }
   .settings {
     margin-top: 4px;
-    width: min(560px, 84vw);
+    width: min(560px, calc(90vw - 42px));
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 18px;
   }
   .settings-panel .prompt-buttons {
-    width: min(560px, 84vw);
+    width: min(560px, calc(90vw - 42px));
   }
   .settings-panel .prompt-buttons .btn.primary {
     flex: 1 1 0;
@@ -1218,8 +1253,9 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   max-height: min(560px, calc(100dvh - 170px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 2px 6px 2px 2px;
-  margin-right: -6px;
+  /* Room for the scrollbar beside the content, not over its right edge. */
+  padding: 2px 12px 2px 2px;
+  margin-right: -12px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }

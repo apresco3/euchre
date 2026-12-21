@@ -295,6 +295,18 @@ export class Table3D {
     return ((seat - this.bottomSeat + 4) % 4) as Seat;
   }
 
+  /**
+   * Whether your name tag sits above your hand instead of beside it: on a phone held upright, and in any
+   * other upright view (a tablet, a narrow window) where the tag at its widest ("You", the dealer chip,
+   * the suit called, "Your discard") would have to lie over your cards.
+   */
+  get nameAbove(): boolean {
+    if (this.tall > 0.5) return true;
+    if (this.camera.aspect >= 1) return false;
+    const f = this.handFrame();
+    return this.project(f.center.clone().add(f.right.clone().multiplyScalar(-1.75))).x < 240;
+  }
+
   /** Where a seat's name label should go. */
   seatAnchor(who: Seat): THREE.Vector3 {
     const seat = this.placeOf(who);
@@ -305,7 +317,7 @@ export class Table3D {
     if (seat === 0) {
       const f = this.handFrame();
       // Your label sits beside your hand rather than under it; above it where there is no room beside.
-      if (narrow) return f.center.clone().add(f.right.clone().multiplyScalar(-1.25)).add(f.up.clone().multiplyScalar(0.86));
+      if (this.nameAbove) return f.center.clone().add(f.right.clone().multiplyScalar(-1.25)).add(f.up.clone().multiplyScalar(0.86));
       return f.center.clone().add(f.right.clone().multiplyScalar(-2.4)).add(f.up.clone().multiplyScalar(-0.25));
     }
     if (this.revealed && seat !== 2) {
