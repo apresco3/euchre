@@ -78,6 +78,8 @@ export interface DailyResult {
   readonly id: string;
   /** Whether the first move was the best one. */
   readonly solved: boolean;
+  /** When it was answered (ms). Missing on days answered before this was kept: those count as the earlier. */
+  readonly at?: number;
 }
 
 /** What was done with each day's puzzle, by `dayKey`. */
@@ -90,12 +92,46 @@ export function parseDaily(text: string | null): DailyLog {
     const raw = JSON.parse(text ?? "null") as { v?: unknown; days?: unknown } | null;
     if (!raw || raw.v !== VERSION || !raw.days || typeof raw.days !== "object") return out;
     for (const [key, r] of Object.entries(raw.days as Record<string, Partial<DailyResult> | null>)) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(key) && r && typeof r.id === "string" && typeof r.solved === "boolean") out[key] = { id: r.id, solved: r.solved };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(key) && r && typeof r.id === "string" && typeof r.solved === "boolean") {
+        out[key] = { id: r.id, solved: r.solved, ...(typeof r.at === "number" && Number.isFinite(r.at) && r.at > 0 ? { at: r.at } : {}) };
+      }
     }
   } catch {
     // Unreadable: start afresh.
   }
   return out;
+}
+
+/** The stored form of a log: its newest days, as many as are kept. */
+export function dailyStored(log: DailyLog): { v: number; days: DailyLog } {
+  return { v: VERSION, days: Object.fromEntries(Object.entries(log).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, KEEP)) };
+}
+
+/** Puts a whole log in storage (a sync has folded another device's days in). Returns whether it could. */
+export function storeDaily(log: DailyLog): boolean {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(dailyStored(log)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * This device's days and the account's, as one log: every day either side has, and for a day both
+ * answered, the answer given first (a day's puzzle counts once, wherever it was played). An answer
+ * with no time is from before times were kept, so it is the earlier; with nothing to tell two apart,
+ * the account's stands, so every device ends up with the same one.
+ */
+export function mergeDaily(local: DailyLog, remote: DailyLog): DailyLog {
+  const out: DailyLog = { ...remote };
+  for (const [key, mine] of Object.entries(local)) {
+    const theirs = remote[key];
+    if (!theirs) out[key] = mine;
+    else if (theirs.at === undefined) out[key] = theirs;
+    else if (mine.at === undefined || mine.at < theirs.at) out[key] = mine;
+  }
+  return dailyStored(out).days;
 }
 
 export function loadDaily(): DailyLog {
@@ -111,13 +147,10 @@ export function recordDaily(day: Day, id: string, solved: boolean): DailyLog {
   const log = loadDaily();
   const key = dayKey(day);
   if (log[key]) return log;
-  log[key] = { id, solved };
-  const kept = Object.fromEntries(Object.entries(log).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, KEEP));
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ v: VERSION, days: kept }));
-  } catch {
-    // Storage unavailable or full: today's result just isn't kept.
-  }
+  log[key] = { id, solved, at: Date.now() };
+  const kept = dailyStored(log).days;
+  // Storage unavailable or full: today's result just isn't kept.
+  storeDaily(kept);
   return kept;
 }
 
