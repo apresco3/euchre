@@ -1,13 +1,395 @@
+:root {
+  --ink: #f4efe3;
+  --muted: #b9b2a2;
+  --panel: rgba(18, 22, 20, 0.78);
+  --line: rgba(255, 255, 255, 0.12);
+  --gold: #d9bd7a;
+  --accent: #e0b552;
+  --red: #e2505c;
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+}
+
 html,
 body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #101814;
+  background: radial-gradient(ellipse at 50% 35%, #2a2b27 0%, #121311 60%, #0a0a09 100%);
 }
 
 #table {
   display: block;
   width: 100vw;
   height: 100vh;
+  touch-action: manipulation;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud button,
+.hud label,
+.hud .panel {
+  pointer-events: auto;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.panel-title {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.score-box {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  padding: 12px 14px;
+  min-width: 210px;
+}
+
+.score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 15px;
+}
+
+.score-row .team-name {
+  flex: 1;
+}
+
+.score-row .tricks {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.score-row .points {
+  font-size: 22px;
+  font-weight: 700;
+  min-width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.trump-box {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 12px;
+}
+
+.suit.red {
+  color: var(--red);
+}
+
+.suit.black {
+  color: #f1f1f1;
+}
+
+.trump-symbol {
+  font-size: 40px;
+  line-height: 1;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: #fbf8f1;
+  border-radius: 10px;
+}
+
+.trump-symbol.black {
+  color: #1c1f26;
+}
+
+.trump-symbol.red {
+  color: #c3202f;
+}
+
+.trump-label {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.trump-caller {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.menu {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: box-shadow 0.25s, border-color 0.25s;
+}
+
+.seat.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(224, 181, 82, 0.35), 0 0 18px rgba(224, 181, 82, 0.45);
+}
+
+.seat.out {
+  opacity: 0.55;
+}
+
+.seat-status {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.seat-status:empty {
+  display: none;
+}
+
+.dealer-chip {
+  display: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #2a2110;
+  font-size: 11px;
+  font-weight: 800;
+  place-items: center;
+}
+
+.seat.dealer .dealer-chip {
+  display: grid;
+}
+
+.bubble {
+  position: absolute;
+  transform: translate(-50%, 0) scale(0.9);
+  opacity: 0;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #fbf8f1;
+  color: #1c1f26;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.bubble .suit.black {
+  color: #1c1f26;
+}
+
+.bubble .suit.red {
+  color: #c3202f;
+}
+
+.bubble.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.prompt {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.prompt.show {
+  display: flex;
+}
+
+.prompt-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.prompt-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+  transition: background 0.15s, transform 0.1s;
+}
+
+.btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #23190a;
+}
+
+.btn.primary:hover {
+  background: #ecc565;
+}
+
+.btn.suit-btn .suit {
+  font-size: 18px;
+}
+
+.alone-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.note {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 14px;
+  display: none;
+}
+
+.note.show {
+  display: block;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+}
+
+.overlay.show {
+  display: grid;
+}
+
+.result {
+  padding: 22px 28px;
+  text-align: center;
+  min-width: 280px;
+  max-width: 90vw;
+}
+
+.result h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+
+.result p {
+  margin: 6px 0;
+  color: var(--muted);
+}
+
+.result .prompt-buttons {
+  margin-top: 16px;
+}
+
+@media (max-width: 700px) {
+  .score-box {
+    top: 8px;
+    left: 8px;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+  .score-row {
+    font-size: 13px;
+  }
+  .score-row .points {
+    font-size: 18px;
+  }
+  .menu {
+    top: 8px;
+    right: 8px;
+  }
+  .menu .btn {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .trump-box {
+    top: 48px;
+    right: 8px;
+    padding: 6px 10px 6px 8px;
+  }
+  .trump-symbol {
+    width: 36px;
+    height: 36px;
+    font-size: 28px;
+  }
+  .trump-caller {
+    display: none;
+  }
 }
