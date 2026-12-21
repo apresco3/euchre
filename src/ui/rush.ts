@@ -131,12 +131,16 @@ export class RushView {
     const done = button("btn secondary review-close", "Done", () => this.close());
     done.setAttribute("aria-label", "Leave the rush");
     done.title = "Leave (Esc)";
-    header.append(el("h2", "", mode === "timed" ? "Puzzle Rush" : "Survival"), this.meta, done);
+    // The mode is named beside it (see the meta line): the title is the same for both.
+    header.append(el("h2", "", "Puzzle Rush"), this.meta, done);
     this.view.setAttribute("aria-label", "Puzzle Rush");
     this.view.tabIndex = -1;
     this.panel.append(header, this.view, this.live);
-    this.hud.setTurnedDown(null);
     this.enter();
+    // Nothing of the game that was on the table (or of the last puzzle looked at) is left behind the Ready screen.
+    this.spot.clear();
+    this.hud.setScoreMode("tricks");
+    this.hud.setTricks([0, 0]);
     window.addEventListener("keydown", this.keyHandler);
     this.render();
     this.view.focus({ preventScroll: true });
@@ -252,6 +256,8 @@ export class RushView {
     this.phase = "over";
     if (reason !== "strikes") this.run = finish(this.run, reason === "time" ? "time" : "cleared");
     this.spot.disarm();
+    // Nobody is to move any more (the clock can run out on a puzzle still being asked).
+    this.hud.setTurn(null);
     this.current = null;
     this.panel.classList.remove("rush-good", "rush-bad");
     this.endInfo = recordRush(this.mode, this.run.score);

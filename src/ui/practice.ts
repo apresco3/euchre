@@ -7,6 +7,7 @@ import { type MineScan, harvest, scanHistory } from "../puzzles/mine";
 import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
 import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
 import packText from "../puzzles/pack.json?raw";
+import { recordEvent } from "../progress";
 import type { Table3D } from "../table/scene";
 import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles/rush";
 import { loadBests } from "../puzzles/rushStore";
@@ -59,15 +60,15 @@ async function showBoard(box: HTMLElement, key: string): Promise<boolean> {
 const SET_LABELS: Record<PuzzleSet, string> = { all: "All puzzles", mine: "Your mistakes", daily: "Daily puzzle", ...CATEGORY_LABELS };
 
 /** A button that shares the day's result as text (see dailyShareText) and says what became of it. */
-function shareButton(className: string, day: Day): HTMLButtonElement {
-  const b = button(className, "Share result", () => {
+function shareButton(className: string, day: Day, label = "Share result"): HTMLButtonElement {
+  const b = button(className, label, () => {
     const log = loadDaily();
     const result = log[dayKey(day)];
     if (!result) return;
     const link = `${location.origin}${location.pathname}`;
     void shareText(`${dailyShareText(day, result, dailyStreak(log, day))}\n${link}`).then((said) => {
       b.textContent = said;
-      setTimeout(() => (b.textContent = "Share result"), 2200);
+      setTimeout(() => (b.textContent = label), 2200);
     });
   });
   b.title = "Copy today's result as a line of text to send to a friend";
@@ -97,6 +98,8 @@ interface Current {
   picked: Action | null;
   /** Whether this showing of the puzzle has been counted yet, and how. */
   result: boolean | null;
+  /** Whether that result went into the rating (the day's puzzle opened a second time doesn't). */
+  counted: boolean;
   /** The rating before and after it was counted. */
   ratingBefore: number;
   /** When the puzzle was put up, for the time on the daily board. */
@@ -212,7 +215,7 @@ export class PracticeView {
       const puzzle = nextPuzzle(puzzles.filter((p) => !this.broken.has(p.id)), this.progress, last);
       if (!puzzle) break;
       try {
-        this.current = { puzzle, decision: puzzleDecision(puzzle), state: "asking", picked: null, result: null, ratingBefore: this.progress.rating, askedAt: Date.now() };
+        this.current = { puzzle, decision: puzzleDecision(puzzle), state: "asking", picked: null, result: null, counted: false, ratingBefore: this.progress.rating, askedAt: Date.now() };
         this.ask();
         return;
       } catch {
@@ -255,13 +258,18 @@ export class PracticeView {
     if (!c || c.result !== null || this.review) return;
     c.result = solved;
     c.ratingBefore = this.progress.rating;
-    this.progress = recordResult(c.puzzle, solved);
-    // The day's puzzle: the first answer of the day is the day's result.
+    // The day's puzzle: the first answer of the day is the day's result, and the only one that counts.
+    // Opened again later it is there to look at, and moves neither the rating nor the streak.
     if (this.set === "daily") {
       const first = !loadDaily()[dayKey(this.day)];
-      recordDaily(this.day, c.puzzle.id, solved);
+      if (first) recordDaily(this.day, c.puzzle.id, solved);
       void this.postDaily(first, solved, Date.now() - c.askedAt);
+      if (!first) return;
     }
+    c.counted = true;
+    this.progress = recordResult(c.puzzle, solved);
+    // The answer is in and the feedback is up: now is when a badge it earned may be shown.
+    recordEvent({ kind: "puzzle", solved, daily: this.set === "daily" });
   }
 
   /** Posts the day's first result to the leaderboard (when signed in) and draws the board under it. */
@@ -403,7 +411,7 @@ export class PracticeView {
       const why = solved ? insightOf(d, d.chosen) : c.picked ? (hintFor(d, c.picked) ?? nudge(p.cat, d, c.picked)) : null;
       if (why) box.append(el("p", "retry-why", why));
       // The first answer is the one that counts: say what it did to the rating.
-      if (c.result !== null) {
+      if (c.result !== null && c.counted) {
         const change = Math.round(this.progress.rating) - Math.round(c.ratingBefore);
         const counted = el("p", `practice-counted ${c.result ? "up" : "down"}`);
         counted.append(c.result ? "Solved at the first move" : "Not solved at the first move", ` · rating ${change >= 0 ? "+" : "−"}${Math.abs(change)}`);
@@ -446,8 +454,9 @@ export class PracticeView {
     if (daily) {
       // One puzzle a day: once it is answered there is the result to share and the way back, no next one.
       if (c.result !== null) {
-        actions.append(shareButton("btn secondary", this.day));
-        const back = button(`btn ${solved ? "primary" : "secondary"} retry-next`, "Back to Practice", () => this.close());
+        // Short names: up to four buttons share this row, on a phone too.
+        actions.append(shareButton("btn secondary", this.day, "Share"));
+        const back = button(`btn ${solved ? "primary" : "secondary"} retry-next`, "Back", () => this.close());
         back.title = "Back to the Practice sheet (Esc)";
         actions.append(back);
       }
@@ -643,6 +652,8 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
     scan = now;
     home?.update(now);
   });
+  // Where a badge unlocked by a puzzle or a Rush is shown (the toast listens once this is in).
+  void import("../progress/ui").catch(() => {});
   try {
     for (;;) {
       const progress = loadPractice().progress;

@@ -26,7 +26,8 @@
   font-weight: 600;
 }
 
-.practice-top {
+/* (Named with the panel so that it holds whichever of this sheet and the review's is loaded last.) */
+.practice-panel .practice-top {
   margin-left: 0;
 }
 
@@ -102,6 +103,12 @@
   grid-column: 1 / -1;
 }
 
+/* Two rows side by side keep their names, counts and bars level when one's note runs to a second line. */
+.practice-sets .practice-set {
+  grid-template-rows: 1fr auto;
+  align-items: start;
+}
+
 .practice-set:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(224, 181, 82, 0.5);
@@ -171,6 +178,11 @@
   margin-bottom: 8px;
 }
 
+/* Whatever the buttons say, none is ever pushed off the panel. */
+.practice-panel .retry-actions {
+  flex-wrap: wrap;
+}
+
 /* Three figures side by side, whatever the width. */
 .stat-tiles.practice-tiles {
   grid-template-columns: repeat(3, 1fr);
@@ -237,6 +249,18 @@
   border-color: rgba(224, 181, 82, 0.45);
 }
 
+/* A phone: one under the other, so each name and its note keep to a line instead of breaking in a half-width box. */
+@media (max-width: 480px) {
+  .practice-rush {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The bar under a Rush puzzle has no buttons while one is being answered: no empty strip. */
+.rush-panel .retry-actions:empty {
+  display: none;
+}
+
 .practice-board {
   margin: 0 0 10px;
   max-height: 200px;
@@ -284,7 +308,7 @@
   margin: 10px 2px 8px;
 }
 
-.rush-feedback {
+.rush-panel .rush-feedback {
   min-height: 0;
 }
 
