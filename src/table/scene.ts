@@ -67,6 +67,9 @@ const TALL_ZOOM = 1.6;
 const TALL_TILT = 0.13;
 const TALL_LIFT = 1.3;
 
+/** A lift or swell this close to its target (in table units; a card is 0.72 wide) is drawn as there. */
+const AT_REST = 1e-4;
+
 /** How far a card picked ahead of your turn stands out of the hand. */
 const QUEUED_LIFT = 0.3;
 
@@ -93,6 +96,8 @@ export class Table3D {
   onResize: (() => void) | null = null;
   /** Called with the card under a click that didn't pick a playable card. */
   onCardClick: ((key: string) => void) | null = null;
+  /** Whether a frame is already on its way (see invalidate). */
+  private frameQueued = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -120,8 +125,24 @@ export class Table3D {
     canvas.addEventListener("pointermove", (e) => this.pointerMove(e));
     canvas.addEventListener("pointerleave", () => this.setHover(null));
     canvas.addEventListener("click", (e) => this.click(e));
+    // A restored WebGL context comes back blank, and a tab brought back may have dropped its picture.
+    canvas.addEventListener("webglcontextrestored", () => this.invalidate());
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) this.invalidate();
+    });
     this.resize();
-    this.renderer.setAnimationLoop((t) => this.frame(t));
+  }
+
+  /**
+   * Asks for a frame. The table is only drawn when something on it has changed: while cards move,
+   * lift or shake a frame follows each frame, and once everything is at rest nothing runs at all
+   * (a table sitting idle through your turn costs no GPU time, which is most of a phone's battery).
+   * Everything that changes what is on screen ends up here.
+   */
+  invalidate(): void {
+    if (this.frameQueued) return;
+    this.frameQueued = true;
+    requestAnimationFrame((t) => this.frame(t));
   }
 
   private buildRoom(): void {
@@ -186,6 +207,7 @@ export class Table3D {
     this.camera.lookAt(0, 0, aim);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+    this.invalidate();
     this.onResize?.();
   }
 
@@ -289,6 +311,7 @@ export class Table3D {
       };
       end = Math.max(end, now + delay + duration);
     }
+    this.invalidate();
     return new Promise((resolve) => setTimeout(resolve, end - now));
   }
 
@@ -301,6 +324,7 @@ export class Table3D {
       obj.frontMat.color.setHex(this.benched.has(key) ? 0x5c5c5c : dim ? 0x8a8a8a : 0xffffff);
     }
     if (this.hovered && !keys.has(this.hovered)) this.setHover(null);
+    this.invalidate();
   }
 
   /**
@@ -315,6 +339,7 @@ export class Table3D {
       obj.frontMat.emissiveIntensity = color === undefined ? 0 : 0.45;
       obj.liftTarget = color === undefined ? 0 : 0.2;
     }
+    this.invalidate();
   }
 
   /** Calls out cards (the trick's winner) with a warm glow and a slight swell; an empty list clears it. */
@@ -325,6 +350,7 @@ export class Table3D {
       obj.frontMat.emissiveIntensity = on ? 0.22 : 0;
       obj.popTarget = on ? 0.1 : 0;
     }
+    this.invalidate();
   }
 
   /** Cards out of the hand being played (yours while your partner goes alone): darkened until an empty set clears them. */
@@ -334,6 +360,7 @@ export class Table3D {
       else if (this.benched.has(key)) obj.frontMat.color.setHex(0xffffff);
     }
     this.benched = keys;
+    this.invalidate();
   }
 
   /** The card picked ahead of your turn stays lifted until it is played or taken back; null clears it. */
@@ -344,6 +371,7 @@ export class Table3D {
     this.queued = key;
     const now = key ? this.cards.get(key) : null;
     if (now) now.liftTarget = QUEUED_LIFT;
+    this.invalidate();
   }
 
   setPeekable(keys: ReadonlySet<string>): void {
@@ -354,6 +382,7 @@ export class Table3D {
   shake(key: string): void {
     const obj = this.cards.get(key);
     if (obj) obj.shakeUntil = performance.now() + 380;
+    this.invalidate();
   }
 
   /** Redraws the card faces, after the deck's colors change. */
@@ -366,6 +395,7 @@ export class Table3D {
       obj.frontMat.map = texture;
       old.dispose();
     }
+    this.invalidate();
   }
 
   private ray(e: MouseEvent): void {
@@ -421,11 +451,15 @@ export class Table3D {
     this.hovered = key;
     if (key) this.cards.get(key)!.liftTarget = 0.22;
     this.canvas.style.cursor = key ? "pointer" : "default";
+    this.invalidate();
   }
 
   private readonly up = new THREE.Vector3();
 
   private frame(now: number): void {
+    this.frameQueued = false;
+    /** Whether anything is still on its way somewhere, so another frame has to follow this one. */
+    let moving = false;
     for (const obj of this.cards.values()) {
       const tw = obj.tween;
       if (tw && now >= tw.start) {
@@ -442,8 +476,11 @@ export class Table3D {
           obj.tween = null;
         }
       }
-      obj.lift += (obj.liftTarget - obj.lift) * 0.25;
-      obj.pop += (obj.popTarget - obj.pop) * 0.2;
+      // The lift and the swell ease toward their targets and are set there once the rest is too small to see.
+      obj.lift = Math.abs(obj.liftTarget - obj.lift) < AT_REST ? obj.liftTarget : obj.lift + (obj.liftTarget - obj.lift) * 0.25;
+      obj.pop = Math.abs(obj.popTarget - obj.pop) < AT_REST ? obj.popTarget : obj.pop + (obj.popTarget - obj.pop) * 0.2;
+      // A tween that has not started yet (a card later in the deal) still needs the frames up to its start.
+      if (obj.tween || obj.lift !== obj.liftTarget || obj.pop !== obj.popTarget || now < obj.shakeUntil) moving = true;
       const shake = now < obj.shakeUntil ? Math.sin((obj.shakeUntil - now) / 22) * 0.05 * ((obj.shakeUntil - now) / 380) : 0;
       this.up.set(shake, obj.lift, 0).applyQuaternion(obj.baseQuat);
       obj.group.scale.setScalar(obj.baseScale * (1 + obj.pop));
@@ -453,6 +490,7 @@ export class Table3D {
       obj.group.quaternion.copy(obj.baseQuat);
     }
     this.renderer.render(this.scene, this.camera);
+    if (moving) this.invalidate();
   }
 }
 

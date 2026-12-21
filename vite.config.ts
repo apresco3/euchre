@@ -28,6 +28,19 @@ function offlineManifest(): Plugin {
 
 export default defineConfig({
   plugins: [offlineManifest()],
+  // One page: an unknown address is a 404 (dist/404.html, which Vercel serves the same way), not the game.
+  appType: "mpa",
+  build: {
+    rolldownOptions: {
+      output: {
+        // three.js in a file of its own: it is most of the download and only changes when the library is
+        // updated, so a new release of the game doesn't make returning players fetch it again.
+        codeSplitting: { groups: [{ name: "three", test: /node_modules[\\/]three[\\/]/ }] },
+      },
+    },
+    // That file is about 520 kB (130 kB compressed) with everything unused already shaken out.
+    chunkSizeWarningLimit: 560,
+  },
   test: {
     include: ["src/**/*.test.ts"],
   },

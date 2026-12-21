@@ -17,9 +17,64 @@
     <meta property="og:title" content="Euchre Room" />
     <meta property="og:description" content="3D euchre against strong bots, with a post-game review that grades every bid and play." />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://euchre-room.vercel.app/" />
+    <meta property="og:image" content="https://euchre-room.vercel.app/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <link rel="canonical" href="https://euchre-room.vercel.app/" />
+    <style>
+      /* Shown until the table's first frame (src/main.ts removes #boot); here rather than in the stylesheet so it needs nothing else to arrive. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #121311;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        pointer-events: none;
+        color: #b9b2a2;
+        font: 500 13px/1 ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        /* A fast load never shows it. */
+        opacity: 0;
+        animation: boot-in 0.3s 0.35s forwards;
+      }
+      #boot::before {
+        content: "";
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        border-top-color: #d9bd7a;
+        animation: boot-spin 0.9s linear infinite;
+      }
+      @keyframes boot-in {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot::before {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <canvas id="table"></canvas>
+    <div id="boot" role="status">Setting the table</div>
+    <noscript><p style="position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; color: #f4efe3; font: 16px/1.5 sans-serif">Euchre Room runs in your browser and needs JavaScript turned on.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

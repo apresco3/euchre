@@ -5,16 +5,6 @@ import { type Hud, el, miniCard } from "./hud";
 
 const SEEN_KEY = "euchre.seenHelp";
 
-/** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */
-export function isFirstVisit(): boolean {
-  try {
-    for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith("euchre.")) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function markSeen(): void {
   try {
     localStorage.setItem(SEEN_KEY, "1");

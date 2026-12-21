@@ -1,14 +1,14 @@
 import "./style.css";
 import { SEATS } from "./engine/hand";
-import { MatchAnalysis } from "./analysis/client";
+import type { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
 import { GameController, type GameSettings, HUMAN, type MatchEndChoice } from "./game/controller";
-import { type DecisionReview, type GameReview, type HandReview, latestReview, nextReview } from "./analysis/analyze";
-import { ReplayView } from "./ui/replay";
-import { type ReviewSpot, type ReviewUi, ReviewView } from "./ui/review";
+import type { DecisionReview, GameReview, HandReview } from "./analysis/analyze";
+import type { ReplayView } from "./ui/replay";
+import type { ReviewSpot, ReviewUi } from "./ui/review";
 import { Table3D } from "./table/scene";
 import { Hud, TEAM_NAMES, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
-import { clearSharedLink, readSharedLink, shareMatch } from "./ui/share";
+import { clearSharedLink, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
 import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReviewAccuracy } from "./game/history";
 import { decodeMatch } from "./engine/record";
@@ -17,9 +17,8 @@ import { BotClient } from "./ai/client";
 import { mixSeed } from "./engine/rng";
 import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
-import { LEVEL_LABELS, SPEED_FACTORS, type Settings, loadSettings, openSettings } from "./ui/settings";
-import { openStats } from "./ui/stats";
-import { isFirstVisit, openHelp } from "./ui/help";
+import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings } from "./ui/settings";
+import { openHelp } from "./ui/help";
 import { setSoundEnabled } from "./ui/sound";
 import { matchStats } from "./ui/summary";
 import { setFourColor } from "./table/cardArt";
@@ -30,6 +29,75 @@ updateUiScale();
 const canvas = document.querySelector<HTMLCanvasElement>("#table")!;
 const table = new Table3D(canvas);
 const hud = new Hud(document.body);
+// The table is drawn in the next frame; the "setting the table" notice in index.html goes with it.
+requestAnimationFrame(() => document.getElementById("boot")?.remove());
+
+/**
+ * What the first deal doesn't need is fetched apart from the rest (each its own built file): the game
+ * analysis, the review and replay screens, Stats and the share dialog. They are fetched in the background
+ * a moment after the table is up (see the end of this file), so each is there by the time it is asked for.
+ * A failed fetch is forgotten, so asking again tries again.
+ */
+function lazy<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | null = null;
+  return () =>
+    (loading ??= load().catch((error: unknown) => {
+      loading = null;
+      throw error;
+    }));
+}
+type AnalysisKit = Pick<typeof import("./analysis/client"), "MatchAnalysis"> & Pick<typeof import("./analysis/analyze"), "latestReview" | "nextReview">;
+/** The analysis kit once it has arrived, for the places that can't wait for it. */
+let analysisKit: AnalysisKit | null = null;
+const loadAnalysis = lazy(async (): Promise<AnalysisKit> => {
+  const [client, analyze] = await Promise.all([import("./analysis/client"), import("./analysis/analyze")]);
+  return (analysisKit = { MatchAnalysis: client.MatchAnalysis, latestReview: analyze.latestReview, nextReview: analyze.nextReview });
+});
+const loadReviewUi = lazy(async () => {
+  const [review, replay] = await Promise.all([import("./ui/review"), import("./ui/replay")]);
+  return { ReviewView: review.ReviewView, ReplayView: replay.ReplayView };
+});
+const loadStats = lazy(() => import("./ui/stats"));
+const loadShareSheet = lazy(() => import("./ui/shareSheet"));
+
+/**
+ * Waits for one of those parts, asking to try again if it can't be fetched (the connection dropped before
+ * the files were kept for offline play). Only for moments when no dialog is up: this one would replace it.
+ */
+async function need<T>(load: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await load();
+    } catch (error) {
+      console.error(error);
+      const choice = await hud.showPanel(
+        "Couldn't load that",
+        ["Part of the game didn't download. Check your connection and try again."],
+        [
+          { id: "retry", label: "Try again", primary: true },
+          { id: "reload", label: "Reload the page" },
+        ],
+      );
+      if (choice === "reload") location.reload();
+    }
+  }
+}
+
+/**
+ * How many workers review the hands while the game is being played. A desktop leaves it to the analysis
+ * (the cores less one, up to six). A phone or tablet gets two at most: its fast cores are few, the table's
+ * animations and the bots need them, and six busy workers through a whole game is heat and battery for a
+ * review that two keep up with easily (a hand takes a minute to play and seconds to review).
+ * Reviews started from scratch (a shared game, one from Stats) always get the full pool: you are waiting on those.
+ */
+function liveWorkers(): number | undefined {
+  const cores = navigator.hardwareConcurrency || 4;
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  const handheld = window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches;
+  if (!handheld && !saveData && cores > 4) return undefined;
+  return Math.max(1, Math.min(2, cores - 2));
+}
+const newLiveAnalysis = (kit: AnalysisKit): MatchAnalysis => new kit.MatchAnalysis(HUMAN, undefined, liveWorkers());
 
 const params = new URLSearchParams(location.search);
 const autoplay = params.has("autoplay");
@@ -75,22 +143,45 @@ let overlay: { relayout(): void } | null = null;
 
 /** Reviews the match being played, hand by hand as each one ends, so little is left to analyze afterwards. */
 let live: { match: MatchState; analysis: MatchAnalysis } | null = null;
+/** Counts the matches started, so a hand that had to wait for the analysis to be fetched isn't queued for a match since left. */
+let liveMatch = 0;
+
+/** Runs `queue` with the analysis kit: at once when it is here (the usual case), else when it arrives, unless another match has started by then. */
+function withAnalysis(queue: (kit: AnalysisKit) => void): void {
+  if (analysisKit) return queue(analysisKit);
+  const started = liveMatch;
+  loadAnalysis().then(
+    (kit) => {
+      if (started === liveMatch) queue(kit);
+    },
+    // Not fetched: the hand is analyzed with the rest when the review is asked for.
+    () => {},
+  );
+}
 
 const game = new GameController(table, hud, gameSettings, afterMatch, {
   onMatchStart(match) {
+    liveMatch++;
     live?.analysis.dispose();
     live = null;
     // A match picked back up: its finished hands get reviewed in the background like the rest.
     if (match.history.length > 0) {
-      live = { match, analysis: new MatchAnalysis(HUMAN) };
-      match.history.forEach((_, i) => live!.analysis.addHand(match, i + 1));
+      withAnalysis((kit) => {
+        live = { match, analysis: newLiveAnalysis(kit) };
+        match.history.forEach((_, i) => live!.analysis.addHand(match, i + 1));
+      });
     }
   },
   onHandFinished(match) {
-    // Each hand makes a new match object; the seed and the hands so far tell whether it is the same match.
-    if (!live || live.match.seed !== match.seed) live = { match, analysis: new MatchAnalysis(HUMAN) };
-    live.match = match;
-    live.analysis.addHand(match, match.history.length + 1);
+    withAnalysis((kit) => {
+      // Each hand makes a new match object; the seed and the hands so far tell whether it is the same match.
+      if (!live || live.match.seed !== match.seed) {
+        live?.analysis.dispose();
+        live = { match, analysis: newLiveAnalysis(kit) };
+      }
+      live.match = match;
+      live.analysis.addHand(match, match.history.length + 1);
+    });
   },
 });
 
@@ -106,11 +197,12 @@ async function afterMatch(match: MatchState, level: BotLevel = game.level): Prom
   return choice;
 }
 
-function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndChoice> {
+async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndChoice> {
   const [us, them] = match.scores;
+  const kit = await need(loadAnalysis);
   if (live?.match !== match) {
     live?.analysis.dispose();
-    live = { match, analysis: new MatchAnalysis(HUMAN) };
+    live = { match, analysis: newLiveAnalysis(kit) };
   }
   const lines = [`Final score ${us}–${them} · ${LEVEL_LABELS[level]} bots`, matchStats(match)];
   // The history keeps your accuracy once the game has been reviewed.
@@ -127,7 +219,7 @@ async function openShared(match: MatchState, name: string | null): Promise<void>
   const [a, b] = match.scores;
   const hands = match.history.length + 1;
   // Nothing was analyzed while a shared game was played, so its review starts from scratch.
-  const analysis = new MatchAnalysis(HUMAN);
+  const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
   const lines = [`${winner} won ${a}–${b} in ${hands} hands`, matchStats(match)];
   const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, DEFAULT_LEVEL);
   analysis.dispose();
@@ -164,7 +256,8 @@ function followReview(study: Study, review: GameReview): void {
   } catch (error) {
     console.error(error);
   }
-  void nextReview(review)?.then(
+  // A review only exists once the analysis kit does.
+  void analysisKit!.nextReview(review)?.then(
     (next) => followReview(study, next),
     () => {}, // The analysis was dropped; what arrived so far stands.
   );
@@ -188,11 +281,16 @@ function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) 
  * the replay; the replay comes back to the same move, or to the one whose grade was asked about there.
  */
 async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promise<void> {
+  // Fetched while the analysis runs, if it isn't here already.
+  const fetching = loadReviewUi();
+  fetching.catch(() => {});
   if (!study.review) {
     const review = await analyze(study.match, study.analysis);
     if (!review) return;
     gotReview(study, review);
   }
+  const { ReviewView, ReplayView } = await need(loadReviewUi);
+  const { latestReview } = await need(loadAnalysis);
   let at = start;
   // What the reader had set (whose moves, every hand face up, the filter) comes back with them from the replay.
   const ui: ReviewUi = {};
@@ -221,6 +319,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
 async function replayFlow(study: Study): Promise<void> {
   let asked: ReviewSpot | null = null;
   const explain = (spot: ReviewSpot) => (asked = spot);
+  const { ReplayView } = await need(loadReviewUi);
   if (study.review || study.analysis.disposed) {
     await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, study.analysis.disposed && !study.review ? undefined : explain));
   } else {
@@ -264,7 +363,7 @@ async function matchMenu(
     );
     if (choice === "review") await reviewFlow(study);
     else if (choice === "replay") await replayFlow(study);
-    else if (choice === "share") await shareMatch(hud, match);
+    else if (choice === "share") await (await need(loadShareSheet)).shareMatch(hud, match);
     else if (choice === "stats" || choice === "settings") {
       // A past game opened from Stats borrows the table; this match goes back on it afterwards.
       const borrowed = choice === "stats" ? await statsLoop() : await settingsSheet(null);
@@ -281,6 +380,7 @@ async function matchMenu(
 async function statsLoop(): Promise<boolean> {
   const studies = new Map<string, Study>();
   let borrowed = false;
+  const { openStats } = await need(loadStats);
   for (;;) {
     const choice = await openStats(hud, loadHistory());
     if (choice.type === "close") break;
@@ -297,7 +397,7 @@ async function statsLoop(): Promise<boolean> {
       if (sure === "clear") clearHistory();
       continue;
     }
-    const study = studies.get(choice.entry.code) ?? studyOf(choice.entry);
+    const study = studies.get(choice.entry.code) ?? studyOf(choice.entry, await need(loadAnalysis));
     if (!study) {
       await hud.showPanel("That game can't be opened", ["Its record doesn't read back as a legal game."], [{ id: "ok", label: "Back", primary: true }]);
       continue;
@@ -320,10 +420,10 @@ function resumeOwn(): void {
   else void game.newMatch();
 }
 
-function studyOf(entry: HistoryEntry): Study | null {
+function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
   try {
     const match = decodeMatch(entry.code);
-    return { match, level: entry.level, analysis: new MatchAnalysis(HUMAN), review: null, onReview: (review) => recordReviewAccuracy(match, review.accuracy) };
+    return { match, level: entry.level, analysis: new kit.MatchAnalysis(HUMAN), review: null, onReview: (review) => recordReviewAccuracy(match, review.accuracy) };
   } catch {
     return null;
   }
@@ -507,7 +607,26 @@ window.addEventListener("hashchange", () => {
   if (new URLSearchParams(location.hash.slice(1)).has("g")) location.reload();
 });
 
+// Once the table is up and the first cards are out, fetch the parts left for later, so the analysis is there
+// when the first hand ends and the review, replay and Stats open without a wait.
+function warmUp(): void {
+  const idle: (run: () => void) => void = "requestIdleCallback" in window ? (run) => requestIdleCallback(run, { timeout: 4000 }) : (run) => setTimeout(run, 300);
+  const quiet = () => {};
+  idle(() => {
+    loadAnalysis().catch(quiet);
+    idle(() => {
+      loadReviewUi().catch(quiet);
+      loadStats().catch(quiet);
+      loadShareSheet().catch(quiet);
+    });
+  });
+}
+if (document.readyState === "complete") setTimeout(warmUp, 1500);
+else window.addEventListener("load", () => setTimeout(warmUp, 1500));
+
 // Offline play: a service worker keeps the built files after the first visit (production builds only).
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  const register = () => void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if (document.readyState === "complete") register();
+  else window.addEventListener("load", register);
 }

@@ -72,7 +72,15 @@ Dev URL options: `?autoplay` lets a bot play your seat and skips hand-result pan
 - `src/engine/record.ts`: packs a finished match into a short URL-safe string (one character per move) and checks every move when unpacking.
 - `src/engine/timeline.ts`: rebuilds every moment of a match from its seed and actions, for replay and review.
 - `src/game/`: the game loop (`controller.ts`), the saved match in progress (`save.ts`) and the history of finished games behind Stats (`history.ts`).
+- `src/ui/share.ts` reads a game link (every visit needs that); `src/ui/shareSheet.ts` is the Share dialog.
 - `public/sw.js` with the `offlineManifest` plugin in `vite.config.ts`: offline play. The build writes `sw-manifest.js`, the list of built files the worker keeps. The worker is only registered in production builds.
+
+## Loading and battery
+
+- **What the first deal needs is all that loads first**: the page, the table (`three.js`, in a built file of its own, so a new release of the game doesn't make returning players fetch it again) and the game itself. The analysis, the review and replay screens, Stats and the Share dialog are separate built files, imported in `src/main.ts` (`loadAnalysis`, `loadReviewUi`, `loadStats`, `loadShareSheet`). They are fetched in the background a second or two after the table is up, so the analysis is there when the first hand ends and the screens open without a wait. The service worker's list (`sw-manifest.js`) takes in every file under `assets/`, these and the workers included.
+- **The table is only drawn when something on it changes** (`Table3D.invalidate` in `src/table/scene.ts`): while cards move, lift or shake, a frame follows each frame; with everything at rest nothing runs. Anything new that changes what the table shows has to call `invalidate()`.
+- **On a phone or tablet the hands are reviewed during play by two workers at most** (`liveWorkers` in `src/main.ts`), not the cores less one: that keeps up with play easily and leaves the fast cores to the table and the bots. A review started from scratch (a shared game, a game from Stats) uses the full pool.
+- `index.html` carries its own few lines of CSS for the "Setting the table" notice shown until the first frame. An address that isn't the game gets `public/404.html`.
 
 ## Deploy
 

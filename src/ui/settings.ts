@@ -143,3 +143,13 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
   const picked = await hud.showPanel("Settings", [body], buttons, { escapeId: "done", className: "settings-panel" });
   return picked === "help" || picked === "stats" ? picked : "done";
 }
+
+/** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */
+export function isFirstVisit(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith("euchre.")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
