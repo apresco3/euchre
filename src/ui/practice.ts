@@ -1,4 +1,5 @@
 import "./practice.css";
+import "../today/card.css";
 import type { DecisionReview } from "../analysis/analyze";
 import type { Action, Seat } from "../engine/hand";
 import type { HistoryEntry } from "../game/history";
@@ -13,6 +14,8 @@ import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles
 import { loadBests } from "../puzzles/rushStore";
 import { type Hud, choosePanel, el } from "./hud";
 import { RushView, shareText } from "./rush";
+import { signed as points, verdict, versus } from "../today/deal";
+import { todayStatus } from "../today/index";
 import { GRADE_COLORS, actionLabel, againIcon, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
 import { SpotTable, missOf, verdictOf } from "./spot";
 
@@ -534,6 +537,41 @@ function dailyRow(): HTMLElement {
   return wrap;
 }
 
+/**
+ * Today's deal under the day's puzzle: four hands, the same for everyone, set beside what an Expert bot
+ * made of them (src/today). The row says where the player stands with it and opens it.
+ */
+function todayRow(): HTMLElement {
+  const status = todayStatus();
+  const wrap = el("div", "practice-daily practice-today");
+  const b = el("button", `practice-set practice-today-go ${status.state}`);
+  b.type = "button";
+  const text = el("span", "practice-set-text");
+  const note =
+    status.state === "new"
+      ? "Four hands, the same for everyone, set beside an Expert bot's. Not played yet"
+      : status.state === "playing"
+        ? `Hand ${status.hand} of 4, as you left it`
+        : status.bot === null
+          ? "Played. New hands tomorrow"
+          : `${verdict(status.score, status.bot)}. New hands tomorrow`;
+  text.append(el("span", "practice-set-name", `Today's deal · ${dayLabel(status.day)}`), el("span", "practice-set-note", note));
+  const count = el("span", "practice-set-count", status.state === "new" ? "Play" : status.state === "playing" ? "Resume" : "");
+  if (status.state === "done") {
+    // The four hands as the squares the shared result has; the score alone until the bot's is known.
+    const botHands = status.botHands;
+    if (botHands) count.append(...status.hands.map((mine, i) => el("span", `today-square ${versus(mine, botHands[i] ?? 0)}`)));
+    else count.textContent = points(status.score);
+    count.classList.add("today-squares");
+    count.title = `Your points less the other side's over the four hands: ${points(status.score)}`;
+  }
+  b.append(text, count);
+  b.setAttribute("aria-label", `Today's deal, ${dayLabel(status.day)}: ${note}${status.state === "done" ? `. Your score ${points(status.score)}` : ""}`);
+  b.addEventListener("click", () => choosePanel(b, "today"));
+  wrap.append(b);
+  return wrap;
+}
+
 /** The two ways to run a Rush, with the best score of each. */
 function rushRow(): HTMLElement {
   const bests = loadBests();
@@ -562,7 +600,7 @@ interface Home {
   update(scan: MineScan): void;
 }
 
-function homeSheet(progress: Progress, scan: MineScan): Home {
+function homeSheet(progress: Progress, scan: MineScan, today: boolean): Home {
   const body = el("div", "sheet practice-sheet");
   const scroll = el("div", "sheet-scroll");
   const tiles = el("div", "stat-tiles practice-tiles");
@@ -574,6 +612,7 @@ function homeSheet(progress: Progress, scan: MineScan): Home {
   );
   if (PACK.length > 0) {
     scroll.append(el("div", "sheet-heading", "Today"), dailyRow());
+    if (today) scroll.append(todayRow());
     // Once today's puzzle is answered, and with a signed-in player, the day's board sits under it.
     if (__ONLINE__ && loadDaily()[dayKey(dayOf(new Date()))]) {
       const box = el("div", "practice-board");
@@ -643,6 +682,11 @@ export interface PracticeHost {
   readonly open: (make: (done: () => void) => { relayout(): void; cardClicked?(key: string): void }) => Promise<void>;
   /** Called before the first puzzle goes on the table, which the game had until then. */
   readonly takeTable: () => void;
+  /**
+   * Today's deal was picked: the sheet closes and the loop ends at once, and the page opens it.
+   * Left out, the sheet has no row for it.
+   */
+  readonly today?: () => void;
 }
 
 /**
@@ -663,7 +707,7 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
   try {
     for (;;) {
       const progress = loadPractice().progress;
-      home = homeSheet(progress, scan);
+      home = homeSheet(progress, scan, host.today !== undefined);
       const started = overall(progress).tried > 0;
       const choice = await host.hud.showPanel(
         "Practice",
@@ -676,6 +720,10 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
         { escapeId: "close", className: "sheet-panel" },
       );
       home = null;
+      if (choice === "today") {
+        host.today?.();
+        break;
+      }
       if (choice === "reset") {
         const sure = await host.hud.showPanel(
           "Reset practice progress?",
