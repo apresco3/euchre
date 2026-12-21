@@ -660,7 +660,7 @@ async function askNewGame(): Promise<void> {
       ["The game in progress will be abandoned."],
       [
         { id: "keep", label: "Keep playing", primary: true },
-        { id: "new", label: "New game" },
+        { id: "new", label: "New game", danger: true },
       ],
       { escapeId: "keep" },
     );

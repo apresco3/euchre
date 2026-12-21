@@ -1,4 +1,5 @@
 import type { Card, Suit } from "../engine/cards";
+import { playSound } from "./sound";
 import { type Action, type Seat, type Trick, SEATS, teamOf } from "../engine/hand";
 
 /** The HTML layer over the table: names, scores, trump, bid buttons and results. */
@@ -476,8 +477,9 @@ export class Hud {
   }
 
   private closePrompt(): void {
-    this.prompt.classList.remove("show");
+    this.prompt.classList.remove("show", "alone");
     this.prompt.replaceChildren();
+    for (const seat of this.seats) seat.classList.remove("out-preview");
     if (this.bidKeys) window.removeEventListener("keydown", this.bidKeys);
     this.bidKeys = null;
     this.bidTargets = null;
@@ -504,14 +506,44 @@ export class Hud {
       // Your first-round pass would sit half under the second-round prompt.
       this.hideBid(me);
       const keys = new Map<string, HTMLElement>();
-      const alone = el("input");
+      // "Go alone" is a switch: a real checkbox underneath (keyboard, screen readers, the A key), drawn
+      // as a pill with a sliding knob. It starts off for every bid.
+      const alone = el("input", "alone-input");
       alone.type = "checkbox";
       alone.id = "alone";
+      alone.setAttribute("role", "switch");
       const aloneLabel = el("label", "alone-toggle");
       aloneLabel.htmlFor = "alone";
-      aloneLabel.append(alone, " Go alone");
+      const aloneText = el("span", "alone-text");
+      aloneText.append(el("span", "alone-name", "Go alone"), el("span", "alone-hint", "Partner sits out · 4 points for all five"));
+      const aloneSwitch = el("span", "alone-switch");
+      aloneSwitch.setAttribute("aria-hidden", "true");
+      aloneSwitch.append(el("span", "alone-knob"));
+      aloneLabel.append(aloneText, alone, aloneSwitch);
       aloneLabel.title = "Key: A";
       keys.set("a", alone);
+      /** Words that change with the switch, both laid in the same place so that nothing moves when it is thrown. */
+      const swap = (off: string | (string | Node)[], on: string) => {
+        const box = el("span", "alone-swap");
+        const a = el("span", "alone-swap-off");
+        a.append(...(typeof off === "string" ? [off] : off));
+        const b = el("span", "alone-swap-on", on);
+        b.setAttribute("aria-hidden", "true");
+        box.append(a, b);
+        return box;
+      };
+      /** Told the switch's state after each change (the button whose words say what will happen). */
+      const onAlone: ((on: boolean) => void)[] = [];
+      // Your partner's name dims while it is on: a look at your own choice, on this screen only.
+      const partnerTag = this.seats[(me + 2) % 4]!;
+      alone.addEventListener("change", () => {
+        const on = alone.checked;
+        this.prompt.classList.toggle("alone", on);
+        aloneLabel.classList.toggle("on", on);
+        partnerTag.classList.toggle("out-preview", on);
+        for (const tell of onAlone) tell(on);
+        playSound("tick");
+      });
 
       const done = (action: Action) => {
         this.closePrompt();
@@ -547,11 +579,19 @@ export class Hud {
         sub.textContent = `${suit} would be trump`;
         row.append(
           button("Pass", "secondary", "p", () => ({ type: "pass" })),
-          button(isDealer ? "Pick it up" : "Order it up", "primary", "o", () => ({ type: "orderUp", alone: alone.checked })),
         );
+        const call = isDealer ? "Pick it up" : "Order it up";
+        const go = button([swap(call, `${call} alone`)], "primary", "o", () => ({ type: "orderUp", alone: alone.checked }));
+        onAlone.push((on) => (on ? go.setAttribute("aria-label", `${call} alone`) : go.removeAttribute("aria-label")));
+        row.append(go);
       } else {
         title.textContent = req.canPass ? start("Name trump or pass") : as ? `${as}the dealer must name trump` : "You're the dealer: you must name trump";
-        sub.append("The ", cardText(req.upcard), ` was turned down, so ${suit.toLowerCase()} can't be called`);
+        sub.append(swap(["The ", cardText(req.upcard), ` was turned down, so ${suit.toLowerCase()} can't be called`], "Naming trump alone: your partner sits out"));
+        sub.setAttribute("aria-live", "polite");
+        onAlone.push((on) => {
+          sub.querySelector(".alone-swap-off")!.toggleAttribute("aria-hidden", on);
+          sub.querySelector(".alone-swap-on")!.toggleAttribute("aria-hidden", !on);
+        });
         for (const suit of req.suits) {
           const symbol = suitSpan(suit);
           // The suit's name is the button's text; the symbol beside it needn't be read out too.

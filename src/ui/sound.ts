@@ -59,7 +59,7 @@ function bell(frequency: number, length: number, volume: number, delay = 0): voi
   tone.stop(at + length + 0.02);
 }
 
-export type Sound = "card" | "collect" | "deal" | "unlock" | "up";
+export type Sound = "card" | "collect" | "deal" | "tick" | "unlock" | "up";
 
 export function playSound(sound: Sound): void {
   if (!enabled) return;
@@ -73,6 +73,10 @@ export function playSound(sound: Sound): void {
       break;
     case "deal":
       for (let i = 0; i < 6; i++) brush(2600, 0.05, 0.07, i * 0.09);
+      break;
+    case "tick":
+      // A switch thrown: barely there.
+      brush(3200, 0.03, 0.06);
       break;
     case "unlock":
       // Two notes up: a badge.

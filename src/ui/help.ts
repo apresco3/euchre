@@ -79,7 +79,7 @@ function content(): HTMLDivElement {
       "First round, starting left of the dealer: order the turned-up card to the dealer, which makes its suit trump (the dealer takes the card and discards one), or pass. If everyone passes, the card is turned down and each player may name any other suit.",
       "Stick the dealer: if that comes back around too, the dealer has to name trump.",
     ),
-    section("Going alone", "Tick Go alone as you bid and your partner sits the hand out. Take all five tricks alone for 4 points."),
+    section("Going alone", "Switch Go alone on as you bid and your partner sits the hand out. Take all five tricks alone for 4 points."),
     section("Play", "The player left of the dealer leads. Follow the suit that was led if you can; if you can't, play anything. The highest trump takes the trick, or with no trump in it the highest card of the suit led. The winner leads next."),
     section(
       "Scoring",
