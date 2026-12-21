@@ -52,7 +52,11 @@ export function hasStoredSession(): boolean {
 
 /** Whether the online part is wanted soon after the page opens: to sync a signed-in player, or to share this device's games live. */
 export function wantsOnlineAtStart(): boolean {
-  if (hasStoredSession()) return true;
+  return hasStoredSession() || sharingLive();
+}
+
+/** Whether this device's games are set to be shared live (Online: Share live), read from where that setting is kept. */
+export function sharingLive(): boolean {
   try {
     return (JSON.parse(localStorage.getItem("euchre.live") ?? "null") as { on?: unknown } | null)?.on === true;
   } catch {

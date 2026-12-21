@@ -170,6 +170,12 @@ export interface HandReview {
   readonly pointsLost?: number;
   /** What the deal was worth before the first bid (see luck.ts), once it has been played out. */
   readonly deal?: DealValue;
+  /**
+   * Set when the hand was not played to its end by the player (game/skip.ts): the moves from step `from`
+   * on were made for them, as in an earlier game on the same cards ("same") or by a bot ("bot"), and are
+   * not among `decisions`.
+   */
+  readonly skipped?: { readonly from: number; readonly how: "same" | "bot" };
 }
 
 /** How one seat played over the match. */
