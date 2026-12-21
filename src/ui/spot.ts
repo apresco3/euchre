@@ -31,7 +31,8 @@ export function clearKitty(layout: Map<string, Placement>, s: HandState, upcardF
   const right = dir.clone().negate().cross(new THREE.Vector3(0, 1, 0));
   // In front of the fan and inside its end: short of the next player's tricks, the trick in the middle and,
   // on a phone, the dealer's name tag beside their cards.
-  const spot = dir.clone().multiplyScalar(2.1).add(right.multiplyScalar(-1.15));
+  // (A little nearer the middle for the player across, whose face-up row comes further in on a small screen.)
+  const spot = dir.clone().multiplyScalar(s.dealer === 2 ? 1.95 : 2.1).add(right.multiplyScalar(-1.15));
   const stack = [...s.kitty, ...(s.discarded ? [s.discarded] : [])].filter((c) => !cardEquals(c, s.upcard));
   stack.forEach((card, i) => {
     const at = layout.get(cardKey(card));
@@ -57,6 +58,7 @@ export function clearKitty(layout: Map<string, Placement>, s: HandState, upcardF
  */
 export function seenLayout(table: Table3D, real: HandState, _human: Seat, bottom: Seat, showAll: boolean, centerTrick: Trick | null = null): Map<string, Placement> {
   table.setBottom(bottom);
+  table.setRevealed(showAll);
   const hand = table.handFrame();
   // From here on the seats are places at the table as drawn: the seat looked at is South.
   const s = turnedState(real, bottom);
@@ -194,7 +196,8 @@ export class SpotTable {
   ) {}
 
   private layout(s: HandState, center: Trick | null = null): Map<string, Placement> {
-    return seenLayout(this.table, s, this.human, this.human, false, center);
+    // From the chair of whoever's move it is: the player's own, or another seat's in a review's retry.
+    return seenLayout(this.table, s, this.human, this.decision?.seat ?? this.human, false, center);
   }
 
   /** Centers the bid buttons and notes over the table, which is narrower than the window beside a panel. */
@@ -241,7 +244,7 @@ export class SpotTable {
     if (s.phase === "bid1" || s.phase === "bid2") {
       const legal = legalActions(s);
       const suits = [...new Set(legal.flatMap((a) => (a.type === "callTrump" ? [a.suit] : [])))];
-      void this.hud.askBid({ round: s.phase === "bid1" ? 1 : 2, dealer: s.dealer, suits, canPass: legal.some((a) => a.type === "pass"), upcard: s.upcard }).then(answer);
+      void this.hud.askBid({ round: s.phase === "bid1" ? 1 : 2, dealer: s.dealer, suits, canPass: legal.some((a) => a.type === "pass"), upcard: s.upcard, seat: d.seat }).then(answer);
     } else {
       const byKey = cardActions(s);
       const pick = (key: string) => {
@@ -308,7 +311,7 @@ export class SpotTable {
   private refuse(key: string): void {
     const s = this.decision!.before;
     this.table.shake(key);
-    this.hud.flashNote(followNote(s), s.phase === "discard" ? DISCARD_NOTE : "");
+    this.hud.flashNote(followNote(s, this.decision!.seat), s.phase === "discard" ? DISCARD_NOTE : "");
   }
 
   /** Re-lays what is shown instantly, e.g. after a resize. */

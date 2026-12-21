@@ -63,6 +63,22 @@ describe("puzzles from the player's own games", () => {
     expect(puzzles.some((p) => p.hand > 1)).toBe(true);
   });
 
+  it("carries the match score each hand was dealt at", () => {
+    const review = fakeReview(match, "mistake", 0.4);
+    const puzzles = minePuzzles(match, review, 1234);
+    const before: [number, number][] = [];
+    const running: [number, number] = [0, 0];
+    for (const hand of review.hands) {
+      before.push([running[0], running[1]]);
+      const r = hand.end.result;
+      if (r?.kind === "played") running[r.scoringTeam]! += r.points;
+    }
+    expect(running).toEqual([...match.scores]);
+    for (const p of puzzles) expect(p.score).toEqual(before[p.hand - 1]);
+    expect(puzzles.find((p) => p.hand === 1)?.score).toEqual([0, 0]);
+    expect(puzzles.some((p) => p.score![0] + p.score![1] > 0)).toBe(true);
+  });
+
   it("leaves out inaccuracies and decisions still being checked", () => {
     expect(minePuzzles(match, fakeReview(match, "inaccuracy", 0.2), 0)).toEqual([]);
     const review = fakeReview(match, "blunder", 0.8);

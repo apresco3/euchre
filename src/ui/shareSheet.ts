@@ -1,3 +1,4 @@
+import type { BotLevel } from "../ai/search";
 import type { MatchState } from "../engine/match";
 import type { Hud } from "./hud";
 import { MAX_NAME, NAME_KEY, cleanName, shareUrl } from "./share";
@@ -5,7 +6,7 @@ import { MAX_NAME, NAME_KEY, cleanName, shareUrl } from "./share";
 /** The Share dialog. Kept apart from share.ts (which every visit needs, to read a game link) so it is only fetched when used. */
 
 /** Asks for an optional name, then copies (or, on phones, shares) the link. */
-export async function shareMatch(hud: Hud, match: MatchState): Promise<void> {
+export async function shareMatch(hud: Hud, match: MatchState, level?: BotLevel): Promise<void> {
   const field = document.createElement("label");
   field.className = "share-field";
   const input = document.createElement("input");
@@ -34,7 +35,7 @@ export async function shareMatch(hud: Hud, match: MatchState): Promise<void> {
   const name = cleanName(input.value);
   if (name) localStorage.setItem(NAME_KEY, name);
   else localStorage.removeItem(NAME_KEY);
-  const url = shareUrl(match, name);
+  const url = shareUrl(match, name, level);
 
   // Phones get the system share sheet; elsewhere, copy to the clipboard.
   const touch = window.matchMedia("(pointer: coarse)").matches;

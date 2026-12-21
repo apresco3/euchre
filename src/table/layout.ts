@@ -81,6 +81,10 @@ export interface HandFrame {
   readonly toward: THREE.Vector3;
   /** How big the view wants the cards in the middle of the table (see DEFAULT_TABLE_SCALE). */
   readonly tableScale?: number;
+  /** How much the view is a tall phone's (0 to 1), where the table's sides run off the screen. */
+  readonly tall?: number;
+  /** How much the table is drawn small (0 to 1: a phone, or the table beside the review's panel), so that cards laid out to be read have to be larger to read. */
+  readonly small?: number;
 }
 
 export interface LayoutOptions {
@@ -135,7 +139,7 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
     else if (seat === state.sittingOut && !options.revealAll) layoutSittingOut(seat, cards, place);
     else {
       const faceUp = options.revealAll === true;
-      layoutOtherHand(seat, faceUp ? sortHand(cards, state.trump) : cards, faceUp, place);
+      layoutOtherHand(seat, faceUp ? sortHand(cards, state.trump) : cards, faceUp, place, options.hand);
     }
   }
 
@@ -155,7 +159,9 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
     if (trick === options.centerTrick) continue;
     const winner = trick.winner!;
     const n = pileCounts[winner]!++;
-    const base = seatDir(winner).clone().multiplyScalar(2.55).add(seatRight(winner).multiplyScalar(1.85 + n * 0.12));
+    // With every hand face up on a tall phone, West's and East's columns reach further in: their piles move in too.
+    const reach = options.revealAll && winner % 2 === 1 ? 2.55 - 0.3 * (options.hand?.tall ?? 0) : 2.55;
+    const base = seatDir(winner).clone().multiplyScalar(reach).add(seatRight(winner).multiplyScalar(1.85 + n * 0.12));
     trick.plays.forEach((p, i) => {
       const pos = base.clone();
       pos.y = 0.01 + n * 0.02 + i * 0.003;
@@ -234,26 +240,48 @@ function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame, rise = 0
   });
 }
 
-const REVEALED_SCALE = 1.1;
+/**
+ * How the other players' hands lie when they are face up (replay, the review's "Show all hands"):
+ * there to be studied, so well over the size of a face-down fan, and larger still where the table
+ * is drawn small (a phone), as large as the felt has room for. West's and East's are columns running
+ * toward the viewer, each card showing its top third (the corner index whole, rank and suit);
+ * partner's is a row. On a tall phone the table's sides are off the screen, so the columns lie
+ * further in. The name tags and bid bubbles go to the ends of the columns (Table3D.seatAnchor).
+ */
+export function revealedHands(view: Pick<HandFrame, "tall" | "small"> = {}): { sideScale: number; sideX: number; sideStep: number; sideHalf: number; acrossScale: number; acrossZ: number; acrossStep: number } {
+  const tall = view.tall ?? 0;
+  const small = view.small ?? 0;
+  const sideScale = 1.45 + 0.55 * small;
+  const sideStep = (0.36 - 0.02 * small) * CARD_H * sideScale;
+  const acrossScale = 1.45 + 0.25 * small;
+  return {
+    sideScale,
+    sideX: 3.85 - 0.1 * small - 0.25 * tall,
+    sideStep,
+    /** From the middle of a five-card column to its near (or far) edge. */
+    sideHalf: 2 * sideStep + (CARD_H * sideScale) / 2,
+    acrossScale,
+    acrossZ: 3.4 - 0.2 * small,
+    acrossStep: 0.46 * CARD_W * acrossScale,
+  };
+}
 
 /** Another player's hand: a face-down fan at their seat. Face up (review, replay) it is laid out to be read. */
-function layoutOtherHand(seat: Seat, cards: readonly Card[], faceUp: boolean, place: Place): void {
+function layoutOtherHand(seat: Seat, cards: readonly Card[], faceUp: boolean, place: Place, view: HandFrame | undefined): void {
   const n = cards.length;
   if (faceUp) {
     // Upright for the viewer, like the trick in the middle, and overlapped so that every card's
     // corner index shows: partner's in a row, West's and East's in a column running toward you.
-    // A little larger than a face-down fan: they are there to be studied.
     const across = seat % 2 === 0;
-    const step = (across ? 0.5 : 0.48) * REVEALED_SCALE;
+    const r = revealedHands(view);
     cards.forEach((card, i) => {
       const t = i - (n - 1) / 2;
-      const pos = seatDir(seat).clone().multiplyScalar(across ? 3.5 : 3.55);
-      if (across) pos.x += t * step;
-      // The columns lean toward the side their owner's tricks pile up on (those lie further in), which keeps
-      // them clear of the name tag that sits at the other end on a small screen.
-      else pos.z += t * step + (seat === 1 ? 0.35 : -0.35);
+      const pos = seatDir(seat).clone().multiplyScalar(across ? r.acrossZ : r.sideX);
+      if (across) pos.x += t * r.acrossStep;
+      // A sixth card (the dealer's, before the discard) lengthens the column at the end away from the name tag.
+      else pos.z += t * r.sideStep + (n > 5 ? (seat === 1 ? 0.5 : -0.5) * r.sideStep : 0);
       pos.y = 0.02 + i * 0.004;
-      place(card, pos, lying(0, true, jitter(card, 5) * 0.03), REVEALED_SCALE);
+      place(card, pos, lying(0, true, jitter(card, 5) * 0.02), across ? r.acrossScale : r.sideScale);
     });
     return;
   }

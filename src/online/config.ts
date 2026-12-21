@@ -1,0 +1,61 @@
+/**
+ * Whether the online features are built in. The values are put in by the build (vite.config.ts) from
+ * the public Supabase address and publishable key; with either missing, everything online is left out
+ * and the game is exactly the offline, single-player one.
+ *
+ * This file is part of the first download, so it must stay tiny and import nothing.
+ */
+
+declare const __SUPABASE_URL__: string | undefined;
+declare const __SUPABASE_KEY__: string | undefined;
+
+export const SUPABASE_URL: string = typeof __SUPABASE_URL__ === "string" ? __SUPABASE_URL__ : "";
+export const SUPABASE_KEY: string = typeof __SUPABASE_KEY__ === "string" ? __SUPABASE_KEY__ : "";
+
+/**
+ * Whether the Online sheet offers sign-in by email link. Off for now: Supabase's built-in mail sender
+ * allows only a few emails an hour. The code stays; turn this on once a mail service (e.g. Resend on
+ * our own domain) is set up as Supabase's SMTP sender. Links already sent still work either way.
+ */
+export const EMAIL_SIGN_IN = false;
+
+/** A link into the online features: a friend's table (#t=CODE) or a game to watch (#w=TOKEN). */
+export type OnlineLink = { readonly kind: "table"; readonly code: string } | { readonly kind: "watch"; readonly token: string };
+
+export function readOnlineLink(hash: string = location.hash): OnlineLink | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const table = params.get("t");
+  if (table && /^[A-Za-z0-9]{4,12}$/.test(table)) return { kind: "table", code: table.toUpperCase() };
+  const watch = params.get("w");
+  if (watch && /^[A-Za-z0-9_-]{8,64}$/.test(watch)) return { kind: "watch", token: watch };
+  return null;
+}
+
+/** Whether this page load is the way back from a sign-in (a magic link or Google), which the online part must finish. */
+export function returningFromSignIn(): boolean {
+  const hash = location.hash;
+  return hash.includes("access_token=") || hash.includes("error_description=") || new URLSearchParams(location.search).has("code");
+}
+
+/** Whether someone has signed in on this device before (their session is kept by the Supabase client). */
+export function hasStoredSession(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? "";
+      if (key.startsWith("sb-") && key.endsWith("-auth-token")) return true;
+    }
+  } catch {
+    // No storage: nobody is signed in.
+  }
+  return false;
+}
+
+/** Whether the online part is wanted soon after the page opens: to sync a signed-in player, or to share this device's games live. */
+export function wantsOnlineAtStart(): boolean {
+  if (hasStoredSession()) return true;
+  try {
+    return (JSON.parse(localStorage.getItem("euchre.live") ?? "null") as { on?: unknown } | null)?.on === true;
+  } catch {
+    return false;
+  }
+}

@@ -147,26 +147,59 @@ export const BOT_BIDDING_BY_SUIT = [
 
 /**
  * Whose bidding a bid is read as: the Expert bots' (the default), the
- * Strong bots' (the same lines, less sharply kept, since they bid on fewer
- * deals) or the Casual bots', who count their hand and call at a fixed
- * line whatever the seat.
+ * Strong bots' (the same lines, a little less sharply kept, since they bid
+ * on fewer deals) or the Casual bots', who count their hand their own way
+ * (casualStrength) and call at a line that is the same in every seat.
  */
 export type BidStyle = "expert" | "strong" | "casual";
 
-/** How much more gradual the Strong bots' switch from pass to call is than the Experts'. */
-const STRONG_SOFTER = 1.3;
+/**
+ * How much more gradual the Strong bots' switch from pass to call is than
+ * the Experts'. Fitted with `RUN=bid-model WHO=strong` (8,000 deals): the
+ * Strong bots call at the Experts' lines to within 0.1 in round 1 (7.0,
+ * 5.9, 6.2, 5.4 by position) with `soft` 0.8, 0.6, 0.5, 0.6 against the
+ * 0.7, 0.6, 0.4, 0.5 above.
+ */
+const STRONG_SOFTER = 1.1;
 
 /**
- * The Casual bots' bidding: the rule-based player's lines, each moved up or
- * down by up to `jitter` from one bid to the next (some hands they fancy,
- * some they don't), and alone only on a monster.
+ * The Casual bots' bidding. They count their hand the way people who play
+ * by feel do, and call when the count reaches a line that moves up or down
+ * by up to `jitter` from one bid to the next (some hands they fancy, some
+ * they don't). The count (casualStrength) has the usual faults: an ace or
+ * king outside trump is taken for more than it is worth (`ace`, `king`
+ * are added to each), so they call on two small trumps and "two sure
+ * aces"; and unless they are the dealer they count only their own five
+ * cards, forgetting that ordering up hands the turned-up card to the
+ * dealer (`upcard` is the share of its worth they do count: 0 is none of
+ * it, 1 what the rule-based player counts). They go alone only on a monster.
  */
-export const CASUAL_BIDDING = { round1: 6.25, round2: 5.25, alone: GO_ALONE, jitter: 1 } as const;
+export const CASUAL_BIDDING = { round1: 6.0, round2: 5.0, alone: 10, jitter: 1, ace: 0.4, king: 0.2, upcard: 0 };
+
+/** A hand's strength with `trump` as a Casual bot counts it. */
+export function casualStrength(hand: readonly Card[], trump: Suit, ctx: BidContext): number {
+  let side = 0;
+  const cards = ctx.round === 1 && ctx.seat === ctx.dealer ? keptAfterDiscard([...hand, ctx.upcard], trump) : hand;
+  for (const card of cards) {
+    if (effectiveSuit(card, trump) === trump) continue;
+    if (card.rank === "A") side += CASUAL_BIDDING.ace;
+    else if (card.rank === "K") side += CASUAL_BIDDING.king;
+  }
+  if (ctx.round === 2 || ctx.seat === ctx.dealer) return bidStrength(hand, trump, ctx) + side;
+  const upcard = 0.5 * cardValue(ctx.upcard, trump) * CASUAL_BIDDING.upcard;
+  return handValue(hand, trump) + side + (partnerOf(ctx.seat) === ctx.dealer ? upcard : -upcard);
+}
+
+function keptAfterDiscard(cards: readonly Card[], trump: Suit): Card[] {
+  const thrown = bestDiscard(cards, trump);
+  return cards.filter((c) => c !== thrown);
+}
 
 /** A Casual bot's bid; `rng` moves its calling line for this bid. */
 export function casualBid(view: PlayerView, rng: () => number): Action {
   const shift = (2 * rng() - 1) * CASUAL_BIDDING.jitter;
-  return ruleAction(view, CASUAL_BIDDING.round1 + shift, CASUAL_BIDDING.round2 + shift, CASUAL_BIDDING.alone);
+  if (view.phase !== "bid1" && view.phase !== "bid2") return heuristicAction(view);
+  return ruleBid(view, CASUAL_BIDDING.round1 + shift, CASUAL_BIDDING.round2 + shift, CASUAL_BIDDING.alone, casualStrength);
 }
 
 /** The suit of the same colour as `suit`: the one whose jack is its left bower. */
@@ -189,6 +222,7 @@ export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: B
   const { action } = entry;
   const position = bidPosition(ctx.seat, ctx.dealer);
   const casual = ctx.style === "casual";
+  const strength = casual ? casualStrength : bidStrength;
   const bySuit = ctx.round === 2 && ctx.bySuit && !casual ? BOT_BIDDING_BY_SUIT[position]! : null;
   const { call: threshold, soft } = bySuit ?? cutoffs(ctx);
   const wide = ctx.style === "strong" ? STRONG_SOFTER : 1;
@@ -202,7 +236,7 @@ export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: B
 
   if (ctx.round === 1) {
     if (action.type !== "pass" && action.type !== "orderUp") return 1;
-    const s = bidStrength(hand, ctx.upcard.suit, ctx);
+    const s = strength(hand, ctx.upcard.suit, ctx);
     if (action.type === "pass") return 1 - call(s);
     return call(s) * aloneFactor(s, action.alone);
   }
@@ -216,7 +250,7 @@ export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: B
   let namedRaw = 0;
   for (const suit of SUITS) {
     if (suit === ctx.upcard.suit) continue;
-    const raw = bidStrength(hand, suit, ctx);
+    const raw = strength(hand, suit, ctx);
     const s = raw + (bySuit && suit === next ? bySuit.next : 0);
     if (action.type === "pass") {
       if (s > top) top = s;
@@ -316,24 +350,32 @@ export function botLikeActionBySuit(view: PlayerView): Action {
   return { type: "callTrump", suit: best!.suit, alone: best!.raw >= BOT_BIDDING.alone };
 }
 
-function ruleAction(view: PlayerView, callRound1: number, callRound2: number, goAlone: number): Action {
+type Strength = (hand: readonly Card[], trump: Suit, ctx: BidContext) => number;
+
+/** A bid by counting the hand against a line. */
+function ruleBid(view: PlayerView, callRound1: number, callRound2: number, goAlone: number, strength: Strength = bidStrength): Action {
   const { hand, seat, dealer, upcard } = view;
+  if (view.phase === "bid1") {
+    const s = strength(hand, upcard.suit, { seat, dealer, upcard, round: 1 });
+    if (s < callRound1) return { type: "pass" };
+    return { type: "orderUp", alone: s >= goAlone };
+  }
+  let best: { suit: Suit; s: number } | null = null;
+  for (const suit of round2Suits(upcard)) {
+    const s = strength(hand, suit, { seat, dealer, upcard, round: 2 });
+    if (best === null || s > best.s) best = { suit, s };
+  }
+  const stuck = view.rules.stickTheDealer && seat === dealer;
+  if (best!.s < callRound2 && !stuck) return { type: "pass" };
+  return { type: "callTrump", suit: best!.suit, alone: best!.s >= goAlone };
+}
+
+function ruleAction(view: PlayerView, callRound1: number, callRound2: number, goAlone: number): Action {
+  const { hand } = view;
   switch (view.phase) {
-    case "bid1": {
-      const s = bidStrength(hand, upcard.suit, { seat, dealer, upcard, round: 1 });
-      if (s < callRound1) return { type: "pass" };
-      return { type: "orderUp", alone: s >= goAlone };
-    }
-    case "bid2": {
-      let best: { suit: Suit; s: number } | null = null;
-      for (const suit of round2Suits(upcard)) {
-        const s = bidStrength(hand, suit, { seat, dealer, upcard, round: 2 });
-        if (best === null || s > best.s) best = { suit, s };
-      }
-      const stuck = view.rules.stickTheDealer && seat === dealer;
-      if (best!.s < callRound2 && !stuck) return { type: "pass" };
-      return { type: "callTrump", suit: best!.suit, alone: best!.s >= goAlone };
-    }
+    case "bid1":
+    case "bid2":
+      return ruleBid(view, callRound1, callRound2, goAlone);
     case "discard":
       return { type: "discard", card: bestDiscard(hand, view.trump!) };
     case "play":

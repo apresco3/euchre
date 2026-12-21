@@ -52,14 +52,15 @@
   color: #a9cf96;
 }
 
-/* A puzzle has no match score (a move is worth its points in this hand alone): the box counts the tricks. */
-body.practicing .score-box .points {
+/* A puzzle from the pack has no match score (a move is worth its points in this hand alone): the box,
+   titled Tricks, counts the tricks. One from a game of yours keeps the score it was played at. */
+.score-box.tricks-only .points {
   display: none;
 }
-body.practicing .score-box {
+.score-box.tricks-only {
   min-width: 0;
 }
-body.practicing .score-row .tricks {
+.score-box.tricks-only .score-row .tricks {
   color: var(--ink);
   font-weight: 700;
   margin-left: 14px;
@@ -188,4 +189,33 @@ body.practicing .score-row .tricks {
   .practice-set {
     padding: 7px 8px 8px;
   }
+}
+
+/* The daily puzzle, at the top of the sheet */
+
+.practice-daily {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.practice-daily .practice-set {
+  flex: 1;
+  min-width: 0;
+  border-color: rgba(224, 181, 82, 0.45);
+  background: rgba(224, 181, 82, 0.08);
+}
+
+.practice-daily .practice-set.solved .practice-set-count {
+  color: #a9cf96;
+}
+
+.practice-daily-share {
+  align-self: center;
+  white-space: nowrap;
+}
+
+.sheet-scroll > .sheet-heading:first-child {
+  margin-top: 2px;
 }

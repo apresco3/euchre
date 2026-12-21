@@ -2,7 +2,7 @@ import { type Action, type HandState, type Seat, applyAction, legalActions, team
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../src/engine/match";
 import { createRng, mixSeed } from "../src/engine/rng";
 import { observe } from "../src/engine/view";
-import { heuristicAction } from "../src/ai/heuristic";
+import { CASUAL_BIDDING, heuristicAction } from "../src/ai/heuristic";
 import { REVIEW_SAMPLING } from "../src/ai/rollout";
 import type { SamplingOptions } from "../src/ai/sampler";
 import { BOT_LEVELS, type BotLevel, type SearchOptions, chooseAction, evaluateActions } from "../src/ai/search";
@@ -42,15 +42,16 @@ export const plainBot = (samples = 96): Bot => ({
 /**
  * A bot from a short description: "random", "rules", "plain", a level name
  * (casual, strong, expert) or search options as JSON, which are laid over
- * the expert level: '{"samples":32}', '{"callMargin":0.1}'.
+ * the expert level, or over another with "level": '{"samples":32}',
+ * '{"callMargin":0.1}', '{"level":"casual","habit":0.5}'.
  */
 export function botFromSpec(spec: string): Bot {
   if (spec === "random") return randomBot;
   if (spec === "rules") return rulesBot;
   if (spec === "plain") return plainBot();
   if (spec in BOT_LEVELS) return levelBot(spec as BotLevel);
-  const extra = JSON.parse(spec) as Partial<SearchOptions>;
-  return { name: spec, act: (hand, salt) => chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS.expert, ...extra, seed: salt }).action };
+  const { level = "expert", ...extra } = JSON.parse(spec) as Partial<SearchOptions> & { level?: BotLevel };
+  return { name: spec, act: (hand, salt) => chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS[level], ...extra, seed: salt }).action };
 }
 
 /** A table bot of the given level, exactly as the game runs it. */
@@ -192,3 +193,6 @@ export function samplingFromEnv(): SamplingOptions {
   };
 }
 
+
+// CASUAL='{"round1":7}' tries other numbers for the Casual bots' bidding (CASUAL_BIDDING) in any script.
+if (env.CASUAL) Object.assign(CASUAL_BIDDING, JSON.parse(env.CASUAL));

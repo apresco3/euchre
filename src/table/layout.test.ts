@@ -1,8 +1,17 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { cardKey } from "../engine/cards";
 import { applyAction, dealHand, legalActions } from "../engine/hand";
 import { deckFor } from "../engine/match";
-import { layoutTable, turnedState } from "./layout";
+import { CARD_H, CARD_W, layoutTable, revealedHands, turnedState } from "./layout";
+
+const frame = {
+  center: new THREE.Vector3(0, 0.55, 4.05),
+  quaternion: new THREE.Quaternion(),
+  right: new THREE.Vector3(1, 0, 0),
+  up: new THREE.Vector3(0, 1, 0),
+  toward: new THREE.Vector3(0, 0, 1),
+};
 
 describe("turnedState", () => {
   // A hand played a few moves in: someone has called and a card or two is on the table.
@@ -37,5 +46,37 @@ describe("turnedState", () => {
     expect(z(theirs, 2)).toBeGreaterThan(3);
     expect(z(mine, 2)).toBeLessThan(-3);
     expect(theirs.size).toBe(mine.size);
+  });
+});
+
+describe("hands laid face up", () => {
+  const s = dealHand(deckFor(7, 1), 2);
+
+  it("are larger than a hand card, West's and East's in columns that show every corner index", () => {
+    for (const view of [{}, { small: 1 }, { tall: 1, small: 1 }]) {
+      const r = revealedHands(view);
+      const layout = layoutTable(s, 0, { revealAll: true, hand: { ...frame, ...view } });
+      for (const seat of [1, 3]) {
+        const at = s.hands[seat]!.map((c) => layout.get(cardKey(c))!);
+        expect(at.every((p) => p.scale === r.sideScale && p.scale >= 1.4)).toBe(true);
+        const zs = at.map((p) => p.position.z).sort((a, b) => a - b);
+        // Each card shows its top 30% or more: the index (rank over suit) takes the top 27%.
+        for (let i = 1; i < zs.length; i++) expect(zs[i]! - zs[i - 1]!).toBeGreaterThan(0.3 * CARD_H * r.sideScale);
+        // On the felt (radius 5.2), and clear of the trick in the middle (which reaches 2 from the center at its largest).
+        for (const p of at) {
+          const x = Math.abs(p.position.x);
+          const z = Math.abs(p.position.z);
+          expect(Math.hypot(x + (CARD_W * r.sideScale) / 2, z + (CARD_H * r.sideScale) / 2)).toBeLessThan(5.2);
+          expect(x - (CARD_W * r.sideScale) / 2).toBeGreaterThan(2);
+        }
+      }
+      const across = s.hands[2]!.map((c) => layout.get(cardKey(c))!);
+      expect(across.every((p) => p.scale === r.acrossScale)).toBe(true);
+    }
+  });
+
+  it("leave a face-down hand as it was", () => {
+    const layout = layoutTable(s, 0);
+    expect(s.hands[1]!.every((c) => (layout.get(cardKey(c))!.scale ?? 1) === 1)).toBe(true);
   });
 });

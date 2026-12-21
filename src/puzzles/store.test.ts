@@ -52,6 +52,10 @@ describe("practice progress", () => {
     const back = parseStored(text);
     expect(back.progress).toEqual(p);
     expect(back.mine.map((m) => m.id)).toEqual(["m1"]);
+    // A mistake stored before the match score was kept has none; one that doesn't read is dropped, the puzzle kept.
+    expect(back.mine[0]!.score).toBeUndefined();
+    const scored = JSON.stringify({ v: 1, mine: [{ ...puzzle("m2"), score: [7, 9] }, { ...puzzle("m3"), score: [1, "x"] }, { ...puzzle("m4"), score: 5 }] });
+    expect(parseStored(scored).mine.map((m) => m.score)).toEqual([[7, 9], undefined, undefined]);
     expect(back.scanned).toEqual(["k"]);
     for (const bad of [null, "", "{", "[]", '{"v":2}', '{"v":1,"progress":{"rating":"high","cats":{"bidding":{"tried":1,"solved":5}}}}']) {
       expect(parseStored(bad).progress).toEqual(emptyProgress());

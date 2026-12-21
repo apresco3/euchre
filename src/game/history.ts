@@ -149,7 +149,8 @@ export function loadHistory(): HistoryEntry[] {
   }
 }
 
-function store(entries: readonly HistoryEntry[]): void {
+/** Replaces the stored history, e.g. with the list merged from your account. */
+export function storeHistory(entries: readonly HistoryEntry[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ v: VERSION, entries }));
   } catch {
@@ -162,7 +163,7 @@ export function recordMatch(match: MatchState, level: BotLevel, at = Date.now())
   try {
     const entries = loadHistory();
     const next = withEntry(entries, historyEntry(match, level, at));
-    if (next.length !== entries.length || next[0] !== entries[0]) store(next);
+    if (next.length !== entries.length || next[0] !== entries[0]) storeHistory(next);
   } catch {
     // A match that can't be packed (unusual rules) is left out.
   }
@@ -178,15 +179,19 @@ export function recordReviewAccuracy(match: MatchState, accuracy: number): void 
     const entries = loadHistory();
     const rounded = Math.round(accuracy * 10) / 10;
     if (!Number.isFinite(rounded) || !entries.some((e) => e.code === code && e.accuracy !== rounded)) return;
-    store(entries.map((e) => (e.code === code ? { ...e, accuracy: Math.max(0, Math.min(100, rounded)) } : e)));
+    storeHistory(entries.map((e) => (e.code === code ? { ...e, accuracy: Math.max(0, Math.min(100, rounded)) } : e)));
   } catch {
     // Nothing to do.
   }
 }
 
+/** When the history was last cleared on this device; an account sync uses it so cleared games stay gone everywhere. */
+export const CLEARED_KEY = "euchre.historyClearedAt";
+
 export function clearHistory(): void {
   try {
     localStorage.removeItem(KEY);
+    localStorage.setItem(CLEARED_KEY, String(Date.now()));
   } catch {
     // Nothing to do.
   }

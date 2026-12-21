@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type Card, cardKey, createDeck } from "../engine/cards";
 import type { Seat } from "../engine/hand";
 import { drawCardBack, drawCardFace } from "./cardArt";
-import { CARD_H, CARD_W, type HandFrame, type Placement, seatDir } from "./layout";
+import { CARD_H, CARD_W, type HandFrame, type Placement, revealedHands, seatDir } from "./layout";
 
 /** The 3D table: renders the felt and cards, animates moves, and reports card clicks. */
 
@@ -92,6 +92,8 @@ export class Table3D {
   private tall = 0;
   /** How much the view is a short, wide phone's: 0 on desktop, up to 1. */
   private short = 0;
+  /** CSS pixels to a table unit at the middle of the table (a card is 0.72 units wide). */
+  private pixelsPerUnit = 100;
   /** Called after every resize so overlays can reposition. */
   onResize: (() => void) | null = null;
   /** Called with the card under a click that didn't pick a playable card. */
@@ -100,6 +102,8 @@ export class Table3D {
   onTurn: (() => void) | null = null;
   /** The seat drawn at the bottom of the table: yours, except while another seat's moves are reviewed. */
   private bottomSeat: Seat = 0;
+  /** Whether every hand lies face up (replay, the review's "Show all hands"): the name tags make room. */
+  private revealed = false;
   /** Whether a frame is already on its way (see invalidate). */
   private frameQueued = false;
 
@@ -207,12 +211,21 @@ export class Table3D {
     const elevation = aspect < 1 ? 1.12 + TALL_TILT * tall : 0.88;
     // Aiming nearer than the center lifts the table toward the top of the screen, clear of your hand.
     const aim = 0.75 + TALL_LIFT * tall;
+    this.pixelsPerUnit = h / (2 * dist * tan);
     this.camera.position.set(0, dist * Math.sin(elevation), dist * Math.cos(elevation) + aim);
     this.camera.lookAt(0, 0, aim);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     this.invalidate();
     this.onResize?.();
+  }
+
+  /**
+   * How much the table is drawn small, 0 to 1: 0 while a card laid out to be read at its usual size
+   * (see revealedHands) comes out some 65 pixels wide or more, 1 where it would take the largest size to get there.
+   */
+  private get small(): number {
+    return THREE.MathUtils.clamp((65 / (this.pixelsPerUnit * CARD_W) - 1.45) / 0.55, 0, 1);
   }
 
   /** A frame near the bottom of the view, facing you, for your own hand. */
@@ -235,7 +248,7 @@ export class Table3D {
     const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.22);
     // Small screens get bigger cards in the middle of the table.
     const tableScale = 1.3 + 0.4 * Math.max(this.tall, this.short);
-    return { center, quaternion: cam.quaternion.clone().multiply(tilt), right, up, toward: forward.negate(), tableScale };
+    return { center, quaternion: cam.quaternion.clone().multiply(tilt), right, up, toward: forward.negate(), tableScale, tall: this.tall, small: this.small };
   }
 
   /** Screen y (CSS pixels) of the top edge of your hand. */
@@ -266,6 +279,17 @@ export class Table3D {
     this.invalidate();
   }
 
+  /**
+   * Says whether every hand lies face up. West's and East's are then large columns where their name
+   * tags usually sit, so the tags (and the bid bubbles with them) move to the columns' ends.
+   */
+  setRevealed(on: boolean): void {
+    if (on === this.revealed) return;
+    this.revealed = on;
+    this.onTurn?.();
+    this.invalidate();
+  }
+
   /** A seat's place at the table as drawn: 0 at the bottom, 1 on the left, 2 across, 3 on the right. */
   placeOf(seat: Seat): Seat {
     return ((seat - this.bottomSeat + 4) % 4) as Seat;
@@ -284,6 +308,14 @@ export class Table3D {
       if (narrow) return f.center.clone().add(f.right.clone().multiplyScalar(-1.25)).add(f.up.clone().multiplyScalar(0.86));
       return f.center.clone().add(f.right.clone().multiplyScalar(-2.4)).add(f.up.clone().multiplyScalar(-0.25));
     }
+    if (this.revealed && seat !== 2) {
+      // Face up, West's and East's columns fill their sides: West is named past the far end of theirs, East
+      // past the near end (each away from where their tricks pile up).
+      const r = revealedHands({ tall: this.tall, small: this.small });
+      const side = seat === 1 ? -1 : 1;
+      // The tag is so many pixels high whatever the table's size: clear of the cards by that much.
+      return new THREE.Vector3(side * (r.sideX + 0.1), 0.2, side * (r.sideHalf + 0.1 + 28 / this.pixelsPerUnit));
+    }
     if (cramped && seat !== 2) return new THREE.Vector3(seat === 1 ? -3.5 : 3.5, 0.2, seat === 1 ? -1.7 : 1.7);
     // Partner's label moves out to the rim there, clear of their cards.
     const p = seatDir(seat).clone().multiplyScalar(cramped ? 4.8 : 4.55);
@@ -297,11 +329,19 @@ export class Table3D {
    */
   bubbleAnchor(who: Seat): THREE.Vector3 | null {
     const seat = this.placeOf(who);
+    // Face up, West's and East's bubbles hang on their name tags, past the ends of their cards (see bubbleAbove),
+    // and partner's goes beside their name: just inside their cards is where the face-up row now lies.
+    if (this.revealed && seat !== 0) return null;
     const cramped = this.tall > 0.5 || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560);
     if (!cramped || seat === 0) return null;
     const p = seatDir(seat).clone().multiplyScalar(seat === 2 ? 2.35 : 2.2);
     p.y = 0.2;
     return p;
+  }
+
+  /** Whether a seat's bid bubble goes above its name tag instead of under it: West's, whose face-up cards start just below the tag. */
+  bubbleAbove(who: Seat): boolean {
+    return this.revealed && this.placeOf(who) === 1;
   }
 
   /** Moves cards to their placements; resolves when the animation finishes. */
@@ -321,9 +361,18 @@ export class Table3D {
         obj.baseScale = scale;
         continue;
       }
-      const moved =
-        obj.basePos.distanceTo(target.position) > 1e-3 || obj.baseQuat.angleTo(target.quaternion) > 1e-3 || Math.abs(obj.baseScale - scale) > 1e-3;
-      if (!moved) continue;
+      // Where the card is heading: the end of a move still under way, else where it lies. (A card told to go
+      // back where it still is, before its move away has begun to show, must have that move called off.)
+      const tw = obj.tween;
+      const atP = tw ? tw.toP : obj.basePos;
+      const atQ = tw ? tw.toQ : obj.baseQuat;
+      const atS = tw ? tw.toS : obj.baseScale;
+      const moved = atP.distanceTo(target.position) > 1e-3 || atQ.angleTo(target.quaternion) > 1e-3 || Math.abs(atS - scale) > 1e-3;
+      if (!moved) {
+        // Already on its way there: the caller still waits for it to arrive.
+        if (tw) end = Math.max(end, tw.start + tw.duration);
+        continue;
+      }
       obj.tween = {
         fromP: obj.basePos.clone(),
         fromQ: obj.baseQuat.clone(),

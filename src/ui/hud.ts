@@ -71,6 +71,11 @@ export interface BidRequest {
   readonly suits: readonly Suit[];
   readonly canPass: boolean;
   readonly upcard: Card;
+  /**
+   * Whose bid it is, when not the player's own: a review's retry of another seat's move, made from
+   * that player's chair. The prompt then says whose bid it is and names the others from there.
+   */
+  readonly seat?: Seat;
 }
 
 export interface PanelButton {
@@ -143,6 +148,8 @@ export class Hud {
   private readonly seats: HTMLDivElement[];
   private readonly bubbles: HTMLDivElement[];
   private readonly scoreRows: HTMLSpanElement[] = [];
+  private readonly scoreTitle = el("div", "panel-title", "Score");
+  private scoreBox: HTMLElement | null = null;
   private readonly trickRows: HTMLSpanElement[] = [];
   private readonly teamLabels: HTMLSpanElement[] = [];
   private readonly trumpBox = el("div", "panel trump-box");
@@ -166,14 +173,15 @@ export class Hud {
   private bidTargets: Map<string, HTMLElement> | null = null;
   private noteTimer = 0;
   private seatPoints: readonly { x: number; y: number }[] = [];
-  private bubblePoints: readonly ({ x: number; y: number } | null)[] = [];
+  private bubblePoints: readonly ({ x: number; y: number } | "above" | null)[] = [];
   private bottom: Seat = 0;
   private seatBounds = { width: window.innerWidth, height: window.innerHeight };
 
   constructor(parent: HTMLElement) {
     const corner = el("div", "corner");
     const score = el("div", "panel score-box");
-    score.append(el("div", "panel-title", "Score"));
+    this.scoreBox = score;
+    score.append(this.scoreTitle);
     TEAM_NAMES.forEach((name, team) => {
       const row = el("div", `score-row team-${team}`);
       const points = el("span", "points", "0");
@@ -240,8 +248,8 @@ export class Hud {
   positionSeats(
     points: readonly { x: number; y: number }[],
     bounds = { width: window.innerWidth, height: window.innerHeight },
-    /** Centers for the bid bubbles, where they shouldn't hang under the names. */
-    bubbles: readonly ({ x: number; y: number } | null)[] = [],
+    /** Centers for the bid bubbles, where they shouldn't hang under the names; "above" sets one over its name instead. */
+    bubbles: readonly ({ x: number; y: number } | "above" | null)[] = [],
     /** The seat drawn at the bottom of the table (another's while their moves are reviewed). */
     bottom: Seat = 0,
   ): void {
@@ -276,8 +284,11 @@ export class Hud {
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
       const at = this.bubblePoints[who];
-      const own = at ? { x: at.x / z, y: at.y / z } : null;
-      if (own) {
+      const own = at && at !== "above" ? { x: at.x / z, y: at.y / z } : null;
+      if (at === "above") {
+        bubble.style.left = `${inside(x, bubble)}px`;
+        bubble.style.top = `${y - 56}px`;
+      } else if (own) {
         bubble.style.left = `${inside(own.x, bubble)}px`;
         bubble.style.top = `${own.y - 16}px`;
       } else if (seat === 2) {
@@ -298,6 +309,15 @@ export class Hud {
   refreshNames(): void {
     this.teamLabels.forEach((l, team) => (l.textContent = TEAM_NAMES[team]!));
     this.seats.forEach((s, seat) => (s.querySelector(".seat-name")!.textContent = SEAT_NAMES[seat]!));
+  }
+
+  /**
+   * What the box in the corner counts: the match score (with this hand's tricks beside it), or, for a
+   * position that belongs to no match (a practice puzzle from the pack), this hand's tricks alone.
+   */
+  setScoreMode(mode: "match" | "tricks"): void {
+    this.scoreTitle.textContent = mode === "tricks" ? "Tricks" : "Score";
+    this.scoreBox?.classList.toggle("tricks-only", mode === "tricks");
   }
 
   setScores(scores: readonly number[]): void {
@@ -458,8 +478,9 @@ export class Hud {
   askBid(req: BidRequest): Promise<Action> {
     return new Promise((resolve) => {
       this.closePrompt();
+      const me = req.seat ?? 0;
       // Your first-round pass would sit half under the second-round prompt.
-      this.hideBid(0);
+      this.hideBid(me);
       const keys = new Map<string, HTMLElement>();
       const alone = el("input");
       alone.type = "checkbox";
@@ -487,13 +508,18 @@ export class Hud {
       const title = el("div", "prompt-title");
       const sub = el("div", "prompt-sub");
       const row = el("div", "prompt-buttons");
-      const isDealer = req.dealer === 0;
+      const isDealer = req.dealer === me;
       const suit = SUIT_NAMES[req.upcard.suit];
+      // Another seat's bid, made from their chair: "As West: order the K♣ up to East (partner)?"
+      const as = me === 0 ? "" : `As ${SEAT_NAMES[me]}: `;
+      const start = (word: string) => (as ? as + word.toLowerCase() : word);
       if (req.round === 1) {
-        if (isDealer) title.append("Pick up the ", cardText(req.upcard), "?");
+        if (isDealer) title.append(start("Pick up the "), cardText(req.upcard), "?");
         else {
-          const to = req.dealer === 2 ? "your partner" : `${SEAT_NAMES[req.dealer]} (opponent)`;
-          title.append("Order the ", cardText(req.upcard), ` up to ${to}?`);
+          const partner = req.dealer === (me + 2) % 4;
+          const name = req.dealer === 0 && playerIsYou() ? "you" : SEAT_NAMES[req.dealer];
+          const to = me === 0 ? (partner ? "your partner" : `${name} (opponent)`) : `${name} (${partner ? "partner" : "opponent"})`;
+          title.append(start("Order the "), cardText(req.upcard), ` up to ${to}?`);
         }
         sub.textContent = `${suit} would be trump`;
         row.append(
@@ -501,7 +527,7 @@ export class Hud {
           button(isDealer ? "Pick it up" : "Order it up", "primary", "o", () => ({ type: "orderUp", alone: alone.checked })),
         );
       } else {
-        title.textContent = req.canPass ? "Name trump or pass" : "You're the dealer: you must name trump";
+        title.textContent = req.canPass ? start("Name trump or pass") : as ? `${as}the dealer must name trump` : "You're the dealer: you must name trump";
         sub.append("The ", cardText(req.upcard), ` was turned down, so ${suit.toLowerCase()} can't be called`);
         for (const suit of req.suits) {
           const symbol = suitSpan(suit);
@@ -513,7 +539,7 @@ export class Hud {
         if (req.canPass) row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
       }
       this.prompt.setAttribute("role", "group");
-      this.prompt.setAttribute("aria-label", "Your bid");
+      this.prompt.setAttribute("aria-label", me === 0 ? "Your bid" : `${SEAT_NAMES[me]}'s bid`);
       this.prompt.append(title, sub, row, aloneLabel);
       this.prompt.classList.add("show");
       this.bidTargets = keys;

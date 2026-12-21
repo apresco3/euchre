@@ -1,5 +1,5 @@
 import { type Card, RANKS, SUITS } from "./cards";
-import { type Action, type Seat, actionEquals, legalActions } from "./hand";
+import { type Action, type Rules, type Seat, actionEquals, legalActions } from "./hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "./match";
 import { matchHands } from "./timeline";
 
@@ -33,7 +33,7 @@ function codeCard(n: number): Card {
 
 // Action codes: 0–23 play a card, 24–47 discard a card, 48 pass,
 // 49/50 order up (alone), 51–54 call a suit, 55–58 call a suit alone.
-function actionCode(a: Action): number {
+export function actionCode(a: Action): number {
   switch (a.type) {
     case "play":
       return cardCode(a.card);
@@ -48,7 +48,7 @@ function actionCode(a: Action): number {
   }
 }
 
-function codeAction(n: number): Action {
+export function codeAction(n: number): Action {
   if (n < 24) return { type: "play", card: codeCard(n) };
   if (n < 48) return { type: "discard", card: codeCard(n - 24) };
   if (n === 48) return { type: "pass" };
@@ -62,15 +62,23 @@ function codeAction(n: number): Action {
 
 export function encodeMatch(match: MatchState): string {
   if (match.winner === null) throw new Error("Only finished matches can be shared");
-  if (match.rules.pointsToWin < 1 || match.rules.pointsToWin > 63) throw new Error("Unsupported points to win");
-  const firstDealer = matchHands(match)[0]!.dealer;
-  let out = toChar(VERSION);
-  for (let i = 5; i >= 0; i--) out += toChar(Math.floor(match.seed / 2 ** (6 * i)) % 64);
-  out += toChar(firstDealer | (match.rules.stickTheDealer ? 4 : 0));
-  out += toChar(match.rules.pointsToWin);
-  for (const hand of matchHands(match)) for (const { action } of hand.log) out += toChar(actionCode(action));
-  return out;
+  const actions = matchHands(match).flatMap((hand) => hand.log.map(({ action }) => toChar(actionCode(action))));
+  return encodeRecord(match.seed, matchHands(match)[0]!.dealer, match.rules, actions.join(""));
 }
+
+/** The record of a match given its parts: `actions` is one character per move (see actionChar). */
+export function encodeRecord(seed: number, firstDealer: Seat, rules: Rules, actions: string): string {
+  if (rules.pointsToWin < 1 || rules.pointsToWin > 63) throw new Error("Unsupported points to win");
+  let out = toChar(VERSION);
+  for (let i = 5; i >= 0; i--) out += toChar(Math.floor(seed / 2 ** (6 * i)) % 64);
+  out += toChar(firstDealer | (rules.stickTheDealer ? 4 : 0));
+  out += toChar(rules.pointsToWin);
+  return out + actions;
+}
+
+/** One move as its character in a record, and back. */
+export const actionChar = (action: Action): string => toChar(actionCode(action));
+export const charAction = (char: string): Action => codeAction(fromChar(char));
 
 /** Rebuilds a finished match, checking every action is legal. Throws RecordError if it isn't a valid record. */
 export function decodeMatch(code: string): MatchState {
