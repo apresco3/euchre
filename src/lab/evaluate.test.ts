@@ -183,6 +183,8 @@ suite("lab runs in workers", () => {
     const run = startLab(strong, { ...options, maxDeals: 40, workers: 3, spawn: workers.spawn, onProgress: (r) => seen.push(r.deals) });
     const result = await run.done;
     expect(seen).toEqual([8, 16, 24, 32, 40]);
+    // The run hands over what the grid and the comparisons are read from.
+    expect(scoreGrid(run.job!, run.chunks(), 0, 1)[0]![0]!.mean).toBeCloseTo(result.options[0]!.win.mean - result.options[1]!.win.mean, 12);
     expect(result).toEqual(evaluatePosition(strong, { ...options, deals: 40 }));
     expect(workers.made.every((w) => w.terminated)).toBe(true);
   });
@@ -218,6 +220,33 @@ suite("lab runs in workers", () => {
     const cancelled = startLab(strong, { ...options, maxDeals: 4000, workers: 2, spawn: fakeWorkers().spawn });
     cancelled.cancel();
     await expect(cancelled.done).rejects.toThrow(/Cancelled/);
+    await expect(cancelled.more(8)).rejects.toThrow(/cancelled/);
     await expect(startLab({ ...strong, hand: [] }, { ...options, spawn: fakeWorkers().spawn }).done).rejects.toThrow(PositionError);
+  });
+
+  it("answers from what it has, and can be carried on to more deals", async () => {
+    const seen: number[] = [];
+    const run = startLab(weak, { ...options, maxDeals: 16, workers: 3, spawn: fakeWorkers(true).spawn, onProgress: (r) => seen.push(r.deals) });
+    expect(run.latest()).toBeNull();
+    await expect(run.more(8)).rejects.toThrow(/still going/);
+    const first = await run.done;
+    expect(first.deals).toBe(16);
+    expect(run.latest()).toEqual(first);
+    // The grid and the comparison are read off the same deals as the result.
+    expect(run.compare(0, 1)).toEqual(first.againstBest[0]);
+    expect(run.grid(0)[0]![0]!.mean).toBeCloseTo(first.options[0]!.win.mean, 12);
+    expect(run.grid(0, 1)[9]![6]!.verdict).toBeDefined();
+    const samples = await run.samples(0, 2);
+    expect(samples.length).toBeGreaterThan(0);
+    expect(replayPlayout(samples[0]!).at(-1)!.phase).toBe("done");
+    // Carried on, it ends where one longer run would have.
+    const longer = await run.more(24);
+    expect(longer.deals).toBe(40);
+    expect(seen).toEqual([8, 16, 24, 32, 40]);
+    expect(longer).toEqual(evaluatePosition(weak, { ...options, deals: 40 }));
+    expect(run.grid(0)[0]![0]!.mean).toBeCloseTo(longer.options[0]!.win.mean, 12);
+    // And again, to a target this time.
+    const tight = await run.more(400, { points: 0.5 });
+    expect(tight.deals).toBeLessThan(440);
   });
 });
