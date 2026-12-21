@@ -202,7 +202,7 @@ export async function openStats(hud: Hud, entries: readonly HistoryEntry[]): Pro
   scroll.append(badgesBlock(p));
   scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
   body.append(scroll);
-  const choice = await hud.showPanel("Stats", [body], [{ id: "close", label: "Done", primary: true }], { escapeId: "close", className: "sheet-panel" });
+  const choice = await hud.showPanel("Stats", [body], [{ id: "close", label: "Done", primary: true }], { escapeId: "close", closeId: "close", className: "sheet-panel" });
   const [kind, index] = choice.split(":");
   const entry = entries[Number(index)];
   if ((kind === "replay" || kind === "review") && entry) return { type: kind, entry };
