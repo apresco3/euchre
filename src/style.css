@@ -1191,6 +1191,10 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }
 
+.sheet-panel:has(.panel-minor) .sheet-scroll {
+  max-height: min(560px, calc(100dvh - 206px));
+}
+
 .sheet-scroll:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -1441,6 +1445,24 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   opacity: 0.86;
 }
 
+/* A glossary: each word above what it means. */
+.help-terms {
+  display: block;
+}
+
+.help-terms dt {
+  opacity: 1;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.help-terms dd {
+  font-weight: 400;
+  text-align: left;
+  opacity: 0.86;
+  line-height: 1.4;
+}
+
 .keys {
   display: inline-flex;
   align-items: center;
@@ -1490,6 +1512,10 @@ kbd {
   }
   .sheet-scroll {
     max-height: calc(100dvh - 104px);
+  }
+  /* A row of links under the buttons (Practice's reset) takes its height from the list. */
+  .sheet-panel:has(.panel-minor) .sheet-scroll {
+    max-height: calc(100dvh - 140px);
   }
   .stat-tiles {
     grid-template-columns: repeat(6, 1fr);

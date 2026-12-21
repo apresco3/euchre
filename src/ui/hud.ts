@@ -167,6 +167,7 @@ export class Hud {
   private noteTimer = 0;
   private seatPoints: readonly { x: number; y: number }[] = [];
   private bubblePoints: readonly ({ x: number; y: number } | null)[] = [];
+  private bottom: Seat = 0;
   private seatBounds = { width: window.innerWidth, height: window.innerHeight };
 
   constructor(parent: HTMLElement) {
@@ -241,7 +242,10 @@ export class Hud {
     bounds = { width: window.innerWidth, height: window.innerHeight },
     /** Centers for the bid bubbles, where they shouldn't hang under the names. */
     bubbles: readonly ({ x: number; y: number } | null)[] = [],
+    /** The seat drawn at the bottom of the table (another's while their moves are reviewed). */
+    bottom: Seat = 0,
   ): void {
+    this.bottom = bottom;
     this.seatPoints = points;
     this.bubblePoints = bubbles;
     this.seatBounds = bounds;
@@ -257,10 +261,13 @@ export class Hud {
       const margin = Math.min(Math.max(54, node.offsetWidth / 2 + 6), bounds.width / 2);
       return Math.max(margin, Math.min(bounds.width - margin, x));
     };
-    this.seatPoints.forEach((point, seat) => {
+    this.seatPoints.forEach((point, who) => {
       const p = { x: point.x / z, y: point.y / z };
-      const label = this.seats[seat]!;
-      const bubble = this.bubbles[seat]!;
+      const label = this.seats[who]!;
+      const bubble = this.bubbles[who]!;
+      // Where the seat is drawn: 0 at the bottom, 1 left, 2 across, 3 right.
+      const seat = (who - this.bottom + 4) % 4;
+      label.dataset.place = String(seat);
       const y = Math.min(p.y, bounds.height - 36);
       // West's and East's labels grow outward as chips are added, so they don't spread over the cards beside them.
       // Yours sits left of your hand and grows leftward for the same reason.
@@ -268,7 +275,7 @@ export class Hud {
       const x = inside(p.x + (seat === 3 ? extra : -extra), label);
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
-      const at = this.bubblePoints[seat];
+      const at = this.bubblePoints[who];
       const own = at ? { x: at.x / z, y: at.y / z } : null;
       if (own) {
         bubble.style.left = `${inside(own.x, bubble)}px`;
@@ -283,7 +290,7 @@ export class Hud {
       }
     });
     // Lets the stylesheet keep the bid prompt clear of your hand on a phone.
-    const you = this.seatPoints[0];
+    const you = this.seatPoints[this.bottom];
     if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y / z, bounds.height - 36))}px`);
   }
 

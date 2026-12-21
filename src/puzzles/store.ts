@@ -175,6 +175,17 @@ export function addMine(key: string, puzzles: readonly PuzzleData[]): Stored {
   return stored;
 }
 
+/**
+ * Starts Practice over: the rating, the streak and how every puzzle went are forgotten. The puzzles
+ * made from the player's own mistakes are kept (they come from the games, not from practising).
+ */
+export function resetProgress(): Stored {
+  const stored = loadPractice();
+  stored.progress = emptyProgress();
+  save(stored);
+  return stored;
+}
+
 /** Forgets everything Practice has kept. */
 export function clearPractice(): void {
   try {

@@ -90,6 +90,22 @@ function content(): HTMLDivElement {
       ]),
     ),
     section(
+      "Table talk",
+      "Words euchre players use, and the review and the puzzles with them.",
+      rows("help-rows help-terms", [
+        ["First, second, third seat", "The player left of the dealer speaks first, the dealer's partner second, the player on the dealer's right third. The dealer speaks last"],
+        ["Order up, pick up", "Making the turned-up card's suit trump. The dealer takes the card and discards one"],
+        ["Turned down", "Everyone passed the turned-up card. Its suit can't be named in the second round"],
+        ["Next", "The suit of the same color as the one turned down. A common call from first seat in the second round, since the dealer's side has just passed on that color"],
+        ["Green", "The two suits of the other color from trump (or from the turned-down card). A green ace is an ace in one of them"],
+        ["Lone hand, loner", "Going alone"],
+        ["Euchred, set", "The makers took fewer than three tricks"],
+        ["Void", "Holding no card of a suit, so you may trump it. The dealer's discard is the chance to make one"],
+        ["Trump in, throw off", "Unable to follow suit, you play a trump to take the trick, or let it go with a card you don't need"],
+        ["Boss", "The highest card still out in its suit: a king once the ace has gone"],
+      ]),
+    ),
+    section(
       "Controls",
       rows("help-rows help-keys", [
         ["Click or tap", "Play a card, or pick your discard"],
@@ -105,7 +121,7 @@ function content(): HTMLDivElement {
     ),
     section(
       "After the game",
-      "Nothing is hinted while you play. When the game ends, Review game grades every bid, discard and play you made, and Watch replay shows the whole game again with all hands face up. In the review's Moves tab, You, Partner, West and East switch whose moves are listed: the bots are graded the same way, on what each could see. Retry mistakes puts each of your inaccuracies, mistakes and blunders back on the table to play again, and tells you at once how the new move rates.",
+      "Nothing is hinted while you play. When the game ends, Review game grades every bid, discard and play you made, and Watch replay shows the whole game again with all hands face up. In the review's Moves tab, You, Partner, West and East switch whose moves are listed, and the table turns so that you sit in that player's seat, their hand in front of you: the bots are graded the same way, on what each could see. Retry mistakes puts each of your inaccuracies, mistakes and blunders back on the table to play again, and tells you at once how the new move rates.",
       "The review deals the cards you couldn't see many different ways and plays every option you had to the end on each, with the same bots you sat with. The number beside an option is your team's average score for the hand over those deals; the grade is how far your move fell short of the best one. The result of the hand is never used, so a sound play that lost still grades well.",
       rows("help-rows help-keys", [
         [keys("←", "→"), "Review: previous or next move. Replay: one move back or forward"],
@@ -119,8 +135,8 @@ function content(): HTMLDivElement {
     ),
     section(
       "Practice",
-      "Practice (the target in the menu, or in Settings on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and the routine move is not it. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too.",
-      "Make the move on the table as you would in the game. The first move is the one that counts: your rating goes up when it is the best one, by more on harder puzzles. Stats shows how you are doing by kind of decision.",
+      "Practice (the target in the menu, or in Settings on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and it is not the usual one. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too.",
+      "Make the move on the table as you would in the game; the box in the corner counts the tricks each side has taken. The first move is the one that counts: your rating goes up when it is the best one, by more on harder puzzles. A move that isn't the best is not called wrong: you are told how far short it falls and what to look at again. Stats shows how you are doing by kind of decision, and Reset practice progress on the Practice sheet starts the pack over.",
       rows("help-rows help-keys", [
         [keys("1", "–", "6"), "Play or discard the card in that place; the bid keys work as in the game"],
         [keys("R"), "Try the puzzle again"],

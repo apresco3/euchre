@@ -140,6 +140,7 @@ const placeSeats = () => {
       const at = table.bubbleAnchor(s);
       return at && table.project(at);
     }),
+    table.bottom,
   );
   hud.setHandTop(table.handTop());
 };
@@ -545,6 +546,8 @@ async function analyze(match: MatchState, analysis: MatchAnalysis): Promise<Game
     return null;
   }
 }
+
+table.onTurn = placeSeats;
 
 table.onResize = () => {
   // A new scale changes how much room the review and replay take from the table: measure again.

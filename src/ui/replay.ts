@@ -348,6 +348,8 @@ export class ReplayView {
   }
 
   private layout(state: HandState, centerTrick: HandState["tricks"][number] | null = null): Map<string, Placement> {
+    // The replay is watched from the player's own chair (a review may have turned the table to another's).
+    this.table.setBottom(this.human);
     const layout = layoutTable(state, this.human, { hand: this.table.handFrame(), centerTrick, revealAll: this.reveal });
     // Face up, the fans and piles crowd the kitty's usual place.
     return this.reveal ? clearKitty(layout, state, true) : layout;

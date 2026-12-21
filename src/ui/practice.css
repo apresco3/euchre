@@ -52,9 +52,17 @@
   color: #a9cf96;
 }
 
-/* Scores are no part of a puzzle: the value of a move is counted in points for this hand alone. */
+/* A puzzle has no match score (a move is worth its points in this hand alone): the box counts the tricks. */
 body.practicing .score-box .points {
-  visibility: hidden;
+  display: none;
+}
+body.practicing .score-box {
+  min-width: 0;
+}
+body.practicing .score-row .tricks {
+  color: var(--ink);
+  font-weight: 700;
+  margin-left: 14px;
 }
 
 /* The sheet */

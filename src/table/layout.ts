@@ -91,11 +91,31 @@ export interface LayoutOptions {
   readonly revealAll?: boolean;
   /** While you sit out a partner's lone hand, sink your cards half off the bottom of the view. */
   readonly lowerSittingOut?: boolean;
-  /**
-   * A seat whose hand is laid face up as well as yours (the review of another seat's move). The table
-   * is still seen from your chair: your own hand stays face up in its usual place.
-   */
-  readonly viewer?: Seat;
+}
+
+/**
+ * The same position with the seats turned round the table so that `bottom` sits where South does
+ * (their left-hand opponent on the left, their partner across). Laid out as South's, it is the
+ * table seen from that chair: the review of another seat's moves. Only what the layout reads is
+ * turned; the result still names the teams as they were.
+ */
+export function turnedState(s: HandState, bottom: Seat): HandState {
+  if (bottom === 0) return s;
+  const r = (seat: Seat) => ((seat - bottom + 4) % 4) as Seat;
+  const trick = (t: Trick): Trick => ({ leader: r(t.leader), winner: t.winner === null ? null : r(t.winner), plays: t.plays.map((p) => ({ ...p, seat: r(p.seat) })) });
+  const hands: (readonly Card[])[] = [];
+  for (const seat of SEATS) hands[r(seat)] = s.hands[seat]!;
+  return {
+    ...s,
+    hands,
+    dealer: r(s.dealer),
+    turn: r(s.turn),
+    maker: s.maker === null ? null : r(s.maker),
+    sittingOut: s.sittingOut === null ? null : r(s.sittingOut),
+    tricks: s.tricks.map(trick),
+    trick: s.trick ? trick(s.trick) : null,
+    log: s.log.map((e) => ({ ...e, seat: r(e.seat) })),
+  };
 }
 
 /** Placements for all 24 cards, keyed by cardKey. */
@@ -106,7 +126,6 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
   const tableScale = options.hand?.tableScale ?? DEFAULT_TABLE_SCALE;
 
   // Hands.
-  const viewer = options.viewer ?? human;
   for (const seat of SEATS) {
     const cards = state.hands[seat]!;
     if (seat === human) {
@@ -115,7 +134,7 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
     }
     else if (seat === state.sittingOut && !options.revealAll) layoutSittingOut(seat, cards, place);
     else {
-      const faceUp = options.revealAll === true || seat === viewer;
+      const faceUp = options.revealAll === true;
       layoutOtherHand(seat, faceUp ? sortHand(cards, state.trump) : cards, faceUp, place);
     }
   }

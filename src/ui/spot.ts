@@ -3,7 +3,7 @@ import { type DecisionReview, GRADE_LABELS, type Grade, THRESHOLDS } from "../an
 import { type Card, cardEquals, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
 import { bidLabel, followNote } from "../game/controller";
-import { type Placement, layoutTable, seatDir, sortHand } from "../table/layout";
+import { type Placement, layoutTable, seatDir, sortHand, turnedState } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Hud, getUiScale } from "./hud";
 
@@ -49,15 +49,22 @@ export function clearKitty(layout: Map<string, Placement>, s: HandState, upcardF
 }
 
 /**
- * The table at a decision, always from the player's own chair. Unless every hand is shown, what is
- * face up is the player's own hand, the hand of `viewer` (the seat whose move is looked at, when it
- * is another's), the trick in play, and the upcard, whether still on the kitty, turned down, or in
- * the dealer's hand.
+ * The table at a decision, from the chair of `viewer`: the seat whose move is looked at. When that is
+ * another seat than the player's, the whole table is turned so that they sit at the bottom, their hand
+ * laid out as the player's is in play, their left-hand opponent on the left and their partner across
+ * (the name tags follow: see Table3D.setBottom). Unless every hand is shown, what is face up is that
+ * hand, the trick in play, and the upcard, whether still on the kitty, turned down, or in the dealer's hand.
  */
-export function seenLayout(table: Table3D, s: HandState, human: Seat, viewer: Seat, showAll: boolean, centerTrick: Trick | null = null): Map<string, Placement> {
+export function seenLayout(table: Table3D, real: HandState, _human: Seat, bottom: Seat, showAll: boolean, centerTrick: Trick | null = null): Map<string, Placement> {
+  table.setBottom(bottom);
   const hand = table.handFrame();
-  // Another seat's move: their hand is laid face up in its own place; the player's stays as it is in play.
-  const out = layoutTable(s, human, { hand, revealAll: showAll, viewer, centerTrick });
+  // From here on the seats are places at the table as drawn: the seat looked at is South.
+  const s = turnedState(real, bottom);
+  const human: Seat = 0;
+  // The trick shown in the middle is told from the piles by being the same object: find its turned twin.
+  const won = centerTrick ? real.tricks.indexOf(centerTrick) : -1;
+  const center = centerTrick === null ? null : won >= 0 ? s.tricks[won]! : turnedState({ ...real, trick: centerTrick }, bottom).trick;
+  const out = layoutTable(s, human, { hand, revealAll: showAll, centerTrick: center });
   if (showAll) return clearKitty(out, s, true);
   const key = cardKey(s.upcard);
   const dealerHolds = s.hands[s.dealer]!.some((c) => cardEquals(c, s.upcard));
@@ -65,7 +72,7 @@ export function seenLayout(table: Table3D, s: HandState, human: Seat, viewer: Se
   if (played) return out;
   if (dealerHolds) {
     // Everyone saw the dealer take it: face up in their fan until it is played.
-    if (s.dealer === viewer || s.dealer === human || s.sittingOut === s.dealer) return out;
+    if (s.dealer === human || s.sittingOut === s.dealer) return out;
     const at = out.get(key);
     if (at) {
       const position = at.position.clone();
@@ -138,7 +145,30 @@ export function verdictHead(v: Verdict): string {
   if (v.grade === "best" || v.grade === "great") return v.isBest ? "Best move!" : "As good as the best!";
   if (v.same) return `The same move as in the game: ${GRADE_LABELS[v.grade].toLowerCase()}`;
   if (v.grade === "good") return `Good: ${v.gap.toFixed(2)} below the best`;
-  return `Still ${v.grade === "inaccuracy" ? "an inaccuracy" : `a ${v.grade}`}: ${v.gap.toFixed(2)} below the best`;
+  // A move tried afresh isn't given a grade name: "blunder" would read as "that kind of move is wrong",
+  // when it may be the right idea with a stronger version on offer.
+  return `Not the best: ${v.gap.toFixed(2)} below it`;
+}
+
+const naming = (a: Action): a is Extract<Action, { type: "orderUp" | "callTrump" }> => a.type === "orderUp" || a.type === "callTrump";
+
+/** Whether two bids name the same trump and differ only in going alone. */
+export function sameCall(a: Action, b: Action): boolean {
+  if (!naming(a) || !naming(b) || a.type !== b.type) return false;
+  return a.type === "orderUp" || (b.type === "callTrump" && a.suit === b.suit);
+}
+
+/**
+ * What to say about a move that isn't the best one, without grading it: whether it was close (the
+ * right idea with a stronger version on offer, or within a whisker), sound but short (it still
+ * expects to score), or off.
+ */
+export function missOf(d: DecisionReview, v: Verdict, action: Action): { near: boolean; head: string } {
+  const what = action.type === "play" ? "card" : action.type === "discard" ? "discard" : "bid";
+  if (sameCall(action, d.best)) return { near: true, head: `Close: right idea, but there's a stronger ${what}` };
+  if (v.grade === "good") return { near: true, head: `Close: there's a slightly better ${what}` };
+  if (v.value !== null && v.value > 0) return { near: true, head: `Not quite: that works, but there's a stronger ${what}` };
+  return { near: false, head: `Not the best ${what} here` };
 }
 
 /** The cards that may be played or discarded at a position, by card key. */

@@ -96,6 +96,10 @@ export class Table3D {
   onResize: (() => void) | null = null;
   /** Called with the card under a click that didn't pick a playable card. */
   onCardClick: ((key: string) => void) | null = null;
+  /** Called when the table is turned to another seat's chair, so the name tags can follow. */
+  onTurn: (() => void) | null = null;
+  /** The seat drawn at the bottom of the table: yours, except while another seat's moves are reviewed. */
+  private bottomSeat: Seat = 0;
   /** Whether a frame is already on its way (see invalidate). */
   private frameQueued = false;
 
@@ -247,8 +251,29 @@ export class Table3D {
     return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight };
   }
 
+  get bottom(): Seat {
+    return this.bottomSeat;
+  }
+
+  /**
+   * Turns the table so that `seat` sits at the bottom (the review looking at another seat's moves).
+   * The cards go where the layout puts them (see turnedState); this is where the name tags and bid bubbles go.
+   */
+  setBottom(seat: Seat): void {
+    if (seat === this.bottomSeat) return;
+    this.bottomSeat = seat;
+    this.onTurn?.();
+    this.invalidate();
+  }
+
+  /** A seat's place at the table as drawn: 0 at the bottom, 1 on the left, 2 across, 3 on the right. */
+  placeOf(seat: Seat): Seat {
+    return ((seat - this.bottomSeat + 4) % 4) as Seat;
+  }
+
   /** Where a seat's name label should go. */
-  seatAnchor(seat: Seat): THREE.Vector3 {
+  seatAnchor(who: Seat): THREE.Vector3 {
+    const seat = this.placeOf(who);
     const narrow = this.tall > 0.5;
     // Where a label at the rim would be pushed in over the cards (the rim is off screen, or the view is as
     // small as a phone's review), West and East are named beside their cards, away from their trick piles.
@@ -270,7 +295,8 @@ export class Table3D {
    * Where a seat's bid bubble should go when the view is too tight for it to hang under the name
    * (it would cover the seat's cards): just inside their cards, toward the middle. Null where there is room.
    */
-  bubbleAnchor(seat: Seat): THREE.Vector3 | null {
+  bubbleAnchor(who: Seat): THREE.Vector3 | null {
+    const seat = this.placeOf(who);
     const cramped = this.tall > 0.5 || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560);
     if (!cramped || seat === 0) return null;
     const p = seatDir(seat).clone().multiplyScalar(seat === 2 ? 2.35 : 2.2);

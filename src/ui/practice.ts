@@ -4,12 +4,12 @@ import type { Action, Seat } from "../engine/hand";
 import type { HistoryEntry } from "../game/history";
 import { type MineScan, harvest, scanHistory } from "../puzzles/mine";
 import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
-import { type Progress, loadPractice, nextPuzzle, recordResult, solvedCount } from "../puzzles/store";
+import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
 import packText from "../puzzles/pack.json?raw";
 import type { Table3D } from "../table/scene";
 import { type Hud, choosePanel, el } from "./hud";
 import { GRADE_COLORS, actionLabel, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
-import { SpotTable, verdictOf } from "./spot";
+import { SpotTable, missOf, verdictOf } from "./spot";
 
 /**
  * Practice: puzzles in the manner of chess puzzles. Each is one decision (a bid, a discard, a lead,
@@ -55,6 +55,28 @@ interface Current {
   result: boolean | null;
   /** The rating before and after it was counted. */
   ratingBefore: number;
+}
+
+/**
+ * A pointer after a wrong answer that doesn't give the best move away: what kind of thing to look at
+ * again, from the kind of puzzle and how the answer differs from the best move.
+ */
+function nudge(cat: Category, d: DecisionReview, picked: Action): string {
+  const best = d.best;
+  const call = (a: Action) => a.type === "orderUp" || a.type === "callTrump";
+  const alone = (a: Action) => (a.type === "orderUp" || a.type === "callTrump") && a.alone;
+  if (call(best) && call(picked)) {
+    if (alone(best) && !alone(picked)) return "This hand may be strong enough to play without your partner.";
+    if (!alone(best) && alone(picked)) return "Think about what your partner's cards could add here.";
+    return "Naming trump is right; look again at which suit this hand is best in.";
+  }
+  if (call(best) && picked.type === "pass") return "Count the tricks this hand should take with the right trump, and what happens if you let the bidding go on.";
+  if (best.type === "pass") return "Count the tricks you can really expect: is this hand strong enough to name trump from this seat?";
+  if (cat === "discards" || best.type === "discard") return "Think about which suit you would like to be out of.";
+  if (cat === "loners") return "In a lone hand every trick matters: which card keeps the most tricks in reach?";
+  if (cat === "leads") return "Think about what your lead does to the trump still out, and what it does for your partner.";
+  if (cat === "defence") return "Look at who is winning the trick, and what it takes to stop them getting three.";
+  return "Look at who is winning the trick, and whether your high cards and trump are better kept.";
 }
 
 /** The puzzle screen: the table beside (or above) a panel that asks, judges and explains. */
@@ -151,8 +173,14 @@ export class PracticeView {
     this.spot.ask(c.decision, [0, 0], (action) => {
       if (this.current === c && c.state === "asking") this.answer(action);
     });
+    this.showTricks(c.decision);
     this.render();
     this.live.textContent = `Puzzle: ${CATEGORY_LABELS[c.puzzle.cat]}, ${situation(c.decision)}. Find the best move.`;
+  }
+
+  /** The score box counts the tricks all through a puzzle: none yet while the bidding is on (in play the table shows them). */
+  private showTricks(d: DecisionReview): void {
+    if (d.before.phase !== "play") this.hud.setTricks([0, 0]);
   }
 
   /** Counts this showing of the puzzle, once: solved means the first move made was the best one. */
@@ -175,6 +203,7 @@ export class PracticeView {
     c.state = "answered";
     const tint = v.grade === null ? null : right || v.grade === "good" ? 0x2f8f2f : parseInt(GRADE_COLORS[v.grade].slice(1), 16);
     this.spot.lay(d, [0, 0], action, tint);
+    this.showTricks(d);
     this.render();
     this.live.textContent = `${plain(actionLabel(action, d.before))}: ${right ? "correct" : "not the best move"}.`;
   }
@@ -194,6 +223,7 @@ export class PracticeView {
     this.count(false);
     c.state = "shown";
     this.spot.lay(d, [0, 0], d.best, 0x2f8f2f);
+    this.showTricks(d);
     this.render();
     this.live.textContent = `The answer: ${plain(actionLabel(d.best, d.before))}.`;
   }
@@ -246,7 +276,7 @@ export class PracticeView {
     const v = c.picked ? verdictOf(d, c.picked) : null;
     const right = v !== null && (v.grade === "best" || v.grade === "great");
     const solved = c.state === "shown" || (c.state === "answered" && right);
-    const other = mine ? "your move in the game" : "the routine move";
+    const other = mine ? "your move in the game" : "the usual move";
     const lead = `${d.loss.toFixed(2)} more than ${other}, `;
 
     if (c.state === "asking") {
@@ -258,7 +288,8 @@ export class PracticeView {
       const keys = el("p", "retry-keys", `Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · B shows the answer · N skips · Esc leaves`);
       body.append(ask, keys);
     } else {
-      const tone = c.state === "shown" ? "shown" : v!.grade === null ? "none" : right ? "good" : v!.grade === "good" ? "ok" : "bad";
+      const miss = v && !right && v.grade !== null ? missOf(d, v, c.picked!) : null;
+      const tone = c.state === "shown" ? "shown" : v!.grade === null ? "none" : right ? "good" : miss!.near ? "near" : "bad";
       const box = el("div", `retry-feedback tone-${tone}`);
       box.setAttribute("role", "status");
       const head = el("div", "retry-head");
@@ -275,12 +306,14 @@ export class PracticeView {
         head.append(gradeBadge("best"), el("span", "", c.result ? "Correct!" : v!.isBest ? "That's it." : "As good as the best."));
         text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points, ${lead}`, strong(d.chosen), ".");
       } else {
-        head.append(gradeBadge(v!.grade), el("span", "", v!.grade === "good" ? `Close: ${v!.gap.toFixed(2)} below the best` : `Not the best: ${v!.gap.toFixed(2)} below it`));
-        text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points.`);
-        if (v!.same) text.append(mine ? " It is the move you made in the game." : " It is the routine move, and here it costs.");
+        // No grade here: a puzzle answer is right or it is short of the best, and "Blunder" on a sound
+        // bid that had a stronger version reads as "that bid was wrong".
+        head.append(el("span", "", miss!.head));
+        text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points; the best move is worth ${v!.gap.toFixed(2)} more.`);
+        if (v!.same) text.append(mine ? " It is the move you made in the game." : " That is the move this puzzle is built around: the usual one, but not the best here.");
       }
       box.append(head, text);
-      const why = solved ? insightOf(d, d.chosen) : c.picked ? hintFor(d, c.picked) : null;
+      const why = solved ? insightOf(d, d.chosen) : c.picked ? (hintFor(d, c.picked) ?? nudge(p.cat, d, c.picked)) : null;
       if (why) box.append(el("p", "retry-why", why));
       // The first answer is the one that counts: say what it did to the rating.
       if (c.result !== null) {
@@ -292,7 +325,7 @@ export class PracticeView {
       body.append(box);
       if (solved) {
         const title = ["Expected points for your team this hand, judged on what you could see"];
-        body.append(optionsBox(d, { title, chosenTag: mine ? "in the game" : "routine", tried: c.state === "answered" ? c.picked : null, triedTag: "your answer", bestOnly: true }));
+        body.append(optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true }));
         const facts = factsOf(d, HUMAN);
         if (facts.length > 0) {
           const ul = el("ul", "detail-reasons");
@@ -366,7 +399,7 @@ function homeSheet(progress: Progress, scan: MineScan): Home {
     tile(`${solvedInPack} of ${PACK.length}`, "Pack solved", solvedCount(progress) > solvedInPack ? `${solvedCount(progress) - solvedInPack} more of your own` : "At the first move"),
     tile(String(progress.streak), "Streak", `Best ${progress.bestStreak}`),
   );
-  scroll.append(tiles, el("p", "practice-intro", "Each puzzle is one decision with a clear best move: at least 0.3 expected points better than the routine one, checked on hundreds of deals of the unseen cards."));
+  scroll.append(tiles, el("p", "practice-intro", "Each puzzle is one decision where the best move is not the usual one: it is worth at least 0.3 expected points more, checked on hundreds of deals of the unseen cards."));
 
   const list = el("div", "practice-sets");
   const row = (set: PuzzleSet, note: string) => {
@@ -443,17 +476,33 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
   });
   try {
     for (;;) {
-      home = homeSheet(loadPractice().progress, scan);
+      const progress = loadPractice().progress;
+      home = homeSheet(progress, scan);
+      const started = overall(progress).tried > 0;
       const choice = await host.hud.showPanel(
         "Practice",
         [home.body],
         [
-          { id: "set:all", label: "Start", primary: true },
+          { id: "set:all", label: started ? "Continue" : "Start", primary: true },
           { id: "close", label: "Done" },
+          ...(started ? [{ id: "reset", label: "Reset practice progress", minor: true }] : []),
         ],
         { escapeId: "close", className: "sheet-panel" },
       );
       home = null;
+      if (choice === "reset") {
+        const sure = await host.hud.showPanel(
+          "Reset practice progress?",
+          ["Your rating goes back to 1200 and your streak and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
+          [
+            { id: "keep", label: "Keep it", primary: true },
+            { id: "reset", label: "Reset progress" },
+          ],
+          { escapeId: "keep" },
+        );
+        if (sure === "reset") resetProgress();
+        continue;
+      }
       if (!choice.startsWith("set:")) break;
       const set = choice.slice(4) as PuzzleSet;
       if (puzzlesOf(set, scan.mine).length === 0) continue;

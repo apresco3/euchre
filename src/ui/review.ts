@@ -7,7 +7,7 @@ import { type Action, type HandState, type Seat, actionEquals, teamOf } from "..
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
-import { SpotTable, clearKitty, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
+import { SpotTable, clearKitty, sameCall, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
 
 export { clearKitty };
 
@@ -1126,7 +1126,7 @@ export class ReviewView {
       ? `Every hand is face up. Moves are still judged only on what ${subj(this.seat)} could see. (H)`
       : this.seat === this.human
         ? `The table shows only what ${subj(this.seat)} could see. Click to turn every hand face up. (H)`
-        : `The table shows ${poss(this.seat)} hand beside ${poss(this.human)} own; the moves are judged on ${poss(this.seat)} cards alone. Click to turn every hand face up. (H)`;
+        : `The table is seen from ${poss(this.seat)} seat and shows only what ${subj(this.seat)} could see. Click to turn every hand face up. (H)`;
   }
 
   private watch(): void {
@@ -1489,7 +1489,10 @@ export class ReviewView {
         head.append(el("span", "", "Not rated"));
         text.append(strong(r.picked!), " isn't among the options the review scored here, so it can't be rated.");
       } else {
-        head.append(gradeBadge(v!.grade), el("span", "", verdictHead(v!)));
+        // The move from the game keeps its grade; one tried afresh is only said to be short of the best.
+        const graded = v!.same || v!.grade === "best" || v!.grade === "good";
+        if (graded) head.append(gradeBadge(v!.grade));
+        head.append(el("span", "", !graded && sameCall(r.picked!, d.best) ? `Right idea, but not the best: ${v!.gap!.toFixed(2)} below it` : verdictHead(v!)));
         if (v!.grade === "best") text.append(strong(r.picked!), ` is worth about ${signed(v!.value!)} expected points, ${gain}.`);
         else if (v!.same) text.append(`It gave up about ${d.loss.toFixed(2)} expected points. Try a different move.`);
         else {
@@ -1582,6 +1585,8 @@ export class ReviewView {
 
   /** Re-lays the current position instantly, e.g. after a resize. */
   relayout(): void {
+    // Closed: the table is no longer this review's to lay out (it has been turned back to the player's chair).
+    if (this.closed) return;
     if (this.retry) return this.spot.relayout();
     const s = this.items[this.index]?.decision.before ?? this.onTable;
     if (s) void this.table.sync(this.layout(s), { instant: true });
@@ -1601,6 +1606,8 @@ export class ReviewView {
     document.body.classList.remove("reviewing");
     this.table.setHighlights(new Map());
     this.hud.clearBids();
+    // The table goes back to the player's own chair.
+    this.table.setBottom(this.human);
     this.table.resize();
     this.onClose();
   }
@@ -1759,6 +1766,16 @@ export function contextBox(d: DecisionReview): HTMLElement {
 
   if (s.trump && s.maker !== null && s.phase === "play") {
     line("Trump", [suitSpan(s.trump), ` ${SUIT_NAMES[s.trump]}, called by ${s.maker === 0 && playerIsYou() ? "you" : seatName(s.maker)}${s.alone ? ", alone" : ""}`]);
+  }
+  if (s.phase === "play") {
+    const tricks = [0, 0];
+    for (const t of s.tricks) tricks[teamOf(t.winner!)]!++;
+    const need = 3 - tricks[teamOf(d.seat)]!;
+    const left = 5 - s.tricks.length;
+    // With the tricks, what the count means for the side to move, where it isn't plain.
+    const goal = s.maker !== null && teamOf(s.maker) === teamOf(d.seat) ? "to make it" : "for a euchre";
+    const note = need <= 0 || need !== left ? "" : ` · ${poss(d.seat)} side needs ${left === 1 ? "this one" : left === 2 ? "both that are left" : `all ${left} that are left`} ${goal}`;
+    line("Tricks", [`${TEAM_NAMES[0]} ${tricks[0]} · ${TEAM_NAMES[1]} ${tricks[1]}${note}`]);
   }
   if (s.phase === "play" && s.discarded && s.dealer === d.seat) {
     line("Discarded", [...cardLabel(s.discarded), ` (only ${subj(d.seat)} ${verb(d.seat, "know", "knows")} this)`]);

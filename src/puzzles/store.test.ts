@@ -86,4 +86,15 @@ describe("the next puzzle", () => {
     expect(nextPuzzle([], emptyProgress(), null)).toBeNull();
     expect(nextPuzzle([set[0]!], emptyProgress(), "a")?.id).toBe("a");
   });
+
+  it("keeps the well-formed parts of a reset: progress empty, own puzzles untouched", () => {
+    const mine = [puzzle("m1")];
+    const stored = parseStored(JSON.stringify({ v: 1, progress: withResult(emptyProgress(), puzzle("a"), true), mine, scanned: ["k"] }));
+    expect(stored.progress.done.a?.solved).toBe(true);
+    // What resetProgress writes back: the same record with fresh progress.
+    const after = parseStored(JSON.stringify({ v: 1, ...stored, progress: emptyProgress() }));
+    expect(after.progress).toEqual(emptyProgress());
+    expect(after.mine.map((m) => m.id)).toEqual(["m1"]);
+    expect(after.scanned).toEqual(["k"]);
+  });
 });

@@ -343,6 +343,8 @@ export class GameController {
   }
 
   private layout(hand: HandState, centerTrick: Trick | null = null) {
+    // The game is always seen from your own chair (a review may have turned the table to another's).
+    this.table.setBottom(HUMAN);
     return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
   }
 
