@@ -12,6 +12,7 @@ import { recordEvent, streak as dayStreak, streakName } from "../progress";
 import type { Table3D } from "../table/scene";
 import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles/rush";
 import { loadBests } from "../puzzles/rushStore";
+import { type Exits, exitHeader } from "./exits";
 import { type Hud, choosePanel, el } from "./hud";
 import { RushView, shareText } from "./rush";
 import { signed as points, verdict, versus } from "../today/deal";
@@ -182,17 +183,15 @@ export class PracticeView {
     private readonly onClose: () => void,
     /** A puzzle missed in a Rush, looked at again: nothing is counted, and there is only the way back. */
     private readonly review = false,
+    /** The level above this screen, if it was opened from one (the Practice sheet, a Rush's results). */
+    private readonly exits: Exits = {},
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
     this.progress = loadPractice().progress;
     this.panel.setAttribute("aria-label", "Practice");
     this.panel.dataset.mode = "retry";
     this.live.setAttribute("aria-live", "polite");
-    const header = el("header", "review-header");
-    const done = button("btn secondary review-close", "Done", () => this.close());
-    done.setAttribute("aria-label", "Leave practice");
-    done.title = "Leave practice (Esc)";
-    header.append(el("h2", "", "Practice"), this.meta, done);
+    const header = exitHeader(review ? "Missed puzzle" : set === "daily" ? "Daily puzzle" : exits.up === "Practice" ? "Puzzle" : "Practice", this.meta, exits, () => this.close());
     this.view.setAttribute("aria-label", "Puzzle");
     this.view.tabIndex = -1;
     this.panel.append(header, this.view, this.live);
@@ -337,7 +336,7 @@ export class PracticeView {
       return;
     }
     const streak = this.progress.streak;
-    const rating = el("span", "practice-rating", `Rating ${Math.round(this.progress.rating)}`);
+    const rating = el("span", "practice-rating", `Puzzle rating ${Math.round(this.progress.rating)}`);
     rating.title = "Goes up when the first move is the best one, by more on harder puzzles";
     this.meta.replaceChildren(rating, el("span", "practice-streak", streak > 0 ? `${streak} in a row` : ""));
   }
@@ -422,7 +421,7 @@ export class PracticeView {
       if (c.result !== null && c.counted) {
         const change = Math.round(this.progress.rating) - Math.round(c.ratingBefore);
         const counted = el("p", `practice-counted ${c.result ? "up" : "down"}`);
-        counted.append(c.result ? "Solved at the first move" : "Not solved at the first move", ` · rating ${change >= 0 ? "+" : "−"}${Math.abs(change)}`);
+        counted.append(c.result ? "Solved at the first move" : "Not solved at the first move", ` · puzzle rating ${change >= 0 ? "+" : "−"}${Math.abs(change)}`);
         box.append(counted);
       }
       if (daily) {
@@ -453,11 +452,12 @@ export class PracticeView {
     }
     body.append(contextBox(d));
 
-    const again = button(`btn ${c.state === "answered" && !solved ? "primary" : "secondary"}`, [againIcon(), "Try again"], () => this.again());
+    // The way forward is the one gold button, at the right; what looks back at this puzzle is beside it, plain.
+    const again = button("btn secondary", [againIcon(), "Try again"], () => this.again());
     again.title = "The same puzzle again (R)";
     const answer = button("btn secondary", "Show answer", () => this.showAnswer());
     answer.title = "Show the best move (B)";
-    const next = button(`btn ${solved ? "primary" : "secondary"} retry-next`, [c.state === "asking" ? "Skip " : "Next puzzle ", el("span", "", "▶")], () => this.next());
+    const next = button(`btn ${c.state !== "asking" ? "primary" : "secondary"} retry-next forward`, [c.state === "asking" ? "Skip " : "Next puzzle ", el("span", "", "▶")], () => this.next());
     next.title = c.state === "asking" ? "Another puzzle; this one isn't counted (N or →)" : "The next puzzle (N or →)";
     if (c.state !== "asking") actions.append(again);
     if (!solved) actions.append(answer);
@@ -466,12 +466,12 @@ export class PracticeView {
       if (c.result !== null) {
         // Short names: up to four buttons share this row, on a phone too.
         actions.append(shareButton("btn secondary", this.day, "Share"));
-        const back = button(`btn ${solved ? "primary" : "secondary"} retry-next`, "Back", () => this.close());
-        back.title = "Back to the Practice sheet (Esc)";
+        const back = button("btn primary retry-next forward", this.exits.up ? "Back" : "Done", () => this.close());
+        back.title = this.exits.up ? `Back to ${this.exits.up} (Esc)` : "Back to the table (Esc)";
         actions.append(back);
       }
     } else if (this.review) {
-      if (c.state !== "asking") actions.append(button(`btn ${solved ? "primary" : "secondary"} retry-next`, "Back to results", () => this.close()));
+      if (c.state !== "asking") actions.append(button("btn primary retry-next forward", "Back to results", () => this.close()));
     } else if (this.puzzles().length > 1 || c.state !== "asking") actions.append(next);
 
     view.replaceChildren(body, actions);
@@ -608,7 +608,7 @@ function homeSheet(progress: Progress, scan: MineScan, today: boolean): Home {
   const tiles = el("div", "stat-tiles practice-tiles");
   const solvedInPack = PACK.filter((p) => progress.done[p.id]?.solved).length;
   tiles.append(
-    tile(String(Math.round(progress.rating)), "Rating", "Up for a first-move solve"),
+    tile(String(Math.round(progress.rating)), "Puzzle rating", "Up for a first-move solve"),
     tile(`${solvedInPack} of ${PACK.length}`, "Pack solved", solvedCount(progress) > solvedInPack ? `${solvedCount(progress) - solvedInPack} more of your own` : "At the first move"),
     tile(String(progress.streak), "In a row", `Best ${progress.bestStreak}`),
   );
@@ -699,6 +699,9 @@ export interface PracticeHost {
  */
 export async function practiceLoop(host: PracticeHost): Promise<boolean> {
   let borrowed = false;
+  /** Close was pressed on a puzzle or a Rush: all the way back to the table, not to the sheet. */
+  let left = false;
+  const exits: Exits = { up: "Practice", leave: () => (left = true) };
   let scan: MineScan = { left: 0, total: 0, mine: loadPractice().mine };
   let home: Home | null = null;
   let first = true;
@@ -720,11 +723,12 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
         "Practice",
         [home.body],
         [
-          { id: "set:all", label: started ? "Continue" : "Start", primary: true },
+          // Done at the left, the way forward at the right in gold; Close is in the corner, as on every sheet.
           { id: "close", label: "Done" },
+          { id: "set:all", label: started ? "Continue the pack" : "Start the pack", primary: true },
           ...(started ? [{ id: "reset", label: "Reset practice progress", minor: true }] : []),
         ],
-        { escapeId: "close", className: "sheet-panel" },
+        { escapeId: "close", closeId: "close", className: "sheet-panel" },
       );
       home = null;
       if (choice === "today") {
@@ -734,7 +738,7 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
       if (choice === "reset") {
         const sure = await host.hud.showPanel(
           "Reset practice progress?",
-          ["Your rating goes back to 1200 and your run of solves and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
+          ["Your puzzle rating goes back to 1200 and your run of solves and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
           [
             { id: "keep", label: "Keep it", primary: true },
             { id: "reset", label: "Reset progress", danger: true },
@@ -750,14 +754,25 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
         borrowed = true;
         await host.open((done) => {
           let inner: { relayout(): void; cardClicked?(key: string): void } | null = null;
-          const view = new RushView(mode, PACK, host.table, host.hud, done, (puzzle, back) => {
-            inner = new PracticeView("all", () => [puzzle], host.table, host.hud, () => {
-              inner = null;
-              back();
-            }, true);
-          });
+          const view: RushView = new RushView(
+            mode,
+            PACK,
+            host.table,
+            host.hud,
+            done,
+            (puzzle, back) => {
+              const out = () => {
+                inner = null;
+                back();
+              };
+              // Close on the missed puzzle leaves the Rush under it too.
+              inner = new PracticeView("all", () => [puzzle], host.table, host.hud, out, true, { up: "Results", leave: () => (view.close(), exits.leave?.()) });
+            },
+            { exits },
+          );
           return { relayout: () => (inner ?? view).relayout(), cardClicked: (key) => (inner ?? view).cardClicked?.(key) };
         });
+        if (left) break;
         continue;
       }
       if (!choice.startsWith("set:")) break;
@@ -765,7 +780,8 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
       if (puzzlesOf(set, scan.mine).length === 0) continue;
       if (!borrowed) host.takeTable();
       borrowed = true;
-      await host.open((done) => new PracticeView(set, () => puzzlesOf(set, scan.mine), host.table, host.hud, done));
+      await host.open((done) => new PracticeView(set, () => puzzlesOf(set, scan.mine), host.table, host.hud, done, false, exits));
+      if (left) break;
     }
   } finally {
     stop();

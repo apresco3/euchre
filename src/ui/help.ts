@@ -134,7 +134,7 @@ function content(): HTMLDivElement {
     section(
       "Getting around",
       "On a phone, Menu in the top corner lists the Daily puzzle, Practice, Puzzle Rush, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
-      "Every sheet is left the same way: Close in its top right corner, and where it was opened from another sheet, the way back in its top left. On an empty table, a card offers a deal, the Daily puzzle or a Puzzle Rush.",
+      "Every sheet and every puzzle is left the same way: Close in its top right corner goes back to the table, and where it was opened from somewhere else (the Menu, the Practice sheet, a Rush's results), the way back there is in its top left. The gold button at the bottom right is always the way forward. On an empty table, a card offers a deal, the Daily puzzle or a Puzzle Rush.",
     ),
     section(
       "After the game",

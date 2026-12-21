@@ -1157,6 +1157,12 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   }
 }
 
+/* At a friends' table (or watching one) the header is that table's own bar and nothing else, as it was
+   (online.css): there is no room beside it on a phone, and New game there means leaving. */
+body.online-live .hud .menu > .btn {
+  display: none;
+}
+
 /* A phone held upright: the bid buttons sit just above your hand, off the middle of the table. */
 @media (max-width: 700px) and (max-aspect-ratio: 5/8) {
   /* Notes go above your name, which sits over your hand here. */
@@ -2764,4 +2770,22 @@ button.recap-trick.selected {
 
 .sound-offer-answers span {
   margin: 0 2px;
+}
+
+/* ---- The replay's way out: Close, at the far end of the bar ---- */
+
+.replay-controls .replay-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 14px;
+}
+
+@media (min-width: 761px) and (min-height: 501px) {
+  .replay-bar .replay-controls {
+    grid-column: 1 / -1;
+  }
+  .replay-controls .replay-close {
+    margin-left: auto;
+  }
 }
