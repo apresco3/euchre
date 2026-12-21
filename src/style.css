@@ -892,3 +892,29 @@ body.replaying .note {
     padding: 6px 8px;
   }
 }
+
+/* Share */
+
+.share-field input,
+.share-link {
+  box-sizing: border-box;
+  width: min(340px, 72vw);
+  font: inherit;
+  font-size: 15px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+}
+
+.share-field input:focus,
+.share-link:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.share-link {
+  font-size: 13px;
+  color: var(--muted);
+}

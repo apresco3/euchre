@@ -51,6 +51,16 @@ export class GameController {
     await this.run(gen);
   }
 
+  /** Shows a finished match on the table without playing, e.g. one opened from a shared link. */
+  show(match: MatchState): void {
+    this.generation++;
+    this.match = match;
+    this.hud.clearBids();
+    this.refreshHud();
+    this.table.setInteractive(new Set(), null);
+    this.relayout();
+  }
+
   private alive(gen: number): boolean {
     return gen === this.generation;
   }
@@ -223,7 +233,7 @@ export function bidLabel(action: Action, isDealer: boolean): (string | Node)[] {
 }
 
 export function seatName(seat: Seat): string {
-  return SEAT_NAMES[seat];
+  return SEAT_NAMES[seat]!;
 }
 
 function randomSeed(): number {

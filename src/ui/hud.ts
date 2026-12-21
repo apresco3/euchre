@@ -3,8 +3,32 @@ import { type Action, type Seat, SEATS } from "../engine/hand";
 
 /** The HTML layer over the table: names, scores, trump, bid buttons and results. */
 
-export const SEAT_NAMES = ["You", "West", "Partner", "East"] as const;
-export const TEAM_NAMES = ["You & Partner", "West & East"] as const;
+/** Seat and team names. South is "You", or the sender's name in a shared game (see setPlayerName). */
+export const SEAT_NAMES: string[] = ["You", "West", "Partner", "East"];
+export const TEAM_NAMES: string[] = ["You & Partner", "West & East"];
+let playerName: string | null = null;
+
+/** Whether South is the person at the screen (not a shared game's player). */
+export function playerIsYou(): boolean {
+  return playerName === null;
+}
+
+/** Names South after the player of a shared game, or back to "You" with null. */
+export function setPlayerName(name: string | null): void {
+  playerName = name;
+  SEAT_NAMES[0] = name ?? "You";
+  TEAM_NAMES[0] = `${name ?? "You"} & Partner`;
+}
+
+/** "deal"/"deals" style agreement for a seat as the subject. */
+export function verb(seat: number, plain: string, third: string): string {
+  return seat === 0 && playerIsYou() ? plain : third;
+}
+
+/** "your"/"Sam's" for South. */
+export function playerPossessive(): string {
+  return playerName === null ? "your" : `${playerName}'s`;
+}
 
 export const SUIT_SYMBOLS: Record<Suit, string> = { spades: "♠", hearts: "♥", clubs: "♣", diamonds: "♦" };
 export const SUIT_NAMES: Record<Suit, string> = { spades: "Spades", hearts: "Hearts", clubs: "Clubs", diamonds: "Diamonds" };
@@ -39,6 +63,7 @@ export class Hud {
   private readonly bubbles: HTMLDivElement[];
   private readonly scoreRows: HTMLSpanElement[] = [];
   private readonly trickRows: HTMLSpanElement[] = [];
+  private readonly teamLabels: HTMLSpanElement[] = [];
   private readonly trumpBox = el("div", "panel trump-box");
   private readonly prompt = el("div", "prompt");
   private readonly note = el("div", "note");
@@ -52,7 +77,9 @@ export class Hud {
       const row = el("div", `score-row team-${team}`);
       const points = el("span", "points", "0");
       const tricks = el("span", "tricks", "");
-      row.append(el("span", "team-name", name), tricks, points);
+      const label = el("span", "team-name", name);
+      row.append(label, tricks, points);
+      this.teamLabels.push(label);
       this.scoreRows.push(points);
       this.trickRows.push(tricks);
       score.append(row);
@@ -60,7 +87,7 @@ export class Hud {
 
     this.seats = SEATS.map((seat) => {
       const label = el("div", `seat seat-${seat}`);
-      label.append(el("span", "seat-name", SEAT_NAMES[seat]), el("span", "dealer-chip", "D"), el("span", "seat-status"));
+      label.append(el("span", "seat-name", SEAT_NAMES[seat]!), el("span", "dealer-chip", "D"), el("span", "seat-status"));
       return label;
     });
     this.bubbles = SEATS.map((seat) => el("div", `bubble bubble-${seat}`));
@@ -82,6 +109,12 @@ export class Hud {
       bubble.style.left = `${x}px`;
       bubble.style.top = `${seat === 0 ? y - 56 : y + 24}px`;
     });
+  }
+
+  /** Updates name labels after setPlayerName. */
+  refreshNames(): void {
+    this.teamLabels.forEach((l, team) => (l.textContent = TEAM_NAMES[team]!));
+    this.seats.forEach((s, seat) => (s.querySelector(".seat-name")!.textContent = SEAT_NAMES[seat]!));
   }
 
   setScores(scores: readonly number[]): void {
@@ -117,7 +150,7 @@ export class Hud {
     const big = suitSpan(trump, "trump-symbol");
     const text = el("div", "trump-text");
     text.append(el("div", "trump-label", `${SUIT_NAMES[trump]} are trump`));
-    text.append(el("div", "trump-caller", `Called by ${maker === 0 ? "you" : SEAT_NAMES[maker]}${alone ? ", alone" : ""}`));
+    text.append(el("div", "trump-caller", `Called by ${maker === 0 && playerIsYou() ? "you" : SEAT_NAMES[maker]}${alone ? ", alone" : ""}`));
     this.trumpBox.append(big, text);
     this.trumpBox.setAttribute("aria-label", `${SUIT_NAMES[trump]} are trump`);
   }

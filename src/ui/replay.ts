@@ -5,7 +5,7 @@ import { type ReplayFrame, type Timeline, buildTimeline, handStart } from "../en
 import { type Placement, dealOrder, deckPlacement, layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, playerIsYou, playerPossessive, verb } from "./hud";
 import { actionLabel, cardLabel } from "./review";
 
 /** Watch a finished match again, move by move, on the table. */
@@ -174,8 +174,9 @@ export class ReplayView {
   }
 
   private updateReveal(): void {
-    this.revealButton.textContent = this.reveal ? "All cards" : "Your view";
-    this.revealButton.title = this.reveal ? "Showing every hand. Click to see only your cards." : "Showing only your cards. Click to see every hand.";
+    const whose = playerPossessive();
+    this.revealButton.textContent = this.reveal ? "All cards" : playerIsYou() ? "Your view" : `${SEAT_NAMES[0]}'s view`;
+    this.revealButton.title = this.reveal ? `Showing every hand. Click to see only ${whose} cards.` : `Showing only ${whose} cards. Click to see every hand.`;
   }
 
   /** Lays the table out for frame i; when playing, schedules the next frame. */
@@ -254,7 +255,7 @@ export class ReplayView {
 
     this.where.textContent = `Hand ${hand.handNumber} of ${this.timeline.hands.length}`;
     this.caption.replaceChildren();
-    if (f.step === 0) this.caption.append(`${SEAT_NAMES[state.dealer]} ${state.dealer === 0 ? "deal" : "deals"}. Turned up: `, ...cardLabel(state.upcard));
+    if (f.step === 0) this.caption.append(`${SEAT_NAMES[state.dealer]} ${verb(state.dealer, "deal", "deals")}. Turned up: `, ...cardLabel(state.upcard));
     else if (state.phase === "done") this.caption.append(resultLine(state));
     else {
       const last = state.log.at(-1)!;
@@ -262,7 +263,7 @@ export class ReplayView {
       this.caption.append(`${SEAT_NAMES[last.seat]}: `, ...actionLabel(last.action, before));
       if (justFinishedTrick(f)) {
         const winner = state.tricks.at(-1)!.winner!;
-        this.caption.append(` · ${SEAT_NAMES[winner]} ${winner === 0 ? "take" : "takes"} the trick`);
+        this.caption.append(` · ${SEAT_NAMES[winner]} ${verb(winner, "take", "takes")} the trick`);
       }
       if (last.action.type === "callTrump" || last.action.type === "orderUp") {
         const trump = state.trump ?? before.upcard.suit;

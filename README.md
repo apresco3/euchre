@@ -6,6 +6,8 @@ There are no hints or commentary during play. After the game, **Review game** gr
 
 **Watch replay** plays the whole game back on the table, with every hand face up (or just yours), and lets you step, scrub, skip between hands and change speed. **Play same cards** starts a new match with the same deals.
 
+**Share** makes a link to the finished game (about 300 characters; the whole match is in the link's `#` fragment, so nothing is stored on a server). Whoever opens it can watch the replay, run the review, or play the same cards themselves.
+
 Everything, bots and analysis included, runs in the browser, so the site is static.
 
 ## How the bots and the review work
@@ -35,6 +37,7 @@ Dev URL options: `?autoplay` lets a bot play your seat and skips hand-result pan
 - `src/analysis/`: post-game analysis and its worker.
 - `src/table/`: three.js scene, card art and card layout.
 - `src/ui/`: HTML overlay (scores, bids, results), the review screen and the replay viewer.
+- `src/engine/record.ts`: packs a finished match into a short URL-safe string (one character per move) and checks every move when unpacking.
 - `src/engine/timeline.ts`: rebuilds every moment of a match from its seed and actions, for replay and review.
 - `src/game/`: the game loop.
 

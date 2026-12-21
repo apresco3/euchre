@@ -3,7 +3,7 @@ import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, actionEquals, teamOf } from "../engine/hand";
 import { layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
-import { type Hud, SUIT_NAMES, TEAM_NAMES, suitSpan } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
 
 /** The post-game review: accuracy summary, your decisions, and the table at each one. */
 
@@ -75,10 +75,10 @@ function situation(d: DecisionReview): string {
     case "bid2":
       return "Bidding, round 2";
     case "discard":
-      return "Your discard";
+      return playerIsYou() ? "Your discard" : `${SEAT_NAMES[0]}'s discard`;
     default: {
       const trick = s.tricks.length + 1;
-      return s.trick!.plays.length === 0 ? `Trick ${trick}, you lead` : `Trick ${trick}`;
+      return s.trick!.plays.length === 0 ? `Trick ${trick}, ${playerIsYou() ? "you" : SEAT_NAMES[0]} ${verb(0, "lead", "leads")}` : `Trick ${trick}`;
     }
   }
 }
@@ -206,9 +206,9 @@ export class ReviewView {
     headline.append(chosen, gradeBadge(d.grade, true));
 
     const explain = el("p", "detail-explain");
-    if (d.grade === "forced") explain.textContent = "This was your only legal move.";
+    if (d.grade === "forced") explain.textContent = "This was the only legal move.";
     else if (d.loss < 0.03) {
-      explain.textContent = d.grade === "great" ? "The best move by a clear margin. Every other option was much worse." : "As good as any option you had.";
+      explain.textContent = d.grade === "great" ? "The best move by a clear margin. Every other option was much worse." : "As good as any other option.";
     } else {
       explain.append(`Cost about ${d.loss.toFixed(2)} points on average. Better: `);
       const better = el("strong");
@@ -220,7 +220,7 @@ export class ReviewView {
 
     if (d.grade !== "forced") {
       const options = el("div", "options");
-      options.append(el("div", "options-title", "Expected points for your team, from what you could see"));
+      options.append(el("div", "options-title", `Expected points for ${playerPossessive()} team, from what ${playerIsYou() ? "you" : SEAT_NAMES[0]} could see`));
       const sorted = [...d.values].sort((a, b) => b.value - a.value);
       const max = Math.max(...sorted.map((v) => Math.abs(v.value)), 0.5);
       for (const v of sorted) {
