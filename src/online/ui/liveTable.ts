@@ -2,7 +2,7 @@ import { cardKey } from "../../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, legalActions, teamOf } from "../../engine/hand";
 import { bidLabel, followNote } from "../../game/controller";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../../table/layout";
-import { celebrate, endCelebration } from "../../table/moments";
+import { celebrate, endCelebration, handMoment } from "../../table/moments";
 import type { Table3D } from "../../table/scene";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, setPlayerName } from "../../ui/hud";
 import { playSound } from "../../ui/sound";
@@ -363,7 +363,11 @@ export class LiveTable {
     const hand = this.state!;
     this.resultOpen = frame.handNumber;
     this.hud.setTurn(null);
-    await sleep(500 * this.table.speed);
+    const over = frame.winner !== null;
+    // As at the solo table: the hand that ends the match has no panel of its own for those playing (the
+    // match's result says how it went), so a euchre, march or loner that ended it gets its beat here.
+    const playing = this.options.onAction !== undefined;
+    await sleep((over && playing && !this.options.autoplay && handMoment(hand) ? 1100 : 500) * this.table.speed);
     if (this.disposed || this.resultOpen !== frame.handNumber) return;
     if (this.options.autoplay) {
       this.resultOpen = 0;
@@ -371,13 +375,25 @@ export class LiveTable {
       this.options.onResultSeen?.(frame);
       return;
     }
+    if (over && playing) {
+      // The match's moment has the table for a beat, then its result comes up (see afterMatch in main.ts).
+      celebrate("match", { table: this.table, won: frame.winner === 0 });
+      await sleep(700 * Math.min(1.5, this.table.speed));
+      if (this.disposed || this.resultOpen !== frame.handNumber) return;
+      this.resultOpen = 0;
+      this.resultSeen = frame.handNumber;
+      this.options.onResultSeen?.(frame);
+      return;
+    }
     const { headline, lines } = handSummary(hand, frame.scores);
-    const label = frame.winner !== null ? "Final result" : this.options.onAction ? "Next hand" : "OK";
-    await this.hud.showPanel(headline, lines, [{ id: "next", label, primary: true }]);
+    if (over) celebrate("match", { table: this.table, won: frame.winner === 0 });
+    // Someone watching has no result of the match to go on to: the last hand's panel says who won it.
+    const [us, them] = frame.scores;
+    const title = over ? `${TEAM_NAMES[frame.winner!]} won ${Math.max(us!, them!)}\u2013${Math.min(us!, them!)}` : headline;
+    await this.hud.showPanel(title, lines, [{ id: "next", label: playing ? "Next hand" : "OK", primary: true }], { escapeId: "next" });
     if (this.disposed || this.resultOpen !== frame.handNumber) return;
     this.resultOpen = 0;
     this.resultSeen = frame.handNumber;
-    if (frame.winner !== null) celebrate("match", { table: this.table, won: frame.winner === 0 });
     this.options.onResultSeen?.(frame);
   }
 

@@ -5,6 +5,7 @@ import { loadBests, recordRush } from "../puzzles/rushStore";
 import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
 import { celebrate } from "../table/moments";
 import type { Table3D } from "../table/scene";
+import { type Exits, exitHeader } from "./exits";
 import { type Hud, el } from "./hud";
 import { GRADE_COLORS, againIcon, situation } from "./review";
 import { SpotTable, verdictOf } from "./spot";
@@ -121,6 +122,8 @@ export class RushView {
     private readonly hud: Hud,
     private readonly onClose: () => void,
     private readonly reviewMissed: ReviewMissed,
+    /** `exits`: the level above, if there is one. `autoStart`: the run begins at once, with no stop at "Ready?". */
+    options: { exits?: Exits; autoStart?: boolean } = {},
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
     this.hud.clearBids();
@@ -128,12 +131,8 @@ export class RushView {
     this.panel.setAttribute("aria-label", "Puzzle Rush");
     this.panel.dataset.mode = "retry";
     this.live.setAttribute("aria-live", "polite");
-    const header = el("header", "review-header");
-    const done = button("btn secondary review-close", "Done", () => this.close());
-    done.setAttribute("aria-label", "Leave the rush");
-    done.title = "Leave (Esc)";
     // The mode is named beside it (see the meta line): the title is the same for both.
-    header.append(el("h2", "", "Puzzle Rush"), this.meta, done);
+    const header = exitHeader("Puzzle Rush", this.meta, options.exits ?? {}, () => this.close());
     this.view.setAttribute("aria-label", "Puzzle Rush");
     this.view.tabIndex = -1;
     this.panel.append(header, this.view, this.live);
@@ -143,7 +142,8 @@ export class RushView {
     this.hud.setScoreMode("tricks");
     this.hud.setTricks([0, 0]);
     window.addEventListener("keydown", this.keyHandler);
-    this.render();
+    if (options.autoStart) this.start();
+    else this.render();
     this.view.focus({ preventScroll: true });
   }
 
@@ -153,8 +153,9 @@ export class RushView {
     this.table.resize();
   }
 
-  /** Starts a run (or the next one): a fresh order, the clock, the first puzzle. */
-  private start(): void {
+  /** Starts a run (or the next one): a fresh order, the clock, the first puzzle. One tap from anywhere that has the screen up. */
+  start(): void {
+    if (this.closed) return;
     this.stopTimers();
     this.run = startRun(this.mode);
     this.queue = rushOrder(this.pack, rng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0));
@@ -285,13 +286,13 @@ export class RushView {
     this.meta.replaceChildren(el("span", "practice-kind", RUSH_LABELS[this.mode]));
     const lines =
       this.mode === "timed"
-        ? [`${RUSH_SECONDS / 60} minutes on the clock.`, "Puzzles start easy and get harder.", `A wrong answer is a strike: ${MAX_STRIKES} and the run is over.`, "Your rating isn't touched."]
-        : ["No clock: just keep going.", "Puzzles start easy and get harder.", `A wrong answer is a strike: ${MAX_STRIKES} and the run is over.`, "Your rating isn't touched."];
+        ? [`${RUSH_SECONDS / 60} minutes on the clock.`, "Puzzles start easy and get harder.", `A wrong answer is a strike: ${MAX_STRIKES} and the run is over.`, "Your puzzle rating isn't touched."]
+        : ["No clock: just keep going.", "Puzzles start easy and get harder.", `A wrong answer is a strike: ${MAX_STRIKES} and the run is over.`, "Your puzzle rating isn't touched."];
     const list = el("ul", "detail-reasons rush-rules");
     for (const t of lines) list.append(el("li", "", t));
     body.append(el("div", "rush-ready-title", this.mode === "timed" ? "Ready?" : "Ready when you are"), list);
     if (bests[this.mode] > 0) body.append(el("p", "practice-counted", `Your best: ${bests[this.mode]}`));
-    const go = button("btn primary retry-next", "Start", () => this.start());
+    const go = button("btn primary retry-next forward", "Start", () => this.start());
     go.title = "Start (Enter)";
     actions.append(go);
   }
@@ -362,7 +363,7 @@ export class RushView {
       }
       body.append(list);
     }
-    const again = button("btn primary", [againIcon(), "Play again"], () => this.start());
+    const again = button("btn primary forward", [againIcon(), "Play again"], () => this.start());
     again.title = "Another run (R)";
     const share = button("btn secondary", "Share", () => {
       void shareText(rushShareText(run), "Share").then((said) => {
@@ -371,7 +372,8 @@ export class RushView {
       });
     });
     share.title = "Copy your score as a line of text to send to a friend";
-    actions.append(again, share);
+    // Share at the left; the way forward at the right, in gold.
+    actions.append(share, again);
   }
 
   /** A missed puzzle looked at again with the Practice feedback view; the way back is this screen. */

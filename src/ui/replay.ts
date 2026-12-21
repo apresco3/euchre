@@ -239,7 +239,11 @@ export class ReplayView {
       this.speedButton,
       this.revealButton,
     );
-    const close = el("button", "btn secondary replay-close", "Done");
+    // Close, as on every screen: at the far end of the bar, apart from the transport.
+    const close = el("button", "btn secondary replay-close");
+    close.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    close.append("Close");
+    close.title = "Close the replay (Esc)";
     close.addEventListener("click", () => this.close());
     controls.append(close);
 

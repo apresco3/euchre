@@ -2765,3 +2765,21 @@ button.recap-trick.selected {
 .sound-offer-answers span {
   margin: 0 2px;
 }
+
+/* ---- The replay's way out: Close, at the far end of the bar ---- */
+
+.replay-controls .replay-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 14px;
+}
+
+@media (min-width: 761px) and (min-height: 501px) {
+  .replay-bar .replay-controls {
+    grid-column: 1 / -1;
+  }
+  .replay-controls .replay-close {
+    margin-left: auto;
+  }
+}

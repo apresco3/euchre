@@ -772,20 +772,28 @@ async function rushBest(): Promise<number> {
 async function rushDirect(): Promise<boolean> {
   const practice = await need(loadPractice);
   const { RushView } = await need(loadRush);
-  const known = (await rushBest()) > 0;
+  // Anyone who has had a run, whatever it scored, has seen what a Rush is.
+  const known = await loadProgress().then((progress) => progress.loadProgressState().rush.timed.runs > 0, () => false);
   loadProgress().catch(() => {});
   return asYou(async () => {
     game.show(game.current);
     await open((done) => {
       let inner: Overlay | null = null;
-      const view = new RushView("timed", practice.PACK, table, hud, done, (puzzle, back) => {
-        inner = new practice.PracticeView("all", () => [puzzle], table, hud, () => {
-          inner = null;
-          back();
-        }, true);
-      });
-      // RushView has no public way to begin a run yet (see the notes for src/ui/rush.ts): its own start is used when it is there.
-      if (known) (view as unknown as { start?: () => void }).start?.();
+      const view: InstanceType<typeof RushView> = new RushView(
+        "timed",
+        practice.PACK,
+        table,
+        hud,
+        done,
+        (puzzle, back) => {
+          const out = () => {
+            inner = null;
+            back();
+          };
+          inner = new practice.PracticeView("all", () => [puzzle], table, hud, out, true, { up: "Results", leave: () => view.close() });
+        },
+        { autoStart: known },
+      );
       return { relayout: () => (inner ?? view).relayout(), cardClicked: (key) => (inner ?? view).cardClicked?.(key) };
     });
     game.restore();
