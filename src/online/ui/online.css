@@ -237,6 +237,40 @@ body.online-live .menu > :not(.online-bar) {
   background: #e5645a;
 }
 
+.online-live-chip {
+  max-width: 220px;
+  text-align: left;
+}
+
+.online-live-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Pressed: everyone's names, over as many lines as they need. */
+.online-live-chip.open {
+  border-radius: 12px;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.online-live-chip.joined {
+  animation: online-joined 1.4s ease-out;
+}
+
+@keyframes online-joined {
+  25% {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(224, 181, 82, 0.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .online-live-chip.joined {
+    animation: none;
+  }
+}
+
 body.reviewing .online-live-chip,
 body.replaying .online-live-chip {
   display: none;

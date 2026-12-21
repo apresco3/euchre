@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { cleanName } from "../ui/share";
 import { supabase } from "./client";
 import { type Frame, soundFrame } from "./protocol";
 
@@ -60,6 +61,29 @@ export function watchUrl(token: string): string {
   return `${location.origin}${location.pathname}#w=${token}`;
 }
 
+/**
+ * Who is watching, from what each watcher's browser says about itself: a name they chose, or null for
+ * someone who has none. It comes from other people's browsers, so a name is cleaned like any other.
+ */
+export function watcherNames(state: Record<string, readonly unknown[]>): (string | null)[] {
+  return Object.entries(state)
+    .filter(([key]) => key !== "player")
+    .map(([, metas]) => {
+      const raw = (metas[0] as { name?: unknown } | undefined)?.name;
+      const name = typeof raw === "string" ? cleanName(raw) : null;
+      return name === "Player" || name === "Guest" ? null : name;
+    })
+    .sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
+}
+
+/** "Maya", "Maya and Ash", "Maya, Ash and 2 guests", "1 guest". Empty with nobody there. */
+export function watcherList(names: readonly (string | null)[]): string {
+  const said = names.filter((n): n is string => n !== null);
+  const guests = names.length - said.length;
+  if (guests > 0) said.push(`${guests} ${guests === 1 ? "guest" : "guests"}`);
+  return said.length < 2 ? (said[0] ?? "") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+}
+
 interface Packet {
   readonly frame: Frame | null;
   readonly delay: number;
@@ -74,8 +98,8 @@ export class LiveShare {
   /** Frames still waiting out the delay, oldest first, with when each was pushed. */
   private waiting: { frame: Frame; at: number; timer: number }[] = [];
   private stopped = false;
-  watchers = 0;
-  onWatchers: ((count: number) => void) | null = null;
+  watchers: readonly (string | null)[] = [];
+  onWatchers: (() => void) | null = null;
 
   constructor(
     token: string,
@@ -86,8 +110,8 @@ export class LiveShare {
       // A watcher who has just arrived asks for where things stand.
       .on("broadcast", { event: "hello" }, () => this.send())
       .on("presence", { event: "sync" }, () => {
-        this.watchers = Object.keys(this.channel.presenceState()).filter((key) => key !== "player").length;
-        this.onWatchers?.(this.watchers);
+        this.watchers = watcherNames(this.channel.presenceState());
+        this.onWatchers?.();
       })
       .subscribe((status) => {
         this.joined = status === "SUBSCRIBED";
@@ -160,8 +184,8 @@ export interface WatchEvents {
   onWaiting(reason: "connecting" | "no-player" | "stopped" | "delayed", delay?: number): void;
 }
 
-/** A watcher's side. Returns the function that stops watching. */
-export function watchLive(token: string, events: WatchEvents): () => void {
+/** A watcher's side; `name` is what the player sees them as (null: a guest). Returns the function that stops watching. */
+export function watchLive(token: string, events: WatchEvents, name: string | null = null): () => void {
   const key = `viewer-${newToken().slice(0, 8)}`;
   const channel = supabase.channel(`watch:${token}`, { config: { broadcast: { self: false }, presence: { key } } });
   let got = false;
@@ -192,7 +216,7 @@ export function watchLive(token: string, events: WatchEvents): () => void {
     })
     .subscribe((status) => {
       if (status !== "SUBSCRIBED") return;
-      void channel.track({ watching: true });
+      void channel.track({ watching: true, ...(name ? { name } : {}) });
       void channel.send({ type: "broadcast", event: "hello", payload: {} });
     });
   return () => void supabase.removeChannel(channel);
