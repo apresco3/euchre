@@ -145,7 +145,7 @@ export function verdictOf(d: DecisionReview, action: Action): Verdict {
 export function verdictHead(v: Verdict): string {
   if (v.grade === null || v.gap === null) return "Not rated";
   if (v.grade === "best" || v.grade === "great") return v.isBest ? "Best move!" : "As good as the best!";
-  if (v.same) return `The same move as in the game: ${GRADE_LABELS[v.grade].toLowerCase()}`;
+  if (v.same) return `Same as in the game: ${GRADE_LABELS[v.grade].toLowerCase()}`;
   if (v.grade === "good") return `Good: ${v.gap.toFixed(2)} below the best`;
   // A move tried afresh isn't given a grade name: "blunder" would read as "that kind of move is wrong",
   // when it may be the right idea with a stronger version on offer.

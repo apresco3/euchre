@@ -5,7 +5,7 @@ import { loadBests, recordRush } from "../puzzles/rushStore";
 import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
 import type { Table3D } from "../table/scene";
 import { type Hud, el } from "./hud";
-import { GRADE_COLORS, situation } from "./review";
+import { GRADE_COLORS, againIcon, situation } from "./review";
 import { SpotTable, verdictOf } from "./spot";
 
 /**
@@ -360,7 +360,7 @@ export class RushView {
       }
       body.append(list);
     }
-    const again = button("btn primary", "↻ Play again", () => this.start());
+    const again = button("btn primary", [againIcon(), "Play again"], () => this.start());
     again.title = "Another run (R)";
     const share = button("btn secondary", "Share", () => {
       void shareText(rushShareText(run), "Share").then((said) => {

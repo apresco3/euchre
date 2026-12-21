@@ -105,6 +105,17 @@ export function gradeBadge(grade: Grade, withLabel = false): HTMLSpanElement {
   return badge;
 }
 
+/**
+ * The "again" mark at the start of a button (Try again, Retry, Play again): drawn, because the
+ * arrow character comes out of most fonts small and thin beside the button's words.
+ */
+export function againIcon(): HTMLSpanElement {
+  const icon = el("span", "again-icon");
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4v6h-6"/><path d="M19.4 15a8 8 0 1 1-1.9-8.3L21 10"/></svg>';
+  return icon;
+}
+
 /** A card as text, e.g. "A♣", with the suit in color. */
 export function cardLabel(card: Card): (string | Node)[] {
   return [card.rank, suitSpan(card.suit)];
@@ -199,16 +210,19 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 
 type Tone = "bad" | "ok" | "good";
 
-/** How a hand can end after an option, from the deciding team's side, in the order they are listed. */
+/**
+ * How a hand can end after an option, from the deciding team's side, in the order they are listed.
+ * A share follows each ("Loner 4 pts 34%"): a label that counts points says "pt", so that two figures never run together.
+ */
 const OUTCOME_LABELS: readonly { key: keyof Outcomes; label: string; tone: Tone }[] = [
   { key: "euchred", label: "Euchred", tone: "bad" },
   { key: "makerOne", label: "1 pt", tone: "ok" },
   { key: "march", label: "March", tone: "good" },
-  { key: "loner", label: "Loner 4", tone: "good" },
+  { key: "loner", label: "Loner 4 pts", tone: "good" },
   { key: "oppEuchred", label: "Euchre them", tone: "good" },
-  { key: "oppOne", label: "They make 1", tone: "ok" },
+  { key: "oppOne", label: "They make 1 pt", tone: "ok" },
   { key: "oppMarch", label: "They march", tone: "bad" },
-  { key: "oppLoner", label: "They loner 4", tone: "bad" },
+  { key: "oppLoner", label: "Their loner 4 pts", tone: "bad" },
 ];
 
 interface Odds {
@@ -800,7 +814,7 @@ export class ReviewView {
     const problems = this.problems().length;
     if (problems > 0) {
       const head = el("div", "moments-head");
-      const retry = button("btn primary summary-retry", `↻ Retry ${problems === 1 ? "mistake" : `mistakes (${problems})`}`, () => this.startRetry());
+      const retry = button("btn primary summary-retry", [againIcon(), `Retry ${problems === 1 ? "mistake" : `mistakes (${problems})`}`], () => this.startRetry());
       retry.title = `Play ${problems === 1 ? "that spot" : "each of those spots"} again and see how ${playerPossessive()} new move rates (R)`;
       head.append(el("h3", "", "Key moments"), retry);
       moments.append(head);
@@ -1204,7 +1218,7 @@ export class ReviewView {
     }
     this.detail.append(this.explain(d));
     if (this.canRetry(d)) {
-      const retry = button("btn secondary detail-retry", "↻ Retry this move", () => this.startRetry(d));
+      const retry = button("btn secondary detail-retry", [againIcon(), "Retry this move"], () => this.startRetry(d));
       retry.title = "Play this spot again and see how the new move rates (R)";
       this.detail.append(retry);
     }
@@ -1584,7 +1598,7 @@ export class ReviewView {
     const actions = el("nav", "retry-actions");
     actions.setAttribute("aria-label", "Retry");
     const hasNext = r.at < r.queue.length - 1;
-    const again = button(`btn ${r.state === "answered" && !solved ? "primary" : "secondary"}`, "↻ Try again", () => this.retryAgain());
+    const again = button(`btn ${r.state === "answered" && !solved ? "primary" : "secondary"}`, [againIcon(), "Try again"], () => this.retryAgain());
     again.title = "The same spot again (R)";
     const best = button("btn secondary", "Show best", () => this.showBest());
     best.title = "Show the best move (B)";

@@ -200,7 +200,8 @@ body.reviewing .trump-box {
 .grade-counts {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Never narrower than the longest name: "Great move" keeps to its line beside the wider figure of a phone on its side. */
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
   gap: 4px 14px;
   margin: 0;
 }
@@ -218,6 +219,7 @@ body.reviewing .trump-box {
   align-items: center;
   gap: 6px;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .grade-number {
@@ -715,6 +717,11 @@ button.handrow:hover {
   font-weight: 400;
   color: var(--muted);
   padding-bottom: 2px;
+}
+
+/* An outcome and its share stay together: the line breaks between outcomes, never inside one. */
+.option-odds > span:not(.odds-lead) {
+  white-space: nowrap;
 }
 
 .odds-bad {
@@ -1381,7 +1388,8 @@ body.replaying .note {
 
 /* "How to read this review" */
 .summary-explainer {
-  margin: 0 0 14px;
+  /* It follows the row of figures: the same gap as between those. */
+  margin: 8px 0 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
@@ -1634,7 +1642,8 @@ body.replaying .note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  /* Room for the ring round a grade still being checked, which stands out past its mark. */
+  gap: 4px 10px;
   margin: 4px 0 10px;
   color: #d6d0c3;
 }
@@ -1943,4 +1952,40 @@ body.replaying .note {
   .great-burst span {
     animation: none;
   }
+}
+
+/* The drawn "again" mark at the start of a button (see againIcon). */
+.again-icon {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.4em;
+  vertical-align: -0.12em;
+}
+
+.again-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Running text in the panel: where the browser can, a paragraph's last line is not left with a single word. */
+.coach-headline,
+.coach-lesson,
+.summary-note,
+.detail-headline,
+.detail-explain,
+.detail-bot,
+.detail-actual,
+.retry-head,
+.retry-text,
+.retry-why,
+.retry-ask,
+.retry-tally,
+.practice-counted,
+.summary-explainer p,
+.options-title,
+.options-note,
+.detail-reasons li {
+  text-wrap: pretty;
 }

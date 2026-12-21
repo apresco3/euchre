@@ -13,7 +13,7 @@ import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles
 import { loadBests } from "../puzzles/rushStore";
 import { type Hud, choosePanel, el } from "./hud";
 import { RushView, shareText } from "./rush";
-import { GRADE_COLORS, actionLabel, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
+import { GRADE_COLORS, actionLabel, againIcon, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
 import { SpotTable, missOf, verdictOf } from "./spot";
 
 /**
@@ -443,7 +443,7 @@ export class PracticeView {
     }
     body.append(contextBox(d));
 
-    const again = button(`btn ${c.state === "answered" && !solved ? "primary" : "secondary"}`, "↻ Try again", () => this.again());
+    const again = button(`btn ${c.state === "answered" && !solved ? "primary" : "secondary"}`, [againIcon(), "Try again"], () => this.again());
     again.title = "The same puzzle again (R)";
     const answer = button("btn secondary", "Show answer", () => this.showAnswer());
     answer.title = "Show the best move (B)";
