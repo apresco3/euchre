@@ -657,7 +657,8 @@ export function scoreInsight(view: PlayerView, d: ScoredDecision, name: string |
       const decided = us > them ? "the game is all but won" : "the game is all but lost";
       return `${capital(at)} ${decided}: the ${gave} points given up cost only ${cost} of win chance.`;
     }
-    return `${capital(at)} the ${gave} points given up cost only ${cost} of win chance` + tail(reason);
+    // No reason here: what makes the best move win more games would argue against the "only".
+    return `${capital(at)} the ${gave} points given up cost only ${cost} of win chance.`;
   }
   const [doingBest, doingChosen] = pairText(d.best, d.chosen, view, who);
   const hand = us + 1 >= target(view) && them + 1 >= target(view) ? "this hand decides the game: " : "";

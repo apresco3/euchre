@@ -61,3 +61,23 @@ export function run({ who = "rules", first = 1, games = 2, out = "" }: { who?: s
     console.log(`${who} seed ${seed}: ${now.hands.length} hands, accuracy ${old.accuracy.toFixed(1)} -> ${now.accuracy.toFixed(1)}, gave up ${old.pointsLost.total.toFixed(2)} -> ${now.pointsLost.total.toFixed(2)}, review ${oldSeconds.toFixed(0)} s -> ${nowSeconds.toFixed(0)} s`);
   }
 }
+
+/** Review time with and without the score on the same games, the scored review first and then second, so that neither always runs on a warm machine. */
+export function time({ who = "rules", first = 1, games = 2 }: { who?: string; first?: number; games?: number }): void {
+  const south = PLAYERS[who]!;
+  const table = levelBot("expert");
+  const total = { plain: 0, scored: 0 };
+  for (let seed = first; seed < first + games; seed++) {
+    const match = playMatch(seed, (seat) => (seat === 0 ? south : table));
+    const options = { ...DEFAULT_ANALYSIS, allSeats: false };
+    const run = (plainPoints: boolean) => {
+      const t = performance.now();
+      analyzeMatch(match, 0, { ...options, plainPoints });
+      return (performance.now() - t) / 1000;
+    };
+    const order = (seed - first) % 2 === 0 ? [false, true, true, false] : [true, false, false, true];
+    for (const plain of order) total[plain ? "plain" : "scored"] += run(plain);
+    console.log(`seed ${seed}: plain ${total.plain.toFixed(1)} s, with the score ${total.scored.toFixed(1)} s so far`);
+  }
+  console.log(`TIME plain ${total.plain.toFixed(1)} s, with the score ${total.scored.toFixed(1)} s (${((100 * (total.scored - total.plain)) / total.plain).toFixed(1)}%)`);
+}

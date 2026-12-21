@@ -1,5 +1,5 @@
 import "./review.css";
-import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview } from "../analysis/analyze";
+import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview, showsWinChance } from "../analysis/analyze";
 import { insightFor, reasonsFor, scoreInsight } from "../analysis/reasons";
 import { observe } from "../engine/view";
 import { type Card, cardKey } from "../engine/cards";
@@ -222,14 +222,21 @@ function handSummary(hand: HandReview): string {
   return `${makers} called ${SUIT_NAMES[hand.end.trump!]}${r.alone ? " alone" : ""}: ${outcome}`;
 }
 
-/** What the figure beside a flagged move is. */
-const LOSS_HINT = "Points given up against the best move, counting what they cost in win chance at the score";
 export const signed = (v: number) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
 const points = (v: number) => (Math.abs(v) < 0.005 ? "0" : v.toFixed(2));
 const isBidding = (d: DecisionReview) => d.before.phase !== "play";
 
-/** Whether the match score changed the verdict on a move: then the review says so and shows the win chances. */
-export const byScore = (d: DecisionReview) => d.match?.matters !== undefined;
+/**
+ * Whether a move's figures are shown as chances of winning the game: where the match score changed the verdict, and
+ * wherever the graded figure of any option is visibly not its plain expected points (late in a game the grade's
+ * points are win chance at the going rate, and can be figures no hand could score). Everywhere else the figure
+ * shown is the expected points, to within the review's own tie line.
+ */
+export const byScore = (d: DecisionReview) => showsWinChance(d);
+/** What a flagged move gave up, as it is listed beside the move: win chance where the figures are win chances, else points. */
+export const lossShown = (d: DecisionReview) => (byScore(d) ? `−${winLost(d)}` : `−${d.loss.toFixed(2)}`);
+/** What that figure is, for a hover. */
+export const lossHint = (d: DecisionReview) => (byScore(d) ? "Chance of winning the game given up against the best move" : "Expected points given up against the best move");
 /** A chance of winning the game as it is listed: "73.4%". */
 export const winShown = (win: number) => `${(100 * win).toFixed(1)}%`;
 /** One option's chance of winning the game, where the review has it. */
@@ -762,8 +769,8 @@ export class ReviewView {
         label.append(...actionLabel(decision.chosen, decision.before));
         row.append(this.badge(decision), el("span", "move-situation", situation(decision)), label);
         if (PROBLEMS.has(decision.grade)) {
-          const loss = el("span", "move-loss", `−${decision.loss.toFixed(2)}`);
-          loss.title = LOSS_HINT;
+          const loss = el("span", "move-loss", lossShown(decision));
+          loss.title = lossHint(decision);
           row.append(loss);
         }
         group.append(row);
@@ -793,7 +800,9 @@ export class ReviewView {
     const whose = playerPossessive();
     const x = this.extras;
 
-    const coach = coachFor(this.review, { name: playerIsYou() ? null : SEAT_NAMES[0]! });
+    // The coach names what the costliest move gave up in the same figure the move itself shows.
+    const coached = { ...this.review, hands: this.review.hands.map((h) => ({ ...h, decisions: h.decisions.map((d) => (byScore(d) ? { ...d, given: `${winLost(d)} of win chance` } : d)) })) };
+    const coach = coachFor(coached, { name: playerIsYou() ? null : SEAT_NAMES[0]! });
     const verdict = el("div", `coach coach-${coach.tone}`);
     verdict.append(el("div", "coach-headline", coach.headline));
     if (coach.lesson) verdict.append(el("div", "coach-lesson", coach.lesson));
@@ -848,6 +857,9 @@ export class ReviewView {
       stats.classList.add("with-streak");
     }
     view.append(stats);
+    if (this.own.some((i) => i.decision.grade !== "forced" && byScore(i.decision))) {
+      view.append(el("p", "summary-note summary-unit", "These totals are in points as the grades count them: expected points, and near the end of the game the win chance a move gave up at what a point was worth there."));
+    }
 
     // Key moments: the costliest moves, then the great ones.
     const worst = this.own
@@ -881,7 +893,7 @@ export class ReviewView {
         const text = el("span", "moment-text");
         text.append(label, el("span", "moment-where", `Hand ${item.hand.handNumber} · ${situation(d)}`));
         const b = button("moment", [gradeBadge(d.grade), text], () => this.open(i));
-        if (PROBLEMS.has(d.grade)) b.append(el("span", "moment-loss", `−${d.loss.toFixed(2)}`));
+        if (PROBLEMS.has(d.grade)) b.append(el("span", "moment-loss", lossShown(d)));
         else b.append(el("span", "moment-gain", GRADE_LABELS[d.grade]));
         listEl.append(b);
       }
@@ -1404,8 +1416,10 @@ export class ReviewView {
       body.replaceChildren(name);
       if (actionEquals(action, d.chosen)) body.append(playerIsYou() ? ", the move you made." : ", the move played.");
       else if (actionEquals(action, d.best) || (gap !== null && gap < THRESHOLDS.best)) body.append(", which the review rates best.");
-      else if (gap !== null) body.append(`, which the review rates ${gap.toFixed(2)} below the best.`);
-      else body.append(".");
+      else if (gap !== null) {
+        const [top, its] = [winOf(d, d.best), winOf(d, action)];
+        body.append(byScore(d) && top !== null && its !== null ? `, which the review rates ${winGap(top, its)} of win chance below the best.` : `, which the review rates ${gap.toFixed(2)} below the best.`);
+      } else body.append(".");
       // The bots play each hand for its points. Where the score is what makes another move best, say so, or the two lines contradict each other.
       if (d.match?.matters === "answer" && gap !== null && gap >= THRESHOLDS.good) body.append(" The bots play every hand for its points and don't look at the score, which is what changes the answer here.");
     };
@@ -1487,11 +1501,11 @@ export class ReviewView {
     const raw = Math.max(0, d.bestValue - d.chosenValue);
     const margin = num(d.lossError);
     const score = scoreOf(d);
-    if (score && d.match) {
+    if (byScore(d) && d.match) {
       // The grade went by the win chance here: that is the figure, with what it counts as on the grades' scale.
       const winMargin = num(d.match.winLossError);
-      p.append(`Gave up about ${winLost(d)} of win chance`, winMargin !== null && winMargin >= 0.001 ? ` (give or take ${winShown(winMargin)})` : "", `, which counts as ${d.loss.toFixed(2)} points at this score. Better: `, name(d.best), ".");
-      p.append(" ", el("span", "detail-insight", score));
+      p.append(`Gave up about ${winLost(d)} of win chance`, winMargin !== null && winMargin >= 0.001 ? ` (give or take ${winShown(winMargin)})` : "", `, which the grades count as ${d.loss.toFixed(2)} points at this score. Better: `, name(d.best), ".");
+      if (score) p.append(" ", el("span", "detail-insight", score));
       // Where the points alone would pick another move, the usual sentence about the hand would argue for the wrong one.
       if (d.match.matters === "answer") return p;
     } else {
@@ -1742,8 +1756,8 @@ export class ReviewView {
     top.append(back, el("span", "detail-count", r.queue.length > 1 ? `Retry ${r.at + 1} of ${r.queue.length}` : "Retry"));
     const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d, true)}`);
     const was = el("p", "retry-was");
-    const loss = el("span", "retry-was-loss", `−${d.loss.toFixed(2)}`);
-    loss.title = LOSS_HINT;
+    const loss = el("span", "retry-was-loss", lossShown(d));
+    loss.title = lossHint(d);
     was.append("In the game: ", strong(d.chosen), " ", this.badge(d, true), " ", loss);
     body.append(top, where, was);
 

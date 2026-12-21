@@ -634,6 +634,17 @@ export function reviewInStages(
   return provisional ? { review, progress: evaluator.snapshot() } : { review };
 }
 
+/**
+ * Whether a decision's figures should be shown as chances of winning the game and not as points: where the score
+ * changed the verdict, and wherever any option's graded figure is visibly not its plain expected points. Late in a
+ * game the graded figure is win chance at the going rate and can be a number no hand could score (a sure loss at
+ * 9–9 is five "points" below a sure win), so it is never to be shown as expected points there.
+ */
+export function showsWinChance(d: Pick<DecisionReview, "match" | "values">): boolean {
+  if (!d.match || !d.values.every((v) => typeof v.win === "number" && typeof v.points === "number")) return false;
+  return d.match.matters !== undefined || d.values.some((v) => Math.abs(v.value - v.points!) >= THRESHOLDS.best);
+}
+
 /** Where on the grade lines a loss falls: 0 for Best (and Great), up to 4 for a Blunder. */
 function gradeStep(loss: number): number {
   return [THRESHOLDS.best, THRESHOLDS.good, THRESHOLDS.inaccuracy, THRESHOLDS.mistake].filter((line) => loss >= line).length;
