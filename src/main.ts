@@ -7,6 +7,7 @@ import type { DecisionReview, GameReview, HandReview } from "./analysis/analyze"
 import type { ReplayView } from "./ui/replay";
 import type { ReviewSpot, ReviewUi } from "./ui/review";
 import { Table3D } from "./table/scene";
+import { celebrate } from "./table/moments";
 import { Hud, TEAM_NAMES, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
 import { clearSharedLink, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
@@ -285,7 +286,9 @@ async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndCho
 async function progressStrip(match: MatchState, level: BotLevel, friends: boolean): Promise<HTMLDivElement[]> {
   try {
     const progress = await loadProgress();
-    return [progress.outcomeStrip(progress.matchFinished(match, level, { friends }))];
+    const outcome = progress.matchFinished(match, level, { friends });
+    if (outcome.peak && outcome.fresh && outcome.games > 1) celebrate("best", { table });
+    return [progress.outcomeStrip(outcome)];
   } catch (error) {
     console.error(error);
     return [];

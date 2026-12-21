@@ -7,10 +7,12 @@ import { mixSeed } from "../engine/rng";
 import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
+import { celebrate, endCelebration } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, suitSpan } from "../ui/hud";
 import { playSound } from "../ui/sound";
 import { handSummary } from "../ui/summary";
+import { attachTableText, describeTable } from "../ui/tableText";
 import { saveMatch } from "./save";
 
 /** Runs a match: deals, asks you or the bots for each move, and animates the table. */
@@ -72,6 +74,7 @@ export class GameController {
   ) {
     this.match = createMatch({ seed: randomSeed() });
     this.matchLevel = settings.botLevel;
+    attachTableText(table);
   }
 
   /** The bots' strength in the current match. */
@@ -130,6 +133,7 @@ export class GameController {
   /** Clears the table's state for a match that is about to be played. */
   private begin(match: MatchState, level: BotLevel): number {
     const gen = ++this.generation;
+    endCelebration();
     this.picking = null;
     this.clearQueue();
     this.botStreak = 0;
@@ -232,6 +236,7 @@ export class GameController {
   /** Shows a finished match on the table without playing, e.g. one opened from a shared link. */
   show(match: MatchState): void {
     this.generation++;
+    endCelebration();
     this.match = match;
     this.picking = null;
     this.clearQueue();
@@ -274,6 +279,7 @@ export class GameController {
         if (!this.alive(gen)) return;
         if (this.match.winner !== null) {
           this.hud.lastTrickButton.hidden = true;
+          if (!this.settings.autoplay) celebrate("match", { table: this.table, won: this.match.winner === teamOf(HUMAN) });
           const choice = await this.onMatchOver(this.match);
           if (!this.alive(gen)) return;
           void this.newMatch(choice === "rematch" ? this.match : undefined);
@@ -320,6 +326,7 @@ export class GameController {
     this.table.setBenched(new Set(benched ? hand.hands[HUMAN]!.map(cardKey) : []));
     if (benched && hand.phase !== "done") this.hud.setNote(SITTING_OUT_NOTE);
     else this.hud.clearNote(SITTING_OUT_NOTE);
+    describeTable(hand, HUMAN, { scores: counted.scores, counted: counted.tricks.length });
   }
 
   /** The words beside your name when it is your move. They say what is expected, never what to do. */
@@ -477,6 +484,8 @@ export class GameController {
 
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") {
       this.hud.showBid(seat, bidLabel(action, seat === before.dealer));
+      if (action.type === "pass") playSound("knock");
+      else celebrate("trump", { table: this.table, hand: after });
     }
     if (action.type === "play" && before.tricks.length === 0 && before.trick!.plays.length === 0) this.hud.clearBids();
     const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
@@ -507,6 +516,8 @@ export class GameController {
     this.clearQueue();
     this.hud.setTurn(null);
     if (this.settings.autoplay && hand.result!.kind !== "thrownIn") return;
+    // The last trick is in its pile and the score has counted it: now the hand's moment, over the pause before the result.
+    celebrate("hand", { table: this.table, hand });
     await sleep(500 * this.table.speed);
     if (!this.alive(gen)) return;
     const { headline, lines } = handSummary(hand, this.match.scores);
