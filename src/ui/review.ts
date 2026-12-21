@@ -5,7 +5,7 @@ import { observe } from "../engine/view";
 import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, actionEquals, teamOf } from "../engine/hand";
 import type { ActionValue, Outcomes } from "../ai/search";
-import type { Table3D } from "../table/scene";
+import type { CardMarker, Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
 import { placeNote, placeShown } from "./seatPlace";
 import { DEAL_PLAYOUTS, splitLuck } from "../analysis/luck";
@@ -43,6 +43,9 @@ const GRADE_GLYPHS: Record<Grade, string> = {
   blunder: "??",
   forced: "→",
 };
+
+/** The green a best card is marked out in on the table. */
+export const MARK_BEST = 0x74d455;
 
 const GRADE_ORDER: Grade[] = ["great", "best", "good", "inaccuracy", "mistake", "blunder"];
 const PROBLEMS = new Set<Grade>(["inaccuracy", "mistake", "blunder"]);
@@ -606,7 +609,11 @@ export class ReviewView {
     } else {
       this.mark(now.row);
       // Only a move whose review changed is drawn again; the table is as it was.
-      if (now.decision !== current.decision) this.renderDetail(now.decision, now.hand);
+      if (now.decision !== current.decision) {
+        this.renderDetail(now.decision, now.hand);
+        // A grade that settled differently changes the mark on the card played.
+        this.markCards(now.decision);
+      }
       else this.detail.querySelector(".detail-count")?.replaceChildren(`${this.index + 1} / ${this.items.length}`);
     }
     if (!seatChanged) {
@@ -1842,14 +1849,30 @@ export class ReviewView {
     this.onTable = s;
     this.renderHud(d, hand);
 
-    const highlights = new Map<string, number>();
-    const best = d.best;
-    if ((best.type === "play" || best.type === "discard") && d.grade !== "forced") highlights.set(cardKey(best.card), 0x2f8f2f);
-    if ((d.chosen.type === "play" || d.chosen.type === "discard") && PROBLEMS.has(d.grade)) {
-      highlights.set(cardKey(d.chosen.card), parseInt(GRADE_COLORS[d.grade].slice(1), 16));
-    }
-    this.table.setHighlights(highlights);
+    this.markCards(d);
     void this.table.sync(this.layout(s), { duration: 300 });
+  }
+
+  /** Marks out the best card and the card played at a decision (and again when its review changes). */
+  private markCards(d: DecisionReview): void {
+    const s = d.before;
+    // The best card and the card played are marked out on the table, each with a label that says which it is
+    // (the colour alone never does), and a card as good as the best with a thin outline.
+    const marks = new Map<string, CardMarker>();
+    const cardOf = (a: Action) => (a.type === "play" || a.type === "discard" ? a.card : null);
+    if (d.grade !== "forced") {
+      const [best, chosen] = [cardOf(d.best), cardOf(d.chosen)];
+      const same = actionEquals(d.best, d.chosen);
+      const top = Math.max(...d.values.map((v) => v.value));
+      for (const v of d.values) {
+        const card = cardOf(v.action);
+        if (card && (top - v.value < THRESHOLDS.best || v.value >= d.bestValue)) marks.set(cardKey(card), { color: MARK_BEST, thin: true });
+      }
+      if (best) marks.set(cardKey(best), { color: MARK_BEST, sign: GRADE_GLYPHS.best, label: same ? `Best · ${subj(d.seat)} played it` : "Best" });
+      if (chosen && !same) marks.set(cardKey(chosen), { color: parseInt(GRADE_COLORS[d.grade].slice(1), 16), sign: GRADE_GLYPHS[d.grade], label: `${Subj(d.seat)} played` });
+    }
+    const dim = marks.size > 0 ? s.hands[d.seat]!.map(cardKey).filter((key) => !marks.has(key)) : [];
+    this.table.setMarkers(marks, dim);
   }
 
   /** The scores, names, trump and bids as they stood at a decision. */
@@ -1952,13 +1975,13 @@ export interface OptionsBoxSettings {
   /** A move tried again, tagged "retry" (or `triedTag`). */
   readonly tried?: Action | null;
   readonly triedTag?: string;
-  /** Leave the reviewed move's own color out of the key to the tints on the table. */
+  /** No longer used: the cards on the table carry their own labels. */
   readonly bestOnly?: boolean;
 }
 
 /** Every option at a decision with its expected points and odds, the recommended one first. */
 export function optionsBox(d: DecisionReview, settings: OptionsBoxSettings): HTMLElement {
-  const { tried = null, bestOnly = false } = settings;
+  const { tried = null } = settings;
   {
     const options = el("div", "options");
     const title = el("div", "options-title");
@@ -2024,18 +2047,6 @@ export function optionsBox(d: DecisionReview, settings: OptionsBoxSettings): HTM
       options.append(el("p", "options-note", `Averaged over ${deals} ways the unseen cards could lie, given the bidding and the cards played.`));
     }
     if (wins) options.append(el("p", "options-note", `Wins: the chance of winning the game after each option, read from how the hand ends on each of those deals and the score. The grade goes by it.`));
-    // What the tints on the cards in the hand mean (see renderTable).
-    if (d.best.type === "play" || d.best.type === "discard") {
-      const key = el("p", "options-note options-key");
-      const swatch = (color: string) => {
-        const dot = el("span", "key-swatch");
-        dot.style.background = color;
-        return dot;
-      };
-      key.append("On the table: ", swatch("#2f8f2f"), " the best card");
-      if (PROBLEMS.has(d.grade) && !bestOnly) key.append(" · ", swatch(GRADE_COLORS[d.grade]), ` the card ${subj(d.seat)} played`);
-      options.append(key);
-    }
     return options;
   }
 }

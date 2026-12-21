@@ -2819,3 +2819,41 @@ button.recap-trick.selected {
     margin-left: auto;
   }
 }
+
+/* Labels on cards marked out in a review, a retry or a puzzle (table/markers.ts): they sit over the canvas, on the cards' top edges. */
+.card-marks {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.card-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 3px;
+  border-radius: 7px 7px 2px 2px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  will-change: transform;
+}
+
+.card-mark-sign {
+  font-weight: 900;
+}
+
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8), (max-height: 520px) {
+  .card-mark {
+    padding: 1px 6px 2px;
+    font-size: 11px;
+  }
+}
