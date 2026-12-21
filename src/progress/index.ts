@@ -1,5 +1,6 @@
 import type { BotLevel } from "../ai/search";
 import type { GameReview, Grade } from "../analysis/analyze";
+import { GRADING } from "../analysis/grading";
 import type { MatchState } from "../engine/match";
 import { encodeMatch } from "../engine/record";
 import { CLEARED_KEY, type HistoryEntry, loadHistory } from "../game/history";
@@ -374,8 +375,8 @@ export function recordReview(match: MatchState, review: GameReview, at: number):
       const habits = loadHabits();
       const had = habits.skills[key];
       // The same figures as last time: nothing to write (and nothing for a sync to send).
-      if (!had || had.at !== ended || JSON.stringify(had.t) !== JSON.stringify(tally)) {
-        saveHabits({ ...habits, skills: withSkillGame(pruneSkillGames(habits.skills, clearedAt()), key, { at: ended, r: Date.now(), t: tally }) });
+      if (!had || had.at !== ended || had.g !== GRADING || JSON.stringify(had.t) !== JSON.stringify(tally)) {
+        saveHabits({ ...habits, skills: withSkillGame(pruneSkillGames(habits.skills, clearedAt()), key, { at: ended, r: Date.now(), t: tally, g: GRADING }) });
       }
     }
   } catch (error) {

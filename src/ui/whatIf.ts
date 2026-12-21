@@ -9,7 +9,7 @@ import { endCelebration } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { exitHeader } from "./exits";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, el, getUiScale, playerIsYou, suitSpan, verb } from "./hud";
-import { actionLabel, againIcon, cardLabel } from "./review";
+import { actionLabel, againIcon, byScore, cardLabel, scoreOf, winOf, winShown } from "./review";
 import { playSound } from "./sound";
 import { handHeadline } from "./summary";
 import { SpotFit } from "./spotFit";
@@ -641,20 +641,24 @@ export class WhatIfView {
         if (d && now !== undefined && then !== undefined && Number.isFinite(now) && Number.isFinite(then)) {
           const figures: Figures = { now, was: then, best: d.bestValue, nowIsBest: actionEquals(diff.now, d.best), wasIsBest: actionEquals(diff.was, d.best), deals: d.deals ?? null };
           const box = el("div", "whatif-figures");
-          box.append(el("div", "whatif-figures-title", "The review's expected points for that choice"));
+          // Where the score decided the review's verdict its figures are chances of winning the game, here as there.
+          const wins = byScore(d) && [diff.now, diff.was, d.best].every((a) => winOf(d, a) !== null);
+          box.append(el("div", "whatif-figures-title", wins ? "The review's chance of winning the game after that choice" : "The review's expected points for that choice"));
           const list = el("ul", "whatif-figures-list");
           const item = (action: Action, v: number, tag: string) => {
             const li = el("li");
             const name = el("span", "whatif-figure-move");
             name.append(...actionLabel(action, diff.before));
             if (tag) name.append(el("span", "option-tag yours", tag));
-            li.append(name, el("span", "whatif-figure-value", `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`));
+            li.append(name, el("span", "whatif-figure-value", wins ? winShown(winOf(d, action)!) : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`));
             list.append(li);
           };
           item(diff.now, now, "this time");
           item(diff.was, then, "in the game");
           if (!figures.nowIsBest && !figures.wasIsBest) item(d.best, d.bestValue, "best");
-          box.append(list, el("p", "whatif-figures-note", figuresNote(figures, pointsFor(end, this.seat) - pointsFor(was, this.seat))));
+          box.append(list, el("p", "whatif-figures-note", figuresNote(figures, pointsFor(end, this.seat) - pointsFor(was, this.seat)) + (wins ? " (The gap is in points as the grades count them at this score.)" : "")));
+          const score = wins ? scoreOf(d) : null;
+          if (score) box.append(el("p", "whatif-figures-note", score));
           // What was played after it was in a hand the game never reached: the review has nothing on those.
           const after = this.ended.moves.filter((m) => m.before.log.length > diff.step && !lastCard(m.before, this.seat) && legalActions(m.before).length > 1).length;
           if (after > 0) box.append(el("p", "whatif-figures-note", `The figures are for that one choice. Your ${after === 1 ? "move" : `${after} moves`} after it ${after === 1 ? "was" : "were"} made in a hand the game never reached, so the review has nothing on ${after === 1 ? "it" : "them"}.`));

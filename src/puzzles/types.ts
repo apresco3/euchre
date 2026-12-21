@@ -34,8 +34,14 @@ export const LEVEL_NAMES: Record<Level, string> = { 1: "Easy", 2: "Medium", 3: "
 export interface PuzzleOption {
   /** The move, as `actionToken` writes it. */
   readonly a: string;
-  /** Expected hand points for South's team. */
+  /**
+   * What the option is worth to South's team: expected hand points, and in one of the player's own
+   * mistakes graded with the match score, those points on the score's scale (DecisionReview.values).
+   */
   readonly v: number;
+  /** With the match score: the plain expected hand points, and the chance of winning the game. */
+  readonly p?: number;
+  readonly w?: number;
   /** How the hand ends after it: shares in the order of the review's outcomes (OUTCOME_ORDER in puzzle.ts). */
   readonly o?: readonly number[];
 }
@@ -71,4 +77,27 @@ export interface PuzzleData {
    * of the pack's puzzles (they come from no match) and of mistakes stored before it was kept.
    */
   readonly score?: readonly [number, number];
+  /**
+   * The player's own mistake: the grading it was found with (GRADING in analysis/grading.ts). One
+   * kept before the match score counted has none and is dropped when the store is read (its game
+   * is looked through again). The pack's puzzles have no score and are on plain points.
+   */
+  readonly g?: number;
+  /** The player's own mistake, graded with the score: how the score bore on it (ScoreReading, in short). */
+  readonly m?: PuzzleScore;
+}
+
+/** A mistake's ScoreReading as it is stored. */
+export interface PuzzleScore {
+  /** What a point was worth at the score, and the rate the grade counted it at. */
+  readonly pt: number;
+  readonly r: number;
+  /** Win chance given up, and its standard error. */
+  readonly w: number;
+  readonly we: number;
+  /** The move worth the most plain points, and the plain points given up against it. */
+  readonly pb: string;
+  readonly pl: number;
+  /** "a" when the score changed which move is best, "s" when it changed the size of the loss. */
+  readonly k?: "a" | "s";
 }

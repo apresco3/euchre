@@ -11,9 +11,11 @@ import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, suitSpan } from "../ui/hud";
 import { playSound } from "../ui/sound";
 import { handSummary } from "../ui/summary";
+import { skipLine } from "../ui/skipText";
 import { botSeed } from "./botSeed";
 import { attachTableText, describeTable } from "../ui/tableText";
 import { saveMatch } from "./save";
+import { type Earlier, type SameCards, type SkipKind, handRestart, legalMatch, loadSameCards, restAsBefore, sameCards, saveSameCards, skipKind, startFrom, withSkip } from "./skip";
 
 /** Runs a match: deals, asks you or the bots for each move, and animates the table. */
 
@@ -52,7 +54,25 @@ export interface GameEvents {
   readonly onChange?: (match: MatchState) => void;
   /** Something to say under a hand's result, when there is anything (a block for the result panel), else null. */
   readonly resultNote?: (hand: HandState) => HTMLElement | null;
+  /**
+   * The same cards are about to be dealt again (see newMatch): the game they were last played in, when it
+   * was yours to repeat, and the hand to start from (the ones before it are taken as they went then).
+   */
+  readonly sameCards?: (ended: MatchState) => SameStart | undefined;
+  /** Whether hands may be skipped right now, where the match itself allows it (not while the game is shared live). */
+  readonly skipAllowed?: () => boolean;
 }
+
+/** How a game on cards played before starts. */
+export interface SameStart {
+  readonly earlier: Earlier | null;
+  readonly from?: number;
+}
+
+/** What the table shows of a skipped hand, at each animation speed: the whole of it lasts about this long. */
+const SKIP_SHOW_MS = 1300;
+/** How long the line about a skipped hand, with its "Play it instead", stays up. */
+const SKIP_LINE_MS = 6500;
 
 /** What to do after a match: a fresh deal, the same cards again, or nothing (`leave`: the page puts something else on the table itself). */
 export type MatchEndChoice = "new" | "rematch" | "leave";
@@ -107,6 +127,14 @@ export class GameController {
   private wake: (() => void) | null = null;
   /** The table is empty between games: a match is at hand but nothing of it has been dealt (see clearTable). */
   private idling = false;
+  /** Set in a game on cards played before ("Play these cards"): the earlier game, and the hands skipped in this one (skip.ts). */
+  private same: SameCards | null = null;
+  /** While the rest of a hand is being played for you: nothing of it is said, sounded or celebrated. */
+  private skipping = false;
+  /** The hand that just ended was skipped: it has no result panel and no moment. */
+  private quietEnd = false;
+  /** The skipped hand that "Play it instead" would go back to, while its line is up. */
+  private skipUndo: { readonly restart: MatchState; readonly hand: number; readonly same: SameCards } | null = null;
 
   constructor(
     private readonly table: Table3D,
@@ -148,15 +176,19 @@ export class GameController {
     this.save();
   }
 
-  /** Starts a new match, abandoning any in progress. Passing a match deals the same cards again. */
-  async newMatch(same?: MatchState): Promise<void> {
-    const gen = this.begin(
-      same
-        ? createMatch({ seed: same.seed, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer })
-        : createMatch({ seed: randomSeed() }),
-      this.settings.botLevel,
-    );
+  /**
+   * Starts a new match, abandoning any in progress. Passing a match deals the same cards again: `start`
+   * (asked of the page when not given) says which game they were last played in and where to begin.
+   */
+  async newMatch(same?: MatchState, start: SameStart | undefined = same && this.events.sameCards?.(same)): Promise<void> {
+    let match = same ? createMatch({ seed: same.seed, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer }) : createMatch({ seed: randomSeed() });
+    let cards = same ? sameCards(match, match.hand.dealer, start?.earlier ?? null) : null;
+    // From a later hand: the ones before it as they went last time.
+    const later = start?.earlier && (start.from ?? 1) > 1 ? startFrom(start.earlier, start.from!) : null;
+    if (later) ({ match, same: cards } = later);
+    const gen = this.begin(match, this.settings.botLevel, null, cards);
     this.save();
+    if (!this.settings.autoplay) saveSameCards(cards);
     await this.run(gen, true);
   }
 
@@ -173,7 +205,8 @@ export class GameController {
   async resume(saved: MatchState, level: BotLevel, set: SetPlay | null = null): Promise<void> {
     // Saved between hands: the result was already seen, so go straight to the next deal.
     const match = saved.hand.phase === "done" && saved.winner === null ? nextHand(saved) : saved;
-    const gen = this.begin(match, level, set);
+    // A game on cards played before knows the earlier game again after a reload (kept beside it: skip.ts).
+    const gen = this.begin(match, level, set, set ? null : loadSameCards(match));
     const hand = match.hand;
     const fresh = hand.log.length === 0;
     if (!fresh) {
@@ -190,8 +223,12 @@ export class GameController {
   }
 
   /** Clears the table's state for a match that is about to be played. */
-  private begin(match: MatchState, level: BotLevel, set: SetPlay | null = null): number {
+  private begin(match: MatchState, level: BotLevel, set: SetPlay | null = null, same: SameCards | null = null): number {
     const gen = ++this.generation;
+    this.same = same;
+    this.skipping = false;
+    this.quietEnd = false;
+    this.dropSkipUndo();
     this.idling = false;
     this.plays++;
     this.playing = true;
@@ -229,6 +266,136 @@ export class GameController {
       if (--this.holds > 0) return;
       for (const resume of this.waiting.splice(0)) resume();
     };
+  }
+
+  /** The game these cards were last played in, in a game on cards played before that was yours. */
+  get earlier(): Earlier | null {
+    return this.same?.earlier ?? null;
+  }
+
+  /**
+   * How the rest of the hand on the table would be played for you: as you played it last time ("same"),
+   * or by an Expert bot in your seat ("bot"). Null when hands can't be skipped: any game not started with
+   * "Play these cards", Today's deal, a game shared live, and between hands.
+   */
+  get skipOffer(): SkipKind | null {
+    if (!this.same || !this.playing || this.set || this.settings.autoplay || this.idling || this.skipping) return null;
+    if (this.events.skipAllowed?.() === false) return null;
+    return skipKind(this.same, this.match, this.matchLevel);
+  }
+
+  /** Whether another hand to start from can be picked: nothing of this game has been played by you yet. */
+  get jumpOffer(): boolean {
+    const same = this.same;
+    if (!same?.earlier || this.skipOffer === null) return false;
+    if (this.match.hand.log.some((e) => e.seat === HUMAN)) return false;
+    return this.match.history.every((_, i) => same.skipped.some((s) => s.hand === i + 1 && s.from === 0));
+  }
+
+  /**
+   * Plays the rest of the hand for you (the quiet button beside your hand, or F), wherever the hand
+   * stands: see skip.ts for which way. The cards go by in a second or two with no sounds and no
+   * moments, a line says how it came out, and the next hand is dealt with no result panel between.
+   * Returns whether a hand was skipped.
+   */
+  async skipHand(): Promise<boolean> {
+    const kind = this.skipOffer;
+    if (!kind || this.hud.modalOpen || this.holds > 0) return false;
+    const same = this.same!;
+    // The loop under way stops wherever it is waiting: for you, for a bot, for a card to land.
+    const gen = ++this.generation;
+    this.skipping = true;
+    this.dropUndo();
+    this.dropSkipUndo();
+    this.wake = null;
+    this.picking = null;
+    this.clearQueue();
+    this.hud.cancelBid();
+    this.hud.setNote("");
+    this.hud.hideLastTrick();
+    this.hud.hideSkipLine();
+    this.hud.clearBids();
+    this.table.setGlow([]);
+    this.table.setInteractive(new Set(), null);
+    endCelebration();
+    const number = this.match.handNumber;
+    // Where your own moves in the hand end: nowhere, when you hadn't made one.
+    const from = this.match.hand.log.some((e) => e.seat === HUMAN) ? this.match.hand.log.length : 0;
+    const restart = handRestart(this.match, this.match.scores);
+    // Instant, or reduced motion: the hand is not shown going by, only how it ended.
+    const still = this.table.speed < TAKE_BACK_MIN_SPEED || reducedMotion();
+    const show = async (ms: number) => {
+      if (still) return;
+      this.refreshHud();
+      await this.table.sync(this.layout(this.match.hand), { duration: ms });
+    };
+    this.refreshHud();
+    const rest = restAsBefore(same, this.match, this.matchLevel);
+    if (rest) {
+      // About the same second or so at every speed that shows it (the table stretches its moves by the speed; Slow not by all of it).
+      const each = (SKIP_SHOW_MS * Math.min(1, 1.25 / this.table.speed)) / Math.max(rest.length, 10);
+      for (const action of rest) {
+        const legal = legalMatch(this.match.hand, action);
+        if (!legal) break;
+        this.match = applyMatchAction(this.match, legal);
+        await show(each);
+        if (!this.alive(gen)) return false;
+      }
+    }
+    // The bots at their own level, an Expert in your seat: each with the seed that move has (botSeed.ts).
+    if (this.match.hand.phase !== "done") this.hud.setNote(FINISHING_NOTE);
+    while (this.match.hand.phase !== "done") {
+      const hand = this.match.hand;
+      const level = hand.turn === HUMAN ? BOT_LEVELS.expert : BOT_LEVELS[this.matchLevel];
+      const seed = botSeed(this.match.seed, this.match.handNumber, hand.log.length);
+      const { action } = await this.bot.choose(observe(hand, hand.turn), { ...level, seed });
+      if (!this.alive(gen)) return false;
+      this.match = applyMatchAction(this.match, action);
+      await show(70);
+      if (!this.alive(gen)) return false;
+    }
+    this.hud.clearNote(FINISHING_NOTE);
+    this.skipping = false;
+    this.same = withSkip(same, { hand: number, from, how: kind });
+    this.save();
+    if (!this.settings.autoplay) saveSameCards(this.same);
+    this.notify(this.events.onChange);
+    // The table in words is told the hand's end, not the moves on the way: the line below says it.
+    describeTable(null);
+    this.refreshHud();
+    await this.table.sync(this.layout(this.match.hand), still ? { instant: true } : { duration: 200 });
+    if (!this.alive(gen)) return false;
+    const over = this.match.winner !== null;
+    this.skipUndo = over ? null : { restart, hand: number, same };
+    this.hud.showSkipLine(skipLine(number, this.match.hand, this.match.scores, kind), over ? null : () => void this.playInstead(), SKIP_LINE_MS);
+    // The cards as they ended, for a moment, before they are gathered for the next deal.
+    await sleep(still ? 300 : 650 * Math.min(1, this.table.speed));
+    if (!this.alive(gen)) return false;
+    this.quietEnd = true;
+    void this.run(gen, false);
+    return true;
+  }
+
+  /**
+   * Takes a skipped hand back to its deal, to be played after all: offered on the line about it for a
+   * few seconds, until you have made a move in the next hand.
+   */
+  playInstead(): boolean {
+    const undo = this.skipUndo;
+    if (!undo || this.hud.modalOpen || this.set) return false;
+    this.skipUndo = null;
+    const gen = this.begin(undo.restart, this.matchLevel, null, undo.same);
+    this.save();
+    if (!this.settings.autoplay) saveSameCards(undo.same);
+    void this.run(gen, true);
+    return true;
+  }
+
+  /** The skipped hand stands from here on. */
+  private dropSkipUndo(): void {
+    if (!this.skipUndo) return;
+    this.skipUndo = null;
+    this.hud.endSkipUndo();
   }
 
   /** Shows or hides the last finished trick of this hand. */
@@ -370,6 +537,10 @@ export class GameController {
     this.playing = false;
     // A set that gave the table up for a moment (a menu's puzzle, say) is still the one to be saved as a set.
     if (match !== this.match) this.set = null;
+    if (match !== this.match) this.same = null;
+    this.dropSkipUndo();
+    this.skipping = false;
+    this.quietEnd = false;
     endCelebration();
     this.match = match;
     this.picking = null;
@@ -393,7 +564,11 @@ export class GameController {
     this.generation++;
     this.playing = false;
     this.set = null;
+    this.same = null;
     this.dropUndo();
+    this.dropSkipUndo();
+    this.skipping = false;
+    this.quietEnd = false;
     this.match = createMatch({ seed: randomSeed() });
     this.matchLevel = this.settings.botLevel;
     this.picking = null;
@@ -439,8 +614,11 @@ export class GameController {
       this.refreshHud();
 
       if (hand.phase === "done") {
+        // A skipped hand has had its line: no result panel, and nothing is celebrated.
+        const quiet = this.quietEnd;
+        this.quietEnd = false;
         this.notify(this.events.onHandFinished);
-        await this.finishHand(gen);
+        if (!quiet) await this.finishHand(gen);
         if (!this.alive(gen)) return;
         if (this.set && this.match.handNumber >= this.set.hands) {
           this.hud.lastTrickButton.hidden = true;
@@ -450,7 +628,7 @@ export class GameController {
         }
         if (this.match.winner !== null) {
           this.hud.lastTrickButton.hidden = true;
-          if (!this.settings.autoplay) celebrate("match", { table: this.table, won: this.match.winner === teamOf(HUMAN) });
+          if (!this.settings.autoplay && !quiet) celebrate("match", { table: this.table, won: this.match.winner === teamOf(HUMAN) });
           const play = this.plays;
           const ended = this.match;
           const choice = await this.onMatchOver(ended);
@@ -476,6 +654,7 @@ export class GameController {
       // Your card was taken back while the next seat was thinking: the turn is yours again.
       if (action === null) continue;
       this.dropUndo();
+      if (yours) this.dropSkipUndo();
       this.botStreak = yours ? 0 : this.botStreak + 1;
       if (yours && this.offersTakeBack(hand, action)) {
         this.undo = { before: this.match, key: cardKey((action as Extract<Action, { type: "play" }>).card), at: performance.now() };
@@ -493,7 +672,8 @@ export class GameController {
     const hand = this.match.hand;
     this.hud.setScores(counted.scores);
     this.hud.setDealer(hand.dealer);
-    this.hud.setTurn(hand.phase === "done" ? null : hand.turn, this.turnTag(hand));
+    // While a hand is being skipped nobody is waited for.
+    this.hud.setTurn(hand.phase === "done" || this.skipping ? null : hand.turn, this.turnTag(hand));
     this.hud.setTrump(hand.trump, hand.maker, hand.alone);
     this.hud.setSittingOut(hand.phase === "bid1" || hand.phase === "bid2" ? null : hand.sittingOut);
     // Once the upcard is turned face down, a chip keeps saying what it was.
@@ -517,9 +697,11 @@ export class GameController {
       this.hud.setDealer(null);
       this.hud.setTurn(null);
     }
-    // Nothing is in words either while nothing has been dealt.
+    const skip = this.skipOffer;
+    this.hud.setSkip(skip === null ? null : skip === "same" ? "Same as last time" : "Finish this hand for me", this.jumpOffer, skip === "same" ? "As last time" : "Finish for me");
+    // Nothing is in words either while nothing has been dealt; a hand being skipped is said once, at its end.
     if (this.idling) describeTable(null);
-    else describeTable(hand, HUMAN, { scores: counted.scores, counted: counted.tricks.length });
+    else if (!this.skipping) describeTable(hand, HUMAN, { scores: counted.scores, counted: counted.tricks.length });
   }
 
   /** The words beside your name when it is your move. They say what is expected, never what to do. */
@@ -746,6 +928,8 @@ export class GameController {
   }
 }
 
+const FINISHING_NOTE = "Finishing the hand…";
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TAKE_BACK_NOTE = "Tap the card again to take it back";
 const TAKE_BACK_HINT_KEY = "euchre.takeBackHint";
 const TAKE_BACK_HINTS = 3;

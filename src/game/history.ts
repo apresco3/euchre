@@ -4,6 +4,7 @@ import type { MatchState } from "../engine/match";
 import { encodeMatch } from "../engine/record";
 import { matchHands } from "../engine/timeline";
 import { isBotLevel } from "./save";
+import { GRADING } from "../analysis/grading";
 
 /**
  * The games you have finished, newest first, kept in localStorage for the Stats screen.
@@ -44,6 +45,13 @@ export interface HistoryEntry {
   readonly won: boolean;
   /** Your review accuracy (0-100), once the game has been reviewed. */
   readonly accuracy?: number;
+  /**
+   * The grading that accuracy was made with (GRADING in analysis/grading.ts); none on a figure kept
+   * before the match score counted. Both are on the same 0 to 100 scale, set so that the same kind
+   * of player lands in the same place, so Stats shows them side by side; a game reviewed again
+   * takes the new figure.
+   */
+  readonly grading?: number;
   readonly tally: Tally;
 }
 
@@ -132,6 +140,7 @@ export function parseHistory(text: string | null): HistoryEntry[] {
         scores: [raw.scores[0], raw.scores[1]],
         won: raw.won,
         ...(accuracy === undefined ? {} : { accuracy }),
+        ...(accuracy !== undefined && count(raw.grading) && raw.grading > 0 ? { grading: raw.grading } : {}),
         tally: Object.fromEntries(TALLY_KEYS.map((k) => [k, t[k]])) as unknown as Tally,
       });
     }
@@ -178,8 +187,8 @@ export function recordReviewAccuracy(match: MatchState, accuracy: number): void 
     const code = encodeMatch(match);
     const entries = loadHistory();
     const rounded = Math.round(accuracy * 10) / 10;
-    if (!Number.isFinite(rounded) || !entries.some((e) => e.code === code && e.accuracy !== rounded)) return;
-    storeHistory(entries.map((e) => (e.code === code ? { ...e, accuracy: Math.max(0, Math.min(100, rounded)) } : e)));
+    if (!Number.isFinite(rounded) || !entries.some((e) => e.code === code && (e.accuracy !== rounded || e.grading !== GRADING))) return;
+    storeHistory(entries.map((e) => (e.code === code ? { ...e, accuracy: Math.max(0, Math.min(100, rounded)), grading: GRADING } : e)));
   } catch {
     // Nothing to do.
   }

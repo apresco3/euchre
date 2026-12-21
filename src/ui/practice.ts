@@ -17,7 +17,7 @@ import { type Hud, choosePanel, el } from "./hud";
 import { RushView, shareText } from "./rush";
 import { signed as points, verdict, versus } from "../today/deal";
 import { todayStatus } from "../today/index";
-import { GRADE_COLORS, actionLabel, againIcon, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
+import { GRADE_COLORS, actionLabel, againIcon, byScore, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, scoreOf as scoreSentence, signed, situation, winGap, winLost, winOf, winShown } from "./review";
 import { SpotTable, missOf, verdictOf } from "./spot";
 
 /**
@@ -381,7 +381,13 @@ export class PracticeView {
     const right = v !== null && (v.grade === "best" || v.grade === "great");
     const solved = c.state === "shown" || (c.state === "answered" && right);
     const other = mine ? "your move in the game" : "the usual move";
-    const lead = `${d.loss.toFixed(2)} more than ${other}, `;
+    // One of the player's own mistakes that the score decided: win chances, as its review gave them. Else expected points.
+    const scored = byScore(d);
+    const lead = `${scored ? winLost(d) : d.loss.toFixed(2)} more than ${other}, `;
+    const worth = (action: Action, value: number) => {
+      const win = scored ? winOf(d, action) : null;
+      return win === null ? `worth about ${signed(value)} expected points` : `${winShown(win)} to win the game from here`;
+    };
 
     if (c.state === "asking") {
       if (this.wentRound === "say") body.append(el("p", "retry-tally", "Every puzzle here is solved at the first move. They come round again, the least practised first."));
@@ -402,22 +408,26 @@ export class PracticeView {
         const label = el("span", "", "The answer: ");
         label.append(strong(d.best));
         head.append(gradeBadge("best"), label);
-        text.append(`Worth about ${signed(d.bestValue)} expected points, ${lead}`, strong(d.chosen), ".");
+        text.append(`${worth(d.best, d.bestValue).replace(/^w/, "W")}, ${lead}`, strong(d.chosen), ".");
       } else if (v!.grade === null || v!.gap === null) {
         head.append(el("span", "", "Not rated"));
         text.append(strong(c.picked!), " isn't among the options scored for this puzzle.");
       } else if (right) {
         head.append(gradeBadge("best"), el("span", "", c.result ? "Correct!" : v!.isBest ? "That's it." : "As good as the best."));
-        text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points, ${lead}`, strong(d.chosen), ".");
+        text.append(strong(c.picked!), ` is ${worth(c.picked!, v!.value!)}, ${lead}`, strong(d.chosen), ".");
       } else {
         // No grade here: a puzzle answer is right or it is short of the best, and "Blunder" on a sound
         // bid that had a stronger version reads as "that bid was wrong".
         head.append(el("span", "", miss!.head));
-        text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points; the best move is worth ${v!.gap.toFixed(2)} more.`);
+        const bestWin = scored ? winOf(d, d.best) : null;
+        const pickedWin = scored ? winOf(d, c.picked!) : null;
+        if (bestWin !== null && pickedWin !== null) text.append(strong(c.picked!), ` is ${winShown(pickedWin)} to win the game from here; the best move wins ${winGap(bestWin, pickedWin)} more.`);
+        else text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points; the best move is worth ${v!.gap.toFixed(2)} more.`);
         if (v!.same) text.append(mine ? " It is the move you made in the game." : " That is the move this puzzle is built around: the usual one, but not the best here.");
       }
       box.append(head, text);
-      const why = solved ? insightOf(d, d.chosen) : c.picked ? (hintFor(d, c.picked) ?? nudge(p.cat, d, c.picked)) : null;
+      // Once solved, what the score did is said first; before that it would give the answer away.
+      const why = solved ? (scoreSentence(d) ?? insightOf(d, d.chosen)) : c.picked ? ((scored ? null : hintFor(d, c.picked)) ?? nudge(p.cat, d, c.picked)) : null;
       if (why) box.append(el("p", "retry-why", why));
       // The first answer is the one that counts: say what it did to the rating.
       if (c.result !== null && c.counted) {
@@ -442,8 +452,11 @@ export class PracticeView {
       if (daily && c.result !== null && this.boardShown) body.append(this.board);
       else if (daily && c.result !== null && this.boardHint) body.append(el("p", "practice-counted practice-board-hint", "Sign in under Online to see today's board."));
       if (solved) {
-        const title = ["Expected points for your team this hand, judged on what you could see"];
-        body.append(optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true }));
+        const title = [scored ? "Your team's chance of winning the game, and its expected points this hand, judged on what you could see" : "Expected points for your team this hand, judged on what you could see"];
+        const options = optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true });
+        // Which way the puzzle was judged: a spot from a game at the score it was played at, one of the pack's on the hand's points alone.
+        options.append(el("p", "options-note", d.match ? `Judged at the score it was played at, ${d.match.score[0]}–${d.match.score[1]}, as the review of that game judged it.` : mine ? "Judged on the points of the hand alone." : "A puzzle from the pack has no match score: the best move is the one worth the most points in the hand."));
+        body.append(options);
         const facts = factsOf(d, HUMAN);
         if (facts.length > 0) {
           const ul = el("ul", "detail-reasons");

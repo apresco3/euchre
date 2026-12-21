@@ -266,25 +266,31 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   opacity: 0.55;
 }
 
-/* The seat number from the dealer ("S1"): a quiet fact beside the name, drawn close to it. */
+/* The seat number from the dealer ("S1"): a quiet badge beside the name, centered in the tag like the dealer's D. */
 .seat-place {
   display: none;
-  margin-left: -1px;
-  /* Centered like the chips, a smaller word rides high: this sets it back on the name's baseline,
-     by less where the name is small and the number, held at a readable size, is nearly as big. */
-  translate: 0 calc((1em - max(0.78em, 10px)) * 0.36);
-  color: var(--muted);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.seat-place-tag {
-  font-size: max(0.78em, 10px);
 }
 
 .seat.placed:not(.no-place) .seat-place {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+}
+
+.seat-place-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid rgba(244, 239, 227, 0.22);
+  border-radius: 999px;
+  background: rgba(244, 239, 227, 0.09);
+  color: rgba(244, 239, 227, 0.82);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .seat-place-said {
@@ -2818,4 +2824,296 @@ button.recap-trick.selected {
   .replay-controls .replay-close {
     margin-left: auto;
   }
+}
+
+/* Labels on cards marked out in a review, a retry or a puzzle (table/markers.ts): they sit over the canvas, on the cards' top edges. */
+.card-marks {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.card-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 3px;
+  border-radius: 7px 7px 2px 2px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  will-change: transform;
+}
+
+.card-mark-sign {
+  font-weight: 900;
+}
+
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8), (max-height: 520px) {
+  .card-mark {
+    padding: 1px 6px 2px;
+    font-size: 11px;
+  }
+}
+
+/*
+ * Skipping hands in a game on cards played before (game/skip.ts): a quiet button at the edge of the
+ * table beside your hand, and the line a skipped hand leaves.
+ */
+.skip-bar {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.skip-btn {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(18, 22, 20, 0.72);
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s, background 0.15s;
+}
+
+.skip-short,
+.skip-bar.short .skip-full,
+.skip-bar.no-jump .jump-btn {
+  display: none;
+}
+
+.skip-bar.short .skip-short {
+  display: inline;
+}
+
+.skip-btn:hover {
+  color: var(--ink);
+  background: rgba(40, 46, 42, 0.9);
+}
+
+.skip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skip-line {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - var(--hand-edge, 78%) + 14px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 10px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: rgba(18, 22, 20, 0.92);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.35;
+  max-width: calc(100vw - 24px);
+  width: max-content;
+  box-sizing: border-box;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.skip-line.flash {
+  animation: skip-line-in 0.25s ease-out;
+}
+
+@keyframes skip-line-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Your name over your hand (a phone held upright): the button goes on the name's line, at the other edge; the line goes above the name. */
+.hud.name-above .skip-bar {
+  bottom: auto;
+  top: var(--hand-top, 80%);
+  right: 10px;
+  transform: translateY(-50%);
+  flex-direction: row-reverse;
+  align-items: center;
+}
+
+.hud.name-above .skip-line {
+  bottom: calc(100% - var(--hand-top, 80%) + 24px);
+}
+
+.skip-bar[inert],
+.skip-line[inert] {
+  visibility: hidden;
+}
+
+body.reviewing .skip-bar,
+body.replaying .skip-bar,
+body.reviewing .skip-line,
+body.replaying .skip-line {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skip-line.flash {
+    animation: none;
+  }
+}
+
+/* The hands of the earlier game, to pick the one to start from. */
+.hand-picks {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto auto;
+  gap: 4px 0;
+  margin: 4px 0 2px;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  text-align: left;
+}
+
+.hand-pick {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  column-gap: 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+button.hand-pick {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+button.hand-pick:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+button.hand-pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.hand-pick-head {
+  padding-top: 0;
+  padding-bottom: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hand-pick-number {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hand-pick-score {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hand-pick-how {
+  display: contents;
+}
+
+.hand-pick-call,
+.hand-pick-result {
+  white-space: nowrap;
+}
+
+.hand-pick-result,
+.hand-pick-score {
+  color: var(--muted);
+}
+
+.hand-picker-note {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.4;
+  margin: 0 0 12px;
+  text-wrap: pretty;
+}
+
+.result.hand-picker {
+  width: min(520px, 90vw);
+}
+
+.hand-pick-grade {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.hand-pick-grade.grade-inaccuracy {
+  color: #e3bd3d;
+}
+
+.hand-pick-grade.grade-mistake {
+  color: #e8893a;
+}
+
+.hand-pick-grade.grade-blunder {
+  color: #dc4148;
+}
+
+/* A phone: each hand is two lines, its number and the score at the time, then who called and how it came out. */
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
+  .hand-picks {
+    grid-template-columns: auto 1fr auto;
+  }
+  .hand-pick {
+    column-gap: 10px;
+    row-gap: 2px;
+    padding: 9px 12px;
+  }
+  .hand-pick-head {
+    display: none;
+  }
+  .hand-pick-how {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 13px;
+  }
+}
+
+/* Under the result of a game with skipped hands: why it isn't counted. */
+.skipped-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 2px 0 10px;
+  text-wrap: pretty;
 }

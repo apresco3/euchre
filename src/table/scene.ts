@@ -4,6 +4,9 @@ import type { Seat } from "../engine/hand";
 import { drawCardBack, drawCardFace } from "./cardArt";
 import { type FxCard, TableFx } from "./effects";
 import { CARD_H, CARD_W, type HandFrame, type Placement, revealedHands, seatDir } from "./layout";
+import { type CardMarker, type LabelPlace, labelFor, placeLabels, ringMesh } from "./markers";
+
+export type { CardMarker };
 
 /** The 3D table: renders the felt and cards, animates moves, and reports card clicks. */
 
@@ -42,6 +45,9 @@ class CardObject {
   /** Where a celebration has moved the card from its place, and how much it has swelled (see effects.ts). */
   readonly fxOffset = new THREE.Vector3();
   fxScale = 0;
+  /** The outline and the label of a card marked out in a review (see markers.ts); null on every other card. */
+  ring: THREE.Mesh | null = null;
+  label: HTMLElement | null = null;
   readonly card: Card;
 
   constructor(card: Card, geometry: THREE.PlaneGeometry, backMat: THREE.Material, anisotropy: number) {
@@ -517,19 +523,78 @@ export class Table3D {
     return at.multiplyScalar(1 / cards.length);
   }
 
+  /** The labels of the marked cards, over the canvas. */
+  private marks: HTMLElement | null = null;
+
   /**
-   * Review markers: tints the given cards with a glow color and lifts them;
-   * every other card goes back to normal.
+   * Review markers: the given cards get an outline in their mark's colour, a
+   * label on their top edge and a lift, their faces left in their own
+   * colours (see markers.ts). `dim` cards (the rest of the hand the marked
+   * ones are in) are drawn a little darker while there are marks. Every
+   * other card goes back to normal; an empty map clears everything.
    */
-  setHighlights(highlights: ReadonlyMap<string, number>): void {
+  setMarkers(markers: ReadonlyMap<string, CardMarker>, dim: readonly string[] = []): void {
+    if (!this.marks) {
+      this.marks = document.createElement("div");
+      this.marks.className = "card-marks";
+      this.canvas.insertAdjacentElement("afterend", this.marks);
+    }
+    const dimmed = markers.size > 0 ? new Set(dim) : new Set<string>();
     for (const [key, obj] of this.cards) {
-      const color = highlights.get(key);
-      obj.frontMat.color.setHex(0xffffff);
-      obj.frontMat.emissive.setHex(color ?? 0x000000);
-      obj.frontMat.emissiveIntensity = color === undefined ? 0 : 0.45;
-      obj.liftTarget = color === undefined ? 0 : 0.2;
+      const marker = markers.get(key);
+      if (obj.ring) {
+        obj.group.remove(obj.ring);
+        (obj.ring.material as THREE.Material).dispose();
+        obj.ring = null;
+      }
+      obj.label?.remove();
+      obj.label = null;
+      obj.frontMat.color.setHex(marker === undefined && dimmed.has(key) ? 0xb4b4b4 : 0xffffff);
+      obj.frontMat.emissive.setHex(0x000000);
+      obj.frontMat.emissiveIntensity = 0;
+      obj.liftTarget = marker === undefined ? 0 : marker.thin ? 0.12 : 0.3;
+      if (!marker) continue;
+      obj.ring = ringMesh(marker);
+      obj.group.add(obj.ring);
+      if (marker.label) {
+        obj.label = labelFor(marker);
+        this.marks.append(obj.label);
+      }
     }
     this.invalidate();
+  }
+
+  /** The marks as plain colours, for callers that have nothing to say about a card but its colour. */
+  setHighlights(highlights: ReadonlyMap<string, number>): void {
+    this.setMarkers(new Map([...highlights].map(([key, color]) => [key, { color }])));
+  }
+
+  private readonly edge = new THREE.Vector3();
+  private readonly side = new THREE.Vector3();
+
+  /** Sets every label on its card's top edge as the card is drawn now. */
+  private placeMarks(): void {
+    if (!this.marks || this.marks.childElementCount === 0) return;
+    const places: LabelPlace[] = [];
+    for (const obj of this.cards.values()) {
+      if (!obj.label) continue;
+      obj.label.hidden = !obj.group.visible;
+      if (!obj.group.visible) continue;
+      const half = (CARD_H / 2) * obj.group.scale.y;
+      const top = this.project(this.edge.set(0, half, 0).applyQuaternion(obj.group.quaternion).add(obj.group.position));
+      const left = this.project(this.side.set(-(CARD_W / 2) * obj.group.scale.x, half, 0).applyQuaternion(obj.group.quaternion).add(obj.group.position));
+      // The highest point of a card leaning in the fan is a corner, not the middle of its edge: the label clears that.
+      const right = { x: 2 * top.x - left.x, y: 2 * top.y - left.y };
+      places.push({ label: obj.label, x: top.x, y: Math.min(top.y, left.y, right.y), width: Math.abs(right.x - left.x) });
+    }
+    // The labels' layer lies exactly over the canvas, wherever a panel has left it.
+    const box = this.canvas.getBoundingClientRect();
+    Object.assign(this.marks.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    const tags = [...document.querySelectorAll<HTMLElement>(".seat-name")].flatMap((name) => {
+      const r = name.parentElement!.getBoundingClientRect();
+      return r.width > 0 ? [{ left: r.left - box.left, top: r.top - box.top, w: r.width, h: r.height }] : [];
+    });
+    placeLabels(places, { width: box.width, height: box.height }, tags);
   }
 
   /** Calls out cards (the trick's winner) with a warm glow and a slight swell; an empty list clears it. */
@@ -689,6 +754,7 @@ export class Table3D {
     }
     this.renderer.render(this.scene, this.camera);
     this.draws++;
+    this.placeMarks();
     if (moving) this.invalidate();
   }
 }
