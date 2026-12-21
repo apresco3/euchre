@@ -6,7 +6,7 @@ import { HABITS_KEY, type HabitsState, emptyHabits, loadHabits, mergeHabits, par
 import { mergeProgressStates } from "../progress/merge";
 import { PROGRESS_KEY, type ProgressState, type SyncedProgress, loadProgressState, parseProgressState, saveProgressState, syncedPart } from "../progress/store";
 import { type TodayLog, loadToday, mergeToday, parseToday, storeToday, todayStored } from "../today/store";
-import { type Settings, loadSettings, saveSettings } from "../ui/settings";
+import { type Settings, defaultSettings, loadSettings, saveSettings } from "../ui/settings";
 import type { Account } from "./auth";
 import { supabase } from "./client";
 import { mergeHistory, mergePractice, mergeSettings } from "./merge";
@@ -208,7 +208,7 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
   if (!same(habits, localHabits)) saveHabits(habits);
 
   const localSettings = loadSettings();
-  const merged = mergeSettings(localSettings, remoteSettings, base?.settings ?? null);
+  const merged = mergeSettings(localSettings, remoteSettings, base?.settings ?? null, defaultSettings());
   const settingsChanged = !same(merged, localSettings);
   if (settingsChanged) saveSettings(merged);
   // Read back through the usual checks, so an odd value from the account can't stick.

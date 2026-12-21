@@ -123,6 +123,13 @@ describe("merging settings", () => {
     expect(mergeSettings(local, remote, base)).toEqual({ ...base, sound: true, fourColor: true, speed: "fast" });
   });
 
+  it("keeps a new setting chosen on this device, and takes one chosen on another", () => {
+    const { seatNumbers: _, ...older } = base;
+    const usual = { seatNumbers: true };
+    expect(mergeSettings({ ...base, seatNumbers: false }, { ...base, seatNumbers: true }, older, usual).seatNumbers).toBe(false);
+    expect(mergeSettings({ ...base, seatNumbers: true }, { ...base, seatNumbers: false }, older, usual).seatNumbers).toBe(false);
+  });
+
   it("takes the account's settings on a device that has never synced, and ignores junk", () => {
     expect(mergeSettings(base, { ...base, speed: "slow" }, null).speed).toBe("slow");
     expect(mergeSettings(base, { speed: 3 as unknown as Settings["speed"] }, null)).toEqual(base);
