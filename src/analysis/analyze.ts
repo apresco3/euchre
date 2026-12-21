@@ -10,6 +10,7 @@ import { heuristicAction } from "../ai/heuristic";
 import { type Card, type Suit, cardEquals, cardStrength, createDeck, effectiveSuit } from "../engine/cards";
 import type { PlayerView } from "../engine/view";
 import { reasonsFor } from "./reasons";
+import { DEAL_PLAYOUTS, type DealValue } from "./luck";
 
 /**
  * Post-game review. Replays every hand and, for each decision a player made,
@@ -113,6 +114,8 @@ export interface HandReview {
   readonly others?: readonly DecisionReview[];
   /** Expected points the reviewed player gave up in this hand. */
   readonly pointsLost?: number;
+  /** What the deal was worth before the first bid (see luck.ts), once it has been played out. */
+  readonly deal?: DealValue;
 }
 
 /** How one seat played over the match. */
@@ -236,6 +239,12 @@ export interface AnalysisOptions {
   readonly human?: Seat | null;
   /** Review the other three seats too (for their accuracy), not just the player's. */
   readonly allSeats?: boolean;
+  /**
+   * With `allSeats`, in the worker pool (MatchAnalysis): also play each deal
+   * out this many times to say what it was worth before the first bid
+   * (HandReview.deal; see luck.ts). Left out or 0, deals are not valued.
+   */
+  readonly dealPlayouts?: number;
   /** Settings for the other seats' decisions, which only feed a summary. */
   readonly others?: Partial<Omit<AnalysisOptions, "allSeats" | "others">>;
 }
@@ -253,6 +262,7 @@ export const DEFAULT_ANALYSIS: AnalysisOptions = {
   bidSamples: 16,
   exactTricks: 2,
   allSeats: true,
+  dealPlayouts: DEAL_PLAYOUTS,
   others: { samples: 24, maxSamples: 48, maxBidSamples: 72 },
 };
 
