@@ -1,11 +1,12 @@
 import { BotClient } from "../ai/client";
+import { BOT_LEVELS, type BotLevel } from "../ai/search";
 import { cardKey, effectiveSuit } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, ledSuit, legalActions, teamOf } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { mixSeed } from "../engine/rng";
 import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
-import { type Placement, dealOrder, deckPlacement, layoutTable } from "../table/layout";
+import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, suitSpan } from "../ui/hud";
 import { playSound } from "../ui/sound";
@@ -19,8 +20,8 @@ export const HUMAN: Seat = 0;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface GameSettings {
-  /** Sampled deals per bot decision. */
-  readonly botSamples: number;
+  /** How strong the bots are in the next match dealt; a match under way keeps the level it started with. */
+  botLevel: BotLevel;
   /** Development aid: a bot plays your seat and result panels are skipped. */
   readonly autoplay?: boolean;
   /** Leave each finished trick in the middle until the player taps. */
@@ -42,11 +43,16 @@ export type MatchEndChoice = "new" | "rematch";
 
 export class GameController {
   private match: MatchState;
+  /** The bots' strength for the match on the table. */
+  private matchLevel: BotLevel;
   private readonly bot = new BotClient();
   /** Set while a new match is requested mid-game, to abandon the current loop. */
   private generation = 0;
+  /** Open menu sheets holding the game (see pause), and the game loops waiting on them. */
+  private holds = 0;
+  private waiting: (() => void)[] = [];
   /** While you are choosing a card: which ones are allowed, and why the others aren't. */
-  private picking: { legal: ReadonlySet<string>; refusal: (string | Node)[]; note: string } | null = null;
+  private picking: { legal: ReadonlySet<string>; refusal: (string | Node)[]; note: string; choose: (key: string) => void } | null = null;
 
   constructor(
     private readonly table: Table3D,
@@ -57,6 +63,12 @@ export class GameController {
     private readonly events: GameEvents = {},
   ) {
     this.match = createMatch({ seed: randomSeed() });
+    this.matchLevel = settings.botLevel;
+  }
+
+  /** The bots' strength in the current match. */
+  get level(): BotLevel {
+    return this.matchLevel;
   }
 
   get current(): MatchState {
@@ -68,22 +80,30 @@ export class GameController {
     return this.match.winner === null && (this.match.history.length > 0 || this.match.hand.log.length > 0);
   }
 
+  /** A match nobody has moved in yet takes on a change to the difficulty setting; one under way keeps its level. */
+  adoptLevel(): void {
+    if (this.inProgress || this.match.winner !== null || this.matchLevel === this.settings.botLevel) return;
+    this.matchLevel = this.settings.botLevel;
+    this.save();
+  }
+
   /** Starts a new match, abandoning any in progress. Passing a match deals the same cards again. */
   async newMatch(same?: MatchState): Promise<void> {
     const gen = this.begin(
       same
         ? createMatch({ seed: same.seed, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer })
         : createMatch({ seed: randomSeed() }),
+      this.settings.botLevel,
     );
     this.save();
     await this.run(gen, true);
   }
 
   /** Picks a saved, unfinished match back up where it stopped. */
-  async resume(saved: MatchState): Promise<void> {
+  async resume(saved: MatchState, level: BotLevel): Promise<void> {
     // Saved between hands: the result was already seen, so go straight to the next deal.
     const match = saved.hand.phase === "done" && saved.winner === null ? nextHand(saved) : saved;
-    const gen = this.begin(match);
+    const gen = this.begin(match, level);
     const hand = match.hand;
     const fresh = hand.log.length === 0;
     if (!fresh) {
@@ -100,7 +120,7 @@ export class GameController {
   }
 
   /** Clears the table's state for a match that is about to be played. */
-  private begin(match: MatchState): number {
+  private begin(match: MatchState, level: BotLevel): number {
     const gen = ++this.generation;
     this.picking = null;
     this.hud.dismiss();
@@ -108,12 +128,28 @@ export class GameController {
     this.table.setGlow([]);
     this.table.setInteractive(new Set(), null);
     this.match = match;
+    this.matchLevel = level;
     this.notify(this.events.onMatchStart);
     return gen;
   }
 
   private save(): void {
-    if (!this.settings.autoplay) saveMatch(this.match);
+    if (!this.settings.autoplay) saveMatch(this.match, this.matchLevel);
+  }
+
+  /**
+   * Holds the game between moves while a menu sheet is open, so the bots don't play on (and no result
+   * panel comes up) behind it. Returns the function that lets the game go on.
+   */
+  pause(): () => void {
+    this.holds++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--this.holds > 0) return;
+      for (const resume of this.waiting.splice(0)) resume();
+    };
   }
 
   /** Shows or hides the last finished trick of this hand. */
@@ -137,6 +173,18 @@ export class GameController {
     }
   }
 
+  /** Plays (or discards) the card at this place in your hand, counted from the left as it is fanned: the number keys. */
+  pickByIndex(index: number): void {
+    const picking = this.picking;
+    if (!picking) return;
+    const hand = this.match.hand;
+    const card = sortHand(hand.hands[HUMAN]!, hand.trump)[index];
+    if (!card) return;
+    const key = cardKey(card);
+    if (picking.legal.has(key)) picking.choose(key);
+    else this.cardClicked(key);
+  }
+
   /** Shows a finished match on the table without playing, e.g. one opened from a shared link. */
   show(match: MatchState): void {
     this.generation++;
@@ -147,6 +195,7 @@ export class GameController {
     this.table.setGlow([]);
     this.refreshHud();
     this.hud.lastTrickButton.hidden = true;
+    this.table.setBenched(new Set());
     this.table.setPeekable(new Set());
     this.table.setInteractive(new Set(), null);
     this.relayout();
@@ -169,6 +218,8 @@ export class GameController {
     this.hud.setScores(this.match.scores);
     if (deal) await this.deal(gen);
     while (this.alive(gen)) {
+      while (this.holds > 0) await new Promise<void>((resume) => this.waiting.push(resume));
+      if (!this.alive(gen)) return;
       const hand = this.match.hand;
       this.refreshHud();
 
@@ -213,6 +264,11 @@ export class GameController {
     this.hud.lastTrickButton.hidden = hand.tricks.length === 0 || this.match.winner !== null;
     this.table.setPeekable(new Set(hand.tricks.flatMap((t) => t.plays.map((p) => cardKey(p.card)))));
     if (hand.tricks.length === 0) this.hud.hideLastTrick();
+    // Your partner is playing alone: your cards go dark and a line says why you aren't asked to play.
+    const benched = hand.sittingOut === HUMAN && hand.trump !== null;
+    this.table.setBenched(new Set(benched ? hand.hands[HUMAN]!.map(cardKey) : []));
+    if (benched && hand.phase !== "done") this.hud.setNote(SITTING_OUT_NOTE);
+    else this.hud.clearNote(SITTING_OUT_NOTE);
   }
 
   /** The words beside your name when it is your move. They say what is expected, never what to do. */
@@ -232,7 +288,7 @@ export class GameController {
   }
 
   private layout(hand: HandState, centerTrick: Trick | null = null) {
-    return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick });
+    return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
   }
 
   /** Re-lays the table instantly, e.g. after the window changes size. */
@@ -298,20 +354,21 @@ export class GameController {
     const note = hand.phase === "discard" ? "Choose a card to discard" : "";
     this.hud.setNote(note);
     return new Promise((resolve) => {
-      this.picking = { legal: new Set(byKey.keys()), refusal: followNote(hand), note };
-      this.table.setInteractive(new Set(byKey.keys()), (key) => {
+      const choose = (key: string) => {
         this.picking = null;
         this.table.setInteractive(new Set(), null);
         this.hud.setNote("");
         resolve(byKey.get(key)!);
-      }, cards.map(cardKey));
+      };
+      this.picking = { legal: new Set(byKey.keys()), refusal: followNote(hand), note, choose };
+      this.table.setInteractive(new Set(byKey.keys()), choose, cards.map(cardKey));
     });
   }
 
   private async botAction(hand: HandState): Promise<Action> {
     const started = performance.now();
     const seed = mixSeed(this.match.seed, this.match.handNumber * 1000 + hand.log.length);
-    const { action } = await this.bot.choose(observe(hand, hand.turn), { samples: this.settings.botSamples, seed });
+    const { action } = await this.bot.choose(observe(hand, hand.turn), { ...BOT_LEVELS[this.matchLevel], seed });
     const thinking = hand.phase === "play" ? 650 : 900;
     await sleep(Math.max(0, thinking * this.table.speed - (performance.now() - started)));
     return action;
@@ -360,6 +417,8 @@ export class GameController {
     await this.hud.showPanel(headline, lines, [{ id: "next", label: next, primary: true }]);
   }
 }
+
+const SITTING_OUT_NOTE = "Partner is going alone. You sit this hand out.";
 
 /** Why a card can't be played: the rule, not advice. */
 function followNote(hand: HandState): (string | Node)[] {

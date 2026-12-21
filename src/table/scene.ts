@@ -75,6 +75,7 @@ export class Table3D {
   private readonly raycaster = new THREE.Raycaster();
   private interactive: ReadonlySet<string> = new Set();
   private onPick: ((key: string) => void) | null = null;
+  private benched: ReadonlySet<string> = new Set();
   private hovered: string | null = null;
   /** Cards that do something when clicked without being playable (the won tricks); they get a pointer cursor. */
   private peekable: ReadonlySet<string> = new Set();
@@ -293,7 +294,7 @@ export class Table3D {
     this.onPick = onPick;
     for (const [key, obj] of this.cards) {
       const dim = dimOthersIn.includes(key) && !keys.has(key);
-      obj.frontMat.color.setHex(dim ? 0x8a8a8a : 0xffffff);
+      obj.frontMat.color.setHex(this.benched.has(key) ? 0x5c5c5c : dim ? 0x8a8a8a : 0xffffff);
     }
     if (this.hovered && !keys.has(this.hovered)) this.setHover(null);
   }
@@ -320,6 +321,15 @@ export class Table3D {
       obj.frontMat.emissiveIntensity = on ? 0.22 : 0;
       obj.popTarget = on ? 0.1 : 0;
     }
+  }
+
+  /** Cards out of the hand being played (yours while your partner goes alone): darkened until an empty set clears them. */
+  setBenched(keys: ReadonlySet<string>): void {
+    for (const [key, obj] of this.cards) {
+      if (keys.has(key)) obj.frontMat.color.setHex(0x5c5c5c);
+      else if (this.benched.has(key)) obj.frontMat.color.setHex(0xffffff);
+    }
+    this.benched = keys;
   }
 
   setPeekable(keys: ReadonlySet<string>): void {

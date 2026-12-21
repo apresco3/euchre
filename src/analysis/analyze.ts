@@ -6,7 +6,8 @@ import { observe } from "../engine/view";
 import { type ActionValue, mean, preferredIndex } from "../ai/search";
 import { RolloutEvaluator } from "../ai/rollout";
 import { heuristicAction } from "../ai/heuristic";
-import type { Suit } from "../engine/cards";
+import { type Card, type Suit, cardEquals, cardStrength, createDeck, effectiveSuit } from "../engine/cards";
+import type { PlayerView } from "../engine/view";
 import { reasonsFor } from "./reasons";
 
 /**
@@ -89,6 +90,12 @@ export interface DecisionReview {
   readonly lossError?: number;
   /** Short facts the player knew that bear on the decision. */
   readonly reasons?: string[];
+  /**
+   * True when this is only a first look (see AnalysisOptions.firstLook) at a
+   * decision too close to grade on one batch of deals: the grade may change
+   * once it has had the rest.
+   */
+  readonly provisional?: boolean;
 }
 
 export interface HandReview {
@@ -147,6 +154,41 @@ export interface GameReview {
    * (see AnalysisOptions.allSeats) are missing: check `players[seat]`.
    */
   readonly players: readonly (SeatSummary | undefined)[];
+  /**
+   * True on a review handed over before the analysis has finished: close
+   * decisions may still be `provisional`, and the other seats' summaries
+   * are missing until those seats are analyzed. `nextReview` brings the
+   * fuller version.
+   */
+  readonly pending?: boolean;
+}
+
+/** Where the version after a `pending` review arrives, and that version once it has. */
+const laterReviews = new WeakMap<GameReview, { readonly promise: Promise<GameReview>; value: GameReview | null }>();
+
+/** Records where the fuller version of a `pending` review will arrive. */
+export function setNextReview(review: GameReview, next: Promise<GameReview>): void {
+  const entry = { promise: next, value: null as GameReview | null };
+  laterReviews.set(review, entry);
+  next.then(
+    (value) => (entry.value = value),
+    () => {},
+  );
+}
+
+/**
+ * The version that follows a `pending` review: the same game with more of
+ * the analysis in (which may itself be pending). Rejects if the analysis is
+ * dropped. Null for a finished review.
+ */
+export function nextReview(review: GameReview): Promise<GameReview> | null {
+  return laterReviews.get(review)?.promise ?? null;
+}
+
+/** The fullest version of a review that has arrived so far; the review itself if there is none. */
+export function latestReview(review: GameReview): GameReview {
+  for (let next = laterReviews.get(review)?.value; next; next = laterReviews.get(review)?.value) review = next;
+  return review;
 }
 
 export interface AnalysisOptions {
@@ -168,6 +210,12 @@ export interface AnalysisOptions {
   readonly exactTricks?: number;
   /** Who bids after an option; see RolloutOptions.bidder. */
   readonly bidder?: "bots" | "rules";
+  /**
+   * Stop after the first batch of deals even if the grade is not yet clear;
+   * the review is then marked `provisional`. Lets every decision be shown
+   * quickly before the close ones get the rest of their deals.
+   */
+  readonly firstLook?: boolean;
   /** Review the other three seats too (for their accuracy), not just the player's. */
   readonly allSeats?: boolean;
   /** Settings for the other seats' decisions, which only feed a summary. */
@@ -187,7 +235,7 @@ export const DEFAULT_ANALYSIS: AnalysisOptions = {
   bidSamples: 16,
   exactTricks: 2,
   allSeats: true,
-  others: { samples: 30, maxSamples: 60, maxBidSamples: 90 },
+  others: { samples: 24, maxSamples: 48, maxBidSamples: 72 },
 };
 
 /** The settings for one seat's decisions: the player's own, or the lighter ones for everyone else. */
@@ -235,18 +283,20 @@ function paired(a: readonly number[], b: readonly number[]): number[] {
 }
 
 /** Reads the grade-deciding numbers off the deals scored so far. */
-function judge(evaluator: RolloutEvaluator, chosenIndex: number, natural: Action, trump: Suit | null, softCap: number): Verdict {
+function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly number[], natural: Action, trump: Suit | null, softCap: number): Verdict {
   const { perDeal } = evaluator;
+  // An option interchangeable with an earlier one is not played out itself: it reads that one's numbers.
+  const chosenIndex = same[chosen]!;
+  const scored = (i: number) => same[i] === i;
   // Options still in the running share every deal, so their means compare directly.
   // A retired option is placed by how far it trailed the leader on the deals it did play.
-  const live = evaluator.actions.map((_, i) => !evaluator.isRetired(i));
+  const live = evaluator.actions.map((_, i) => scored(i) && !evaluator.isRetired(i));
   const leader = live.reduce((best, on, i) => (on && (best < 0 || mean(perDeal[i]!) > mean(perDeal[best]!)) ? i : best), -1);
-  const values: ActionValue[] = evaluator.actions.map((action, i) => ({
-    action,
-    value: live[i] ? mean(perDeal[i]!) : mean(perDeal[leader]!) - mean(paired(perDeal[leader]!, perDeal[i]!)),
-    outcomes: evaluator.outcomes(i),
-  }));
-  const bestIndex = recommendedIndex(values, natural, trump);
+  const valueOf = (i: number) => (live[i] ? mean(perDeal[i]!) : mean(perDeal[leader]!) - mean(paired(perDeal[leader]!, perDeal[i]!)));
+  const values: ActionValue[] = evaluator.actions.map((action, i) => ({ action, value: valueOf(same[i]!), outcomes: evaluator.outcomes(same[i]!) }));
+  // The recommendation may be a twin of a scored option (the cheaper of two touching cards, say).
+  const recommended = recommendedIndex(values, natural, trump);
+  const bestIndex = same[recommended]!;
   const ahead = (i: number) => paired(perDeal[i]!, perDeal[chosenIndex]!);
 
   let loss = 0;
@@ -284,7 +334,7 @@ function judge(evaluator: RolloutEvaluator, chosenIndex: number, natural: Action
     const behind = paired(perDeal[leader]!, perDeal[i]!);
     if (mean(behind) - RETIRE_CONFIDENCE * standardError(behind) > RETIRE_GAP) evaluator.retire(i);
   }
-  return { values, bestIndex, loss, lossError, settled: !flagged && !fine };
+  return { values, bestIndex: recommended, loss, lossError, settled: !flagged && !fine };
 }
 
 /** An option is dropped from further deals once it trails the leader by more than this, this surely. */
@@ -312,6 +362,11 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
   const chosenIndex = evaluator.actions.findIndex((a) => actionEquals(a, chosen));
   if (chosenIndex < 0) throw new Error("The chosen action wasn't legal");
   const natural = heuristicAction(view);
+  // Touching cards play the same, so only one of them is played out.
+  const same = interchangeable(view, evaluator.actions);
+  same.forEach((first, i) => {
+    if (first !== i) evaluator.retire(i);
+  });
   const batch = Math.max(1, options.samples);
   const bidding = before.phase === "bid1" || before.phase === "bid2";
   const cap = Math.max(batch, (bidding ? options.maxBidSamples : undefined) ?? options.maxSamples ?? batch);
@@ -320,14 +375,16 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
   let verdict: Verdict;
   do {
     evaluator.add(Math.min(batch, cap - evaluator.deals));
-    verdict = judge(evaluator, chosenIndex, natural, before.trump, 2 * batch);
-  } while (!verdict.settled && evaluator.deals < cap);
+    verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch);
+  } while (!verdict.settled && evaluator.deals < cap && !options.firstLook);
+  const provisional = !verdict.settled && evaluator.deals < cap;
 
   const { values, bestIndex, loss, lossError } = verdict;
   const chosenValue = values[chosenIndex]!.value;
   const isBest = loss < THRESHOLDS.best;
-  const others = values.filter((_, i) => i !== chosenIndex).map((v) => v.value);
-  const secondBestGap = isBest ? chosenValue - Math.max(...others) : 0;
+  // A twin of the move made is the same move, not an alternative to it.
+  const others = values.filter((_, i) => same[i] !== same[chosenIndex]).map((v) => v.value);
+  const secondBestGap = isBest && others.length > 0 ? chosenValue - Math.max(...others) : 0;
   // When the player's move was as good as the top one, show theirs as best.
   const best = isBest ? chosen : values[bestIndex]!.action;
   return {
@@ -344,8 +401,50 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
     deals: evaluator.deals,
     lossError,
     reasons: reasonsFor(view, chosen, best, values),
+    ...(provisional ? { provisional } : {}),
   };
 }
+
+/**
+ * Which options are the same move in all but name: for each, the index of
+ * the first option it is interchangeable with (its own if there is none).
+ * Two cards of a suit are interchangeable when every card ranking between
+ * them is in the player's own hand or out of play (played in an earlier
+ * trick, turned down, or the player's own discard), so K♠ and Q♠ held
+ * together win and lose exactly the same tricks. Scoring them apart would
+ * only show two noisy copies of one number.
+ */
+export function interchangeable(view: PlayerView, actions: readonly Action[]): number[] {
+  const own = actions.map((_, i) => i);
+  const trump = view.trump;
+  if (!trump || (view.phase !== "play" && view.phase !== "discard")) return own;
+  // Cards that can no longer take part: earlier tricks, a turned-down or orphaned upcard, the dealer's own discard.
+  const gone: Card[] = view.tricks.flatMap((t) => t.plays.map((p) => p.card));
+  if (!view.pickedUp) gone.push(view.upcard);
+  if (view.discarded) gone.push(view.discarded);
+  const idle = (c: Card) => [...view.hand, ...gone].some((x) => cardEquals(x, c));
+  const cardOf = (a: Action) => (a.type === "play" || a.type === "discard" ? a.card : null);
+  const power = (c: Card) => cardStrength(c, trump, effectiveSuit(c, trump));
+
+  actions.forEach((action, i) => {
+    const card = cardOf(action);
+    if (!card) return;
+    const suit = effectiveSuit(card, trump);
+    for (let j = 0; j < i; j++) {
+      const other = cardOf(actions[j]!);
+      if (!other || actions[j]!.type !== action.type || effectiveSuit(other, trump) !== suit) continue;
+      const [low, high] = [Math.min(power(card), power(other)), Math.max(power(card), power(other))];
+      const between = ALL_CARDS.filter((c) => effectiveSuit(c, trump) === suit && power(c) > low && power(c) < high);
+      if (between.every(idle)) {
+        own[i] = own[j]!;
+        break;
+      }
+    }
+  });
+  return own;
+}
+
+const ALL_CARDS: readonly Card[] = createDeck();
 
 /**
  * The option to recommend. Several options are often worth the same (in

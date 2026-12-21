@@ -64,6 +64,7 @@ export async function shareMatch(hud: Hud, match: MatchState): Promise<void> {
       { id: "share", label: "Get link", primary: true },
       { id: "back", label: "Back" },
     ],
+    { escapeId: "back" },
   );
   if (choice !== "share") return;
 

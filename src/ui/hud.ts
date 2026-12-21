@@ -85,6 +85,17 @@ export interface PanelOptions {
   readonly className?: string;
 }
 
+/** Answers the dialog a node sits in as if a button with this id had been pressed; for controls inside a dialog's body. */
+export function choosePanel(from: Element, id: string): void {
+  from.dispatchEvent(new CustomEvent("panel-choose", { detail: id, bubbles: true }));
+}
+
+/** Whether a key press is meant for a text field, or is a browser or system shortcut. */
+export function typingOrShortcut(e: KeyboardEvent): boolean {
+  const field = (e.target instanceof HTMLInputElement && e.target.type !== "checkbox") || e.target instanceof HTMLTextAreaElement;
+  return e.metaKey || e.ctrlKey || e.altKey || field;
+}
+
 export class Hud {
   readonly root = el("div", "hud");
   private readonly seats: HTMLDivElement[];
@@ -105,6 +116,10 @@ export class Hud {
   private inerted: Element[] = [];
   private focusBefore: Element | null = null;
   private onEscape: (() => void) | null = null;
+  /** Whether a click beside the dialog closes it like Escape (only where the dialog named its way out). */
+  private backdropCloses = false;
+  /** The key listener of the bid prompt on screen, if any. */
+  private bidKeys: ((e: KeyboardEvent) => void) | null = null;
   private noteTimer = 0;
   private seatPoints: readonly { x: number; y: number }[] = [];
   private bubblePoints: readonly ({ x: number; y: number } | null)[] = [];
@@ -145,6 +160,15 @@ export class Hud {
     this.note.setAttribute("role", "status");
     this.peek.addEventListener("click", () => this.hideLastTrick());
     this.overlay.addEventListener("keydown", (e) => this.overlayKey(e));
+    // Escape works wherever the focus is, and so does a click beside a dialog that Escape would close.
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !this.modalOpen || !this.onEscape) return;
+      e.preventDefault();
+      this.onEscape();
+    });
+    this.overlay.addEventListener("pointerdown", (e) => {
+      if (e.target === this.overlay && this.backdropCloses) this.onEscape?.();
+    });
     this.root.append(corner, this.trumpBox, this.menu, ...this.seats, ...this.bubbles, this.prompt, this.note, this.peek, this.overlay);
     parent.append(this.root);
   }
@@ -162,8 +186,7 @@ export class Hud {
   /** Closes any dialog, bid prompt, note and trick view, e.g. when a new match starts. Their answers never come. */
   dismiss(): void {
     this.closeModal();
-    this.prompt.classList.remove("show");
-    this.prompt.replaceChildren();
+    this.closePrompt();
     this.hideLastTrick();
     this.setNote("");
   }
@@ -192,7 +215,9 @@ export class Hud {
       const label = this.seats[seat]!;
       const bubble = this.bubbles[seat]!;
       const y = Math.min(p.y, bounds.height - 36);
-      const x = inside(p.x, label);
+      // West's and East's labels grow outward as chips are added, so they don't spread over the cards beside them.
+      const extra = seat === 1 || seat === 3 ? Math.max(0, label.offsetWidth - 96) / 2 : 0;
+      const x = inside(p.x + (seat === 1 ? -extra : extra), label);
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
       const own = this.bubblePoints[seat];
@@ -327,6 +352,11 @@ export class Hud {
     this.note.classList.toggle("show", this.note.textContent !== "");
   }
 
+  /** Takes a note down if it is still the one showing. */
+  clearNote(text: string): void {
+    if (this.note.textContent === text) this.setNote("");
+  }
+
   /** A note that goes away by itself, then `after` (if any) takes its place. */
   flashNote(text: string | (string | Node)[], after: string = "", ms = 2200): void {
     this.setNote(text);
@@ -354,26 +384,37 @@ export class Hud {
     });
   }
 
-  /** Shows the bid buttons and resolves with your choice. */
+  private closePrompt(): void {
+    this.prompt.classList.remove("show");
+    this.prompt.replaceChildren();
+    if (this.bidKeys) window.removeEventListener("keydown", this.bidKeys);
+    this.bidKeys = null;
+  }
+
+  /** Shows the bid buttons and resolves with your choice. Each button has a key: P, O, the suit's initial; A for alone. */
   askBid(req: BidRequest): Promise<Action> {
     return new Promise((resolve) => {
-      this.prompt.replaceChildren();
+      this.closePrompt();
+      const keys = new Map<string, HTMLElement>();
       const alone = el("input");
       alone.type = "checkbox";
       alone.id = "alone";
       const aloneLabel = el("label", "alone-toggle");
       aloneLabel.htmlFor = "alone";
       aloneLabel.append(alone, " Go alone");
+      aloneLabel.title = "Key: A";
+      keys.set("a", alone);
 
       const done = (action: Action) => {
-        this.prompt.classList.remove("show");
-        this.prompt.replaceChildren();
+        this.closePrompt();
         resolve(action);
       };
-      const button = (content: string | (string | Node)[], cls: string, action: () => Action) => {
+      const button = (content: string | (string | Node)[], cls: string, key: string, action: () => Action) => {
         const b = el("button", `btn ${cls}`);
         b.append(...(typeof content === "string" ? [content] : content));
         b.addEventListener("click", () => done(action()));
+        b.title = `Key: ${key.toUpperCase()}`;
+        keys.set(key, b);
         return b;
       };
 
@@ -390,21 +431,28 @@ export class Hud {
         }
         sub.textContent = `${suit} would be trump`;
         row.append(
-          button("Pass", "secondary", () => ({ type: "pass" })),
-          button(isDealer ? "Pick it up" : "Order it up", "primary", () => ({ type: "orderUp", alone: alone.checked })),
+          button("Pass", "secondary", "p", () => ({ type: "pass" })),
+          button(isDealer ? "Pick it up" : "Order it up", "primary", "o", () => ({ type: "orderUp", alone: alone.checked })),
         );
       } else {
         title.textContent = req.canPass ? "Name trump or pass" : "You're the dealer: you must name trump";
         sub.append("The ", cardText(req.upcard), ` was turned down, so ${suit.toLowerCase()} can't be called`);
         for (const suit of req.suits) {
-          row.append(button([suitSpan(suit), ` ${SUIT_NAMES[suit]}`], "suit-btn", () => ({ type: "callTrump", suit, alone: alone.checked })));
+          row.append(button([suitSpan(suit), ` ${SUIT_NAMES[suit]}`], "suit-btn", suit[0]!, () => ({ type: "callTrump", suit, alone: alone.checked })));
         }
-        if (req.canPass) row.append(button("Pass", "secondary", () => ({ type: "pass" })));
+        if (req.canPass) row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
       }
       this.prompt.setAttribute("role", "group");
       this.prompt.setAttribute("aria-label", "Your bid");
       this.prompt.append(title, sub, row, aloneLabel);
       this.prompt.classList.add("show");
+      this.bidKeys = (e) => {
+        const target = keys.get(e.key.toLowerCase());
+        if (!target || e.repeat || typingOrShortcut(e) || this.modalOpen || this.prompt.offsetParent === null) return;
+        e.preventDefault();
+        target.click();
+      };
+      window.addEventListener("keydown", this.bidKeys);
     });
   }
 
@@ -456,6 +504,7 @@ export class Hud {
         if (this.overlay.firstChild === card) this.closeModal();
         resolve(id);
       };
+      card.addEventListener("panel-choose", (e) => choose((e as CustomEvent<string>).detail));
       for (const b of buttons) {
         const node = el("button", `btn ${b.primary ? "primary" : "secondary"}`, b.label);
         node.addEventListener("click", () => choose(b.id));
@@ -463,7 +512,10 @@ export class Hud {
       }
       card.append(row);
       this.openModal(card);
-      this.onEscape = options.escapeId === undefined ? null : () => choose(options.escapeId!);
+      // A dialog with one way out lets Escape take it.
+      const escapeId = options.escapeId ?? (buttons.length === 1 ? buttons[0]!.id : undefined);
+      this.onEscape = escapeId === undefined ? null : () => choose(escapeId);
+      this.backdropCloses = options.escapeId !== undefined;
       (row.querySelector(".primary") as HTMLButtonElement | null)?.focus();
     });
   }
@@ -478,6 +530,7 @@ export class Hud {
     }
     this.hideLastTrick();
     this.onEscape = null;
+    this.backdropCloses = false;
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-modal", "true");
     card.tabIndex = -1;
@@ -502,13 +555,8 @@ export class Hud {
     this.focusBefore = null;
   }
 
-  /** Keeps Tab inside the open dialog, and lets Escape back out where that is safe. */
+  /** Keeps Tab inside the open dialog. */
   private overlayKey(e: KeyboardEvent): void {
-    if (e.key === "Escape" && this.onEscape) {
-      e.preventDefault();
-      this.onEscape();
-      return;
-    }
     if (e.key !== "Tab") return;
     const items = [...this.overlay.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href]")].filter((n) => !n.hasAttribute("disabled"));
     const first = items[0];

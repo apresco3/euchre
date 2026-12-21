@@ -7,8 +7,8 @@ import { CARD_H, CARD_W, type Placement, dealOrder, deckPlacement, layoutTable }
 import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, playerIsYou, playerPossessive, verb } from "./hud";
-import { type DecisionReview, GRADE_LABELS, type GameReview } from "../analysis/analyze";
-import { GRADE_COLORS, type ReviewSpot, actionLabel, cardLabel, gradeBadge } from "./review";
+import { type DecisionReview, GRADE_LABELS, type GameReview, latestReview, nextReview } from "../analysis/analyze";
+import { GRADE_COLORS, type ReviewSpot, actionLabel, cardLabel, clearKitty, gradeBadge } from "./review";
 
 /** Watch a finished match again, move by move, on the table. */
 
@@ -60,6 +60,9 @@ export class ReplayView {
   private readonly floating = el("div", "replay-grade");
   /** The player's reviewed decisions by "hand number:step". */
   private readonly grades = new Map<string, DecisionReview>();
+  /** The review whose grades are shown, if any. */
+  private review: GameReview | null = null;
+  private closed = false;
   private index = 0;
   private playing = false;
   private speedIndex = 0;
@@ -113,7 +116,16 @@ export class ReplayView {
   }
 
   /** Adds grades for the player's moves; can be called once the review is ready, while the replay is open. */
-  setReview(review: GameReview): void {
+  setReview(given: GameReview): void {
+    // A review handed over early is followed by fuller versions: show the latest, and take the next when it comes.
+    const review = latestReview(given);
+    this.review = review;
+    void nextReview(review)?.then(
+      (next) => {
+        if (!this.closed && this.review === review) this.setReview(next);
+      },
+      () => {},
+    );
     this.grades.clear();
     for (const hand of review.hands) for (const d of hand.decisions) this.grades.set(`${hand.handNumber}:${d.step}`, d);
     // Ticks over the scrubber where a move gave points away, or was a great one.
@@ -327,7 +339,9 @@ export class ReplayView {
   }
 
   private layout(state: HandState, centerTrick: HandState["tricks"][number] | null = null): Map<string, Placement> {
-    return layoutTable(state, this.human, { hand: this.table.handFrame(), centerTrick, revealAll: this.reveal });
+    const layout = layoutTable(state, this.human, { hand: this.table.handFrame(), centerTrick, revealAll: this.reveal });
+    // Face up, the fans and piles crowd the kitty's usual place.
+    return this.reveal ? clearKitty(layout, state, true) : layout;
   }
 
   private async deal(state: HandState, gen: number): Promise<void> {
@@ -401,6 +415,7 @@ export class ReplayView {
   }
 
   close(): void {
+    this.closed = true;
     this.playing = false;
     this.gen++;
     window.removeEventListener("keydown", this.keyHandler);

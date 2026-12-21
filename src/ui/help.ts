@@ -1,0 +1,128 @@
+import type { Card } from "../engine/cards";
+import { type Hud, el, miniCard } from "./hud";
+
+/** How to play: the rules this table uses and the controls, on one sheet. Shown once to a new player. */
+
+const SEEN_KEY = "euchre.seenHelp";
+
+/** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */
+export function isFirstVisit(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith("euchre.")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function markSeen(): void {
+  try {
+    localStorage.setItem(SEEN_KEY, "1");
+  } catch {
+    // Storage unavailable: the welcome may show again next time.
+  }
+}
+
+function section(title: string, ...content: (string | Node)[]): HTMLElement {
+  const node = el("section", "help-section");
+  node.append(el("h3", "", title));
+  for (const item of content) node.append(typeof item === "string" ? el("p", "", item) : item);
+  return node;
+}
+
+function keys(...names: string[]): HTMLSpanElement {
+  const span = el("span", "keys");
+  for (const name of names) span.append(el("kbd", "", name));
+  return span;
+}
+
+function rows(className: string, items: readonly (readonly [string | Node, string])[]): HTMLDListElement {
+  const list = el("dl", className);
+  for (const [term, text] of items) {
+    const dt = el("dt");
+    dt.append(term);
+    list.append(dt, el("dd", "", text));
+  }
+  return list;
+}
+
+const TRUMP_EXAMPLE: readonly Card[] = [
+  { suit: "spades", rank: "J" },
+  { suit: "clubs", rank: "J" },
+  { suit: "spades", rank: "A" },
+  { suit: "spades", rank: "K" },
+  { suit: "spades", rank: "Q" },
+  { suit: "spades", rank: "10" },
+  { suit: "spades", rank: "9" },
+];
+
+function content(): HTMLDivElement {
+  const order = el("div", "help-cards");
+  order.setAttribute("role", "img");
+  order.setAttribute("aria-label", "With spades as trump, highest first: jack of spades, jack of clubs, then ace, king, queen, ten and nine of spades");
+  TRUMP_EXAMPLE.forEach((card, i) => {
+    const mini = miniCard(card);
+    mini.removeAttribute("aria-label");
+    if (i < 2) {
+      const slot = el("span", "help-bower");
+      slot.append(mini, el("span", "", i === 0 ? "Right" : "Left"));
+      order.append(slot);
+    } else order.append(mini);
+  });
+
+  const scroll = el("div", "sheet-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("aria-label", "Rules and controls");
+  scroll.append(
+    section(
+      "The game",
+      "You and your partner, who sits across the table, play against West and East. The deck is 24 cards, nine to ace, and everyone gets five. Each hand one team names trump and has to take at least three of the five tricks. First team to 10 points wins.",
+    ),
+    section(
+      "Trump and the bowers",
+      order,
+      "With spades as trump: the jack of trump (the right bower) is the highest card, then the other jack of the same color (the left bower), then A, K, Q, 10, 9. The left bower is a trump in every way; it no longer belongs to the suit printed on it. In the other suits the ace is high.",
+    ),
+    section(
+      "Bidding",
+      "First round, starting left of the dealer: order the turned-up card to the dealer, which makes its suit trump (the dealer takes the card and discards one), or pass. If everyone passes, the card is turned down and each player may name any other suit.",
+      "Stick the dealer: if that comes back around too, the dealer has to name trump.",
+    ),
+    section("Going alone", "Tick Go alone as you bid and your partner sits the hand out. Take all five tricks alone for 4 points."),
+    section("Play", "The player left of the dealer leads. Follow the suit that was led if you can; if you can't, play anything. The highest trump takes the trick, or with no trump in it the highest card of the suit led. The winner leads next."),
+    section(
+      "Scoring",
+      rows("help-rows", [
+        ["Makers take 3 or 4 tricks", "1"],
+        ["Makers take all 5", "2"],
+        ["All 5, alone", "4"],
+        ["Euchre: makers take fewer than 3", "2 to the defenders"],
+      ]),
+    ),
+    section(
+      "Controls",
+      rows("help-rows help-keys", [
+        ["Click or tap", "Play a card, or pick your discard"],
+        [keys("1", "–", "5"), "Play the card in that place, counting from the left"],
+        [keys("P"), "Pass"],
+        [keys("O"), "Order it up, or pick it up as dealer"],
+        [keys("S", "H", "C", "D"), "Name spades, hearts, clubs or diamonds"],
+        [keys("A"), "Go alone (press before you bid)"],
+        [keys("L"), "Hold to see the last trick, or tap Last trick or a pile of won cards"],
+        [keys("Esc"), "Close a dialog"],
+      ]),
+    ),
+    section("After the game", "Nothing is hinted while you play. When the game ends, Review game grades every bid, discard and play you made, and Watch replay shows the whole game again with all hands face up."),
+  );
+  const body = el("div", "sheet help-sheet");
+  body.append(scroll);
+  return body;
+}
+
+/** The rules and controls; resolves when the sheet is closed. */
+export async function openHelp(hud: Hud, welcome = false): Promise<void> {
+  markSeen();
+  const title = welcome ? "Welcome to Euchre Room" : "How to play";
+  const button = { id: "done", label: welcome ? "Deal me in" : "Done", primary: true };
+  await hud.showPanel(title, [content()], [button], { escapeId: "done", className: "sheet-panel" });
+}

@@ -89,6 +89,8 @@ export interface LayoutOptions {
   readonly centerTrick?: Trick | null;
   /** Lay every hand face up (used in the post-game review). */
   readonly revealAll?: boolean;
+  /** While you sit out a partner's lone hand, sink your cards half off the bottom of the view. */
+  readonly lowerSittingOut?: boolean;
 }
 
 /** Placements for all 24 cards, keyed by cardKey. */
@@ -101,7 +103,10 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
   // Hands.
   for (const seat of SEATS) {
     const cards = state.hands[seat]!;
-    if (seat === human) layoutHumanHand(sortHand(cards, state.trump), place, options.hand ?? DEFAULT_HAND);
+    if (seat === human) {
+      const out = options.lowerSittingOut === true && seat === state.sittingOut && !options.revealAll;
+      layoutHumanHand(sortHand(cards, state.trump), place, options.hand ?? DEFAULT_HAND, out ? -0.62 : 0);
+    }
     else if (seat === state.sittingOut && !options.revealAll) layoutSittingOut(seat, cards, place);
     else layoutOtherHand(seat, options.revealAll ? sortHand(cards, state.trump) : cards, options.revealAll ?? false, place);
   }
@@ -186,7 +191,7 @@ const DEFAULT_HAND: HandFrame = {
 };
 
 /** Your cards: a gentle fan along the hand frame. */
-function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame): void {
+function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame, rise = 0): void {
   const n = cards.length;
   const spacing = 0.64;
   cards.forEach((card, i) => {
@@ -194,7 +199,7 @@ function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame): void {
     const pos = frame.center
       .clone()
       .add(frame.right.clone().multiplyScalar(t * spacing))
-      .add(frame.up.clone().multiplyScalar(-t * t * 0.02))
+      .add(frame.up.clone().multiplyScalar(rise - t * t * 0.02))
       .add(frame.toward.clone().multiplyScalar(i * 0.006));
     const q = frame.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_Z, -t * 0.05));
     place(card, pos, q);

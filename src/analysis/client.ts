@@ -11,31 +11,60 @@ import {
   decisionSeed,
   optionsFor,
   reviewDecision,
+  setNextReview,
   summarize,
 } from "./analyze";
 import type { AnalysisMessage, AnalysisRequest } from "./analysis.worker";
 
 export interface AnalysisJob {
+  /**
+   * The review as soon as it is worth opening: every one of the player's own
+   * decisions has had a first look. While more is on the way it is marked
+   * `pending`: close decisions are `provisional` until they have had their
+   * full share of deals, and the other seats' summaries are missing until
+   * those are analyzed. `nextReview(review)` brings each fuller version.
+   */
   readonly promise: Promise<GameReview>;
-  /** Stops waiting (the promise rejects); hands already queued keep being analyzed. */
+  /** The finished review. The same as `promise` when nothing was left to wait for. */
+  readonly full: Promise<GameReview>;
+  /**
+   * Stops waiting: `promise` (if still waiting) and `full` reject. Hands already queued keep being
+   * analyzed, and a review already handed over still gets its later versions through `nextReview`.
+   */
   readonly cancel: () => void;
 }
 
 interface HandJob {
+  readonly handNumber: number;
   readonly states: readonly HandState[];
-  /** Decisions to review in the hand, and those reviewed so far. */
+  /** Decisions to review in the hand. */
   readonly total: number;
-  readonly reviews: DecisionReview[];
+  /** The latest review of each decision, by its step; the player's own may be provisional. */
+  readonly reviews: Map<number, DecisionReview>;
+  /** How many of the player's own decisions there are, how many have been looked at, and how many are settled. */
+  readonly ownTotal: number;
+  ownSeen: number;
+  ownSettled: number;
+  /** Decisions of any seat with their final review. */
+  settled: number;
+  /** The whole hand, once every decision in it is settled. */
   review: HandReview | null;
 }
+
+/**
+ * What a worker does next: the first look at the player's own decisions,
+ * then the rest of the deals for their close ones (bids, which take longest,
+ * before plays), then the other seats.
+ */
+const Priority = { OwnFirstLook: 0, OwnBid: 1, OwnPlay: 2, Others: 3 } as const;
+type Priority = (typeof Priority)[keyof typeof Priority];
 
 /** One decision waiting for a worker. */
 interface Task {
   readonly id: number;
   readonly handNumber: number;
   readonly job: HandJob;
-  /** The player's own decisions go before everyone else's. */
-  readonly own: boolean;
+  readonly priority: Priority;
   readonly request: AnalysisRequest;
 }
 
@@ -50,10 +79,12 @@ interface Waiter {
 }
 
 /** Workers to run side by side: leave a core for the table, and don't take over a big machine. */
-export function poolSize(cores: number | undefined = globalThis.navigator?.hardwareConcurrency): number {
-  return Math.max(1, Math.min((cores || 4) - 1, MAX_WORKERS));
+export function poolSize(cores: number | undefined = globalThis.navigator?.hardwareConcurrency, most = MAX_WORKERS): number {
+  return Math.max(1, Math.min((cores || 4) - 1, most));
 }
 const MAX_WORKERS = 6;
+/** Once the match is over nothing else needs the cores, so someone waiting for the review gets more of them. */
+const MAX_WORKERS_WAITING = 8;
 
 /**
  * Reviews one match in background workers, a decision per worker at a time.
@@ -69,12 +100,21 @@ export class MatchAnalysis {
   private readonly waiters = new Set<Waiter>();
   private isDisposed = false;
   private nextId = 1;
+  /** Workers in use now: more while someone waits in `finish` than during play. */
+  private workers: number;
+  private readonly workersIdle: number;
+  private readonly workersWaiting: number;
 
   constructor(
     private readonly seat: Seat,
     private readonly options: AnalysisOptions = DEFAULT_ANALYSIS,
-    private readonly workers = poolSize(),
-  ) {}
+    /** A fixed number of workers; by default it goes by the machine's cores. */
+    workers?: number,
+  ) {
+    this.workersIdle = workers ?? poolSize();
+    this.workersWaiting = workers ?? poolSize(undefined, MAX_WORKERS_WAITING);
+    this.workers = this.workersIdle;
+  }
 
   get disposed(): boolean {
     return this.isDisposed;
@@ -82,71 +122,145 @@ export class MatchAnalysis {
 
   /** Queues a finished hand of the match (numbered from 1). Does nothing if it is already queued. */
   addHand(match: MatchState, handNumber: number): void {
-    if (this.isDisposed || this.hands.has(handNumber)) return;
-    const finished = matchHands(match)[handNumber - 1];
-    if (!finished || finished.phase !== "done") return;
-    const states = replayHand(match, handNumber, finished);
-    const steps = finished.log.map((entry, step) => ({ ...entry, step })).filter((e) => this.options.allSeats || e.seat === this.seat);
-    const job: HandJob = { states, total: steps.length, reviews: [], review: null };
-    this.hands.set(handNumber, job);
-
-    for (const { seat, action, step } of steps) {
-      const before = states[step]!;
-      const options = optionsFor(this.options, seat === this.seat);
-      const seed = decisionSeed(match.seed, handNumber, step);
-      // A move with no alternative needs no worker.
-      if (legalActions(before).length === 1) job.reviews.push(reviewDecision(before, action, step, options, seed));
-      else {
-        const id = this.nextId++;
-        this.queue.push({ id, handNumber, job, own: seat === this.seat, request: { type: "decision", id, before, chosen: action, step, options, seed } });
-      }
-    }
-    this.settle(handNumber, job);
+    this.queueHand(match, handNumber);
     try {
       this.dispatch();
     } catch (error) {
+      // Forget the hand, so that asking again retries it.
       this.dropHand(handNumber);
       throw error;
     }
   }
 
+  /** Puts a hand's decisions in the queue without starting on them. */
+  private queueHand(match: MatchState, handNumber: number): void {
+    if (this.isDisposed || this.hands.has(handNumber)) return;
+    const finished = matchHands(match)[handNumber - 1];
+    if (!finished || finished.phase !== "done") return;
+    const states = replayHand(match, handNumber, finished);
+    const steps = finished.log.map((entry, step) => ({ ...entry, step })).filter((e) => this.options.allSeats || e.seat === this.seat);
+    const ownTotal = steps.filter((e) => e.seat === this.seat).length;
+    const job: HandJob = { handNumber, states, total: steps.length, reviews: new Map(), ownTotal, ownSeen: 0, ownSettled: 0, settled: 0, review: null };
+    this.hands.set(handNumber, job);
+
+    for (const { seat, action, step } of steps) {
+      const before = states[step]!;
+      const own = seat === this.seat;
+      const options = optionsFor(this.options, own);
+      const seed = decisionSeed(match.seed, handNumber, step);
+      // A move with no alternative needs no worker.
+      if (legalActions(before).length === 1) this.record(job, reviewDecision(before, action, step, options, seed));
+      else {
+        // The player's own decisions get a first batch of deals each before any gets more.
+        const request = { type: "decision", before, chosen: action, step, seed, options: own ? { ...options, firstLook: true } : options } as const;
+        this.enqueue(job, own ? Priority.OwnFirstLook : Priority.Others, request);
+      }
+    }
+    this.settle(job);
+  }
+
+  private enqueue(job: HandJob, priority: Priority, request: Omit<AnalysisRequest, "id">): void {
+    const id = this.nextId++;
+    this.queue.push({ id, handNumber: job.handNumber, job, priority, request: { ...request, id } });
+  }
+
   /**
-   * Queues whatever hands of the finished match are not yet queued and
-   * resolves with the review once all are analyzed. Progress counts the whole
-   * match, so decisions analyzed beforehand are done from the start.
+   * Queues whatever hands of the finished match are not yet queued and hands
+   * the review over in stages, so it can be opened long before everything is
+   * analyzed (see AnalysisJob). Progress counts the player's own decisions
+   * looked at, over the whole match, so those analyzed beforehand are done
+   * from the start; it stops once `promise` resolves.
    */
   finish(match: MatchState, onProgress: (done: number, total: number) => void): AnalysisJob {
     let cancel = () => {};
+    let resolveFull!: (review: GameReview) => void;
+    let rejectFull!: (error: Error) => void;
+    const full = new Promise<GameReview>((resolve, reject) => {
+      resolveFull = resolve;
+      rejectFull = reject;
+    });
+    // Nobody has to be listening for the later versions.
+    full.catch(() => {});
+
     const promise = new Promise<GameReview>((resolve, reject) => {
-      if (this.isDisposed) return reject(new Error("Cancelled"));
+      /** Passes on the next version of the review: to `promise` the first time, then to whoever holds the one before. */
+      let hand: (review: GameReview) => void = resolve;
+      let drop: (error: Error) => void = reject;
+      /** Whether the last version handed over had close decisions still to settle. */
+      let provisional = false;
+      let handed = 0;
+      const fail = (error: Error) => {
+        drop(error);
+        rejectFull(error);
+      };
+      if (this.isDisposed) return fail(new Error("Cancelled"));
       const count = matchHands(match).length;
+
+      const emit = (review: GameReview) => {
+        handed++;
+        const pass = hand;
+        if (review.pending) {
+          const next = new Promise<GameReview>((res, rej) => {
+            hand = res;
+            drop = rej;
+          });
+          next.catch(() => {});
+          setNextReview(review, next);
+        }
+        pass(review);
+      };
+
       const waiter: Waiter = {
         update: () => {
-          const jobs = [...this.hands.values()];
-          onProgress(
-            jobs.reduce((n, j) => n + j.reviews.length, 0),
-            jobs.reduce((n, j) => n + j.total, 0),
-          );
-          const reviews = jobs.flatMap((j) => (j.review ? [j.review] : []));
-          if (reviews.length < count) return;
-          this.waiters.delete(waiter);
-          resolve(summarize(this.seat, reviews.sort((a, b) => a.handNumber - b.handNumber)));
+          const jobs = [...this.hands.values()].filter((j) => j.handNumber <= count).sort((a, b) => a.handNumber - b.handNumber);
+          const queued = jobs.length === count;
+          if (handed === 0) {
+            onProgress(
+              jobs.reduce((n, j) => n + j.ownSeen, 0),
+              jobs.reduce((n, j) => n + j.ownTotal, 0),
+            );
+          }
+          if (queued && jobs.every((j) => j.review)) {
+            this.waiters.delete(waiter);
+            this.workers = this.workersIdle;
+            const review = summarize(
+              this.seat,
+              jobs.map((j) => j.review!),
+            );
+            emit(review);
+            resolveFull(review);
+            return;
+          }
+          const seen = queued && jobs.every((j) => j.ownSeen >= j.ownTotal);
+          const settled = queued && jobs.every((j) => j.ownSettled >= j.ownTotal);
+          // First when every own decision has been looked at, then again when the close ones are settled.
+          if ((handed === 0 && seen) || (provisional && settled)) {
+            provisional = !settled;
+            emit({ ...summarize(this.seat, jobs.map((j) => j.review ?? this.ownHand(j))), pending: true });
+          }
         },
         fail: (error) => {
           this.waiters.delete(waiter);
-          reject(error);
+          this.workers = this.workersIdle;
+          fail(error);
         },
       };
-      cancel = () => waiter.fail(new Error("Cancelled"));
+      // Once a review has been handed over, others may hold it and be following it to its later versions
+      // (the hands go on being analyzed regardless), so cancelling then only gives up this job's `full`.
+      cancel = () => (handed === 0 ? waiter.fail(new Error("Cancelled")) : rejectFull(new Error("Cancelled")));
       try {
-        for (let n = 1; n <= count; n++) this.addHand(match, n);
+        this.workers = this.workersWaiting;
+        // Queue every hand before starting, so that all of the player's own decisions go first.
+        for (let n = 1; n <= count; n++) this.queueHand(match, n);
+        this.dispatch();
       } catch (error) {
-        return reject(error instanceof Error ? error : new Error(String(error)));
+        this.workers = this.workersIdle;
+        return fail(error instanceof Error ? error : new Error(String(error)));
       }
       this.waiters.add(waiter);
       waiter.update();
     });
-    return { promise, cancel: () => cancel() };
+    return { promise, full, cancel: () => cancel() };
   }
 
   /** Stops the workers and drops everything; anyone waiting is rejected. */
@@ -160,12 +274,15 @@ export class MatchAnalysis {
     this.failWaiters(new Error("Cancelled"));
   }
 
-  /** Hands every idle worker the next decision: the player's own first, then in the order queued. */
+  /** Hands every idle worker the next decision: by priority, then in the order queued. */
   private dispatch(): void {
     while (this.queue.length > 0) {
       const slot = this.pool.find((w) => w.task === null) ?? (this.pool.length < this.workers ? this.spawn() : null);
       if (!slot) return;
-      const index = Math.max(0, this.queue.findIndex((t) => t.own));
+      let index = 0;
+      this.queue.forEach((t, i) => {
+        if (t.priority < this.queue[index]!.priority) index = i;
+      });
       const task = this.queue.splice(index, 1)[0]!;
       slot.task = task;
       slot.worker.postMessage(task.request);
@@ -187,8 +304,14 @@ export class MatchAnalysis {
           this.dropHand(task.handNumber);
           this.failWaiters(new Error(data.error));
         } else {
-          job.reviews.push(data.review);
-          this.settle(task.handNumber, job);
+          this.record(job, data.review);
+          if (data.review.provisional) {
+            // A close one: back in the queue for its full share of deals.
+            const { id: _, options, ...request } = task.request;
+            const bidding = request.before.phase === "bid1" || request.before.phase === "bid2";
+            this.enqueue(job, bidding ? Priority.OwnBid : Priority.OwnPlay, { ...request, options: { ...options, firstLook: false } });
+          }
+          this.settle(job);
           for (const waiter of [...this.waiters]) waiter.update();
         }
       }
@@ -206,10 +329,26 @@ export class MatchAnalysis {
     return slot;
   }
 
-  /** Builds the hand's review once every decision in it is in. */
-  private settle(handNumber: number, job: HandJob): void {
-    if (job.review || job.reviews.length < job.total) return;
-    job.review = buildHandReview(handNumber, job.states, this.seat, job.reviews, this.options.allSeats ?? false);
+  /** Takes in a decision's review: its first, or the settled one replacing a provisional one. */
+  private record(job: HandJob, review: DecisionReview): void {
+    const own = review.seat === this.seat;
+    if (own && !job.reviews.has(review.step)) job.ownSeen++;
+    job.reviews.set(review.step, review);
+    if (review.provisional) return;
+    job.settled++;
+    if (own) job.ownSettled++;
+  }
+
+  /** Builds the hand's review once every decision in it is settled. */
+  private settle(job: HandJob): void {
+    if (job.review || job.settled < job.total) return;
+    job.review = buildHandReview(job.handNumber, job.states, this.seat, [...job.reviews.values()], this.options.allSeats ?? false);
+  }
+
+  /** The hand with just the player's decisions as they stand, for a review handed over early. */
+  private ownHand(job: HandJob): HandReview {
+    const own = [...job.reviews.values()].filter((d) => d.seat === this.seat);
+    return buildHandReview(job.handNumber, job.states, this.seat, own, false);
   }
 
   /** Forgets a hand and whatever of it is still waiting for a worker. */
@@ -232,7 +371,8 @@ export function analyzeInWorker(
 ): AnalysisJob {
   const analysis = new MatchAnalysis(seat, options);
   const job = analysis.finish(match, onProgress);
-  // Cancelling disposes, which rejects the promise.
-  const promise = job.promise.finally(() => analysis.dispose());
-  return { promise, cancel: () => analysis.dispose() };
+  // Cancelling disposes, which rejects the promises.
+  const done = () => analysis.dispose();
+  job.full.then(done, done);
+  return { promise: job.promise, full: job.full, cancel: done };
 }

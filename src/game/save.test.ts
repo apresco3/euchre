@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { createRng } from "../engine/rng";
-import { deserializeMatch, serializeMatch } from "./save";
+import { deserializeMatch, savedLevel, serializeMatch } from "./save";
 
 /** Plays `steps` random legal actions (dealing new hands as needed), stopping early if the match ends. */
 function playRandom(seed: number, steps: number): MatchState {
@@ -23,6 +23,15 @@ describe("saved matches", () => {
       if (match.winner !== null) continue;
       expect(deserializeMatch(serializeMatch(match))).toEqual(match);
     }
+  });
+
+  it("keeps the bot level, and reads saves from before levels as expert", () => {
+    const match = playRandom(31, 20);
+    const text = serializeMatch(match, "casual");
+    expect(savedLevel(text)).toBe("casual");
+    expect(deserializeMatch(text)).toEqual(match);
+    expect(savedLevel(serializeMatch(match))).toBe("expert");
+    expect(savedLevel(JSON.stringify({ ...JSON.parse(text), level: "grandmaster" }))).toBe("expert");
   });
 
   it("refuses finished matches, illegal moves and junk", () => {

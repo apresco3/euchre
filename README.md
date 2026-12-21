@@ -8,7 +8,11 @@ There are no hints or commentary during play. After the game, **Review game** gr
 
 **Share** makes a link to the finished game (about 300 characters; the whole match is in the link's `#` fragment, so nothing is stored on a server). Whoever opens it can watch the replay, run the review, or play the same cards themselves.
 
-Everything, bots and analysis included, runs in the browser, so the site is static.
+**Settings** has the bot difficulty (Casual, Strong, Expert; a game under way keeps the level it started with), animation speed, pausing after each trick, a four-color deck and sounds. **Stats** keeps your last 100 finished games on this device: win rate, average review accuracy and its trend, how often your calls make it, euchres and loners, and every game with its replay and review. **How to play** has the rules this table uses and the controls; it opens by itself on a first visit.
+
+Keyboard: `1`–`5` play the card in that place in your hand (`6` too when discarding), `P` passes, `O` orders up or picks up, `S` `H` `C` `D` name a suit, `A` ticks Go alone, hold `L` for the last trick, `Esc` closes dialogs.
+
+Everything, bots and analysis included, runs in the browser, so the site is static. After the first visit it also opens offline: a small service worker (`public/sw.js`) keeps the built files, fetching the page itself from the network first so new releases show up on the next visit.
 
 ## How the bots and the review work
 
@@ -20,10 +24,11 @@ Everything, bots and analysis included, runs in the browser, so the site is stat
 - **Grades** come from the expected hand points a move gave up versus the best option: under 0.03 is Best, under 0.12 Good, under 0.3 Inaccuracy, under 0.6 Mistake, otherwise Blunder. A move with only one legal option is Forced. **Great move** is rare: the move has to be the only good one (every other option at least 0.5 worse) and not the routine one (the simple rule-based player would have done something else).
 - **Accuracy** is 100·e^−(L/0.24)^1.5, where L is the expected points you gave up per decision that had a real choice. On that scale random legal play scores about 30, the simple rule-based bot in the mid 80s and the table's bots 98 to 99 (single games vary: 17 to 43, 75 to 97 and 97 to 100 in the calibration runs). It never shows 100 if any move was an Inaccuracy or worse. The review also reports points given up in total, split between bidding (with the dealer's discard) and play, and per hand, and the same accuracy for your partner and both opponents.
 - **Each option also shows how the hand tends to end** (euchred, one point, march, loner, for either side) and a few facts you knew at the time: who passed, what trump is still out, who showed out of a suit.
-- Hands are analyzed in the background while you play the next one, a decision per worker on up to six workers. One hand's worth of your own decisions takes about 10 seconds of one core (a close bid alone can take 20); with every seat reviewed on six workers, a whole eight-hand game took 29 seconds from scratch on a 10-core laptop.
+- Hands are analyzed in the background while you play the next one, a decision per worker on up to six workers (eight while you wait for the review, never more than the cores less one). Cards that are interchangeable, like K♠ and Q♠ held together, are played out once and share a value.
+- The review arrives in stages. Every one of your decisions first gets 40 deals and the review opens at once (about 6 seconds for an 11-hand game analyzed from scratch); grades still too close to call are ringed as "still being checked" and settle in place a few seconds later, and the other seats' accuracy rows fill in last.
 - Known limits: the bots' own choices still rest on the face-up solver, which assumes perfect guessing later in the hand; the review's playouts use the bots at reduced strength (12 to 48 deals per decision) to stay fast, and on the checked positions they rate calling about 0.07 points lower than full-strength playouts do.
 
-`src/ai/search.ts` exports `BOT_LEVELS` (casual, strong, expert) for a difficulty setting; the table plays expert.
+`src/ai/search.ts` exports `BOT_LEVELS` (casual, strong, expert), which the difficulty setting picks from; expert is the default. The level is saved with a match in progress and shown with the final score.
 
 ## Develop
 
@@ -54,10 +59,11 @@ Dev URL options: `?autoplay` lets a bot play your seat and skips hand-result pan
 - `src/analysis/`: post-game analysis (`analyze.ts`), the facts shown with each decision (`reasons.ts`), and the worker pool that runs it (`client.ts`, `analysis.worker.ts`).
 - `scripts/`: bot matchups and the measurements behind the numbers above.
 - `src/table/`: three.js scene, card art and card layout.
-- `src/ui/`: HTML overlay (scores, bids, results), the review screen and the replay viewer.
+- `src/ui/`: HTML overlay (scores, bids, results), settings, the Stats and How to play sheets, the review screen and the replay viewer.
 - `src/engine/record.ts`: packs a finished match into a short URL-safe string (one character per move) and checks every move when unpacking.
 - `src/engine/timeline.ts`: rebuilds every moment of a match from its seed and actions, for replay and review.
-- `src/game/`: the game loop.
+- `src/game/`: the game loop (`controller.ts`), the saved match in progress (`save.ts`) and the history of finished games behind Stats (`history.ts`).
+- `public/sw.js` with the `offlineManifest` plugin in `vite.config.ts`: offline play. The build writes `sw-manifest.js`, the list of built files the worker keeps. The worker is only registered in production builds.
 
 ## Deploy
 

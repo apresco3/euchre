@@ -1,14 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { cardKey, effectiveSuit } from "../engine/cards";
+import { describe, expect, it, vi } from "vitest";
+import { type Card, cardKey, effectiveSuit } from "../engine/cards";
 import { type Action, applyAction, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
 import { heuristicAction } from "../ai/heuristic";
-import { type DecisionReview, type HandReview, analyzeMatch, decisionAccuracy, gradeFor, recommendedIndex, replayHand, reviewDecision, summarize } from "./analyze";
-import { reasonsFor } from "./reasons";
+import { type DecisionReview, type HandReview, analyzeMatch, decisionAccuracy, gradeFor, interchangeable, recommendedIndex, replayHand, reviewDecision, summarize } from "./analyze";
+import { insightFor, reasonsFor } from "./reasons";
 import { parseCard } from "../engine/cards";
+
+// These play hands out thousands of times; on a busy machine the slower ones pass the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** The first `count` hands of a match, as a match. */
 function firstHands(match: MatchState, count: number): MatchState {
@@ -102,7 +105,7 @@ describe("reviewDecision", () => {
       expect(total).toBeLessThanOrEqual(1.000001);
     }
     expect(review.reasons!.some((r) => r.includes("goes to East's hand"))).toBe(true);
-    expect(review.reasons!.some((r) => r.includes("5 hearts"))).toBe(true);
+    expect(review.reasons!.some((r) => r.includes("5 trump"))).toBe(true);
   });
 
   it("keeps dealing on a close decision and stops early on a clear one", () => {
@@ -292,4 +295,139 @@ describe("dealer discards", () => {
       }
     }
   }, 120_000);
+});
+
+const play = (key: string): Action => ({ type: "play", card: parseCard(key) });
+
+/** Hearts ordered up by North; West leads a spade, North's ace is winning, and South, out of spades, plays last. */
+function partnersAce() {
+  let s = handWith({
+    dealer: 0,
+    hands: ["10H QH 9C 10C 9D", "9S QS AD KD QD", "JH JD AH AS KC", "KS 10S JS AC QC"],
+    upcard: "9H",
+    kitty: "KH JC 10D",
+  });
+  s = applyAction(s, { type: "pass" });
+  s = applyAction(s, { type: "orderUp", alone: false });
+  s = applyAction(s, { type: "discard", card: parseCard("9D") });
+  for (const key of ["9S", "AS", "KS"]) s = applyAction(s, play(key));
+  return s;
+}
+
+/** Hearts called by West, who trumped South's A♠ on the first trick. South is on lead again with K♠ 9♠ A♣. */
+function voidOpponent() {
+  let s = handWith({
+    dealer: 3,
+    hands: ["AS KS 9S AC 9H", "JH QH 10D KD QD", "QS 10S JS KC 9D", "AH KH 10H QC JC"],
+    upcard: "JD",
+    kitty: "9C 10C AD",
+  });
+  for (let i = 0; i < 5; i++) s = applyAction(s, { type: "pass" });
+  s = applyAction(s, { type: "callTrump", suit: "hearts", alone: false });
+  for (const key of ["AS", "QH", "10S", "QC", "KD", "9D", "JC", "9H"]) s = applyAction(s, play(key));
+  return s;
+}
+
+describe("interchangeable", () => {
+  const groups = (s: ReturnType<typeof partnersAce>) => {
+    const actions = legalActions(s);
+    const same = interchangeable(observe(s, s.turn), actions);
+    return actions.map((a, i) => `${cardKey((a as { card: Card }).card)}=${cardKey((actions[same[i]!] as { card: Card }).card)}`);
+  };
+
+  it("treats touching cards as one option", () => {
+    // 9♥ 10♥ Q♥ are consecutive trump (the J♥ is the right bower, above them all); 9♣ 10♣ touch too.
+    const same = groups(partnersAce());
+    expect(same).toEqual(expect.arrayContaining(["10H=10H", "QH=10H", "9H=10H", "9C=9C", "10C=9C"]));
+  });
+
+  it("keeps cards apart while a card between them is still out", () => {
+    // K♠ and 9♠: the 10♠ has been played, but the Q♠ and J♠ have not been seen.
+    const same = groups(voidOpponent());
+    expect(same).toEqual(expect.arrayContaining(["KS=KS", "9S=9S", "AC=AC"]));
+  });
+
+  it("counts a card in the trick under way as still between them", () => {
+    // South holds K♠ and 10♠ and threw the J♠ away, so only the Q♠ lies between them: and it has just been led.
+    let s = handWith({
+      dealer: 0,
+      hands: ["KS 10S JS 9C 10C", "QS 9D AD KD QD", "JH JD AH AS KC", "9S QH 10H AC QC"],
+      upcard: "9H",
+      kitty: "KH JC 10D",
+    });
+    for (let i = 0; i < 3; i++) s = applyAction(s, { type: "pass" });
+    s = applyAction(s, { type: "orderUp", alone: false });
+    s = applyAction(s, { type: "discard", card: parseCard("JS") });
+    for (const key of ["QS", "AS", "9S"]) s = applyAction(s, play(key));
+    expect(groups(s)).toEqual(["KS=KS", "10S=10S"]);
+  });
+
+  it("gives interchangeable options the same value and never flags choosing either", () => {
+    const review = reviewDecision(partnersAce(), play("10C"), 0, { samples: 16, playerSamples: 6 }, 1);
+    const value = (key: string) => review.values.find((v) => cardKey((v.action as { card: Card }).card) === key)!.value;
+    expect(value("9C")).toBe(value("10C"));
+    expect(value("9H")).toBe(value("QH"));
+    expect(review.loss).toBe(0);
+    expect(review.best).toEqual(play("10C"));
+  });
+});
+
+describe("textbook spots", () => {
+  const options = { samples: 40, maxSamples: 120, playerSamples: 12 };
+
+  it("flags trumping partner's winning ace and says why", () => {
+    const s = partnersAce();
+    const review = reviewDecision(s, play("9H"), 0, options, 3);
+    expect(["inaccuracy", "mistake", "blunder"]).toContain(review.grade);
+    expect(review.best.type === "play" && review.best.card.suit).toBe("clubs");
+    const view = observe(s, 0);
+    expect(insightFor(view, play("9H"), review.best, review.values)).toBe(
+      "Your partner was already winning the trick with the A♠, so trumping it spent a trump on a trick your side had.",
+    );
+    expect(insightFor(view, play("9H"), review.best, review.values, "Sam")).toBe(
+      "Sam's partner was already winning the trick with the A♠, so trumping it spent a trump on a trick Sam's side had.",
+    );
+    expect(insightFor(view, review.best, review.best, review.values)).toBeNull();
+  });
+
+  it("flags leading a suit an opponent is out of", () => {
+    const s = voidOpponent();
+    const review = reviewDecision(s, play("KS"), 0, options, 3);
+    expect(["mistake", "blunder"]).toContain(review.grade);
+    expect(review.best).toEqual(play("AC"));
+    expect(insightFor(observe(s, 0), play("KS"), review.best, review.values)).toBe("West and East had already shown out of spades, so this lead could be trumped.");
+  });
+
+  it("flags passing with the right bower, two more trump and an outside ace", () => {
+    let s = handWith({
+      dealer: 2,
+      hands: ["JH AH QH AS 9C", "9S QS AD KD QD", "KH 9D 10D KC 10C", "KS 10S JS AC QC"],
+      upcard: "10H",
+      kitty: "JD JC 9H",
+    });
+    s = applyAction(s, { type: "pass" });
+    const review = reviewDecision(s, { type: "pass" }, 0, { samples: 40, maxSamples: 80, maxBidSamples: 80, playerSamples: 12, bidSamples: 12 }, 3);
+    expect(["mistake", "blunder"]).toContain(review.grade);
+    expect(review.best).toEqual({ type: "orderUp", alone: false });
+    expect(insightFor(observe(s, 0), { type: "pass" }, review.best, review.values)).toMatch(/^This hand was strong enough to call: ordering it up makes the point \d+% of the time and is euchred \d+%\.$/);
+  }, 60_000);
+});
+
+describe("reasons in the third person", () => {
+  it("name the player instead of saying you", () => {
+    const s = voidOpponent();
+    const view = observe(s, 0);
+    const mine = reasonsFor(view, play("KS"), play("AC"), []);
+    const sams = reasonsFor(view, play("KS"), play("AC"), [], "Sam");
+    expect(mine).toContain("Your K♠ is the highest spade left");
+    expect(sams).toContain("Sam's K♠ is the highest spade left");
+    expect(sams.join(" ")).not.toMatch(/\b[Yy]ou(r)?\b/);
+    const bid = handWith({ dealer: 0, hands: ["JH AH QH AS 9C", "9S QS AD KD QD", "KH 9D 10D KC 10C", "KS 10S JS AC QC"], upcard: "10H", kitty: "JD JC 9H" });
+    let b = bid;
+    for (let i = 0; i < 3; i++) b = applyAction(b, { type: "pass" });
+    const told = reasonsFor(observe(b, 0), { type: "pass" }, { type: "orderUp", alone: false }, [], "Sam");
+    expect(told).toContain("If ordered up, the 10♥ goes to Sam's hand");
+    expect(told).toContain("West, Sam's partner and East passed");
+    expect(told.join(" ")).not.toMatch(/\b[Yy]ou(r)?\b/);
+  });
 });

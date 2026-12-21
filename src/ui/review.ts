@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import "./review.css";
-import { type DecisionReview, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS } from "../analysis/analyze";
+import { type DecisionReview, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview } from "../analysis/analyze";
+import { insightFor, reasonsFor } from "../analysis/reasons";
+import { observe } from "../engine/view";
 import { type Card, cardEquals, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, actionEquals, teamOf } from "../engine/hand";
-import { type Placement, layoutTable } from "../table/layout";
+import { type Placement, layoutTable, seatDir } from "../table/layout";
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
@@ -176,7 +178,25 @@ interface Extras {
   readonly play: number;
   readonly perHand: readonly number[];
   /** The other seats, where the analysis reviewed them. */
-  readonly others: readonly { name: string; accuracy: number; lost: number | null }[];
+  readonly others: readonly OtherSeat[];
+}
+
+interface OtherSeat {
+  readonly name: string;
+  readonly accuracy: number;
+  readonly lost: number | null;
+}
+
+/** The other seats' accuracy, partner first, for those the analysis reviewed. */
+function otherSeats(review: GameReview): OtherSeat[] {
+  const { players }: OptionalSummary = review;
+  const others: OtherSeat[] = [];
+  for (const seat of [2, 1, 3] as const) {
+    const p = players?.[seat];
+    const accuracy = num(p?.accuracy);
+    if (seat !== review.seat && p && accuracy !== null && p.decisions > 0) others.push({ name: SEAT_NAMES[seat]!, accuracy, lost: num(p.pointsLost) });
+  }
+  return others;
 }
 
 /** The summary figures the analysis may or may not have worked out (older reviews lack them). */
@@ -196,14 +216,9 @@ function extras(review: GameReview): Extras {
     }
     return sum;
   });
-  const { pointsLost: given, players }: OptionalSummary = review;
+  const { pointsLost: given }: OptionalSummary = review;
   const perHand = review.hands.map((hand, i) => num(hand.pointsLost) ?? num(given?.perHand?.[i]) ?? perHandOwn[i]!);
-  const others: { name: string; accuracy: number; lost: number | null }[] = [];
-  for (const seat of [2, 1, 3] as const) {
-    const p = players?.[seat];
-    const accuracy = num(p?.accuracy);
-    if (seat !== review.seat && p && accuracy !== null && p.decisions > 0) others.push({ name: SEAT_NAMES[seat]!, accuracy, lost: num(p.pointsLost) });
-  }
+  const others = otherSeats(review);
   return {
     total: num(given?.total) ?? own.total,
     bidding: num(given?.bidding) ?? own.bidding,
@@ -230,6 +245,37 @@ interface Item {
 
 const SEAT_YAW = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 
+/**
+ * With hands face up the table is fuller than in play: the dealer's fan is
+ * spread wide and the next player's won tricks lie just past its end, right
+ * where the kitty and a turned-down upcard would go. This moves those (the
+ * cards in no hand and no trick) to a clear spot in front of the dealer's
+ * fan, the upcard face up and a little smaller than a hand card.
+ */
+export function clearKitty(layout: Map<string, Placement>, s: HandState, upcardFaceUp: boolean): Map<string, Placement> {
+  const held = (card: Card) => s.hands.some((h) => h.some((c) => cardEquals(c, card)));
+  const played = (card: Card) => [...s.tricks, ...(s.trick ? [s.trick] : [])].some((t) => t.plays.some((p) => cardEquals(p.card, card)));
+  const dir = seatDir(s.dealer);
+  const right = dir.clone().negate().cross(new THREE.Vector3(0, 1, 0));
+  // In front of the fan and inside its end: short of the next player's tricks, the trick in the middle and,
+  // on a phone, the dealer's name tag beside their cards.
+  const spot = dir.clone().multiplyScalar(2.1).add(right.multiplyScalar(-1.15));
+  const stack = [...s.kitty, ...(s.discarded ? [s.discarded] : [])].filter((c) => !cardEquals(c, s.upcard));
+  stack.forEach((card, i) => {
+    const at = layout.get(cardKey(card));
+    // Put away once play starts (unless every hand is shown): leave it there.
+    if (!at || (at.scale ?? 1) < 0.1) return;
+    layout.set(cardKey(card), { ...at, position: spot.clone().setY(0.01 + i * 0.006) });
+  });
+  const loose = !held(s.upcard) && !played(s.upcard) && s.phase !== "bid1" && !(s.discarded && cardEquals(s.discarded, s.upcard) && !upcardFaceUp);
+  const at = layout.get(cardKey(s.upcard));
+  if (loose && at && upcardFaceUp) {
+    const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+    layout.set(cardKey(s.upcard), { position: spot.clone().setY(0.01 + stack.length * 0.006 + 0.004), quaternion, scale: 0.8 });
+  }
+  return layout;
+}
+
 export class ReviewView {
   private readonly panel = el("aside", "review-panel");
   private readonly summaryView = el("section", "review-summary-view");
@@ -241,8 +287,13 @@ export class ReviewView {
   private readonly filterButtons = new Map<Filter, HTMLButtonElement>();
   private readonly handsToggle: HTMLButtonElement;
   private readonly emptyNote = el("p", "review-empty", "No moves match this filter.");
+  private readonly othersBox = el("div", "summary-others");
+  /** Set when the analysis was dropped before the other seats were done. */
+  private othersFailed = false;
   private readonly items: Item[] = [];
-  private readonly extras: Extras;
+  /** The review on screen: the fullest version to have arrived (see `follow`). */
+  private review: GameReview;
+  private extras: Extras;
   private index = 0;
   private tab: "summary" | "moves" = "summary";
   private filter: Filter = "all";
@@ -267,14 +318,16 @@ export class ReviewView {
   };
 
   constructor(
-    private readonly review: GameReview,
+    review: GameReview,
     private readonly table: Table3D,
     private readonly hud: Hud,
     private readonly human: Seat,
     private readonly onClose: () => void,
     private readonly options: ReviewOptions = {},
   ) {
-    this.extras = extras(review);
+    // A review opened early is followed by fuller versions; start from the latest to have come in.
+    this.review = latestReview(review);
+    this.extras = extras(this.review);
     this.tabs = {
       summary: button("review-tab", "Summary", () => this.setTab("summary")),
       moves: button("review-tab", "Moves", () => this.setTab("moves")),
@@ -295,6 +348,61 @@ export class ReviewView {
     // Focus moves into the review (for screen readers) without ringing any one control.
     this.panel.tabIndex = -1;
     this.panel.focus({ preventScroll: true });
+
+    this.follow(this.review);
+  }
+
+  /**
+   * A review opened early (`pending`) is followed by fuller versions: first
+   * with the close decisions settled, then with the other seats' accuracy.
+   * Each replaces what is on screen, keeping the reader's place.
+   */
+  private follow(review: GameReview): void {
+    void nextReview(review)?.then(
+      (next) => {
+        if (this.closed) return;
+        this.update(next);
+        this.follow(next);
+      },
+      () => {
+        // The analysis was dropped: what is shown stays, without the promise of more.
+        if (!this.closed) this.update({ ...this.review, pending: false }, true);
+      },
+    );
+  }
+
+  /** Swaps in a fuller version of the same game's review. */
+  private update(review: GameReview, failed = false): void {
+    const current = this.items[this.index];
+    const spot = current ? { handNumber: current.hand.handNumber, step: current.decision.step } : null;
+    const scroll = { list: this.list.scrollTop, summary: this.summaryView.scrollTop, moves: this.movesView.scrollTop, detail: this.detail.scrollTop };
+    const focused = document.activeElement instanceof HTMLElement && this.panel.contains(document.activeElement) ? document.activeElement : null;
+    const onRow = focused?.classList.contains("move-row") ?? false;
+
+    this.review = review;
+    this.extras = extras(review);
+    this.othersFailed = failed;
+    this.items.length = 0;
+    this.filterButtons.clear();
+    for (const part of [this.panel, this.summaryView, this.movesView, this.list]) part.replaceChildren();
+    this.build();
+
+    const at = spot ? this.items.findIndex((i) => i.hand.handNumber === spot.handNumber && i.decision.step === spot.step) : -1;
+    this.index = Math.max(0, at);
+    this.setFilter(this.filter);
+    this.setTab(this.tab);
+    const now = this.items[this.index];
+    if (now) {
+      this.mark(now.row);
+      // Only a move whose review changed is drawn again; the table is as it was.
+      if (now.decision !== current?.decision) this.renderDetail(now.decision, now.hand);
+      else this.detail.querySelector(".detail-count")?.replaceChildren(`${this.index + 1} / ${this.items.length}`);
+    }
+    this.list.scrollTop = scroll.list;
+    this.summaryView.scrollTop = scroll.summary;
+    this.movesView.scrollTop = scroll.moves;
+    this.detail.scrollTop = scroll.detail;
+    if (focused && !this.panel.contains(document.activeElement)) (onRow && now ? now.row : this.panel).focus({ preventScroll: true });
   }
 
   // Building
@@ -389,7 +497,7 @@ export class ReviewView {
         });
         const label = el("span", "move-label");
         label.append(...actionLabel(decision.chosen, decision.before));
-        row.append(gradeBadge(decision.grade), el("span", "move-situation", situation(decision)), label);
+        row.append(this.badge(decision), el("span", "move-situation", situation(decision)), label);
         if (PROBLEMS.has(decision.grade)) {
           const loss = el("span", "move-loss", `−${decision.loss.toFixed(2)}`);
           loss.title = "Expected points given up";
@@ -400,6 +508,21 @@ export class ReviewView {
       }
       this.list.append(group);
     }
+  }
+
+  /** Whether a decision's grade is still a first look that the analysis is going back to. */
+  private checking(d: DecisionReview): boolean {
+    return (d.provisional ?? false) && (this.review.pending ?? false);
+  }
+
+  /** The grade mark for a move; one still being checked says so. */
+  private badge(d: DecisionReview, withLabel = false): HTMLSpanElement {
+    const badge = gradeBadge(d.grade, withLabel);
+    if (this.checking(d)) {
+      badge.classList.add("checking");
+      badge.title = `${GRADE_LABELS[d.grade]} so far: still being checked`;
+    }
+    return badge;
   }
 
   private buildSummary(): void {
@@ -423,6 +546,12 @@ export class ReviewView {
     }
     top.append(acc, counts);
     view.append(top);
+    const open = this.items.filter((i) => i.decision.provisional).length;
+    if (open > 0 && this.review.pending) {
+      const note = el("p", "summary-note summary-checking", `Still checking ${open} close ${open === 1 ? "decision" : "decisions"} (ringed in the move list). ${open === 1 ? "Its grade" : "Their grades"} and the accuracy may shift a little.`);
+      note.setAttribute("role", "status");
+      view.append(note);
+    }
 
     const stats = el("div", "summary-stats");
     const stat = (label: string, value: string, hint: string) => {
@@ -438,25 +567,8 @@ export class ReviewView {
     );
     view.append(stats);
 
-    if (x.others.length > 0) {
-      const others = el("div", "summary-others");
-      others.append(el("h3", "", "Accuracy at the table"));
-      const rows = [{ name: You(), accuracy: this.review.accuracy, lost: x.total as number | null }, ...x.others];
-      for (const o of rows) {
-        const row = el("div", "other-row");
-        const bar = el("span", "other-bar");
-        bar.setAttribute("aria-hidden", "true");
-        const fill = el("span", "other-fill");
-        fill.style.width = `${Math.max(0, Math.min(100, o.accuracy))}%`;
-        bar.append(fill);
-        const lost = el("span", "other-lost", o.lost === null ? "" : `−${points(o.lost)}`);
-        lost.title = "Expected points given up over the game";
-        row.append(el("span", "other-name", o.name), bar, el("span", "other-value", `${Math.round(o.accuracy)}%`), lost);
-        others.append(row);
-      }
-      others.append(el("p", "summary-note", "Accuracy, and expected points given up. Everyone is judged on what they could see."));
-      view.append(others);
-    }
+    this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
+    view.append(this.othersBox);
 
     // Key moments: the costliest moves, then the great ones.
     const worst = this.items
@@ -536,6 +648,50 @@ export class ReviewView {
     const how = el("p", "summary-note summary-how");
     how.textContent = `Every move is judged only on what ${you()} could see at the time, plus what could be worked out from the bidding and the cards already played. Numbers are expected points for ${whose} team in that hand.`;
     view.append(how);
+  }
+
+  /**
+   * "Accuracy at the table": the player's row, then the other seats. Those
+   * are analyzed after the player's own moves, so on a review opened early
+   * their rows wait ("…") and are filled in when the rest arrives.
+   */
+  private renderOthers(others: readonly OtherSeat[], state: "pending" | "done" | "failed"): void {
+    const box = this.othersBox;
+    box.replaceChildren();
+    const waiting = state === "pending";
+    const seats: readonly (OtherSeat | { name: string; accuracy: null; lost: null })[] =
+      state === "done" ? others : ([2, 1, 3] as const).filter((seat) => seat !== this.review.seat).map((seat) => ({ name: SEAT_NAMES[seat]!, accuracy: null, lost: null }));
+    box.hidden = seats.length === 0 || state === "failed";
+    if (box.hidden) return;
+    box.setAttribute("aria-busy", String(waiting));
+    box.append(el("h3", "", "Accuracy at the table"));
+    const rows = [{ name: You(), accuracy: this.review.accuracy as number | null, lost: this.extras.total as number | null }, ...seats];
+    for (const o of rows) {
+      const row = el("div", "other-row");
+      const bar = el("span", "other-bar");
+      bar.setAttribute("aria-hidden", "true");
+      const fill = el("span", "other-fill");
+      fill.style.width = `${o.accuracy === null ? 0 : Math.max(0, Math.min(100, o.accuracy))}%`;
+      bar.append(fill);
+      const lost = el("span", "other-lost", o.lost === null ? "" : `−${points(o.lost)}`);
+      lost.title = "Expected points given up over the game";
+      const value = el("span", "other-value", o.accuracy === null ? "…" : `${Math.round(o.accuracy)}%`);
+      if (o.accuracy === null) {
+        row.classList.add("waiting");
+        value.setAttribute("aria-label", "Still being worked out");
+      }
+      row.append(el("span", "other-name", o.name), bar, value, lost);
+      box.append(row);
+    }
+    box.append(
+      el(
+        "p",
+        "summary-note",
+        waiting
+          ? `Checking the other players' moves… ${playerPossessive().replace(/^y/, "Y")} review is ready now.`
+          : "Accuracy, and expected points given up. Everyone is judged on what they could see.",
+      ),
+    );
   }
 
   // Navigation
@@ -645,17 +801,22 @@ export class ReviewView {
     const previous = this.items[this.index]?.row;
     this.index = Math.max(0, Math.min(this.items.length - 1, i));
     const { decision, hand, row } = this.items[this.index]!;
-    for (const item of this.items) {
-      item.row.classList.toggle("selected", item.row === row);
-      if (item.row === row) item.row.setAttribute("aria-current", "true");
-      else item.row.removeAttribute("aria-current");
-    }
+    this.mark(row);
     // Keep keyboard focus on the selected move when it was on another one.
     if (previous && previous !== row && document.activeElement === previous) row.focus({ preventScroll: true });
     this.scrollToRow();
     this.renderDetail(decision, hand);
     this.renderTable(decision);
     this.live.textContent = `Hand ${hand.handNumber}, ${situation(decision)}: ${plain(actionLabel(decision.chosen, decision.before))}. ${GRADE_LABELS[decision.grade]}.`;
+  }
+
+  /** Shows which row is the selected move. */
+  private mark(row: HTMLButtonElement): void {
+    for (const item of this.items) {
+      item.row.classList.toggle("selected", item.row === row);
+      if (item.row === row) item.row.setAttribute("aria-current", "true");
+      else item.row.removeAttribute("aria-current");
+    }
   }
 
   /** Scrolls only the move list (never the page) so the selected row and its hand title show. */
@@ -718,19 +879,28 @@ export class ReviewView {
     const headline = el("div", "detail-headline");
     const chosen = el("span", "detail-move");
     chosen.append(...actionLabel(d.chosen, d.before));
-    headline.append(chosen, gradeBadge(d.grade, true));
+    headline.append(chosen, this.badge(d, true));
 
-    this.detail.append(where, headline, this.explain(d));
+    this.detail.append(where, headline);
+    if (this.checking(d)) {
+      const note = el("p", "detail-checking", "A close one: still being checked on more deals. The grade and numbers may shift a little.");
+      note.setAttribute("role", "status");
+      this.detail.append(note);
+    }
+    this.detail.append(this.explain(d));
 
     if (d.grade !== "forced") {
       const options = el("div", "options");
       const title = el("div", "options-title");
       title.append(...this.optionsTitle());
       options.append(title);
-      // Highest first; among equal values, the recommended move leads.
+      // The recommended move leads, then the rest from the highest down. Options
+      // within the tie margin of the top count as equally good and say so, so a
+      // row a hair above the recommended one doesn't read as a contradiction.
       const rank = (v: (typeof d.values)[number]) => (actionEquals(v.action, d.best) ? 2 : actionEquals(v.action, d.chosen) ? 1 : 0);
-      const sorted = [...d.values].sort((a, b) => b.value - a.value || rank(b) - rank(a));
+      const sorted = [...d.values].sort((a, b) => Number(rank(b) === 2) - Number(rank(a) === 2) || b.value - a.value || rank(b) - rank(a));
       const max = Math.max(...sorted.map((v) => Math.abs(v.value)), 0.5);
+      const top = Math.max(...sorted.map((v) => v.value));
       const rows = el("ul", "option-list");
       for (const v of sorted) {
         const isChosen = actionEquals(v.action, d.chosen);
@@ -740,7 +910,12 @@ export class ReviewView {
         const name = el("span", "option-name");
         name.append(...actionLabel(v.action, d.before));
         if (isChosen) name.append(el("span", "option-tag yours", playerIsYou() ? "you" : "played"));
-        if (isBest && !isChosen) name.append(el("span", "option-tag best", "best"));
+        if (isBest) name.append(el("span", "option-tag best", "best"));
+        else if (top - v.value < THRESHOLDS.best || v.value >= d.bestValue) {
+          const tag = el("span", "option-tag level", "as good");
+          tag.title = "Within the margin of error of the best move";
+          name.append(tag);
+        }
         const bar = el("span", "option-bar");
         bar.setAttribute("aria-hidden", "true");
         const fill = el("span", `option-fill ${v.value < 0 ? "negative" : ""}`);
@@ -769,7 +944,7 @@ export class ReviewView {
     }
 
     {
-      const texts = (d.reasons ?? []).filter((r) => typeof r === "string" && r.trim() !== "");
+      const texts = this.facts(d);
       if (texts.length > 0) {
         const ul = el("ul", "detail-reasons");
         for (const t of texts) ul.append(el("li", "", t));
@@ -781,6 +956,20 @@ export class ReviewView {
 
     this.detail.scrollTop = 0;
     this.movesView.scrollTop = 0;
+  }
+
+  /** Whose game it is, for the analysis' texts: null when it is the reader's own. */
+  private get playerName(): string | null {
+    return playerIsYou() ? null : SEAT_NAMES[0]!;
+  }
+
+  /** What the player knew that bears on the move, worded for whoever is reading. */
+  private facts(d: DecisionReview): string[] {
+    try {
+      return reasonsFor(observe(d.before, d.seat), d.chosen, d.best, d.values, this.playerName);
+    } catch {
+      return (d.reasons ?? []).filter((r) => typeof r === "string" && r.trim() !== "");
+    }
   }
 
   /** One or two sentences on what the grade means for this move. */
@@ -819,6 +1008,13 @@ export class ReviewView {
     const margin = num(d.lossError);
     p.append(`Gave up about ${d.loss.toFixed(2)} expected points`, margin !== null && margin >= 0.01 ? ` (give or take ${margin.toFixed(2)})` : "", `. Better: `, name(d.best), ".");
     if (raw - d.loss > 0.05) p.append(` The numbers below differ by ${raw.toFixed(2)}; part of that is treated as noise in the estimate.`);
+    let insight: string | null = null;
+    try {
+      insight = insightFor(observe(d.before, d.seat), d.chosen, d.best, d.values, this.playerName);
+    } catch {
+      // An older review may lack what this needs; the numbers still stand.
+    }
+    if (insight) p.append(" ", el("span", "detail-insight", insight));
     return p;
   }
 
@@ -908,7 +1104,7 @@ export class ReviewView {
   private layout(s: HandState): Map<string, Placement> {
     const hand = this.table.handFrame();
     const out = layoutTable(s, this.human, { hand, revealAll: this.showAll });
-    if (this.showAll) return out;
+    if (this.showAll) return clearKitty(out, s, true);
     const key = cardKey(s.upcard);
     const dealerHolds = s.hands[s.dealer]!.some((c) => cardEquals(c, s.upcard));
     const played = s.tricks.some((t) => t.plays.some((p) => cardEquals(p.card, s.upcard))) || (s.trick?.plays.some((p) => cardEquals(p.card, s.upcard)) ?? false);
@@ -931,7 +1127,7 @@ export class ReviewView {
     if (s.discarded && cardEquals(s.discarded, s.upcard)) return out;
     const open = layoutTable(s, this.human, { hand, revealAll: true }).get(key);
     if (open) out.set(key, open);
-    return out;
+    return clearKitty(out, s, true);
   }
 
   private renderTable(d: DecisionReview): void {
