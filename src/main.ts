@@ -66,6 +66,8 @@ const loadStats = lazy(() => import("./ui/stats"));
 const loadShareSheet = lazy(() => import("./ui/shareSheet"));
 /** Practice: the puzzle pack, the puzzle screen and the look through your own games for mistakes. */
 const loadPractice = lazy(() => import("./ui/practice"));
+/** Progress: the game rating, badges and the week's goals, with what shows them (the strip under a result, the toast). */
+const loadProgress = lazy(() => import("./progress/ui"));
 
 /**
  * Waits for one of those parts, asking to try again if it can't be fetched (the connection dropped before
@@ -237,11 +239,9 @@ const loadOnline = __ONLINE__
           const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
           analysis.setLevel(level);
           const [us, them] = match.scores;
-          const reviewed = (review: GameReview) => {
-            recordReviewAccuracy(match, review.accuracy);
-            keepMistakes(match, review, Date.now());
-          };
-          const choice = await matchMenu(match, title, [`Final score ${us}–${them} · played with friends`, matchStats(match)], false, analysis, level, reviewed);
+          const reviewed = autoplay ? undefined : (review: GameReview) => reviewedOwn(match, review, Date.now());
+          const strip = autoplay ? [] : await progressStrip(match, level, true);
+          const choice = await matchMenu(match, title, [`Final score ${us}–${them} · played with friends`, ...strip, matchStats(match)], false, analysis, level, reviewed);
           analysis.dispose();
           rematchNext = choice === "rematch" ? match : null;
         },
@@ -269,15 +269,39 @@ async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndCho
     live?.analysis.dispose();
     live = { match, analysis: newLiveAnalysis(kit, level) };
   }
-  const lines = [`Final score ${us}–${them} · ${LEVEL_LABELS[level]} bots`, matchStats(match)];
-  // The history keeps your accuracy once the game has been reviewed, and Practice your mistakes.
-  const reviewed = autoplay
-    ? undefined
-    : (review: GameReview) => {
-        recordReviewAccuracy(match, review.accuracy);
-        keepMistakes(match, review, Date.now());
-      };
+  // What the game did for your rating and badges; an autoplayed game does nothing for either.
+  const strip = autoplay ? [] : await progressStrip(match, level, false);
+  const lines = [`Final score ${us}–${them} · ${LEVEL_LABELS[level]} bots`, ...strip, matchStats(match)];
+  const reviewed = autoplay ? undefined : (review: GameReview) => reviewedOwn(match, review, Date.now());
   return matchMenu(match, match.winner === 0 ? "You win!" : `${TEAM_NAMES[1]} win`, lines, false, live.analysis, level, reviewed);
+}
+
+/**
+ * Rates a game of yours that just ended (once: see progress/index.ts) and returns the strip that goes under
+ * its result: a headline, the rating's change and any badges it unlocked. Empty if that part didn't download.
+ */
+async function progressStrip(match: MatchState, level: BotLevel, friends: boolean): Promise<HTMLDivElement[]> {
+  try {
+    const progress = await loadProgress();
+    return [progress.outcomeStrip(progress.matchFinished(match, level, { friends }))];
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+}
+
+/**
+ * A review of one of your own games has arrived (never a shared game's): the history keeps its accuracy,
+ * Practice its mistakes, and once it is complete it counts for badges.
+ */
+function reviewedOwn(match: MatchState, review: GameReview, at: number): void {
+  recordReviewAccuracy(match, review.accuracy);
+  keepMistakes(match, review, at);
+  if (review.pending) return;
+  loadProgress().then(
+    (progress) => progress.recordEvent({ kind: "reviewFinished", accuracy: review.accuracy, grades: review.counts }),
+    () => {},
+  );
 }
 
 /** Once a game of yours has been reviewed in full, its mistakes and blunders become Practice puzzles. */
@@ -456,7 +480,11 @@ async function matchMenu(
       // A past game opened from Stats (or a puzzle) borrows the table; this match goes back on it afterwards.
       const borrowed = choice === "stats" ? await statsLoop() : choice === "practice" ? await practiceLoop() : await settingsSheet(null);
       if (borrowed) game.show(match);
-    } else return choice as MatchEndChoice;
+    } else {
+      // The same deals again: you have seen them, so that game is played unrated.
+      if (choice === "rematch") void loadProgress().then((progress) => progress.markUnrated(match.seed), () => {});
+      return choice as MatchEndChoice;
+    }
     game.restore();
   }
 }
@@ -554,10 +582,7 @@ function resumeOwn(): void {
 function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
   try {
     const match = decodeMatch(entry.code);
-    const onReview = (review: GameReview) => {
-      recordReviewAccuracy(match, review.accuracy);
-      keepMistakes(match, review, entry.at);
-    };
+    const onReview = (review: GameReview) => reviewedOwn(match, review, entry.at);
     const analysis = new kit.MatchAnalysis(HUMAN);
     analysis.setLevel(entry.level);
     return { match, level: entry.level, analysis, review: null, onReview };
@@ -802,6 +827,7 @@ function warmUp(): void {
       loadStats().catch(quiet);
       loadShareSheet().catch(quiet);
       loadPractice().catch(quiet);
+      loadProgress().catch(quiet);
       // Signed in on this device (or sharing its games live): the online part is needed to sync and to send.
       if (loadOnline && wantsOnlineAtStart()) loadOnline().catch(quiet);
     });

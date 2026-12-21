@@ -1,0 +1,260 @@
+import type { BotLevel } from "../ai/search";
+import type { Grade } from "../analysis/analyze";
+import type { MatchState } from "../engine/match";
+import { encodeMatch } from "../engine/record";
+import { type HistoryEntry, loadHistory } from "../game/history";
+import { type Day, dailyStreak, dayKey, dayOf, loadDaily } from "../puzzles/daily";
+import { type Progress, gameKey, loadPractice, overall } from "../puzzles/store";
+import { BADGES, type Badge, type BadgeContext, type ReviewFacts, badgeOf, earned, matchFacts } from "./badges";
+import { matchHeadline } from "./coach";
+import { type Goal, goalsMet, weekGoals } from "./goals";
+import { PROVISIONAL_GAMES } from "./rating";
+import { type ProgressState, type RushMode, loadProgressState, saveProgressState, unratedReason, withBadges, withGame, withPuzzleDay, withRush, withUnrated } from "./store";
+
+/**
+ * Progress: the game rating, badges, Puzzle Rush bests and the week's goals. This file is the way in
+ * for the rest of the game:
+ *
+ *   matchFinished(match, level)      a game of yours just ended: rates it (once), unlocks what it earned,
+ *                                    and answers with what to show under the result;
+ *   recordEvent(event)               something else worth a look happened (a review finished, a puzzle
+ *                                    was answered, a Puzzle Rush ended); answers with the badges it unlocked;
+ *   onUnlock(listener)               told about every badge as it is unlocked (the toast listens here);
+ *   profile()                        everything the profile card shows.
+ *
+ * Each has a pure core (finishMatch, applyEvent, …) that takes the state and the world it reads from,
+ * which is what the tests drive. Nothing here is called during a hand.
+ */
+
+export { BADGES, GROUP_LABELS, badgeOf, matchFacts, type Badge, type BadgeGroup, type MatchFacts } from "./badges";
+export { matchHeadline } from "./coach";
+export { type Goal, weekGoals } from "./goals";
+export { BOT_RATINGS, PROVISIONAL_GAMES, START_RATING, expectedWin } from "./rating";
+export { type GameRating, type ProgressState, type RushMode, type RushRecord, loadProgressState } from "./store";
+
+/** What the badges are judged against besides the progress itself: read from the rest of the game's storage. */
+export interface World {
+  readonly history: readonly HistoryEntry[];
+  readonly practice: Progress;
+  readonly dailyStreak: number;
+  readonly today: Day;
+}
+
+export function readWorld(now = new Date()): World {
+  const today = dayOf(now);
+  return { history: loadHistory(), practice: loadPractice().progress, dailyStreak: dailyStreak(loadDaily(), today), today };
+}
+
+/**
+ * Starts the rating from the games already in the history, oldest first, the first time progress is
+ * kept on a device: someone with fifty games behind them doesn't begin again at the bottom.
+ */
+export function seeded(state: ProgressState, history: readonly HistoryEntry[]): ProgressState {
+  if (state.seeded) return state;
+  let game = state.game;
+  if (game.games === 0) {
+    for (const e of [...history].sort((a, b) => a.at - b.at)) {
+      const key = gameKey(e.code);
+      if (!game.recent.some((r) => r.k === key)) game = withGame(game, { k: key, s: -1, at: e.at, l: e.level, w: e.won }).game;
+    }
+  }
+  return { ...state, game, seeded: true };
+}
+
+/** Counts the puzzles solved at the first move since the last look to today (for the week's goals). */
+export function puzzlesCounted(state: ProgressState, world: World): ProgressState {
+  const solved = overall(world.practice).solved;
+  if (solved === state.puzzlesSeen) return state;
+  let next: ProgressState = { ...state, puzzlesSeen: solved };
+  // The first look, or progress was reset: there is nothing new to count.
+  if (state.puzzlesSeen >= 0) for (let i = state.puzzlesSeen; i < solved; i++) next = withPuzzleDay(next, dayKey(world.today));
+  return next;
+}
+
+function contextOf(state: ProgressState, world: World, extra: Pick<BadgeContext, "match" | "review">): BadgeContext {
+  return {
+    game: state.game,
+    history: world.history,
+    practice: world.practice,
+    dailyStreak: world.dailyStreak,
+    rush: state.rush,
+    weekDone: goalsMet(weekGoals(world.history, state.days, world.today)),
+    held: state.badges,
+    ...extra,
+  };
+}
+
+/** Unlocks whatever the state and the world now earn. */
+function unlock(state: ProgressState, world: World, extra: Pick<BadgeContext, "match" | "review">, now: number): { state: ProgressState; fresh: Badge[] } {
+  const prepared = puzzlesCounted(seeded(state, world.history), world);
+  const ids = earned(contextOf(prepared, world, extra)).filter((id) => prepared.badges[id] === undefined);
+  // A badge made of others ("Full house") can come with the one that completes it: look once more.
+  const first = withBadges(prepared, ids, now);
+  const more = ids.length > 0 ? earned(contextOf(first, world, extra)).filter((id) => first.badges[id] === undefined) : [];
+  const next = withBadges(first, more, now);
+  return { state: next, fresh: [...ids, ...more].flatMap((id) => badgeOf(id) ?? []) };
+}
+
+/** What the end of a match shows about your progress. */
+export interface MatchOutcome {
+  /** Why the game didn't move the rating, or null when it did: the same deals again, or a game with friends. */
+  readonly unrated: "replay" | "friends" | null;
+  readonly before: number;
+  readonly after: number;
+  readonly delta: number;
+  /** Rated games so far, this one included; the rating is still settling for the first few. */
+  readonly games: number;
+  readonly provisional: boolean;
+  /** Rated wins in a row, this one included. */
+  readonly streak: number;
+  /** A new best rating. */
+  readonly peak: boolean;
+  /** False when this match had been counted before (the page was reloaded at its result). */
+  readonly fresh: boolean;
+  readonly headline: string;
+  readonly badges: readonly Badge[];
+}
+
+export function finishMatch(state: ProgressState, world: World, match: MatchState, level: BotLevel, now: number, friends = false): { state: ProgressState; outcome: MatchOutcome } {
+  if (match.winner === null) throw new Error("Only a finished match can be rated");
+  const facts = matchFacts(match);
+  const key = gameKey(encodeMatch(match));
+  // The history already lists this match; the rating started from the games before it.
+  let next = seeded(state, world.history.filter((e) => gameKey(e.code) !== key));
+  const headline = matchHeadline(facts);
+  const reason = friends ? "friends" : unratedReason(next, key, match.seed);
+
+  if (reason === "again") {
+    // Counted before: say again what it did, from the entry kept for it.
+    const at = next.game.recent.findIndex((r) => r.k === key);
+    const entry = next.game.recent[at]!;
+    const after = next.game.rating - next.game.recent.slice(0, at).reduce((n, r) => n + r.d, 0);
+    const badges = BADGES.filter((b) => next.badges[b.id] === entry.at);
+    const outcome: MatchOutcome = { unrated: null, before: after - entry.d, after, delta: entry.d, games: next.game.games - at, provisional: next.game.games - at <= PROVISIONAL_GAMES, streak: at === 0 ? next.game.streak : 0, peak: false, fresh: false, headline, badges };
+    return { state: next, outcome };
+  }
+
+  const before = next.game.rating;
+  const peakBefore = next.game.peak;
+  if (reason === null) next = { ...next, game: withGame(next.game, { k: key, s: match.seed, at: now, l: level, w: facts.won }).game };
+  const unlocked = unlock(next, world, { match: { facts, level } }, now);
+  const game = unlocked.state.game;
+  const outcome: MatchOutcome = {
+    unrated: reason,
+    before,
+    after: game.rating,
+    delta: game.rating - before,
+    games: game.games,
+    provisional: game.games <= PROVISIONAL_GAMES,
+    streak: reason === null ? game.streak : 0,
+    peak: reason === null && game.rating > peakBefore,
+    fresh: true,
+    headline,
+    badges: unlocked.fresh,
+  };
+  return { state: unlocked.state, outcome };
+}
+
+/** Something that may have earned a badge. Kinds and fields are a stable interface: other parts of the game call this. */
+export type ProgressEvent =
+  /** A review of one of your own games is complete (not one still `pending`, and never a shared game). */
+  | { readonly kind: "reviewFinished"; readonly accuracy: number; readonly grades: Readonly<Record<Grade, number>> }
+  /** A practice puzzle (the daily one included) was answered for the first time this showing. */
+  | { readonly kind: "puzzle"; readonly solved: boolean; readonly daily?: boolean }
+  /** A Puzzle Rush run ended with `score` puzzles solved. */
+  | { readonly kind: "puzzleRush"; readonly score: number; readonly mode?: RushMode }
+  /** Nothing in particular: look whether what is stored has earned anything (after a sync, when Stats opens). */
+  | { readonly kind: "check" };
+
+export interface EventResult {
+  /** The badges this event unlocked, in catalog order. */
+  readonly unlocked: readonly Badge[];
+  /** For a Puzzle Rush: the best before this run and now. */
+  readonly rush?: { readonly previousBest: number; readonly best: number; readonly isBest: boolean; readonly runs: number };
+}
+
+const reviewOf = (e: Extract<ProgressEvent, { kind: "reviewFinished" }>): ReviewFacts => {
+  const g = e.grades;
+  return { accuracy: e.accuracy, greats: g.great, serious: g.mistake + g.blunder, decisions: g.great + g.best + g.good + g.inaccuracy + g.mistake + g.blunder };
+};
+
+export function applyEvent(state: ProgressState, world: World, event: ProgressEvent, now: number): { state: ProgressState; result: EventResult } {
+  let next = state;
+  let rush: EventResult["rush"];
+  if (event.kind === "puzzleRush") {
+    const mode = event.mode ?? "timed";
+    const score = Math.max(0, Math.floor(event.score));
+    const previousBest = next.rush[mode].best;
+    next = withRush(next, mode, score);
+    rush = { previousBest, best: next.rush[mode].best, isBest: score > previousBest, runs: next.rush[mode].runs };
+  }
+  const unlocked = unlock(next, world, event.kind === "reviewFinished" ? { review: reviewOf(event) } : {}, now);
+  return { state: unlocked.state, result: { unlocked: unlocked.fresh, ...(rush ? { rush } : {}) } };
+}
+
+// What follows reads and writes the device's storage.
+
+type Listener = (badges: readonly Badge[]) => void;
+const listeners = new Set<Listener>();
+
+/** Calls `listener` with every batch of badges as it is unlocked, except those a match shows in its own result. Returns how to stop. */
+export function onUnlock(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function announce(badges: readonly Badge[]): void {
+  if (badges.length === 0) return;
+  for (const listener of listeners) {
+    try {
+      listener(badges);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+}
+
+function store(before: ProgressState, after: ProgressState): void {
+  if (after !== before) saveProgressState(after);
+}
+
+/**
+ * A game of yours just ended (never an autoplayed or a shared one). Rates it unless it was rated
+ * before or its deals had been seen, unlocks its badges, and answers with what the result shows.
+ * `friends`: played at a friend table, which counts for badges but not for the rating.
+ */
+export function matchFinished(match: MatchState, level: BotLevel, options: { friends?: boolean } = {}): MatchOutcome {
+  const state = loadProgressState();
+  const { state: next, outcome } = finishMatch(state, readWorld(), match, level, Date.now(), options.friends === true);
+  store(state, next);
+  return outcome;
+}
+
+/** Notes an event and unlocks what it earned. `quiet` keeps it from the listeners (no toast). */
+export function recordEvent(event: ProgressEvent, options: { quiet?: boolean } = {}): EventResult {
+  const state = loadProgressState();
+  const { state: next, result } = applyEvent(state, readWorld(), event, Date.now());
+  store(state, next);
+  if (!options.quiet) announce(result.unlocked);
+  return result;
+}
+
+/** The next game on these deals won't be rated: they have been seen ("Play same cards"). */
+export function markUnrated(seed: number): void {
+  const state = loadProgressState();
+  store(state, withUnrated(state, seed));
+}
+
+/** Everything the profile card shows, brought up to date first (quietly). */
+export interface Profile {
+  readonly state: ProgressState;
+  readonly world: World;
+  readonly goals: readonly Goal[];
+}
+
+export function profile(): Profile {
+  recordEvent({ kind: "check" }, { quiet: true });
+  const state = loadProgressState();
+  const world = readWorld();
+  return { state, world, goals: weekGoals(world.history, state.days, world.today) };
+}

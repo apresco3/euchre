@@ -42,7 +42,24 @@ function brush(frequency: number, length: number, volume: number, delay = 0): vo
   source.start(at, Math.random() * 0.1, length + 0.02);
 }
 
-export type Sound = "card" | "collect" | "deal";
+/** A soft bell note: a sine with a quick start and a long fade. */
+function bell(frequency: number, length: number, volume: number, delay = 0): void {
+  const ac = audio();
+  if (!ac || ac.state !== "running") return;
+  const at = ac.currentTime + delay;
+  const tone = ac.createOscillator();
+  tone.type = "sine";
+  tone.frequency.value = frequency;
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(volume, at + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  tone.connect(gain).connect(ac.destination);
+  tone.start(at);
+  tone.stop(at + length + 0.02);
+}
+
+export type Sound = "card" | "collect" | "deal" | "unlock" | "up";
 
 export function playSound(sound: Sound): void {
   if (!enabled) return;
@@ -56,6 +73,14 @@ export function playSound(sound: Sound): void {
       break;
     case "deal":
       for (let i = 0; i < 6; i++) brush(2600, 0.05, 0.07, i * 0.09);
+      break;
+    case "unlock":
+      // Two notes up: a badge.
+      bell(784, 0.5, 0.07);
+      bell(1175, 0.7, 0.06, 0.11);
+      break;
+    case "up":
+      bell(880, 0.35, 0.05);
       break;
   }
 }

@@ -1,0 +1,449 @@
+/* Progress: the strip under a match's result, badge chips and toasts, and the profile card in Stats. */
+
+/* A badge, drawn as a chip from the table: a solid disc with a dashed ring and a mark in the middle. */
+.badge-chip {
+  --chip: var(--gold);
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--chip) 78%, white), var(--chip) 62%, color-mix(in srgb, var(--chip) 70%, black));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  color: #16201a;
+}
+
+.badge-chip::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.72);
+}
+
+.badge-chip.group-review {
+  --chip: #4fa6e3;
+}
+
+.badge-chip.group-practice {
+  --chip: #7fbf6a;
+}
+
+.badge-glyph {
+  position: relative;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-glyph.small {
+  font-size: 12px;
+  letter-spacing: -0.02em;
+}
+
+.badge-chip.locked {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.badge-chip.locked::before {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Under "You win!" */
+
+.progress-strip {
+  width: min(400px, 100%);
+  margin: 2px auto 12px;
+  text-align: left;
+}
+
+.result .progress-strip p.coach-line {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--gold);
+}
+
+.rating-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.rating-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rating-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-row.unrated .rating-value {
+  color: var(--muted);
+}
+
+.rating-delta {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-delta.up {
+  background: rgba(127, 191, 106, 0.18);
+  color: #a9cf96;
+}
+
+.rating-delta.down {
+  background: rgba(255, 255, 255, 0.08);
+  color: #d9a3a0;
+}
+
+.rating-note {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.badge-row-title {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.badge-row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.badge-new {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.badge-new-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.badge-new-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.badge-new-how {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+/* The first time the strip is shown: the change and the badges arrive once the rating has counted up. */
+.progress-strip.arriving .rating-delta,
+.progress-strip.arriving .rating-note,
+.progress-strip.arriving .badge-row-title,
+.progress-strip.arriving .badge-new {
+  opacity: 0;
+}
+
+.progress-strip.arriving.counted .rating-delta {
+  animation: delta-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+
+.progress-strip.arriving.counted .rating-note,
+.progress-strip.arriving.counted .badge-row-title {
+  animation: fade-up 0.3s ease-out 0.15s forwards;
+}
+
+.progress-strip.arriving.counted .badge-new {
+  animation: fade-up 0.35s ease-out calc(0.3s + var(--i, 0) * 0.22s) forwards;
+}
+
+.progress-strip.arriving.counted .badge-new .badge-chip {
+  animation: chip-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) calc(0.3s + var(--i, 0) * 0.22s) backwards;
+}
+
+@keyframes delta-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes chip-in {
+  from {
+    transform: scale(0.3) rotate(-90deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* A badge unlocked away from a match's result. Above everything, and never in the way of a click. */
+.badge-toasts {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+
+.badge-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(217, 189, 122, 0.45);
+  background: rgba(18, 22, 20, 0.96);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  color: var(--ink);
+  animation: toast-in 0.4s cubic-bezier(0.2, 1.2, 0.4, 1);
+  transition: opacity 0.35s, transform 0.35s;
+}
+
+.badge-toast .badge-chip {
+  animation: chip-in 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 0.1s backwards;
+}
+
+.badge-toast.leaving {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.badge-toast-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+/* The profile card at the top of Stats */
+
+.stat-tiles.profile-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 2px;
+}
+
+.rating-tile {
+  border-color: rgba(217, 189, 122, 0.4);
+  background: rgba(217, 189, 122, 0.08);
+}
+
+.goals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.goal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.goal-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.goal-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.goal.met .goal-fill {
+  background: #7fbf6a;
+}
+
+.goal-count {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal.met .goal-count {
+  color: #a9cf96;
+  font-weight: 700;
+}
+
+.profile-badges-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-share {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.profile-said {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.badge-group-name {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.badge-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.badge-cell {
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.badge-cell:hover,
+.badge-cell.chosen {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.badge-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.result p.badge-more {
+  margin: 6px 0 0;
+  font-size: 12px;
+  text-align: left;
+  color: var(--muted);
+}
+
+.result p.badge-detail {
+  margin: 2px 0 0;
+  min-height: 34px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--muted);
+}
+
+.badge-detail strong {
+  color: var(--ink);
+}
+
+.badge-detail-when {
+  white-space: nowrap;
+  color: var(--gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-toast,
+  .badge-toast .badge-chip {
+    animation: none;
+  }
+}
+
+/* A phone held sideways has little height: the strip's badges go side by side and lose their second line. */
+@media (max-height: 500px) {
+  .progress-strip {
+    margin-bottom: 6px;
+  }
+  .result .progress-strip p.coach-line {
+    margin-bottom: 6px;
+  }
+  .rating-row {
+    padding: 5px 12px;
+  }
+  .badge-row-title {
+    margin: 6px 0 4px;
+  }
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .badge-new-how {
+    display: none;
+  }
+  .badge-new .badge-chip {
+    width: 26px;
+    height: 26px;
+  }
+  .badge-new .badge-glyph {
+    font-size: 12px;
+  }
+  .badge-new .badge-glyph.small {
+    font-size: 9px;
+  }
+}

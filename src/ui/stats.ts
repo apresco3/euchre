@@ -3,6 +3,7 @@ import { type Hud, choosePanel, el } from "./hud";
 import { LEVEL_LABELS } from "./settings";
 import { type Progress, START_RATING, loadPractice, overall, solvedCount } from "../puzzles/store";
 import { CATEGORIES, CATEGORY_LABELS } from "../puzzles/types";
+import { profile, profileCard } from "../progress/ui";
 
 /** The Stats screen: totals over your finished games, the accuracy trend, and the games themselves. */
 
@@ -137,12 +138,14 @@ function practiceBlock(progress: Progress): HTMLDivElement {
 export async function openStats(hud: Hud, entries: readonly HistoryEntry[]): Promise<StatsChoice> {
   const body = el("div", "sheet stats-sheet");
   const scroll = el("div", "sheet-scroll");
+  // Your profile first: the game rating, the week's goals and the badges.
+  scroll.append(profileCard(profile()));
   if (entries.length === 0) {
     scroll.append(el("p", "sheet-empty", "No finished games yet. Play one to the end and it is kept here, with its replay and review."));
     scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
   } else {
     const sum = totals(entries);
-    scroll.append(tiles(sum));
+    scroll.append(el("div", "sheet-heading", "Your games"), tiles(sum));
     const chart = trendChart(sum.trend);
     if (chart) scroll.append(chart);
     scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
