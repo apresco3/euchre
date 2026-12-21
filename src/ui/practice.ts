@@ -3,12 +3,12 @@ import "../today/card.css";
 import type { DecisionReview } from "../analysis/analyze";
 import type { Action, Seat } from "../engine/hand";
 import type { HistoryEntry } from "../game/history";
-import { type Day, dailyPuzzle, dailyShareText, dailyStreak, dayKey, dayLabel, dayOf, loadDaily, recordDaily } from "../puzzles/daily";
+import { type Day, dailyPuzzle, dailyShareText, dayKey, dayLabel, dayOf, loadDaily, recordDaily } from "../puzzles/daily";
 import { type MineScan, harvest, scanHistory } from "../puzzles/mine";
 import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
 import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
 import packText from "../puzzles/pack.json?raw";
-import { recordEvent } from "../progress";
+import { recordEvent, streak as dayStreak, streakName } from "../progress";
 import type { Table3D } from "../table/scene";
 import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles/rush";
 import { loadBests } from "../puzzles/rushStore";
@@ -69,7 +69,7 @@ function shareButton(className: string, day: Day, label = "Share result"): HTMLB
     const result = log[dayKey(day)];
     if (!result) return;
     const link = `${location.origin}${location.pathname}`;
-    void shareText(`${dailyShareText(day, result, dailyStreak(log, day))}\n${link}`).then((said) => {
+    void shareText(`${dailyShareText(day, result, dayStreak().current)}\n${link}`).then((said) => {
       b.textContent = said;
       setTimeout(() => (b.textContent = label), 2200);
     });
@@ -339,7 +339,7 @@ export class PracticeView {
     const streak = this.progress.streak;
     const rating = el("span", "practice-rating", `Rating ${Math.round(this.progress.rating)}`);
     rating.title = "Goes up when the first move is the best one, by more on harder puzzles";
-    this.meta.replaceChildren(rating, el("span", "practice-streak", streak > 0 ? `Streak ${streak}` : ""));
+    this.meta.replaceChildren(rating, el("span", "practice-streak", streak > 0 ? `${streak} in a row` : ""));
   }
 
   private render(): void {
@@ -429,10 +429,11 @@ export class PracticeView {
         // The day's result is the first answer of the day, whatever is tried afterwards.
         const log = loadDaily();
         const today = log[dayKey(this.day)];
-        const streak = dailyStreak(log, this.day);
         if (today) {
+          // The one streak there is: days on which anything was played (progress/habits.ts).
+          const run = streakName(dayStreak());
           const line = el("p", `practice-counted ${today.solved ? "up" : "down"}`);
-          line.append(`Daily puzzle, ${dayLabel(this.day)}: ${today.solved ? "solved first try" : "missed"}`, streak > 0 ? ` · ${streak} ${streak === 1 ? "day" : "days"} in a row` : "", ". A new one tomorrow.");
+          line.append(`Daily puzzle, ${dayLabel(this.day)}: ${today.solved ? "solved first try" : "missed"}`, run ? ` · ${run}` : "", ". A new one tomorrow.");
           box.append(line);
         }
       }
@@ -515,12 +516,13 @@ function puzzlesOf(set: PuzzleSet, mine: readonly PuzzleData[]): readonly Puzzle
   return set === "mine" ? mine : set === "all" ? PACK : PACK.filter((p) => p.cat === set);
 }
 
-/** The day's puzzle at the top of the sheet: how today went, the days solved in a row, and the result to share. */
+/** The day's puzzle at the top of the sheet: how today went, the day streak, and the result to share. */
 function dailyRow(): HTMLElement {
   const day = dayOf(new Date());
   const log = loadDaily();
   const today = log[dayKey(day)];
-  const streak = dailyStreak(log, day);
+  // The day streak (any play counts a day: progress/habits.ts), not a run of dailies solved.
+  const streak = dayStreak().current;
   const wrap = el("div", "practice-daily");
   const b = el("button", `practice-set practice-daily-go${today ? (today.solved ? " solved" : " missed") : ""}`);
   b.type = "button";
@@ -528,9 +530,9 @@ function dailyRow(): HTMLElement {
   const note = today ? (today.solved ? "Solved first try. A new one tomorrow" : "Missed today. A new one tomorrow") : "One puzzle a day, the same for everyone. Not played yet";
   text.append(el("span", "practice-set-name", `Daily puzzle · ${dayLabel(day)}`), el("span", "practice-set-note", note));
   const count = el("span", "practice-set-count", streak > 0 ? `🔥 ${streak}` : today ? (today.solved ? "✓" : "✗") : "Play");
-  count.title = streak > 0 ? `${streak} ${streak === 1 ? "day" : "days"} solved in a row` : "";
+  count.title = streak > 0 ? `${streak}-day streak: days in a row you played something` : "";
   b.append(text, count);
-  b.setAttribute("aria-label", `Daily puzzle, ${dayLabel(day)}: ${note}${streak > 0 ? `. ${streak} ${streak === 1 ? "day" : "days"} solved in a row` : ""}`);
+  b.setAttribute("aria-label", `Daily puzzle, ${dayLabel(day)}: ${note}${streak > 0 ? `. ${streak}-day streak` : ""}`);
   b.addEventListener("click", () => choosePanel(b, "set:daily"));
   wrap.append(b);
   if (today) wrap.append(shareButton("chip chip-btn practice-daily-share", day));
@@ -608,7 +610,7 @@ function homeSheet(progress: Progress, scan: MineScan, today: boolean): Home {
   tiles.append(
     tile(String(Math.round(progress.rating)), "Rating", "Up for a first-move solve"),
     tile(`${solvedInPack} of ${PACK.length}`, "Pack solved", solvedCount(progress) > solvedInPack ? `${solvedCount(progress) - solvedInPack} more of your own` : "At the first move"),
-    tile(String(progress.streak), "Streak", `Best ${progress.bestStreak}`),
+    tile(String(progress.streak), "In a row", `Best ${progress.bestStreak}`),
   );
   if (PACK.length > 0) {
     scroll.append(el("div", "sheet-heading", "Today"), dailyRow());
@@ -687,6 +689,8 @@ export interface PracticeHost {
    * Left out, the sheet has no row for it.
    */
   readonly today?: () => void;
+  /** A kind of puzzle to go straight to (from the skill profile in Stats); the sheet is there on the way back. */
+  readonly start?: Category;
 }
 
 /**
@@ -697,6 +701,7 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
   let borrowed = false;
   let scan: MineScan = { left: 0, total: 0, mine: loadPractice().mine };
   let home: Home | null = null;
+  let first = true;
   // Finished games not yet looked through are reviewed in the background while Practice is open.
   const stop = scanHistory(host.history(), (now) => {
     scan = now;
@@ -709,7 +714,9 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
       const progress = loadPractice().progress;
       home = homeSheet(progress, scan, host.today !== undefined);
       const started = overall(progress).tried > 0;
-      const choice = await host.hud.showPanel(
+      const straight = first && host.start && puzzlesOf(host.start, scan.mine).length > 0 ? `set:${host.start}` : null;
+      first = false;
+      const choice = straight ?? await host.hud.showPanel(
         "Practice",
         [home.body],
         [
@@ -727,7 +734,7 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
       if (choice === "reset") {
         const sure = await host.hud.showPanel(
           "Reset practice progress?",
-          ["Your rating goes back to 1200 and your streak and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
+          ["Your rating goes back to 1200 and your run of solves and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
           [
             { id: "keep", label: "Keep it", primary: true },
             { id: "reset", label: "Reset progress", danger: true },
