@@ -16,7 +16,7 @@ import { decodeMatch } from "./engine/record";
 import { BOT_LEVELS, type BotLevel } from "./ai/search";
 import { BotClient } from "./ai/client";
 import { botSeed } from "./game/botSeed";
-import { TODAY_LEVEL } from "./today/deal";
+import { TODAY_LEVEL, todaySeed } from "./today/deal";
 import { leaveToday, onTodayActive, setTodayActive, setTodayOpener, todayActive, todayOnTable, todayStatus } from "./today/index";
 import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
@@ -64,8 +64,8 @@ const loadAnalysis = lazy(async (): Promise<AnalysisKit> => {
   return (analysisKit = { MatchAnalysis: client.MatchAnalysis, latestReview: analyze.latestReview, nextReview: analyze.nextReview });
 });
 const loadReviewUi = lazy(async () => {
-  const [review, replay] = await Promise.all([import("./ui/review"), import("./ui/replay")]);
-  return { ReviewView: review.ReviewView, ReplayView: replay.ReplayView };
+  const [review, replay, whatIf, whatIfRules] = await Promise.all([import("./ui/review"), import("./ui/replay"), import("./ui/whatIf"), import("./game/whatIf")]);
+  return { ReviewView: review.ReviewView, ReplayView: replay.ReplayView, WhatIfView: whatIf.WhatIfView, whatIfSpot: whatIfRules.whatIfSpot, playOutAllowed: whatIfRules.playOutAllowed };
 });
 const loadStats = lazy(() => import("./ui/stats"));
 const loadShareSheet = lazy(() => import("./ui/shareSheet"));
@@ -517,6 +517,42 @@ function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) 
 }
 
 /**
+ * "Play it out from here" for a game being looked at (ui/whatIf.ts): what its review and replay call
+ * with the moment to play on from. The playout takes the table and the page's clicks and keys from
+ * whichever of them is open and gives them back when it closes; it resolves with whether Close was
+ * pressed, which leaves that screen too. Nothing of it is kept or counted anywhere, and the match in
+ * progress, Today's deal and a game shared live are not told of it (an overlay is up throughout).
+ * Undefined when this game's hands may not be played out: Today's, before the day's attempt is finished.
+ */
+function playOutFor(study: Study, ui: Awaited<ReturnType<typeof loadReviewUi>>, from: "review" | "replay"): ((spot: ReviewSpot, first?: Action | null) => Promise<boolean>) | undefined {
+  const today = todayStatus();
+  if (!ui.playOutAllowed(study.match.seed, { seed: todaySeed(today.day), done: today.state === "done" })) return undefined;
+  return (at, first = null) => {
+    const spot = ui.whatIfSpot(study.match, at.handNumber, at.step, study.level, HUMAN);
+    const under = overlay;
+    if (!spot || !under) return Promise.resolve(false);
+    reviewBot ??= new BotClient();
+    const bot = reviewBot;
+    return new Promise((resolve) => {
+      overlay = new ui.WhatIfView({
+        spot,
+        table,
+        hud,
+        from,
+        first,
+        review: () => (study.review && analysisKit ? analysisKit.latestReview(study.review) : null),
+        levelName: LEVEL_LABELS[study.level],
+        choose: async (view, options) => (await bot.choose(view, options)).action,
+        onClose: (all) => {
+          overlay = under;
+          resolve(all);
+        },
+      });
+    });
+  };
+}
+
+/**
  * Opens the review (analyzing first if need be), on the move at `start` if given. "Watch from here" goes to
  * the replay; the replay comes back to the same move, or to the one whose grade was asked about there.
  */
@@ -529,7 +565,8 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     if (!review) return;
     gotReview(study, review);
   }
-  const { ReviewView, ReplayView } = await need(loadReviewUi);
+  const kit = await need(loadReviewUi);
+  const { ReviewView, ReplayView } = kit;
   const { latestReview } = await need(loadAnalysis);
   let at = start;
   // What the reader had set (whose moves, every hand face up, the filter) comes back with them from the replay.
@@ -556,6 +593,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
             toLab.at = { handNumber: hand.handNumber, step: d.step };
             toLab.lab = { from: { before: d.before, seat: d.seat, scores, level: study.level } };
           },
+          playOut: playOutFor(study, kit, "review"),
         }),
     );
     if (toLab.lab) {
@@ -567,7 +605,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     if (!watch) break;
     at = watch;
     let asked: ReviewSpot | null = null;
-    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, review, watch, (spot) => (asked = spot)));
+    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, review, watch, (spot) => (asked = spot), playOutFor(study, kit, "replay")));
     at = asked ?? at;
   }
 }
@@ -576,9 +614,11 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
 async function replayFlow(study: Study): Promise<void> {
   let asked: ReviewSpot | null = null;
   const explain = (spot: ReviewSpot) => (asked = spot);
-  const { ReplayView } = await need(loadReviewUi);
+  const kit = await need(loadReviewUi);
+  const { ReplayView } = kit;
+  const playOut = playOutFor(study, kit, "replay");
   if (study.review || study.analysis.disposed) {
-    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, study.analysis.disposed && !study.review ? undefined : explain));
+    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, study.analysis.disposed && !study.review ? undefined : explain, playOut));
   } else {
     let view: ReplayView | null = null;
     const job = study.analysis.finish(study.match, () => {});
@@ -586,7 +626,7 @@ async function replayFlow(study: Study): Promise<void> {
       gotReview(study, r);
       view?.setReview(r);
     }, () => {});
-    await open((done) => (view = new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, explain)));
+    await open((done) => (view = new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, explain, playOut)));
     job.cancel();
   }
   if (asked && study.review) await reviewFlow(study, asked);

@@ -1131,6 +1131,68 @@ button.handrow:hover {
   }
 }
 
+/* A phone on its side: the panel is some 300 to 390px wide and short. Its header, the accuracy with the
+   grade counts, and the row of buttons under it each have to fit that width whole. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  /* The counts no longer squeeze in beside the accuracy (their second column ran off the panel): the
+     accuracy is a slim line of its own and the six counts sit under it in two even columns. */
+  .review-summary {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .accuracy {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 5px 12px;
+  }
+  .accuracy-value {
+    font-size: 26px;
+  }
+  .grade-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 18px;
+  }
+}
+
+/* The narrowest of them (a 667px phone: a panel of about 300px). */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) and (max-width: 800px) {
+  /* The tabs say what this is; the title would push Close off the panel. Still read out. */
+  .review-header:not(.exit-header) h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .review-header:not(.exit-header) .review-tabs {
+    margin-left: 0;
+  }
+  .review-header:not(.exit-header) .review-close {
+    margin-left: auto;
+  }
+  .review-nav {
+    gap: 4px;
+    padding: 5px 6px;
+  }
+  .review-tools,
+  .review-steps {
+    gap: 4px;
+  }
+  .review-nav .btn,
+  .review-tools .btn {
+    padding: 6px 7px;
+    font-size: 12.5px;
+  }
+  /* "Watch" keeps its word; the arrow before it gives way so that Next mistake is whole. */
+  .review-watch > span:first-child {
+    display: none;
+  }
+}
+
 /* Replay */
 
 body.replaying #table {
@@ -1850,6 +1912,28 @@ body.replaying .note {
   .retry-actions .btn {
     padding: 6px 9px;
     font-size: 13px;
+  }
+}
+
+/* A phone on its side: beside the panel the table has half the screen, too narrow for the game's bid
+   prompt in one row (Pass and three suits with the switch beside them ran off both ends). The buttons
+   keep to the table's width, two by two when there are four, with the switch under them. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  body.retrying .prompt {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    padding: 7px 10px;
+  }
+  body.retrying .prompt .prompt-buttons[data-count="4"] {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  body.retrying .prompt .prompt-buttons {
+    gap: 6px;
+  }
+  body.retrying .prompt .alone-toggle {
+    margin: 0;
+    justify-content: space-between;
   }
 }
 
