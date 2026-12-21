@@ -4,7 +4,7 @@ import { matchHands, replayHand } from "../engine/timeline";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
 import { type ActionValue, type BotLevel, mean, preferredIndex } from "../ai/search";
-import { RolloutEvaluator } from "../ai/rollout";
+import { type EvaluatorState, RolloutEvaluator } from "../ai/rollout";
 import type { SamplingOptions } from "../ai/sampler";
 import { heuristicAction } from "../ai/heuristic";
 import { type Card, type Suit, cardEquals, cardStrength, createDeck, effectiveSuit } from "../engine/cards";
@@ -157,9 +157,11 @@ export interface GameReview {
   readonly players: readonly (SeatSummary | undefined)[];
   /**
    * True on a review handed over before the analysis has finished: close
-   * decisions may still be `provisional`, and the other seats' summaries
-   * are missing until those seats are analyzed. `nextReview` brings the
-   * fuller version.
+   * decisions may still be `provisional`, and the other seats arrive hand
+   * by hand: a hand has `others` once every decision in it has had at least
+   * a first look, and `players` has the other seats' summaries once every
+   * hand has (they move a little while their close decisions are settled).
+   * `nextReview` brings the fuller version.
    */
   readonly pending?: boolean;
 }
@@ -374,25 +376,50 @@ const RETIRE_GAP = 0.1;
 const RETIRE_CONFIDENCE = 3;
 
 export function reviewDecision(before: HandState, chosen: Action, step: number, options: AnalysisOptions, seed: number): DecisionReview {
+  return reviewInStages(before, chosen, step, options, seed).review;
+}
+
+/** A first look's deals and playouts, for the rest of the decision's review to build on. Plain data: it can be posted between workers. */
+export type ReviewProgress = EvaluatorState;
+
+/**
+ * reviewDecision in stages. A `provisional` review (a first look at a close
+ * decision) comes with its `progress`; given back with the same decision,
+ * seed and options (but for `firstLook`), the review carries on from there
+ * rather than dealing and playing the same deals again, and ends exactly
+ * as it would have in one go.
+ */
+export function reviewInStages(
+  before: HandState,
+  chosen: Action,
+  step: number,
+  options: AnalysisOptions,
+  seed: number,
+  progress?: ReviewProgress,
+): { readonly review: DecisionReview; readonly progress?: ReviewProgress } {
   const seat = before.turn;
   const legal = legalActions(before);
   if (legal.length === 1) {
     const values = [{ action: legal[0]!, value: 0 }];
-    return { step, seat, before, chosen, chosenValue: 0, best: chosen, bestValue: 0, values, loss: 0, grade: "forced" };
+    return { review: { step, seat, before, chosen, chosenValue: 0, best: chosen, bestValue: 0, values, loss: 0, grade: "forced" } };
   }
   const view = observe(before, seat);
   // After each option, the rest of the hand is bid and played by players who
   // only know what they have seen, so nobody (you included) plays as if they
   // could see the hidden cards.
-  const evaluator = new RolloutEvaluator(view, {
-    playerSamples: options.playerSamples ?? 16,
-    bidSamples: options.bidSamples,
-    exactTricks: options.exactTricks ?? 2,
-    bidder: options.bidder,
-    sampling: options.sampling,
-    table: options.level ? { level: options.level, human: options.human ?? null } : undefined,
-    seed,
-  });
+  const evaluator = new RolloutEvaluator(
+    view,
+    {
+      playerSamples: options.playerSamples ?? 16,
+      bidSamples: options.bidSamples,
+      exactTricks: options.exactTricks ?? 2,
+      bidder: options.bidder,
+      sampling: options.sampling,
+      table: options.level ? { level: options.level, human: options.human ?? null } : undefined,
+      seed,
+    },
+    progress,
+  );
   const chosenIndex = evaluator.actions.findIndex((a) => actionEquals(a, chosen));
   if (chosenIndex < 0) throw new Error("The chosen action wasn't legal");
   const natural = heuristicAction(view);
@@ -405,12 +432,14 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
   const bidding = before.phase === "bid1" || before.phase === "bid2";
   const cap = Math.max(batch, (bidding ? options.maxBidSamples : undefined) ?? options.maxSamples ?? batch);
 
-  // Keep dealing until the grade is clear or the budget runs out.
-  let verdict: Verdict;
-  do {
-    evaluator.add(Math.min(batch, cap - evaluator.deals));
+  // Keep dealing until the grade is clear or the budget runs out. (Work taken up again starts from the verdict it stopped at.)
+  const more = () => evaluator.add(Math.min(batch, cap - evaluator.deals));
+  if (evaluator.deals === 0) more();
+  let verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch);
+  while (!verdict.settled && evaluator.deals < cap && !options.firstLook) {
+    more();
     verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch);
-  } while (!verdict.settled && evaluator.deals < cap && !options.firstLook);
+  }
   const provisional = !verdict.settled && evaluator.deals < cap;
 
   const { values, bestIndex, loss, lossError } = verdict;
@@ -421,7 +450,7 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
   const secondBestGap = isBest && others.length > 0 ? chosenValue - Math.max(...others) : 0;
   // When the player's move was as good as the top one, show theirs as best.
   const best = isBest ? chosen : values[bestIndex]!.action;
-  return {
+  const review: DecisionReview = {
     step,
     seat,
     before,
@@ -437,6 +466,7 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
     reasons: reasonsFor(view, chosen, best, values),
     ...(provisional ? { provisional } : {}),
   };
+  return provisional ? { review, progress: evaluator.snapshot() } : { review };
 }
 
 /**

@@ -181,7 +181,14 @@ export function evaluatePerDeal(
   const team = teamOf(view.seat);
   const perDeal = actions.map(() => [] as number[]);
 
+  let previous: HandState | null = null;
   for (const deal of deals) {
+    // Deals are drawn by weight, so a likely one can come up several times running: it scores as it did.
+    if (deal === previous) {
+      for (const values of perDeal) values.push(values.at(-1)!);
+      continue;
+    }
+    previous = deal;
     const solvers = new Map<string, DoubleDummy>();
     if (deal.phase === "play") {
       const solver = solverFor(deal, solvers);

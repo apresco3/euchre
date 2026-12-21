@@ -313,6 +313,26 @@ function ownBidOutcome(s: HandState, view: PlayerView, legal: Action[], team: Te
   return bid.codes[top]![deal]!;
 }
 
+/** A scored deal whose result depends on which of the player's later bids is best. */
+interface PendingDeal {
+  readonly action: number;
+  readonly at: number;
+  readonly bid: OwnBid;
+  readonly deal: number;
+  code: number;
+}
+
+/** Where a RolloutEvaluator has got to; see `snapshot`. Plain data, so it can be posted between workers. */
+export interface EvaluatorState {
+  readonly perDeal: number[][];
+  readonly outcomeCounts: number[][];
+  readonly retired: boolean[];
+  readonly pending: PendingDeal[];
+  readonly batches: number;
+  readonly known: Map<string, Action>;
+  readonly own: Map<string, OwnBid>;
+}
+
 /**
  * Scores every legal action for one decision on sampled deals, a batch at a
  * time, so the caller can stop as soon as the answer is clear. Rollouts for
@@ -334,21 +354,40 @@ export class RolloutEvaluator {
   private readonly bids: BidCache;
   private readonly retired: boolean[];
   /** Scored deals whose result depends on which of the player's later bids is best. */
-  private readonly pending: { readonly action: number; readonly at: number; readonly bid: OwnBid; readonly deal: number; code: number }[] = [];
-  private batches = 0;
+  private readonly pending: PendingDeal[];
+  private batches: number;
 
+  /**
+   * `resume` takes up where another evaluator of the same decision (same
+   * view, options and seed) left off, with what its `snapshot` gave: the
+   * deals it scored are not scored again, and the next ones are the very
+   * deals it would have gone on to.
+   */
   constructor(
     private readonly view: PlayerView,
     private readonly options: Omit<RolloutOptions, "deals">,
+    resume?: EvaluatorState,
   ) {
     if (view.turn !== view.seat) throw new Error("It isn't this player's turn");
     this.team = teamOf(view.seat);
-    this.bids = newCache(view.seat);
     // Legal actions depend only on what the player can see, so any deal gives them.
     this.actions = legalActions(sampleDeals(view, 1, createRng(options.seed), 1)[0]!);
-    this.perDeal = this.actions.map(() => []);
-    this.outcomeCounts = this.actions.map(() => new Array<number>(OUTCOME_POINTS.length).fill(0));
-    this.retired = this.actions.map(() => false);
+    if (resume && resume.perDeal.length !== this.actions.length) throw new Error("The work to resume is for another decision");
+    this.bids = resume ? { known: resume.known, decider: view.seat, own: resume.own, viaOwn: null } : newCache(view.seat);
+    this.perDeal = resume?.perDeal ?? this.actions.map(() => []);
+    this.outcomeCounts = resume?.outcomeCounts ?? this.actions.map(() => new Array<number>(OUTCOME_POINTS.length).fill(0));
+    this.retired = resume?.retired ?? this.actions.map(() => false);
+    this.pending = resume?.pending ?? [];
+    this.batches = resume?.batches ?? 0;
+  }
+
+  /**
+   * Everything scored so far, for another evaluator to resume from (in
+   * another worker, say: it survives being posted). The evaluator it came
+   * from should not be used again.
+   */
+  snapshot(): EvaluatorState {
+    return { perDeal: this.perDeal, outcomeCounts: this.outcomeCounts, retired: this.retired, pending: this.pending, batches: this.batches, known: this.bids.known, own: this.bids.own };
   }
 
   /** Deals scored so far (for the actions still in the running). */

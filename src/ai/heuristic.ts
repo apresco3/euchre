@@ -4,6 +4,7 @@ import {
   RANKS,
   SUITS,
   cardStrength,
+  sameColorSuit,
   effectiveSuit,
   isLeftBower,
   isRightBower,
@@ -31,32 +32,46 @@ export function cardValue(card: Card, trump: Suit): number {
 
 /** Rough trick-taking strength of a hand with the given trump. */
 export function handValue(cards: readonly Card[], trump: Suit): number {
+  return valueWithout(cards, trump, null);
+}
+
+const SUIT_BIT: Record<Suit, number> = { spades: 1, hearts: 2, clubs: 4, diamonds: 8 };
+/** Suits in a set of SUIT_BITs. */
+const SUIT_COUNT = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
+
+/** handValue of the cards other than `skip`. */
+function valueWithout(cards: readonly Card[], trump: Suit, skip: Card | null): number {
   let total = 0;
   let trumps = 0;
-  const offSuits = new Set<Suit>();
+  let offSuits = 0;
   for (const card of cards) {
+    if (card === skip) continue;
     total += cardValue(card, trump);
     const suit = effectiveSuit(card, trump);
     if (suit === trump) trumps++;
-    else offSuits.add(suit);
+    else offSuits |= SUIT_BIT[suit];
   }
-  if (trumps >= 2) total += 0.5 * (3 - offSuits.size);
+  if (trumps >= 2) total += 0.5 * (3 - SUIT_COUNT[offSuits]!);
   return total;
 }
 
 /** The card a dealer holding six cards should throw away. */
 export function bestDiscard(cards: readonly Card[], trump: Suit): Card {
+  return discardChoice(cards, trump).card;
+}
+
+/** That card, and what the hand is worth without it. */
+function discardChoice(cards: readonly Card[], trump: Suit): { card: Card; value: number } {
   let best = cards[0]!;
   let bestValue = -Infinity;
   for (const card of cards) {
-    const rest = cards.filter((c) => c !== card);
-    const value = handValue(rest, trump);
+    const value = valueWithout(cards, trump, card);
     if (value > bestValue) {
       bestValue = value;
       best = card;
     }
   }
-  return best;
+  return { card: best, value: bestValue };
 }
 
 export interface BidContext {
@@ -70,12 +85,7 @@ export interface BidContext {
 export function bidStrength(hand: readonly Card[], trump: Suit, ctx: BidContext): number {
   if (ctx.round === 2) return handValue(hand, trump);
   if (ctx.seat === ctx.dealer) {
-    const six = [...hand, ctx.upcard];
-    const discard = bestDiscard(six, trump);
-    return handValue(
-      six.filter((c) => c !== discard),
-      trump,
-    );
+    return discardChoice([...hand, ctx.upcard], trump).value;
   }
   const upcard = 0.5 * cardValue(ctx.upcard, trump);
   return handValue(hand, trump) + (partnerOf(ctx.seat) === ctx.dealer ? upcard : -upcard);
@@ -160,7 +170,7 @@ export function casualBid(view: PlayerView, rng: () => number): Action {
 }
 
 /** The suit of the same colour as `suit`: the one whose jack is its left bower. */
-export const nextSuit = (suit: Suit): Suit => SUITS.find((s) => s !== suit && isLeftBower({ rank: "J", suit: s }, suit))!;
+export const nextSuit = (suit: Suit): Suit => sameColorSuit(suit);
 
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
@@ -184,39 +194,45 @@ export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: B
   const wide = ctx.style === "strong" ? STRONG_SOFTER : 1;
   // The Casual bots call when a count of the hand reaches a line that wanders evenly within `jitter` of its usual place.
   const casualLine = ctx.round === 1 ? CASUAL_BIDDING.round1 : CASUAL_BIDDING.round2;
-  const call = casual
-    ? (s: number) => Math.min(1, Math.max(0, (s - casualLine + CASUAL_BIDDING.jitter) / (2 * CASUAL_BIDDING.jitter)))
-    : (s: number) => sigmoid((s - threshold) / (soft * wide));
+  const call = (s: number) => (casual ? Math.min(1, Math.max(0, (s - casualLine + CASUAL_BIDDING.jitter) / (2 * CASUAL_BIDDING.jitter))) : sigmoid((s - threshold) / (soft * wide)));
   const aloneFactor = (s: number, alone: boolean) => {
     const p = casual ? sigmoid((s - CASUAL_BIDDING.alone) / 0.3) : sigmoid((s - BOT_BIDDING.alone) / BOT_BIDDING.aloneSoft);
     return alone ? p : 1 - p;
   };
 
   if (ctx.round === 1) {
+    if (action.type !== "pass" && action.type !== "orderUp") return 1;
     const s = bidStrength(hand, ctx.upcard.suit, ctx);
     if (action.type === "pass") return 1 - call(s);
-    if (action.type === "orderUp") return call(s) * aloneFactor(s, action.alone);
-    return 1;
+    return call(s) * aloneFactor(s, action.alone);
   }
+  if (action.type !== "pass" && action.type !== "callTrump") return 1;
 
   const next = nextSuit(ctx.upcard.suit);
-  const strengths = round2Suits(ctx.upcard).map((suit) => {
+  // `s` is what the decision to call goes by; going alone goes by the cards themselves (`raw`).
+  let top = -Infinity;
+  let total = 0;
+  let named = 0;
+  let namedRaw = 0;
+  for (const suit of SUITS) {
+    if (suit === ctx.upcard.suit) continue;
     const raw = bidStrength(hand, suit, ctx);
-    // `s` is what the decision to call goes by; going alone goes by the cards themselves.
-    return { suit, raw, s: raw + (bySuit && suit === next ? bySuit.next : 0) };
-  });
-  if (action.type === "pass") {
-    // A bot passes when even its best suit isn't worth a call.
-    return 1 - call(Math.max(...strengths.map((x) => x.s)));
+    const s = raw + (bySuit && suit === next ? bySuit.next : 0);
+    if (action.type === "pass") {
+      if (s > top) top = s;
+      continue;
+    }
+    total += Math.exp(s / SUIT_SOFTNESS);
+    if (suit === action.suit) {
+      named = s;
+      namedRaw = raw;
+    }
   }
-  if (action.type === "callTrump") {
-    const { s, raw } = strengths.find((x) => x.suit === action.suit)!;
-    // Of the suits it could name, a bot nearly always names its strongest.
-    const total = strengths.reduce((sum, x) => sum + Math.exp(x.s / SUIT_SOFTNESS), 0);
-    const suitShare = Math.exp(s / SUIT_SOFTNESS) / total;
-    return (ctx.stuck ? 1 : call(s)) * suitShare * aloneFactor(raw, action.alone);
-  }
-  return 1;
+  // A bot passes when even its best suit isn't worth a call.
+  if (action.type === "pass") return 1 - call(top);
+  // Of the suits it could name, a bot nearly always names its strongest.
+  const suitShare = Math.exp(named / SUIT_SOFTNESS) / total;
+  return (ctx.stuck ? 1 : call(named)) * suitShare * aloneFactor(namedRaw, action.alone);
 }
 
 const SUIT_SOFTNESS = 0.8;

@@ -1,5 +1,6 @@
 import type { Action, HandState } from "../engine/hand";
-import { type AnalysisOptions, type DecisionReview, reviewDecision } from "./analyze";
+import type { AnalysisOptions, DecisionReview, ReviewProgress } from "./analyze";
+import { answer } from "./respond";
 
 /** One decision to review: the hand just before it and what was done. */
 export interface AnalysisRequest {
@@ -11,10 +12,12 @@ export interface AnalysisRequest {
   readonly step: number;
   readonly options: AnalysisOptions;
   readonly seed: number;
+  /** What a first look at this decision already worked out (see reviewInStages), to carry on from. */
+  readonly progress?: ReviewProgress;
 }
 
 export type AnalysisMessage =
-  | { readonly type: "decision"; readonly id: number; readonly review: DecisionReview }
+  | { readonly type: "decision"; readonly id: number; readonly review: DecisionReview; /** With a provisional review: what to send back to have it finished. */ readonly progress?: ReviewProgress }
   | { readonly type: "error"; readonly id: number; readonly error: string };
 
 /** Reviews decisions off the main thread. The page runs several of these side by side. */
@@ -23,11 +26,4 @@ const scope = self as unknown as {
   postMessage(message: AnalysisMessage): void;
 };
 
-scope.onmessage = ({ data }) => {
-  const { id } = data;
-  try {
-    scope.postMessage({ type: "decision", id, review: reviewDecision(data.before, data.chosen, data.step, data.options, data.seed) });
-  } catch (error) {
-    scope.postMessage({ type: "error", id, error: error instanceof Error ? error.message : String(error) });
-  }
-};
+scope.onmessage = ({ data }) => scope.postMessage(answer(data));

@@ -23,8 +23,10 @@ export interface AnalysisJob {
    * The review as soon as it is worth opening: every one of the player's own
    * decisions has had a first look. While more is on the way it is marked
    * `pending`: close decisions are `provisional` until they have had their
-   * full share of deals, and the other seats' summaries are missing until
-   * those are analyzed. `nextReview(review)` brings each fuller version.
+   * full share of deals, and the other seats come in hand by hand (a hand's
+   * `others` once each of their decisions in it has had a first look, the
+   * seats' summaries once every hand has). `nextReview(review)` brings each
+   * fuller version.
    */
   readonly promise: Promise<GameReview>;
   /** The finished review. The same as `promise` when nothing was left to wait for. */
@@ -47,7 +49,8 @@ interface HandJob {
   readonly ownTotal: number;
   ownSeen: number;
   ownSettled: number;
-  /** Decisions of any seat with their final review. */
+  /** Decisions of any seat that have been looked at, and those with their final review. */
+  seen: number;
   settled: number;
   /** The whole hand, once every decision in it is settled. */
   review: HandReview | null;
@@ -56,10 +59,20 @@ interface HandJob {
 /**
  * What a worker does next: the first look at the player's own decisions,
  * then the rest of the deals for their close ones (bids, which take longest,
- * before plays), then the other seats.
+ * before plays), then a first look at the other seats' decisions, hand by
+ * hand, and last the rest of the deals for their close ones.
  */
-const Priority = { OwnFirstLook: 0, OwnBid: 1, OwnPlay: 2, Others: 3 } as const;
+const Priority = { OwnFirstLook: 0, OwnBid: 1, OwnPlay: 2, OthersFirstLook: 3, Others: 4 } as const;
 type Priority = (typeof Priority)[keyof typeof Priority];
+
+/**
+ * Settling the player's own close decisions (lane 1) and going through the
+ * other seats (lane 2) go on side by side, each with half of the workers
+ * while both have work waiting (with one worker, the player's own come
+ * first). The settling takes long, and someone who has opened the review
+ * and clicks on another seat should not have to wait it out.
+ */
+const lane = (priority: Priority): 0 | 1 | 2 => (priority === Priority.OwnFirstLook ? 0 : priority >= Priority.OthersFirstLook ? 2 : 1);
 
 /** One decision waiting for a worker. */
 interface Task {
@@ -92,7 +105,7 @@ const MAX_WORKERS_WAITING = 8;
  * Reviews one match in background workers, a decision per worker at a time.
  * Hands can be queued as they finish, so that little is left to do when the
  * match ends. The player's own decisions are reviewed first, then the other
- * seats' (for their accuracy).
+ * seats', which are handed over hand by hand as they come in.
  */
 export class MatchAnalysis {
   private readonly pool: PoolWorker[] = [];
@@ -154,7 +167,7 @@ export class MatchAnalysis {
     const states = replayHand(match, handNumber, finished);
     const steps = finished.log.map((entry, step) => ({ ...entry, step })).filter((e) => this.options.allSeats || e.seat === this.seat);
     const ownTotal = steps.filter((e) => e.seat === this.seat).length;
-    const job: HandJob = { handNumber, states, total: steps.length, reviews: new Map(), ownTotal, ownSeen: 0, ownSettled: 0, settled: 0, review: null };
+    const job: HandJob = { handNumber, states, total: steps.length, reviews: new Map(), ownTotal, ownSeen: 0, ownSettled: 0, seen: 0, settled: 0, review: null };
     this.hands.set(handNumber, job);
 
     for (const { seat, action, step } of steps) {
@@ -165,9 +178,9 @@ export class MatchAnalysis {
       // A move with no alternative needs no worker.
       if (legalActions(before).length === 1) this.record(job, reviewDecision(before, action, step, options, seed));
       else {
-        // The player's own decisions get a first batch of deals each before any gets more.
-        const request = { type: "decision", before, chosen: action, step, seed, options: own ? { ...options, firstLook: true } : options } as const;
-        this.enqueue(job, own ? Priority.OwnFirstLook : Priority.Others, request);
+        // Every decision gets a first batch of deals before any gets more: the player's own, then the other seats'.
+        const request = { type: "decision", before, chosen: action, step, seed, options: { ...options, firstLook: true } } as const;
+        this.enqueue(job, own ? Priority.OwnFirstLook : Priority.OthersFirstLook, request);
       }
     }
     this.settle(job);
@@ -200,9 +213,11 @@ export class MatchAnalysis {
       /** Passes on the next version of the review: to `promise` the first time, then to whoever holds the one before. */
       let hand: (review: GameReview) => void = resolve;
       let drop: (error: Error) => void = reject;
-      /** Whether the last version handed over had close decisions still to settle. */
+      /** Whether the last version handed over had close decisions of the player's still to settle. */
       let provisional = false;
       let handed = 0;
+      /** Hands whose other seats had all been looked at in the last version handed over. */
+      let handsShown = 0;
       const fail = (error: Error) => {
         drop(error);
         rejectFull(error);
@@ -247,10 +262,13 @@ export class MatchAnalysis {
           }
           const seen = queued && jobs.every((j) => j.ownSeen >= j.ownTotal);
           const settled = queued && jobs.every((j) => j.ownSettled >= j.ownTotal);
-          // First when every own decision has been looked at, then again when the close ones are settled.
-          if ((handed === 0 && seen) || (provisional && settled)) {
+          const shown = jobs.filter((j) => this.looked(j)).length;
+          // First when every own decision has been looked at; then again when the close ones are settled,
+          // and each time another hand has had its first look at the other seats.
+          if (seen && (handed === 0 || (provisional && settled) || shown > handsShown)) {
             provisional = !settled;
-            emit({ ...summarize(this.seat, jobs.map((j) => j.review ?? this.ownHand(j))), pending: true });
+            handsShown = shown;
+            emit({ ...summarize(this.seat, jobs.map((j) => j.review ?? this.handSoFar(j))), pending: true });
           }
         },
         fail: (error) => {
@@ -288,15 +306,29 @@ export class MatchAnalysis {
     this.failWaiters(new Error("Cancelled"));
   }
 
-  /** Hands every idle worker the next decision: by priority, then in the order queued. */
+  /**
+   * Hands every idle worker the next decision: by priority, then in the
+   * order queued. The exception is the other seats' work, which takes a
+   * turn whenever fewer workers are on it than on settling the player's own
+   * decisions (see `lane`).
+   */
   private dispatch(): void {
     while (this.queue.length > 0) {
       const slot = this.pool.find((w) => w.task === null) ?? (this.pool.length < this.workers ? this.spawn() : null);
       if (!slot) return;
-      let index = 0;
-      this.queue.forEach((t, i) => {
-        if (t.priority < this.queue[index]!.priority) index = i;
-      });
+      const first = (among: (task: Task) => boolean) => {
+        let index = -1;
+        this.queue.forEach((t, i) => {
+          if (among(t) && (index < 0 || t.priority < this.queue[index]!.priority)) index = i;
+        });
+        return index;
+      };
+      let index = first(() => true);
+      if (lane(this.queue[index]!.priority) === 1) {
+        const busy = (which: 1 | 2) => this.pool.filter((w) => w.task && lane(w.task.priority) === which).length;
+        const others = first((t) => lane(t.priority) === 2);
+        if (others >= 0 && busy(2) < busy(1)) index = others;
+      }
       const task = this.queue.splice(index, 1)[0]!;
       slot.task = task;
       slot.worker.postMessage(task.request);
@@ -320,10 +352,11 @@ export class MatchAnalysis {
         } else {
           this.record(job, data.review);
           if (data.review.provisional) {
-            // A close one: back in the queue for its full share of deals.
-            const { id: _, options, ...request } = task.request;
+            // A close one: back in the queue for its full share of deals, on top of the ones it has had.
+            const { id: _, options, progress: __, ...request } = task.request;
             const bidding = request.before.phase === "bid1" || request.before.phase === "bid2";
-            this.enqueue(job, bidding ? Priority.OwnBid : Priority.OwnPlay, { ...request, options: { ...options, firstLook: false } });
+            const priority = data.review.seat !== this.seat ? Priority.Others : bidding ? Priority.OwnBid : Priority.OwnPlay;
+            this.enqueue(job, priority, { ...request, options: { ...options, firstLook: false }, ...(data.progress ? { progress: data.progress } : {}) });
           }
           this.settle(job);
           for (const waiter of [...this.waiters]) waiter.update();
@@ -346,7 +379,10 @@ export class MatchAnalysis {
   /** Takes in a decision's review: its first, or the settled one replacing a provisional one. */
   private record(job: HandJob, review: DecisionReview): void {
     const own = review.seat === this.seat;
-    if (own && !job.reviews.has(review.step)) job.ownSeen++;
+    if (!job.reviews.has(review.step)) {
+      job.seen++;
+      if (own) job.ownSeen++;
+    }
     job.reviews.set(review.step, review);
     if (review.provisional) return;
     job.settled++;
@@ -359,9 +395,20 @@ export class MatchAnalysis {
     job.review = buildHandReview(job.handNumber, job.states, this.seat, [...job.reviews.values()], this.options.allSeats ?? false);
   }
 
-  /** The hand with just the player's decisions as they stand, for a review handed over early. */
-  private ownHand(job: HandJob): HandReview {
-    const own = [...job.reviews.values()].filter((d) => d.seat === this.seat);
+  /** Whether every decision in the hand, the other seats' included, has had at least a first look. */
+  private looked(job: HandJob): boolean {
+    return (this.options.allSeats ?? false) && job.seen >= job.total;
+  }
+
+  /**
+   * The hand as it stands, for a review handed over early: with every seat's
+   * decisions once all of them have been looked at, and until then with
+   * just the player's own (a hand never lists half of what the others did).
+   */
+  private handSoFar(job: HandJob): HandReview {
+    const all = [...job.reviews.values()];
+    if (this.looked(job)) return buildHandReview(job.handNumber, job.states, this.seat, all, true);
+    const own = all.filter((d) => d.seat === this.seat);
     return buildHandReview(job.handNumber, job.states, this.seat, own, false);
   }
 

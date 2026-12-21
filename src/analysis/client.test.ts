@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Action } from "../engine/hand";
+import { type Action, applyAction, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { observe } from "../engine/view";
 import { heuristicAction } from "../ai/heuristic";
 import { type AnalysisOptions, type GameReview, countDecisions, decisionSeed, latestReview, nextReview, reviewDecision } from "./analyze";
 import type { AnalysisMessage, AnalysisRequest } from "./analysis.worker";
 import { MatchAnalysis, poolSize } from "./client";
+import { answer } from "./respond";
+import { replayHand } from "../engine/timeline";
 
 /** Two hands played by the rule-based bot. */
 function shortMatch(seed: number): MatchState {
@@ -21,6 +23,19 @@ function shortMatch(seed: number): MatchState {
   }
 }
 
+/** Decisions of `seat` in the match that had no alternative (they never go to a worker). */
+function matchForced(match: MatchState, seat: number): number {
+  let forced = 0;
+  for (const hand of [...match.history, match.hand]) {
+    let s = replayHand(match, [...match.history, match.hand].indexOf(hand) + 1, hand)[0]!;
+    for (const { seat: actor, action } of hand.log) {
+      if (actor === seat && legalActions(s).length === 1) forced++;
+      s = applyAction(s, action);
+    }
+  }
+  return forced;
+}
+
 /** Stands in for a web worker: answers each request a moment later, in the order asked. */
 class FakeWorker {
   static order: number[] = [];
@@ -31,8 +46,8 @@ class FakeWorker {
     setTimeout(() => {
       FakeWorker.order.push(request.before.turn);
       FakeWorker.tables.push(`${request.options.level}/${request.options.human}`);
-      const review = reviewDecision(request.before, request.chosen, request.step, request.options, request.seed);
-      this.onmessage?.({ data: { type: "decision", id: request.id, review } });
+      // A copy, as a real worker's answer is.
+      this.onmessage?.({ data: structuredClone(answer(request)) });
     }, 0);
   }
   terminate(): void {}
@@ -113,7 +128,7 @@ describe("MatchAnalysis.finish", () => {
     analysis.dispose();
   });
 
-  it("shows close decisions after a first look, then settles them before the other seats", async () => {
+  it("shows close decisions after a first look, then settles them and brings the other seats in hand by hand", async () => {
     const match = shortMatch(5);
     const analysis = new MatchAnalysis(0, STAGED, 2);
     const job = analysis.finish(match, () => {});
@@ -121,27 +136,62 @@ describe("MatchAnalysis.finish", () => {
     const open = early.hands.flatMap((h) => h.decisions).filter((d) => d.provisional);
     expect(open.length).toBeGreaterThan(0);
     for (const d of open) expect(d.deals).toBe(2);
+    expect(early.hands.every((h) => h.others === undefined)).toBe(true);
 
     const all = await versions(early);
-    expect(all.length).toBe(3);
-    const [, settled, full] = all as [GameReview, GameReview, GameReview];
-    // The middle version has every own decision settled, and still waits for the other seats.
+    const full = all.at(-1)!;
+    expect(full).toBe(await job.full);
+    const own = (review: GameReview) => review.hands.flatMap((h) => h.decisions);
+    const settled = all.find((v) => !own(v).some((d) => d.provisional))!;
+    // The player's own decisions are settled before everything else is done.
     expect(settled.pending).toBe(true);
-    expect(settled.players[1]).toBeUndefined();
-    const decisions = settled.hands.flatMap((h) => h.decisions);
-    expect(decisions.some((d) => d.provisional)).toBe(false);
+    const decisions = own(settled);
     expect(decisions.filter((d) => (d.deals ?? 0) > 2).length).toBeGreaterThan(0);
     // Decisions that were clear at first look are the very same reviews throughout.
-    const first = early.hands.flatMap((h) => h.decisions);
-    first.forEach((d, i) => {
+    own(early).forEach((d, i) => {
       if (!d.provisional) expect(decisions[i]).toBe(d);
     });
-    expect(full).toBe(await job.full);
     expect(full.hands.map((h) => h.decisions)).toEqual(settled.hands.map((h) => h.decisions));
-    // A settled decision reads the same as one reviewed in a single go.
+    // A settled decision reads the same as one reviewed in a single go, though it was built on its first look.
     const again = decisions.find((d) => (d.deals ?? 0) > 2)!;
     const hand = settled.hands.find((h) => h.decisions.includes(again))!;
     expect(reviewDecision(again.before, again.chosen, again.step, STAGED, decisionSeed(match.seed, hand.handNumber, again.step))).toEqual(again);
+
+    // The other seats come in a hand at a time: whole hands only, and the seats' summaries once every hand is in.
+    const shown = all.map((v) => v.hands.filter((h) => h.others !== undefined).length);
+    expect(shown).toEqual([...shown].sort((a, b) => a - b));
+    expect(new Set(shown).size).toBe(3);
+    for (const v of all) {
+      const complete = v.hands.every((h) => h.others !== undefined);
+      expect(v.players[1] !== undefined).toBe(complete);
+      for (const h of v.hands) if (h.others) expect(h.others.length + h.decisions.length).toBe(h.end.log.length);
+    }
+    analysis.dispose();
+  });
+
+  it("gives the other seats' decisions the same reviews as one go at each, first look and all", async () => {
+    const match = shortMatch(5);
+    const options: AnalysisOptions = { ...QUICK, others: { maxSamples: 8, maxBidSamples: 8 } };
+    const analysis = new MatchAnalysis(0, options, 3);
+    const full = await analysis.finish(match, () => {}).full;
+    const others = full.hands.flatMap((h) => (h.others ?? []).map((d) => ({ d, hand: h.handNumber })));
+    expect(others.some(({ d }) => (d.deals ?? 0) > 2)).toBe(true);
+    for (const { d, hand } of others) {
+      expect(d.provisional).toBeUndefined();
+      expect(reviewDecision(d.before, d.chosen, d.step, { ...options, ...options.others }, decisionSeed(match.seed, hand, d.step))).toEqual(d);
+    }
+    analysis.dispose();
+  });
+
+  it("shares the workers between settling the player's decisions and looking at the other seats", async () => {
+    const match = shortMatch(5);
+    const analysis = new MatchAnalysis(0, STAGED, 2);
+    await analysis.finish(match, () => {}).full;
+    // Every own first look comes before anything else; after that both kinds of work are under way together.
+    const firstOther = FakeWorker.order.findIndex((seat) => seat !== 0);
+    const ownFirstLooks = countDecisions(match, 0) - matchForced(match, 0);
+    expect(firstOther).toBeGreaterThanOrEqual(ownFirstLooks);
+    expect(FakeWorker.order.slice(firstOther).filter((seat) => seat === 0).length).toBeGreaterThan(0);
     analysis.dispose();
   });
 
