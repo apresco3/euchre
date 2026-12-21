@@ -509,12 +509,19 @@ export class GameController {
     if (this.settings.autoplay && hand.result!.kind !== "thrownIn") return;
     await sleep(500 * this.table.speed);
     if (!this.alive(gen)) return;
+    // The hand that ends the match has no panel of its own: the match's result says how it went (one tap fewer).
+    if (this.match.winner !== null) return;
     const { headline, lines } = handSummary(hand, this.match.scores);
-    const next = this.match.winner !== null ? "Final result" : "Next hand";
-    await this.hud.showPanel(headline, lines, [{ id: "next", label: next, primary: true }]);
+    // CELEBRATIONS (feat/moments): the one place a solo hand's result reaches the screen. Call the
+    // exported function here, before the panel, with `hand` and `handSummary`'s `tone` ("good" is a
+    // result for your side). The match's own result is shown from matchEnd in main.ts.
+    await this.hud.showPanel(headline, lines, [{ id: "next", label: "Next hand", primary: true }], { escapeId: "next" });
   }
 }
 
+const TAKE_BACK_NOTE = "Tap the card again to take it back";
+const TAKE_BACK_HINT_KEY = "euchre.takeBackHint";
+const TAKE_BACK_HINTS = 3;
 const SITTING_OUT_NOTE = "Partner is going alone. You sit this hand out.";
 
 /** Why a card can't be played: the rule, not advice. */

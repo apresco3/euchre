@@ -90,13 +90,51 @@ export interface PanelButton {
    * the dialog opens, so a second tap meant for the button that opened it can't land here.
    */
   readonly danger?: boolean;
+  /**
+   * The heading this button goes under ("Study this game", "Play"): buttons that share one stand in a
+   * row of their own under it, in the order given. Buttons with none go in the plain row.
+   */
+  readonly group?: string;
 }
 
 export interface PanelOptions {
   /** The button Escape stands for, if any. */
   readonly escapeId?: string;
   readonly className?: string;
+  /**
+   * Puts "Close" in the dialog's top right corner, answering with this id. Every sheet leaves the same
+   * way: Close top right, one level up top left (`backId`), the way forward bottom right in gold.
+   */
+  readonly closeId?: string;
+  /** Puts a way one level up ("‹ Menu") in the top left corner, answering with this id. */
+  readonly backId?: string;
+  /** What the way up is called: the place it goes back to. */
+  readonly backLabel?: string;
+  /** On a phone held upright the dialog comes up from the bottom edge, its buttons where the thumb is. */
+  readonly sheet?: boolean;
+  /** A result that went your way: the headline is gold. */
+  readonly tone?: PanelTone;
+  /** The header's buttons stay in use above this dialog (the end of a match: see main.ts). */
+  readonly menuLive?: boolean;
 }
+
+export type PanelTone = "good" | "bad" | "plain";
+
+/** A button on the card of an empty table (see Hud.showStart). */
+export interface StartButton {
+  readonly id: string;
+  readonly label: string;
+  readonly primary?: boolean;
+  /** A line under the name: where you stand in it. */
+  readonly note?: string;
+  /** Something here is waiting today: a gold dot. */
+  readonly waiting?: boolean;
+}
+
+/** How long the bid buttons ignore a tap when they come up under a finger that has just tapped. */
+const TAP_GUARD_MS = 230;
+/** A tap counts as "just now" for this long before the buttons appear. */
+const RECENT_TAP_MS = 600;
 
 /** Answers the dialog a node sits in as if a button with this id had been pressed; for controls inside a dialog's body. */
 export function choosePanel(from: Element, id: string): void {
@@ -173,11 +211,16 @@ export class Hud {
   private onEscape: (() => void) | null = null;
   /** Whether a click beside the dialog closes it like Escape (only where the dialog named its way out). */
   private backdropCloses = false;
+  private modalOpened = 0;
   /** The key listener of the bid prompt on screen, if any. */
   private bidKeys: ((e: KeyboardEvent) => void) | null = null;
   /** The bid prompt's buttons by their key, while it is up. */
   private bidTargets: Map<string, HTMLElement> | null = null;
   private noteTimer = 0;
+  /** When the last tap or click anywhere began or ended, and until when the bid buttons are deaf to one (see askBid). */
+  private lastPointer = -Infinity;
+  private bidGuardUntil = 0;
+  private readonly startCard = el("div", "panel start-card");
   /** The chips under the score box: the card turned down, and "Last trick". */
   private readonly chips = el("div", "chips");
   private seatPoints: readonly { x: number; y: number }[] = [];
@@ -230,15 +273,40 @@ export class Hud {
       this.onEscape();
     });
     this.overlay.addEventListener("pointerdown", (e) => {
-      if (e.target === this.overlay && this.backdropCloses) this.onEscape?.();
+      // Not in the dialog's first moment: a tap already on its way to the table when it came up isn't an answer.
+      if (e.target === this.overlay && this.backdropCloses && performance.now() - this.modalOpened > 400) this.onEscape?.();
     });
-    this.root.append(corner, this.trumpBox, this.menu, ...this.seats, ...this.bubbles, this.prompt, this.note, this.peek, this.overlay);
+    // The bid buttons can come up right where a finger has just tapped ("Next hand", a card, "Next puzzle"):
+    // for a moment they take no tap, so that one can't land on Pass or on a call. Keys are never held back.
+    const tapped = () => (this.lastPointer = performance.now());
+    window.addEventListener("pointerdown", tapped, true);
+    window.addEventListener("pointerup", tapped, true);
+    this.prompt.addEventListener(
+      "click",
+      (e) => {
+        // A click made by a key (or by pressBidKey) has no detail; one from a finger or the mouse counts its taps.
+        if (e.detail === 0 || performance.now() >= this.bidGuardUntil) return;
+        e.stopPropagation();
+        e.preventDefault();
+      },
+      true,
+    );
+    this.startCard.hidden = true;
+    this.root.append(corner, this.trumpBox, this.menu, ...this.seats, ...this.bubbles, this.prompt, this.note, this.startCard, this.peek, this.overlay);
     parent.append(this.root);
   }
 
   /** Whether a dialog is open over the game. */
   get modalOpen(): boolean {
     return this.overlay.classList.contains("show");
+  }
+
+  /** Answers the dialog on screen as if its button with this id had been pressed; false when there is none. */
+  answerPanel(id: string): boolean {
+    const card = this.overlay.firstElementChild;
+    if (!this.modalOpen || !card) return false;
+    choosePanel(card, id);
+    return true;
   }
 
   /** Screen y of the top of your hand: the bid buttons and notes sit just above it. */
@@ -250,8 +318,54 @@ export class Hud {
   dismiss(): void {
     this.closeModal();
     this.closePrompt();
+    this.closeStart();
     this.hideLastTrick();
     this.setNote("");
+  }
+
+  /**
+   * The card on an empty table when there is no game to go back to: what to do first, one tap each.
+   * Not a dialog: the header stays in use beside it. Resolves with the button pressed; taken down
+   * unanswered (like the bid prompt) when something else puts cards on the table.
+   */
+  showStart(title: string, buttons: readonly StartButton[]): Promise<string> {
+    return new Promise((resolve) => {
+      this.closeStart();
+      const card = this.startCard;
+      card.setAttribute("role", "group");
+      card.setAttribute("aria-label", title);
+      const row = el("div", "start-buttons");
+      for (const b of buttons) {
+        const node = el("button", `btn ${b.primary ? "primary" : "secondary"} start-btn`);
+        node.type = "button";
+        const text = el("span", "start-btn-text");
+        text.append(el("span", "start-btn-name", b.label));
+        if (b.note) text.append(el("span", "start-btn-note", b.note));
+        node.append(text);
+        if (b.waiting) {
+          const dot = el("span", "wait-dot");
+          dot.setAttribute("aria-hidden", "true");
+          node.append(dot);
+        }
+        node.addEventListener("click", () => {
+          this.closeStart();
+          resolve(b.id);
+        });
+        row.append(node);
+      }
+      card.append(el("div", "start-title", title), row);
+      card.hidden = false;
+      if (!this.modalOpen) (row.querySelector(".primary") as HTMLButtonElement | null)?.focus();
+    });
+  }
+
+  get startShown(): boolean {
+    return !this.startCard.hidden;
+  }
+
+  private closeStart(): void {
+    this.startCard.hidden = true;
+    this.startCard.replaceChildren();
   }
 
   /** Places seat labels and bubbles at these screen points. */
@@ -577,11 +691,10 @@ export class Hud {
           title.append(start("Order the "), cardText(req.upcard), ` up to ${to}?`);
         }
         sub.textContent = `${suit} would be trump`;
-        row.append(
-          button("Pass", "secondary", "p", () => ({ type: "pass" })),
-        );
+        // Pass is always the first button, in both rounds, and no button is lit: the prompt never leans toward an answer.
+        row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
         const call = isDealer ? "Pick it up" : "Order it up";
-        const go = button([swap(call, `${call} alone`)], "primary", "o", () => ({ type: "orderUp", alone: alone.checked }));
+        const go = button([swap(call, `${call} alone`)], "secondary", "o", () => ({ type: "orderUp", alone: alone.checked }));
         onAlone.push((on) => (on ? go.setAttribute("aria-label", `${call} alone`) : go.removeAttribute("aria-label")));
         row.append(go);
       } else {
@@ -592,6 +705,7 @@ export class Hud {
           sub.querySelector(".alone-swap-off")!.toggleAttribute("aria-hidden", on);
           sub.querySelector(".alone-swap-on")!.toggleAttribute("aria-hidden", !on);
         });
+        if (req.canPass) row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
         for (const suit of req.suits) {
           const symbol = suitSpan(suit);
           // The suit's name is the button's text; the symbol beside it needn't be read out too.
@@ -599,12 +713,15 @@ export class Hud {
           symbol.setAttribute("aria-hidden", "true");
           row.append(button([symbol, ` ${SUIT_NAMES[suit]}`], "suit-btn", suit[0]!, () => ({ type: "callTrump", suit, alone: alone.checked })));
         }
-        if (req.canPass) row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
       }
+      // How many there are decides how they are laid out on a narrow screen (see style.css).
+      row.dataset.count = String(row.childElementCount);
       this.prompt.setAttribute("role", "group");
       this.prompt.setAttribute("aria-label", me === 0 ? "Your bid" : `${SEAT_NAMES[me]}'s bid`);
       this.prompt.append(title, sub, row, aloneLabel);
       this.prompt.classList.add("show");
+      const now = performance.now();
+      this.bidGuardUntil = now - this.lastPointer < RECENT_TAP_MS ? now + TAP_GUARD_MS : 0;
       this.bidTargets = keys;
       this.bidKeys = (e) => {
         const target = keys.get(e.key.toLowerCase());
@@ -645,11 +762,44 @@ export class Hud {
     };
   }
 
-  /** A centered dialog with buttons; resolves with the chosen button's id. Text lines become paragraphs; blocks go in as they are. */
+  /**
+   * A centered dialog with buttons; resolves with the chosen button's id. Text lines become paragraphs; blocks go in as they are.
+   * A block may say how the dialog around it is drawn (`data-sheet="bottom"`, `data-tone="good"`), so that
+   * every caller that shows it (the hand result, at this table and at a friend's) gets the same dialog.
+   */
   showPanel(title: string, lines: (string | Node)[], buttons: PanelButton[], options: PanelOptions = {}): Promise<string> {
     return new Promise((resolve) => {
-      const card = el("div", `panel result ${options.className ?? ""}`);
-      card.append(el("h2", "", title));
+      const asked = (name: string) => lines.map((l) => (l instanceof HTMLElement ? l.dataset[name] : undefined)).find((v) => v !== undefined);
+      const sheet = options.sheet === true || asked("sheet") === "bottom";
+      const tone = options.tone ?? asked("tone");
+      const card = el("div", `panel result ${options.className ?? ""}${sheet ? " bottom-sheet" : ""}${tone === "good" ? " tone-good" : ""}`);
+      const choose = (id: string) => {
+        if (this.overlay.firstChild === card) this.closeModal();
+        resolve(id);
+      };
+      const heading = el("h2", "", title);
+      if (options.closeId !== undefined || options.backId !== undefined) {
+        // Close top right, one level up top left: the same on every sheet.
+        const head = el("div", "panel-head");
+        const corner = (cls: string, id: string | undefined, content: (string | Node)[], label: string) => {
+          const side = el("div", `panel-head-side ${cls}`);
+          if (id !== undefined) {
+            const b = el("button", "panel-head-btn");
+            b.type = "button";
+            b.append(...content);
+            b.setAttribute("aria-label", label);
+            b.addEventListener("click", () => choose(id));
+            side.append(b);
+          }
+          return side;
+        };
+        const back = options.backLabel ?? "Back";
+        const cross = el("span", "panel-head-x");
+        cross.setAttribute("aria-hidden", "true");
+        cross.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+        head.append(corner("left", options.backId, [el("span", "panel-head-chevron", "\u2039"), back], `Back to ${back}`), heading, corner("right", options.closeId, [cross, "Close"], "Close"));
+        card.append(head);
+      } else card.append(heading);
       for (const line of lines) {
         if (line instanceof HTMLDivElement) {
           card.append(line);
@@ -660,40 +810,56 @@ export class Hud {
         card.append(p);
       }
       const row = el("div", "prompt-buttons");
-      const choose = (id: string) => {
-        if (this.overlay.firstChild === card) this.closeModal();
-        resolve(id);
-      };
       card.addEventListener("panel-choose", (e) => choose((e as CustomEvent<string>).detail));
       const minor = el("div", "panel-minor");
+      const groups = new Map<string, HTMLDivElement>();
+      const groupBox = el("div", "btn-groups");
+      const opened = performance.now();
       for (const b of buttons) {
         const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}${b.danger ? " danger" : ""}`, b.label);
-        const opened = performance.now();
         node.addEventListener("click", () => {
           if (b.danger && performance.now() - opened < 500) return;
           choose(b.id);
         });
-        (b.minor ? minor : row).append(node);
+        let into: HTMLElement = b.minor ? minor : row;
+        if (b.group !== undefined && !b.minor) {
+          let groupRow = groups.get(b.group);
+          if (!groupRow) {
+            const group = el("div", "btn-group");
+            group.setAttribute("role", "group");
+            group.setAttribute("aria-label", b.group);
+            groupRow = el("div", "prompt-buttons");
+            group.append(el("div", "btn-group-title", b.group), groupRow);
+            groups.set(b.group, groupRow);
+            groupBox.append(group);
+          }
+          into = groupRow;
+        }
+        into.append(node);
       }
-      card.append(row);
+      if (groups.size > 0) card.append(groupBox);
+      if (row.childElementCount > 0) card.append(row);
       if (minor.childElementCount > 0) card.append(minor);
-      this.openModal(card);
+      this.openModal(card, options.menuLive === true);
       // A dialog with one way out lets Escape take it.
       const escapeId = options.escapeId ?? (buttons.length === 1 ? buttons[0]!.id : undefined);
       this.onEscape = escapeId === undefined ? null : () => choose(escapeId);
       this.backdropCloses = options.escapeId !== undefined;
-      (row.querySelector(".primary") as HTMLButtonElement | null)?.focus();
+      (card.querySelector(".prompt-buttons .primary") as HTMLButtonElement | null)?.focus();
     });
   }
 
   /** Puts a dialog up: everything behind it stops taking clicks and keys until it closes. */
-  private openModal(card: HTMLElement): void {
+  private openModal(card: HTMLElement, menuLive = false): void {
     if (!this.modalOpen) {
       this.focusBefore = document.activeElement;
       const behind = [...document.body.children, ...this.root.children].filter((n) => n !== this.root && n !== this.overlay && !n.hasAttribute("inert"));
       for (const node of behind) node.setAttribute("inert", "");
       this.inerted = behind;
     }
+    // The header over this dialog, when it stays in use: it is lifted above the dimmed table.
+    this.root.classList.toggle("menu-live", menuLive);
+    if (this.inerted.includes(this.menu)) this.menu.toggleAttribute("inert", !menuLive);
     this.hideLastTrick();
     this.onEscape = null;
     this.backdropCloses = false;
@@ -706,6 +872,7 @@ export class Hud {
       card.setAttribute("aria-labelledby", heading.id);
     }
     this.overlay.replaceChildren(card);
+    this.modalOpened = performance.now();
     this.overlay.classList.add("show");
     card.focus();
   }
@@ -713,6 +880,7 @@ export class Hud {
   private closeModal(): void {
     if (!this.modalOpen) return;
     this.overlay.classList.remove("show");
+    this.root.classList.remove("menu-live");
     this.overlay.replaceChildren();
     this.onEscape = null;
     for (const node of this.inerted) node.removeAttribute("inert");
