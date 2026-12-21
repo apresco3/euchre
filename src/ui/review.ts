@@ -7,6 +7,8 @@ import { type Action, type HandState, type Seat, actionEquals, teamOf } from "..
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { bestStreak, coachFor } from "./reviewCoach";
+import { celebrate, countUp, popIn } from "./reviewFx";
 import { SpotTable, clearKitty, sameCall, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
 
 export { clearKitty };
@@ -370,6 +372,11 @@ export class ReviewView {
   /** Set when the analysis was dropped before the other seats were done. */
   private othersFailed = false;
   private readonly items: Item[] = [];
+  /** The accuracy figure on the summary, counted up once when the summary is first on screen. */
+  private accuracyFigure: HTMLElement | null = null;
+  private countedUp = false;
+  /** Moves whose grade mark has already had its pop (seat and place), so a fuller review never replays it. */
+  private readonly popped = new Set<string>();
   /** The reviewed player's own moves, which the summary is about whoever's moves are listed. */
   private readonly own: OwnMove[] = [];
   /** The retry under way, if any: it owns the table and the panel until it is left. */
@@ -722,9 +729,18 @@ export class ReviewView {
     const whose = playerPossessive();
     const x = this.extras;
 
+    const coach = coachFor(this.review, { name: playerIsYou() ? null : SEAT_NAMES[0]! });
+    const verdict = el("div", `coach coach-${coach.tone}`);
+    verdict.append(el("div", "coach-headline", coach.headline));
+    if (coach.lesson) verdict.append(el("div", "coach-lesson", coach.lesson));
+    view.append(verdict);
+
     const top = el("div", "review-summary");
     const acc = el("div", "accuracy");
-    acc.append(el("div", "accuracy-value", `${Math.round(this.review.accuracy)}%`), el("div", "accuracy-label", "Accuracy"));
+    const figure = el("div", "accuracy-value", `${Math.round(this.review.accuracy)}%`);
+    figure.setAttribute("aria-hidden", "true");
+    this.accuracyFigure = figure;
+    acc.append(figure, el("span", "sr-only", `Accuracy ${Math.round(this.review.accuracy)}%`), el("div", "accuracy-label", "Accuracy"));
     acc.title = "100% means every move was as good as the best one available. It falls as moves give up more expected points.";
     const counts = el("dl", "grade-counts");
     for (const g of GRADE_ORDER) {
@@ -757,6 +773,11 @@ export class ReviewView {
       stat("In bidding", points(x.bidding), "Given up on passes, calls and discards."),
       stat("In card play", points(x.play), "Given up on the cards played."),
     );
+    const streak = bestStreak(this.review);
+    if (streak >= 2) {
+      stats.append(stat("Best streak", String(streak), "The longest run of Best or Great moves in a row (forced moves don't break it)."));
+      stats.classList.add("with-streak");
+    }
     view.append(stats);
 
     this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
@@ -961,7 +982,25 @@ export class ReviewView {
     }
     this.summaryView.hidden = tab !== "summary";
     this.movesView.hidden = tab !== "moves";
-    if (tab === "moves") this.scrollToRow();
+    if (tab === "moves") {
+      this.scrollToRow();
+      this.popNew();
+    } else if (!this.countedUp && this.accuracyFigure?.isConnected) {
+      this.countedUp = true;
+      countUp(this.accuracyFigure, Math.round(this.review.accuracy), (n) => `${n}%`);
+    }
+  }
+
+  /** Pops the grade marks of moves that have only just appeared in the list (a few at most, so it never becomes a storm). */
+  private popNew(): void {
+    let shown = 0;
+    this.items.forEach((item, i) => {
+      const key = `${this.seat}:${item.hand.handNumber}:${item.decision.step}`;
+      if (this.popped.has(key)) return;
+      this.popped.add(key);
+      const mark = item.row.querySelector<HTMLElement>(".grade-glyph");
+      if (mark && !item.row.hidden && shown < 12 && Math.abs(i - this.index) < 14) popIn(mark, shown++ * 35);
+    });
   }
 
   private setFilter(filter: Filter): void {
@@ -1059,6 +1098,7 @@ export class ReviewView {
     this.scrollToRow();
     this.renderDetail(decision, hand);
     this.renderTable(decision, hand);
+    if (decision.grade === "great" && this.tab === "moves" && !this.checking(decision)) celebrate(this.detail.querySelector<HTMLElement>(".detail-headline .grade"));
     this.live.textContent = `Hand ${hand.handNumber}, ${situation(decision)}: ${plain(actionLabel(decision.chosen, decision.before))}. ${GRADE_LABELS[decision.grade]}.`;
   }
 
