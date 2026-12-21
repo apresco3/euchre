@@ -22,7 +22,8 @@ function section(title: string, ...content: (string | Node)[]): HTMLElement {
 
 function keys(...names: string[]): HTMLSpanElement {
   const span = el("span", "keys");
-  for (const name of names) span.append(el("kbd", "", name));
+  // A dash between two keys ("1 – 5") is a range, not a key of its own.
+  for (const name of names) span.append(name === "–" ? el("span", "keys-to", name) : el("kbd", "", name));
   return span;
 }
 

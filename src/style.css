@@ -406,9 +406,13 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   text-align: center;
 }
 
+/* The card is a chip in the sentence: it stands clear of the words and of the question mark after it. */
 .prompt-title .card-text {
+  display: inline-block;
   font-size: 19px;
-  padding: 1px 6px;
+  line-height: 1.2;
+  padding: 1px 7px;
+  margin: 0 3px;
   border-radius: 6px;
   background: #fbf8f1;
   color: #1c1f26;
@@ -734,7 +738,7 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   align-items: center;
   gap: 2px;
   min-width: 52px;
-  padding: 5px 4px;
+  padding: 5px 8px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
@@ -790,8 +794,11 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   font-variant-numeric: tabular-nums;
 }
 
-/* A narrow phone: both team names in full. */
+/* A narrow phone: both team names in full, and five trick boxes in a row. */
 @media (max-width: 420px) {
+  .recap-trick {
+    padding: 5px;
+  }
   .stats {
     gap: 4px 10px;
   }
@@ -1166,7 +1173,7 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
     margin: 7px 0 6px;
   }
   .recap-trick {
-    padding: 3px 4px;
+    padding: 3px 8px;
   }
   .stats {
     margin-top: 6px;
@@ -1536,6 +1543,17 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+
+.keys-to {
+  color: var(--muted);
+}
+
+/* Running text in the sheets doesn't leave a word alone on its last line. */
+.help-section p,
+.help-rows dd,
+.setting-hint {
+  text-wrap: pretty;
 }
 
 kbd {

@@ -514,7 +514,8 @@ export class Hud {
       const as = me === 0 ? "" : `As ${SEAT_NAMES[me]}: `;
       const start = (word: string) => (as ? as + word.toLowerCase() : word);
       if (req.round === 1) {
-        if (isDealer) title.append(start("Pick up the "), cardText(req.upcard), "?");
+        // A narrow space keeps the question mark off the chip's edge.
+        if (isDealer) title.append(start("Pick up the "), cardText(req.upcard), "\u202F?");
         else {
           const partner = req.dealer === (me + 2) % 4;
           const name = req.dealer === 0 && playerIsYou() ? "you" : SEAT_NAMES[req.dealer];
