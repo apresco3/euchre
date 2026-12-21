@@ -332,6 +332,35 @@ export class GameController {
     this.relayout();
   }
 
+  /**
+   * An empty table between games: the deck squared up in front of the dealer, nothing dealt, the score
+   * at nothing. What is there while the start card asks what to do (see main.ts); a deal starts from it.
+   */
+  idle(): void {
+    this.generation++;
+    this.dropUndo();
+    this.match = createMatch({ seed: randomSeed() });
+    this.matchLevel = this.settings.botLevel;
+    this.picking = null;
+    this.clearQueue();
+    this.hud.dismiss();
+    this.hud.clearBids();
+    this.table.setGlow([]);
+    this.table.setBenched(new Set());
+    this.table.setPeekable(new Set());
+    this.table.setInteractive(new Set(), null);
+    this.idling = true;
+    this.refreshHud();
+    this.relayout();
+  }
+
+  /** The whole deck in one pile in front of the dealer: where a deal starts from. */
+  private deck(hand: HandState): Map<string, Placement> {
+    const deck = new Map<string, Placement>();
+    [...hand.hands.flat(), hand.upcard, ...hand.kitty].forEach((card, i) => deck.set(cardKey(card), deckPlacement(hand.dealer, 23 - i)));
+    return deck;
+  }
+
   /** Tells a listener about the current match; its failures never stop the game. */
   private notify(listener: ((match: MatchState) => void) | undefined): void {
     try {
@@ -413,6 +442,11 @@ export class GameController {
     this.table.setBenched(new Set(benched ? hand.hands[HUMAN]!.map(cardKey) : []));
     if (benched && hand.phase !== "done") this.hud.setNote(SITTING_OUT_NOTE);
     else this.hud.clearNote(SITTING_OUT_NOTE);
+    // An empty table has no dealer and nobody to wait for.
+    if (this.idling) {
+      this.hud.setDealer(null);
+      this.hud.setTurn(null);
+    }
   }
 
   /** The words beside your name when it is your move. They say what is expected, never what to do. */
@@ -445,6 +479,8 @@ export class GameController {
     // The game is always seen from your own chair (a review may have turned the table to another's).
     this.table.setBottom(HUMAN);
     this.table.setRevealed(false);
+    // Nothing has been dealt yet (see idle): the deck stays squared up whatever asks for the table to be laid again.
+    if (this.idling) return this.deck(hand);
     return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
   }
 
@@ -470,9 +506,7 @@ export class GameController {
     this.hud.clearBids();
     this.refreshHud();
     this.table.setInteractive(new Set(), null);
-    const gather = new Map<string, Placement>();
-    const all = [...hand.hands.flat(), hand.upcard, ...hand.kitty];
-    all.forEach((card, i) => gather.set(cardKey(card), deckPlacement(hand.dealer, 23 - i)));
+    const gather = this.deck(hand);
     await this.table.sync(gather, { duration: 350 });
     if (!this.alive(gen)) return;
     playSound("deal");

@@ -631,11 +631,11 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   opacity: 0.55;
 }
 
-/* Fingers get bigger targets than a mouse needs. */
+/* Fingers get bigger targets than a mouse needs: 44px in the header, 48px for a bid. */
 @media (pointer: coarse) {
   .menu .btn {
-    min-width: 38px;
-    min-height: 38px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -1143,10 +1143,17 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   }
 }
 
-/* No room beside the score for more than Settings and New game: Stats and How to play are in Settings. */
+/* No room beside the score for a row of buttons: one, Menu, which lists every place (see ui/menu.ts). */
+.hud .menu .btn.narrow-only {
+  display: none;
+}
+
 @media (max-width: 520px) {
-  .menu .wide-only {
+  .hud .menu .btn.wide-only {
     display: none;
+  }
+  .hud .menu .btn.narrow-only {
+    display: inline-flex;
   }
 }
 
@@ -2040,6 +2047,92 @@ button.recap-trick.selected {
   }
 }
 
+/* ---- The header: a name beside Practice and Stats where there is room, a dot while something waits ---- */
+
+.menu .btn {
+  position: relative;
+}
+
+.btn.icon-btn.labelled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.btn-label {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .btn.icon-btn.labelled {
+    padding-left: 12px;
+    padding-right: 14px;
+  }
+  .btn.icon-btn.labelled .btn-label {
+    display: inline;
+  }
+}
+
+/* The one button in the header that throws a game away is the quiet one. */
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.btn.ghost:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.menu-btn {
+  align-items: center;
+  gap: 7px;
+}
+
+.menu .btn.menu-btn {
+  min-height: 44px;
+  padding: 0 14px 0 12px;
+  font-size: 14px;
+}
+
+/* Something is waiting today (the day's puzzle unplayed). */
+.wait-dot {
+  display: none;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.menu .waiting > .wait-dot {
+  display: block;
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  box-shadow: 0 0 0 2px #151916;
+}
+
+/* With 44px buttons the trump box under them moves down by as much. */
+@media (pointer: coarse) and (max-width: 700px) {
+  .trump-box {
+    top: 60px;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .trump-box {
+    top: 56px;
+  }
+}
+
+/* The header stays in use above a match's result (see Hud.showPanel's menuLive). */
+.hud.menu-live .menu {
+  z-index: 3;
+}
+
 /* ---- Every sheet is left the same way: Close top right, one level up top left ---- */
 
 .panel-head {
@@ -2159,6 +2252,192 @@ button.recap-trick.selected {
   color: var(--accent);
 }
 
+/* ---- The Menu: every place as a row with its state beside it ---- */
+
+.menu-panel {
+  width: min(400px, 90vw);
+  text-align: left;
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  margin: 2px -6px 0;
+}
+
+.menu-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.menu-row:hover,
+.menu-row:active {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.menu-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.menu-row-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--gold);
+}
+
+.menu-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.menu-row-name {
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.menu-row-sub {
+  min-height: 16px;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-row-mark {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.menu-row-mark.waiting::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(224, 181, 82, 0.2);
+}
+
+.menu-row-mark.done {
+  color: #7fbf6a;
+}
+
+.menu-rule {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--line);
+}
+
+.menu-row.apart .menu-row-icon {
+  color: var(--muted);
+}
+
+/* ---- An empty table: what to do first ---- */
+
+.start-card {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(290px, calc(100vw - 150px));
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(18, 22, 20, 0.9);
+  pointer-events: auto;
+}
+
+.start-card[inert] {
+  visibility: hidden;
+}
+
+.start-title {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--gold);
+}
+
+.start-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn.start-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 7px 14px;
+  text-align: left;
+}
+
+.btn.start-btn.primary {
+  justify-content: center;
+  font-size: 17px;
+}
+
+.start-btn-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.start-btn-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.start-btn .wait-dot {
+  display: block;
+  box-shadow: 0 0 0 4px rgba(224, 181, 82, 0.2);
+  margin-right: 4px;
+}
+
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .start-card {
+    top: 50%;
+    width: min(560px, calc(100vw - 48px));
+    padding: 10px 12px 12px;
+    gap: 8px;
+  }
+  .start-buttons {
+    flex-direction: row;
+  }
+  .btn.start-btn {
+    flex: 1 1 0;
+    min-height: 48px;
+  }
+}
+
 /* ---- The bid buttons: Pass first, all the same weight and width, so the prompt never leans toward an answer ---- */
 
 .prompt .prompt-buttons {
@@ -2194,3 +2473,204 @@ button.recap-trick.selected {
   }
 }
 
+/* ---- The end of a match: two groups of buttons in fixed places ---- */
+
+.match-sub {
+  margin: 0 0 8px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.did-well {
+  margin: -4px 0 10px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--ink);
+}
+
+.last-hand {
+  margin-top: 10px;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.btn-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.match-over .btn-groups {
+  width: min(400px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.btn-group-title {
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--muted);
+}
+
+.result .btn-group .prompt-buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  margin-top: 0;
+  max-width: none;
+}
+
+.btn-group .btn {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .btn-group .btn {
+    min-height: 44px;
+  }
+}
+
+/* Three in a group on a narrow screen: the first across, the other two under it. */
+@media (max-width: 520px) {
+  .result .btn-group .prompt-buttons:has(> :nth-child(3)) {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .btn-group .prompt-buttons:has(> :nth-child(3)) > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- The welcome: one screen, one question ---- */
+
+.welcome {
+  width: min(400px, calc(90vw - 58px));
+  margin: 0 auto;
+  text-align: left;
+}
+
+.result .welcome p {
+  margin: 0;
+}
+
+.result .welcome p.welcome-intro {
+  margin-bottom: 14px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.welcome-bowers {
+  padding: 12px 12px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.welcome-bowers .help-cards {
+  justify-content: center;
+  margin: 0 0 8px;
+}
+
+.result .welcome p.welcome-note {
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.welcome-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.welcome-question {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.btn.welcome-choice {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  text-align: left;
+}
+
+.welcome-choice-table {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  text-align: right;
+}
+
+.result .welcome p.welcome-foot {
+  margin-top: 12px;
+  font-size: 12.5px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.welcome-links {
+  margin-top: 6px;
+  text-align: center;
+}
+
+@media (max-width: 420px) {
+  .welcome {
+    width: calc(90vw - 34px);
+  }
+  .welcome-panel {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .btn.welcome-choice {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+}
+
+/* A phone on its side: the bowers beside the question. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .welcome {
+    width: min(700px, calc(100vw - 80px));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 20px;
+    align-items: center;
+  }
+  .result .welcome p.welcome-intro {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+  .welcome-ask {
+    grid-row: 2 / span 3;
+    grid-column: 2;
+    margin-top: 0;
+    gap: 6px;
+  }
+  .btn.welcome-choice {
+    min-height: 44px;
+    padding: 5px 12px;
+  }
+  .result .welcome p.welcome-foot {
+    margin-top: 4px;
+  }
+  .welcome-links {
+    margin-top: 0;
+  }
+}

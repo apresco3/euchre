@@ -7,7 +7,7 @@ import type { DecisionReview, GameReview, HandReview } from "./analysis/analyze"
 import type { ReplayView } from "./ui/replay";
 import type { ReviewSpot, ReviewUi } from "./ui/review";
 import { Table3D } from "./table/scene";
-import { Hud, TEAM_NAMES, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
+import { Hud, type PanelButton, TEAM_NAMES, playerIsYou, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
 import { clearSharedLink, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
 import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReviewAccuracy } from "./game/history";
@@ -17,10 +17,12 @@ import { BotClient } from "./ai/client";
 import { mixSeed } from "./engine/rng";
 import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
-import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings } from "./ui/settings";
-import { openHelp } from "./ui/help";
+import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
+import { openHelp, openWelcome } from "./ui/help";
+import { MENU_ORDER, type MenuOutcome, type MenuRow, menuChanged, menuIcon, menuRow, menuWaiting, onMenuChange, openMenu, registerMenuRow } from "./ui/menu";
 import { setSoundEnabled } from "./ui/sound";
-import { matchStats } from "./ui/summary";
+import { didWell, lastHandLine, matchStats } from "./ui/summary";
+import { dailyPuzzle, dayKey, dayLabel, dayOf, loadDaily } from "./puzzles/daily";
 import { setFourColor } from "./table/cardArt";
 import { readOnlineLink, returningFromSignIn, wantsOnlineAtStart } from "./online/config";
 import type { Online, OnlineOverlay } from "./online/ui/index";
@@ -66,6 +68,8 @@ const loadStats = lazy(() => import("./ui/stats"));
 const loadShareSheet = lazy(() => import("./ui/shareSheet"));
 /** Practice: the puzzle pack, the puzzle screen and the look through your own games for mistakes. */
 const loadPractice = lazy(() => import("./ui/practice"));
+/** Puzzle Rush's own screen (it comes with Practice's files), for starting a run straight from the Menu. */
+const loadRush = lazy(() => import("./ui/rush"));
 /** Progress: the game rating, badges and the week's goals, with what shows them (the strip under a result, the toast). */
 const loadProgress = lazy(() => import("./progress/ui"));
 
@@ -186,6 +190,7 @@ function withAnalysis(queue: (kit: AnalysisKit) => void): void {
 
 const game = new GameController(table, hud, gameSettings, afterMatch, {
   onMatchStart(match) {
+    atHome = false;
     liveMatch++;
     live?.analysis.dispose();
     live = null;
@@ -242,10 +247,11 @@ const loadOnline = __ONLINE__
           game.show(match);
           const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
           analysis.setLevel(level);
-          const [us, them] = match.scores;
           const reviewed = autoplay ? undefined : (review: GameReview) => reviewedOwn(match, review, Date.now());
           const strip = autoplay ? [] : await progressStrip(match, level, true);
-          const choice = await matchMenu(match, title, [`Final score ${us}–${them} · played with friends`, ...strip, matchStats(match)], false, analysis, level, reviewed);
+          // The headline is the same plain one as after a game against the bots; `title` names the winners, which the stats below do too.
+          void title;
+          const choice = await matchMenu(match, resultTitle(match), resultLines(match, "played with friends", strip), false, analysis, level, reviewed);
           analysis.dispose();
           rematchNext = choice === "rematch" ? match : null;
         },
@@ -266,8 +272,45 @@ async function afterMatch(match: MatchState, level: BotLevel = game.level): Prom
   return choice;
 }
 
-async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndChoice> {
+/** "You won 10–7": the result said plainly, from your seat, the score in it. */
+function resultTitle(match: MatchState): string {
   const [us, them] = match.scores;
+  return `${playerIsYou() ? "You" : TEAM_NAMES[0]} ${match.winner === 0 ? "won" : "lost"} ${us}–${them}`;
+}
+
+/**
+ * What stands under a match's result: how long it ran and against whom, the rating strip, one true line
+ * about something you did well (when the record has one: see didWell), the table of calls and euchres,
+ * and how the last hand went (it has no panel of its own).
+ */
+function resultLines(match: MatchState, against: string, strip: HTMLDivElement[]): (string | Node)[] {
+  const hands = match.history.length + 1;
+  const sub = document.createElement("div");
+  sub.className = "match-sub";
+  sub.textContent = `${hands} ${hands === 1 ? "hand" : "hands"} · ${against}`;
+  const lines: (string | Node)[] = [sub, ...strip];
+  const coach = strip[0]?.querySelector(".coach-line") ?? null;
+  const well = didWell(match, coach?.textContent ?? "");
+  if (well) {
+    const line = document.createElement("div");
+    line.className = "did-well";
+    line.textContent = well;
+    // Beside the coach's line when there is one, so the two read together.
+    if (coach) coach.after(line);
+    else lines.splice(1, 0, line);
+  }
+  lines.push(matchStats(match));
+  const last = lastHandLine(match.hand);
+  if (last) {
+    const line = document.createElement("div");
+    line.className = "last-hand";
+    line.textContent = last;
+    lines.push(line);
+  }
+  return lines;
+}
+
+async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndChoice> {
   const kit = await need(loadAnalysis);
   if (live?.match !== match) {
     live?.analysis.dispose();
@@ -275,9 +318,9 @@ async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndCho
   }
   // What the game did for your rating and badges; an autoplayed game does nothing for either.
   const strip = autoplay ? [] : await progressStrip(match, level, false);
-  const lines = [`Final score ${us}–${them} · ${LEVEL_LABELS[level]} bots`, ...strip, matchStats(match)];
   const reviewed = autoplay ? undefined : (review: GameReview) => reviewedOwn(match, review, Date.now());
-  return matchMenu(match, match.winner === 0 ? "You win!" : `${TEAM_NAMES[1]} win`, lines, false, live.analysis, level, reviewed);
+  // CELEBRATIONS (feat/moments): a match won or lost reaches the screen here, once (`match.winner === 0` is yours).
+  return matchMenu(match, resultTitle(match), resultLines(match, `${LEVEL_LABELS[level]} bots`, strip), false, live.analysis, level, reviewed);
 }
 
 /**
@@ -450,6 +493,12 @@ async function replayFlow(study: Study): Promise<void> {
   if (asked && study.review) await reviewFlow(study, asked);
 }
 
+/**
+ * While a match's result is on screen the header stays in use above it: its buttons (and the Menu's rows)
+ * answer that dialog with their own id, and matchMenu runs them and comes back to the result.
+ */
+let headerRoute: ((id: string) => void) | null = null;
+
 async function matchMenu(
   match: MatchState,
   title: string,
@@ -460,30 +509,38 @@ async function matchMenu(
   onReview?: (review: GameReview) => void,
 ): Promise<MatchEndChoice> {
   const study: Study = { match, level, analysis, review: null, onReview };
+  /** Once the review has been opened, the gold button is the way on to the next game. */
+  let reviewed = false;
+  const STUDY = "Study this game";
+  const PLAY = "Play";
   for (;;) {
-    const choice = await hud.showPanel(
-      title,
-      lines,
-      [
-        shared ? { id: "replay", label: "Watch replay", primary: true } : { id: "review", label: "Review game", primary: true },
-        shared ? { id: "review", label: "Review game" } : { id: "replay", label: "Watch replay" },
-        ...(shared ? [] : [{ id: "share", label: "Share" }]),
-        { id: "rematch", label: shared ? "Play these cards" : "Play same cards" },
-        { id: "new", label: "New game" },
-        // The header is out of reach under this dialog, so its sheets are offered here.
-        { id: "practice", label: "Practice", minor: true },
-        { id: "stats", label: "Stats", minor: true },
-        { id: "settings", label: "Settings", minor: true },
-      ],
-      { className: "match-over" },
-    );
-    if (choice === "review") await reviewFlow(study);
-    else if (choice === "replay") await replayFlow(study);
+    // Two groups in fixed places; only the gold moves: to Review first (the replay, for a game someone
+    // shared), and once that has been looked at, to the next game.
+    const first = shared ? "replay" : "review";
+    const next = shared ? "rematch" : "new";
+    const gold = reviewed ? next : first;
+    const buttons: PanelButton[] = [
+      shared ? { id: "replay", label: "Watch replay", group: STUDY } : { id: "review", label: "Review game", group: STUDY },
+      shared ? { id: "review", label: "Review game", group: STUDY } : { id: "replay", label: "Watch replay", group: STUDY },
+      ...(shared ? [] : [{ id: "share", label: "Share", group: STUDY }]),
+      { id: "new", label: "New game", group: PLAY },
+      { id: "rematch", label: "Play these cards", group: PLAY },
+    ].map((b) => ({ ...b, primary: b.id === gold }));
+    headerRoute = (id) => void hud.answerPanel(`header:${id}`);
+    const choice = await hud.showPanel(title, lines, buttons, { className: "match-over", menuLive: true });
+    headerRoute = null;
+    if (choice === "review") {
+      await reviewFlow(study);
+      if (study.review) reviewed = true;
+    } else if (choice === "replay") await replayFlow(study);
     else if (choice === "share") await (await need(loadShareSheet)).shareMatch(hud, match, level);
-    else if (choice === "stats" || choice === "settings" || choice === "practice") {
+    else if (choice.startsWith("header:")) {
+      // Stats, Practice, Settings and the rest, from the header or the Menu: they come back here.
+      const id = choice.slice(7);
+      const outcome = id === "menu" ? await menuLoop() : await runRow(menuRow(id));
+      if (outcome.newGame) return "new";
       // A past game opened from Stats (or a puzzle) borrows the table; this match goes back on it afterwards.
-      const borrowed = choice === "stats" ? await statsLoop() : choice === "practice" ? await practiceLoop() : await settingsSheet(null);
-      if (borrowed) game.show(match);
+      if (outcome.borrowed) game.show(match);
     } else {
       // The same deals again: you have seen them, so that game is played unrated.
       if (choice === "rematch") void loadProgress().then((progress) => progress.markUnrated(match.seed), () => {});
@@ -512,7 +569,7 @@ async function statsLoop(): Promise<boolean> {
       const sure = await hud.showPanel(
         "Clear your history?",
         [
-          "Every finished game and its stats will be forgotten; your rating and badges stay. This can't be undone.",
+          "Every finished game and its stats will be forgotten; your game rating and badges stay. This can't be undone.",
           // Clearing travels with the sync (see online/merge.ts): said wherever there is an account to be signed in to.
           ...(__ONLINE__ ? ["If you're signed in, the games are cleared on your other devices too."] : []),
         ],
@@ -548,19 +605,10 @@ async function statsLoop(): Promise<boolean> {
 async function practiceLoop(start?: PracticeStart): Promise<boolean> {
   const practice = await need(loadPractice);
   // The puzzles are yours whoever's game is on the table: South is "You" while they are up.
-  const guest = guestName;
-  if (guest) {
-    setPlayerName(null);
-    hud.refreshNames();
-  }
-  try {
-    return await runPractice(practice, start);
-  } finally {
-    if (guest) {
-      setPlayerName(guest);
-      hud.refreshNames();
-    }
-  }
+  const borrowed = await asYou(() => runPractice(practice, start));
+  // The day's puzzle may have been played in there.
+  menuChanged();
+  return borrowed;
 }
 
 /** A kind of puzzle to open Practice on (asked for from the skill profile in Stats). */
@@ -581,14 +629,125 @@ function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>, start?:
   });
 }
 
-/** After Stats showed a past game on the table: the match under way (it is saved after every move) is picked back up. */
+/** Runs something of Practice's with South as "You", whoever's game is on the table. */
+async function asYou<T>(run: () => Promise<T>): Promise<T> {
+  const guest = guestName;
+  if (guest) {
+    setPlayerName(null);
+    hud.refreshNames();
+  }
+  try {
+    return await run();
+  } finally {
+    if (guest) {
+      setPlayerName(guest);
+      hud.refreshNames();
+    }
+  }
+}
+
+/** Whether today's puzzle has been played (solved or not). */
+function dailyPlayed(): boolean {
+  return loadDaily()[dayKey(dayOf(new Date()))] !== undefined;
+}
+
+/** "Dec 21 · not played yet": where today's puzzle stands. */
+function dailyStatus(): string {
+  const day = dayOf(new Date());
+  const result = loadDaily()[dayKey(day)];
+  return `${dayLabel(day)} · ${result ? (result.solved ? "solved first try" : "missed · a new one tomorrow") : "not played yet"}`;
+}
+
+/** Today's puzzle, straight onto the table (the Menu's row and the start card): no stop at the Practice sheet. */
+async function dailyDirect(): Promise<boolean> {
+  const practice = await need(loadPractice);
+  const today = dailyPuzzle(practice.PACK, dayOf(new Date()));
+  if (!today) return practiceLoop();
+  // Where a badge the puzzle unlocks is shown.
+  loadProgress().catch(() => {});
+  return asYou(async () => {
+    game.show(game.current);
+    await open((done) => new practice.PracticeView("daily", () => [today], table, hud, done));
+    game.restore();
+    menuChanged();
+    return true;
+  });
+}
+
+/** The best three-minute Rush so far, once the part that keeps it has been fetched; 0 before a first run. */
+async function rushBest(): Promise<number> {
+  try {
+    return (await loadProgress()).loadProgressState().rush.timed.best;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * A three-minute Puzzle Rush, straight from the Menu or the start card. Someone who has played one
+ * before is off at once; a first run stops at its "Ready?" screen, which says what a Rush is.
+ */
+async function rushDirect(): Promise<boolean> {
+  const practice = await need(loadPractice);
+  const { RushView } = await need(loadRush);
+  const known = (await rushBest()) > 0;
+  loadProgress().catch(() => {});
+  return asYou(async () => {
+    game.show(game.current);
+    await open((done) => {
+      let inner: Overlay | null = null;
+      const view = new RushView("timed", practice.PACK, table, hud, done, (puzzle, back) => {
+        inner = new practice.PracticeView("all", () => [puzzle], table, hud, () => {
+          inner = null;
+          back();
+        }, true);
+      });
+      // RushView has no public way to begin a run yet (see the notes for src/ui/rush.ts): its own start is used when it is there.
+      if (known) (view as unknown as { start?: () => void }).start?.();
+      return { relayout: () => (inner ?? view).relayout(), cardClicked: (key) => (inner ?? view).cardClicked?.(key) };
+    });
+    game.restore();
+    return true;
+  });
+}
+
+/** Whether the table is empty with the start card on it: there is no game of yours to go back to. */
+let atHome = false;
+
+/** Whether you have made a move in a match: one you haven't is no game to come back to. */
+function playerMoved(match: MatchState): boolean {
+  return [...match.history, match.hand].some((hand) => hand.log.some((entry) => entry.seat === HUMAN));
+}
+
+/**
+ * No game in progress: the table with the deck on it and a small card, one tap to each way of starting.
+ * The header works beside it. Whatever is picked that isn't a deal comes back here.
+ */
+function home(): void {
+  atHome = true;
+  game.idle();
+  const waiting = !dailyPlayed();
+  void hud
+    .showStart("Euchre Room", [
+      { id: "deal", label: "Deal", primary: true },
+      { id: "daily", label: "Daily puzzle", note: dailyStatus(), waiting },
+      { id: "rush", label: "Puzzle Rush", note: "3 minutes · three misses end it" },
+    ])
+    .then((picked) => {
+      if (picked === "deal") void game.newMatch();
+      else void showRow(picked);
+    });
+}
+
+/** After something borrowed the table (a past game from Stats, a puzzle): the match under way (it is saved after every move) is picked back up. */
 function resumeOwn(): void {
   const again = rematchNext;
   rematchNext = null;
   if (again) return void game.newMatch(again);
-  const mine = autoplay ? null : loadSavedMatch();
+  if (autoplay) return void game.newMatch();
+  const mine = atHome ? null : loadSavedMatch();
   if (mine) void game.resume(mine.match, mine.level);
-  else void game.newMatch();
+  else home();
 }
 
 function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
@@ -676,12 +835,19 @@ async function askNewGame(): Promise<void> {
   void game.newMatch();
 }
 
-function iconButton(label: string, paths: string, onClick: () => void): HTMLButtonElement {
+/** A header button: an icon, with its name beside it where the header has room (`text`). */
+function iconButton(label: string, paths: string, onClick: () => void, text = ""): HTMLButtonElement {
   const button = document.createElement("button");
-  button.className = "btn secondary icon-btn";
+  button.className = `btn secondary icon-btn${text ? " labelled" : ""}`;
   button.setAttribute("aria-label", label);
   button.title = label;
-  button.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  button.innerHTML = menuIcon(paths, 18);
+  if (text) {
+    const name = document.createElement("span");
+    name.className = "btn-label";
+    name.textContent = text;
+    button.append(name);
+  }
   button.addEventListener("click", onClick);
   return button;
 }
@@ -693,25 +859,21 @@ async function sheet(show: () => Promise<unknown>): Promise<void> {
     await show();
   } finally {
     resume();
+    refreshDots();
   }
 }
 
-/** The Settings sheet, and Help, Stats or Practice when opened from it. Resolves with whether Stats or Practice took over the table. */
-async function settingsSheet(matchLevel: BotLevel | null): Promise<boolean> {
-  const picked = await openSettings(
+/** The Settings sheet: settings and nothing else. `backLabel` when it was opened from the Menu. */
+async function settingsSheet(matchLevel: BotLevel | null, backLabel?: string): Promise<"done" | "back"> {
+  return openSettings(
     hud,
     settings,
     (s) => {
       applySettings(s, true);
       game.adoptLevel();
     },
-    { matchLevel, online: __ONLINE__ && !overlay },
+    { matchLevel, ...(backLabel ? { backLabel } : {}) },
   );
-  if (picked === "help") await openHelp(hud);
-  else if (picked === "online") return onlineSheet();
-  else if (picked === "stats") return statsLoop();
-  else if (picked === "practice") return practiceLoop();
-  return false;
 }
 
 /** The Online sheet: the account, a table with friends, sharing this game live. Resolves with whether a table took over the table. */
@@ -719,57 +881,208 @@ async function onlineSheet(): Promise<boolean> {
   return loadOnline ? (await need(loadOnline)).openSheet() : false;
 }
 
-const showOnline = () =>
-  sheet(async () => {
-    if (await onlineSheet()) resumeOwn();
-  });
+// The places in the app, each a row of the Menu with its state beside it. The header's buttons run the
+// same rows. Another part of the game adds its own with registerMenuRow (see ui/menu.ts).
 
-const showSettings = () =>
-  sheet(async () => {
-    if (await settingsSheet(game.inProgress ? game.level : null)) resumeOwn();
-  });
+/** Set while a row runs that was picked from the Menu sheet: its sheet then offers the way back to it. */
+let viaMenu = false;
+const backLabel = () => (viaMenu ? "Menu" : undefined);
+/** Rows that put something on the table can't be used while a review, a puzzle or a friend's table has it. */
+const tableFree = () => !overlay;
 
-const showStats = () =>
-  sheet(async () => {
-    if (await statsLoop()) resumeOwn();
-  });
-
-const showPractice = () =>
-  sheet(async () => {
-    if (await practiceLoop()) resumeOwn();
-  });
-
-// On a phone held upright the header only has room for Settings and New game; these three are in Settings there.
-const practiceButton = iconButton("Practice", '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="5.200"/><circle cx="12" cy="12" r="1.200"/>', () => {
-  if (!overlay) void showPractice();
+registerMenuRow({
+  id: "daily",
+  order: MENU_ORDER.daily,
+  label: "Daily puzzle",
+  icon: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
+  status: dailyStatus,
+  waiting: () => !dailyPlayed(),
+  done: dailyPlayed,
+  available: tableFree,
+  run: async () => ({ borrowed: await dailyDirect() }),
 });
-const statsButton = iconButton("Stats", '<path d="M5 20v-7M12 20V4M19 20v-11"/>', () => {
-  if (!overlay) void showStats();
+registerMenuRow({
+  id: "practice",
+  order: MENU_ORDER.practice,
+  label: "Practice",
+  icon: '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="5.200"/><circle cx="12" cy="12" r="1.200"/>',
+  status: async () => {
+    const practice = await loadPractice();
+    const { solvedCount, loadPractice: stored } = await import("./puzzles/store");
+    return `${solvedCount(stored().progress)} of ${practice.PACK.length} puzzles solved`;
+  },
+  available: tableFree,
+  run: async () => ({ borrowed: await practiceLoop() }),
 });
-const helpButton = iconButton("How to play", '<circle cx="12" cy="12" r="9.5"/><path d="M9.300 9.200a2.800 2.800 0 1 1 4.300 2.400c-.900.600-1.600 1.200-1.600 2.400M12 17.300v.100"/>', () => void sheet(() => openHelp(hud)));
-const settingsButton = iconButton(
-  "Settings",
-  '<circle cx="12" cy="12" r="3.200"/><path d="M19.400 13.500a7.600 7.600 0 0 0 0-3l2-1.500-2-3.500-2.400 1a7.600 7.600 0 0 0-2.600-1.500L14 2.500h-4l-.400 2.500A7.600 7.600 0 0 0 7 6.500l-2.400-1-2 3.500 2 1.500a7.600 7.600 0 0 0 0 3l-2 1.500 2 3.500 2.400-1a7.600 7.600 0 0 0 2.600 1.500l.400 2.500h4l.400-2.500a7.600 7.600 0 0 0 2.600-1.500l2.400 1 2-3.500z"/>',
-  () => void showSettings(),
-);
+registerMenuRow({
+  id: "rush",
+  order: MENU_ORDER.rush,
+  label: "Puzzle Rush",
+  icon: '<path d="M13 2.500L5 13.500h6l-1 8 8-11h-6z"/>',
+  status: async () => {
+    const best = await rushBest();
+    return best > 0 ? `Best ${best}` : "3 minutes · three misses end it";
+  },
+  available: tableFree,
+  run: async () => ({ borrowed: await rushDirect() }),
+});
+registerMenuRow({
+  id: "stats",
+  order: MENU_ORDER.stats,
+  label: "Stats and past games",
+  icon: '<path d="M5 20v-7M12 20V4M19 20v-11"/>',
+  status: async () => {
+    const last = loadHistory()[0];
+    const game = last ? `last game ${last.won ? "won" : "lost"} ${last.scores[0]}–${last.scores[1]}` : "No finished games yet";
+    try {
+      const rating = (await loadProgress()).loadProgressState().game;
+      return rating.games > 0 ? `Game rating ${rating.rating} · ${game}` : game;
+    } catch {
+      return game;
+    }
+  },
+  available: tableFree,
+  run: async () => ({ borrowed: await statsLoop() }),
+});
+if (__ONLINE__) {
+  registerMenuRow({
+    id: "online",
+    order: MENU_ORDER.online,
+    label: "Online",
+    icon: '<circle cx="9" cy="8.500" r="3.200"/><path d="M2.800 19.500c.600-3.300 3.100-5 6.200-5s5.600 1.700 6.200 5M16 5.600a3.200 3.200 0 0 1 0 5.800M18.300 14.900c1.600.700 2.600 2.300 2.900 4.600"/>',
+    status: () => "Account, play with friends, share live",
+    available: tableFree,
+    run: async () => ({ borrowed: await onlineSheet() }),
+  });
+}
+registerMenuRow({
+  id: "help",
+  order: MENU_ORDER.help,
+  label: "How to play",
+  icon: '<circle cx="12" cy="12" r="9.500"/><path d="M9.300 9.200a2.800 2.800 0 1 1 4.300 2.400c-.900.600-1.600 1.200-1.600 2.400M12 17.300v.100"/>',
+  status: () => "Rules, controls, the review",
+  run: async () => {
+    const label = backLabel();
+    return { back: (await openHelp(hud, label ? { backLabel: label } : {})) === "back" };
+  },
+});
+registerMenuRow({
+  id: "settings",
+  order: MENU_ORDER.settings,
+  label: "Settings",
+  icon: '<circle cx="12" cy="12" r="3.200"/><path d="M19.400 13.500a7.600 7.600 0 0 0 0-3l2-1.500-2-3.500-2.400 1a7.600 7.600 0 0 0-2.600-1.500L14 2.500h-4l-.400 2.500A7.600 7.600 0 0 0 7 6.500l-2.400-1-2 3.500 2 1.500a7.600 7.600 0 0 0 0 3l-2 1.500 2 3.500 2.400-1a7.600 7.600 0 0 0 2.600 1.500l.400 2.500h4l.400-2.500a7.600 7.600 0 0 0 2.600-1.500l2.400 1 2-3.500z"/>',
+  status: () => `${LEVEL_LABELS[settings.botLevel]} bots · sounds ${settings.sound ? "on" : "off"}`,
+  run: async () => ({ back: (await settingsSheet(game.inProgress ? game.level : null, backLabel())) === "back" }),
+});
+registerMenuRow({
+  id: "new",
+  order: MENU_ORDER.newGame,
+  label: "New game",
+  icon: '<path d="M12 5v14M5 12h14"/>',
+  // At a friend's table or watching a game, "New game" means leaving it, which that screen confirms.
+  status: () => (overlay?.leave ? "Leaves this table" : game.inProgress ? "Ends the game in progress" : "Deals a fresh game"),
+  apart: true,
+  run: async () => ({ newGame: true }),
+});
 
-const onlineButton = __ONLINE__
-  ? iconButton("Online: account, play with friends, share live", '<circle cx="9" cy="8.500" r="3.200"/><path d="M2.800 19.500c.600-3.300 3.100-5 6.200-5s5.600 1.700 6.200 5M16 5.600a3.200 3.200 0 0 1 0 5.800M18.300 14.900c1.600.700 2.600 2.300 2.900 4.600"/>', () => {
-      if (!overlay) void showOnline();
-    })
-  : null;
+/** Runs one row and says what became of it; an unknown row (one not built in) is nothing. */
+async function runRow(row: MenuRow | undefined): Promise<MenuOutcome> {
+  if (!row || row.available?.() === false) return {};
+  try {
+    return (await row.run()) ?? {};
+  } catch (error) {
+    console.error(error);
+    return {};
+  }
+}
 
+/** The Menu sheet, until a row is picked that doesn't come back to it. */
+async function menuLoop(): Promise<MenuOutcome> {
+  let borrowed = false;
+  for (;;) {
+    const row = await openMenu(hud);
+    if (!row) return { borrowed };
+    viaMenu = true;
+    const outcome = await runRow(row).finally(() => (viaMenu = false));
+    borrowed ||= outcome.borrowed === true;
+    if (outcome.newGame) return { borrowed, newGame: true };
+    if (!outcome.back) return { borrowed };
+  }
+}
+
+/** What a row, or the Menu, left behind at the table: what it borrowed is put back, and a new game asked for is started. */
+async function settle(outcome: MenuOutcome): Promise<void> {
+  if (outcome.borrowed) resumeOwn();
+  if (outcome.newGame) await askNewGame();
+}
+
+/** A header button or a start-card button: its row, with the game held still behind it. While a match's result is up, that dialog runs it instead. */
+function showRow(id: string): Promise<void> {
+  if (headerRoute) return Promise.resolve(headerRoute(id));
+  if (id === "new") return askNewGame();
+  return sheet(async () => settle(await runRow(menuRow(id))));
+}
+
+function showMenu(): Promise<void> {
+  if (headerRoute) return Promise.resolve(headerRoute("menu"));
+  return sheet(async () => settle(await menuLoop()));
+}
+
+// A wide header has a button for each place, Practice and Stats by name where there is room. A phone
+// held upright has room for one: Menu.
+const headerButton = (id: string, label: string, text = "") => {
+  const row = menuRow(id)!;
+  const button = iconButton(label, row.icon, () => void showRow(id), text);
+  button.classList.add("wide-only");
+  return button;
+};
+const practiceButton = headerButton("practice", "Practice", "Practice");
+const statsButton = headerButton("stats", "Stats", "Stats");
+const helpButton = headerButton("help", "How to play");
+const settingsButton = headerButton("settings", "Settings");
+const onlineButton = __ONLINE__ ? headerButton("online", "Online: account, play with friends, share live") : null;
+
+const dot = () => {
+  const node = document.createElement("span");
+  node.className = "wait-dot";
+  node.setAttribute("aria-hidden", "true");
+  return node;
+};
+practiceButton.append(dot());
+
+const menuButton = document.createElement("button");
+menuButton.className = "btn secondary menu-btn narrow-only";
+menuButton.innerHTML = menuIcon('<path d="M4 7h16M4 12h16M4 17h16"/>', 18);
+const menuName = document.createElement("span");
+menuName.textContent = "Menu";
+menuButton.append(menuName, dot());
+menuButton.addEventListener("click", () => void showMenu());
+
+// The one button here that throws a game away is the quiet one.
 const newGame = document.createElement("button");
-newGame.className = "btn secondary new-game";
+newGame.className = "btn ghost new-game wide-only";
 newGame.textContent = "New game";
-newGame.addEventListener("click", () => void askNewGame());
+newGame.addEventListener("click", () => void showRow("new"));
 hud.menu.setAttribute("role", "toolbar");
 hud.menu.setAttribute("aria-label", "Game menu");
-statsButton.classList.add("wide-only");
-helpButton.classList.add("wide-only");
-practiceButton.classList.add("wide-only");
-onlineButton?.classList.add("wide-only");
-hud.menu.append(...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, helpButton, settingsButton, newGame);
+hud.menu.append(...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, helpButton, settingsButton, newGame, menuButton);
+
+/** The gold dots: on Practice while today's puzzle is unplayed, and on Menu while any of its rows has something waiting. */
+function refreshDots(): void {
+  const daily = !dailyPlayed();
+  practiceButton.classList.toggle("waiting", daily);
+  practiceButton.setAttribute("aria-label", daily ? "Practice: today's puzzle not played yet" : "Practice");
+  practiceButton.title = daily ? "Practice · today's puzzle is waiting" : "Practice";
+  const any = menuWaiting();
+  menuButton.classList.toggle("waiting", any);
+  menuButton.setAttribute("aria-label", any ? "Menu: something new today" : "Menu");
+}
+onMenuChange(refreshDots);
+refreshDots();
+// A tab left open overnight: the new day's puzzle is waiting when it is looked at again.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshDots();
+});
 
 hud.lastTrickButton.addEventListener("click", () => (overlay?.toggleLastTrick ? overlay.toggleLastTrick() : game.toggleLastTrick()));
 
@@ -799,7 +1112,7 @@ const shared = readSharedLink();
 /** A link to a friend's table or to a game being shared live. */
 const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
 const saved = shared || autoplay ? null : loadSavedMatch();
-const finished = shared || autoplay || saved ? null : loadFinishedMatch();
+const finished = shared || autoplay || (saved && playerMoved(saved.match)) ? null : loadFinishedMatch();
 if (onlineLink && loadOnline) {
   // Straight to the table or the game being watched; your own game is picked back up afterwards.
   void need(loadOnline)
@@ -815,15 +1128,24 @@ else if (shared) {
       if (mine) void game.resume(mine.match, mine.level);
       else void game.newMatch();
     });
-} else if (saved) void game.resume(saved.match, saved.level);
+} else if (saved && playerMoved(saved.match)) void game.resume(saved.match, saved.level);
 else if (finished) {
   // The page was closed on a finished game: back to its result, review and replay.
   game.show(finished.match);
   void afterMatch(finished.match, finished.level).then((choice) => game.newMatch(choice === "rematch" ? finished.match : undefined));
-} else if (firstVisit && !autoplay) {
-  // A new player reads the rules and controls first; the cards are dealt when the sheet closes.
-  void openHelp(hud, true).then(() => game.newMatch());
-} else void game.newMatch();
+} else if (autoplay) void game.newMatch();
+else if (firstVisit) {
+  // A new player answers one question, which picks the bots to start against, and the cards are dealt.
+  void openWelcome(hud).then((level) => {
+    settings.botLevel = level;
+    saveSettings(settings);
+    applySettings(settings, false);
+    void game.newMatch();
+  });
+} else {
+  // Nothing to go back to (a match you haven't moved in is no game yet): the table, and what to do first.
+  home();
+}
 
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {
