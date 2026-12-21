@@ -71,14 +71,15 @@ export class Hud {
   }
 
   /** Places seat labels and bubbles at these screen points. */
-  positionSeats(points: readonly { x: number; y: number }[]): void {
+  positionSeats(points: readonly { x: number; y: number }[], bounds = { width: window.innerWidth, height: window.innerHeight }): void {
     points.forEach((p, seat) => {
       const label = this.seats[seat]!;
       const bubble = this.bubbles[seat]!;
-      const y = Math.min(p.y, window.innerHeight - 36);
-      label.style.left = `${p.x}px`;
+      const y = Math.min(p.y, bounds.height - 36);
+      const x = Math.max(54, Math.min(bounds.width - 54, p.x));
+      label.style.left = `${x}px`;
       label.style.top = `${y}px`;
-      bubble.style.left = `${p.x}px`;
+      bubble.style.left = `${x}px`;
       bubble.style.top = `${seat === 0 ? y - 56 : y + 24}px`;
     });
   }
@@ -177,6 +178,36 @@ export class Hud {
       this.prompt.append(title, row, aloneLabel);
       this.prompt.classList.add("show");
     });
+  }
+
+  /** A centered progress panel. Returns an updater and a way to close it. */
+  showProgress(title: string, onCancel: () => void): { update: (fraction: number, text: string) => void; close: () => void } {
+    const card = el("div", "panel result");
+    const bar = el("div", "progress");
+    const fill = el("div", "progress-fill");
+    bar.append(fill);
+    const text = el("p", "", "");
+    const cancel = el("button", "btn secondary", "Cancel");
+    const row = el("div", "prompt-buttons");
+    row.append(cancel);
+    card.append(el("h2", "", title), bar, text, row);
+    this.overlay.replaceChildren(card);
+    this.overlay.classList.add("show");
+    const close = () => {
+      this.overlay.classList.remove("show");
+      this.overlay.replaceChildren();
+    };
+    cancel.addEventListener("click", () => {
+      close();
+      onCancel();
+    });
+    return {
+      update: (fraction, message) => {
+        fill.style.width = `${Math.round(fraction * 100)}%`;
+        text.textContent = message;
+      },
+      close,
+    };
   }
 
   /** A centered panel with buttons; resolves with the chosen button's id. */

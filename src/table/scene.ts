@@ -228,9 +228,18 @@ export class Table3D {
     if (this.hovered && !keys.has(this.hovered)) this.setHover(null);
   }
 
-  /** Dims the given cards (others back to normal). */
-  setDimmed(keys: readonly string[]): void {
-    for (const [key, obj] of this.cards) obj.frontMat.color.setHex(keys.includes(key) ? 0x8a8a8a : 0xffffff);
+  /**
+   * Review markers: tints the given cards with a glow color and lifts them;
+   * every other card goes back to normal.
+   */
+  setHighlights(highlights: ReadonlyMap<string, number>): void {
+    for (const [key, obj] of this.cards) {
+      const color = highlights.get(key);
+      obj.frontMat.color.setHex(0xffffff);
+      obj.frontMat.emissive.setHex(color ?? 0x000000);
+      obj.frontMat.emissiveIntensity = color === undefined ? 0 : 0.45;
+      obj.liftTarget = color === undefined ? 0 : 0.2;
+    }
   }
 
   private pickAt(e: MouseEvent): string | null {
