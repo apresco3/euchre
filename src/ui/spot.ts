@@ -6,6 +6,7 @@ import { bidLabel, followNote } from "../game/controller";
 import { type Placement, deckPlacement, layoutTable, seatDir, sortHand, turnedState } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Hud, getUiScale } from "./hud";
+import { SpotFit } from "./spotFit";
 import { describeTable } from "./tableText";
 
 /**
@@ -191,12 +192,43 @@ export class SpotTable {
   /** What the table shows: the position, and a trick just completed that stays in the middle. */
   private shown: HandState | null = null;
   private center: Trick | null = null;
+  /** On an upright phone: the panel under the table, which the table and the bid buttons are fitted to (see spotFit.ts). */
+  private fit: SpotFit | null = null;
+  private steady = false;
+  /** When the cards last sent on their way will have arrived: laid out again before then, they keep gliding. */
+  private settleAt = 0;
 
   constructor(
     private readonly table: Table3D,
     private readonly hud: Hud,
     private readonly human: Seat,
   ) {}
+
+  /**
+   * Names the panel this table is shown over. On an upright phone the bid buttons are then docked under
+   * it and the table gets all the room the panel doesn't need while a move is asked for.
+   * `steady`: nothing changes size from one position to the next, asked or answered (a Rush).
+   */
+  dock(panel: HTMLElement, steady = false): void {
+    this.fit?.release();
+    this.fit = new SpotFit(this.table, this.hud, panel, steady);
+    this.steady = steady;
+  }
+
+  /** Nothing is asked and nothing shown as an answer (a Rush before it starts and after it ends): the usual split. */
+  rest(): void {
+    this.fit?.set("rest");
+  }
+
+  /** The note over the hand while a discard is chosen. On an upright phone the panel right under the hand says it, and the table stays clear. */
+  private get discardNote(): string {
+    return this.fit?.phone ? "" : DISCARD_NOTE;
+  }
+
+  private move(layout: Map<string, Placement>, duration: number): void {
+    this.settleAt = performance.now() + duration * this.table.speed;
+    void this.table.sync(layout, { duration });
+  }
 
   private layout(s: HandState, center: Trick | null = null): Map<string, Placement> {
     // From the chair of whoever's move it is: the player's own, or another seat's in a review's retry.
@@ -237,7 +269,7 @@ export class SpotTable {
     this.hud.setTurn(s.turn, d.seat === this.human ? tag : "");
     this.table.setHighlights(new Map());
     this.placePrompt();
-    void this.table.sync(this.layout(s), { duration: 300 });
+    this.move(this.layout(s), 300);
     const answer = (action: Action) => {
       if (this.token !== token || this.onMove !== onMove) return;
       this.disarm();
@@ -255,8 +287,9 @@ export class SpotTable {
         if (action) answer(action);
       };
       this.table.setInteractive(new Set(byKey.keys()), pick, s.hands[d.seat]!.map(cardKey));
-      if (s.phase === "discard") this.hud.setNote(DISCARD_NOTE);
+      if (s.phase === "discard") this.hud.setNote(this.discardNote);
     }
+    this.fit?.set("ask");
   }
 
   /** Shows a move made at the position: the card in the trick (or thrown away), or the bid beside the name. */
@@ -284,7 +317,8 @@ export class SpotTable {
     if ((action.type === "play" || action.type === "discard") && tint !== null) highlights.set(cardKey(action.card), tint);
     this.table.setHighlights(highlights);
     describeTable(after, d.seat, { counted: center ? after.tricks.length - 1 : undefined });
-    void this.table.sync(this.layout(after, center), { duration: 320 });
+    this.move(this.layout(after, center), 320);
+    this.fit?.set(this.steady ? "hold" : "rest");
   }
 
   /** The number keys: the card in that place in the hand, as in the game. */
@@ -315,14 +349,18 @@ export class SpotTable {
   private refuse(key: string): void {
     const s = this.decision!.before;
     this.table.shake(key);
-    this.hud.flashNote(followNote(s, this.decision!.seat), s.phase === "discard" ? DISCARD_NOTE : "");
+    this.hud.flashNote(followNote(s, this.decision!.seat), s.phase === "discard" ? this.discardNote : "");
   }
 
   /** Re-lays what is shown instantly, e.g. after a resize. */
   relayout(): void {
     if (!this.shown) return;
     this.placePrompt();
-    void this.table.sync(this.layout(this.shown, this.center), { instant: true });
+    // Cards still on their way (a move just laid, a position just dealt) go on to where they now belong;
+    // while the table itself is changing size they follow it without a jump.
+    const speed = this.table.speed;
+    const left = speed > 0 ? Math.max(this.settleAt - performance.now(), this.fit?.moving ? 90 : 0) / speed : 0;
+    void this.table.sync(this.layout(this.shown, this.center), left > 20 ? { duration: left } : { instant: true });
   }
 
   /**
@@ -345,6 +383,7 @@ export class SpotTable {
     });
     // sync() redraws the table (it calls invalidate()).
     void this.table.sync(pack, { duration: 300 });
+    this.fit?.set("rest");
     this.hud.setScores([0, 0]);
     this.hud.setTricks(null);
     this.hud.setTrump(null, null, false);
@@ -365,5 +404,6 @@ export class SpotTable {
     this.hud.root.style.removeProperty("--retry-mid");
     this.hud.root.style.removeProperty("--retry-max");
     this.hud.setTurn(null);
+    this.fit?.release();
   }
 }

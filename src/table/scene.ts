@@ -172,6 +172,15 @@ export class Table3D {
     requestAnimationFrame((t) => this.frame(t));
   }
 
+  /**
+   * Draws at once instead of at the next frame: for a resize made while a frame is already being put
+   * together (the panel under a puzzle growing, see ui/spotFit.ts), which would otherwise show the
+   * canvas it has just cleared for one frame.
+   */
+  drawNow(): void {
+    this.frame(performance.now());
+  }
+
   private buildRoom(): TableFx {
     const felt = new THREE.CanvasTexture(feltCanvas());
     felt.colorSpace = THREE.SRGBColorSpace;

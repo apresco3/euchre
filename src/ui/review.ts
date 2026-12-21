@@ -475,6 +475,7 @@ export class ReviewView {
     // A review opened early is followed by fuller versions; start from the latest to have come in.
     this.review = latestReview(review);
     this.spot = new SpotTable(table, hud, human);
+    this.spot.dock(this.panel);
     this.extras = extras(this.review);
     const ui = options.ui;
     this.seat = ui?.seat ?? human;
