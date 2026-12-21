@@ -12,6 +12,8 @@ export interface Settings {
   pauseAfterTrick: boolean;
   /** Play your last card of a hand for you. */
   autoPlayLast: boolean;
+  /** A card you just played can be taken back for about a second (solo games only). On unless it says false. */
+  takeBack?: boolean;
   sound: boolean;
   /** Clubs green, diamonds blue. */
   fourColor: boolean;
@@ -34,7 +36,7 @@ const KEY = "euchre.settings";
 
 export function defaultSettings(): Settings {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, sound: false, fourColor: false, botLevel: DEFAULT_LEVEL };
+  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, takeBack: true, sound: false, fourColor: false, botLevel: DEFAULT_LEVEL };
 }
 
 export function loadSettings(): Settings {
@@ -43,7 +45,7 @@ export function loadSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<keyof Settings, unknown>>;
     if (isBotLevel(saved.botLevel)) settings.botLevel = saved.botLevel;
     if (typeof saved.speed === "string" && saved.speed in SPEED_FACTORS) settings.speed = saved.speed as AnimationSpeed;
-    for (const key of ["pauseAfterTrick", "autoPlayLast", "sound", "fourColor"] as const) {
+    for (const key of ["pauseAfterTrick", "autoPlayLast", "takeBack", "sound", "fourColor"] as const) {
       if (typeof saved[key] === "boolean") settings[key] = saved[key];
     }
   } catch {
@@ -119,13 +121,13 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
 
   choice("Animation speed", Object.keys(SPEED_FACTORS) as AnimationSpeed[], SPEED_LABELS, () => settings.speed, (speed) => (settings.speed = speed));
 
-  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "sound" | "fourColor", name: string, hint: string) => {
+  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor", name: string, hint: string) => {
     const row = el("label", "setting toggle");
     const text = el("span", "setting-text");
     text.append(el("span", "setting-name", name), el("span", "setting-hint", hint));
     const input = el("input");
     input.type = "checkbox";
-    input.checked = settings[key];
+    input.checked = settings[key] ?? true;
     input.addEventListener("change", () => {
       settings[key] = input.checked;
       changed();

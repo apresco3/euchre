@@ -128,6 +128,8 @@ function applySettings(s: Settings, redraw: boolean): void {
   table.speed = speedOverride !== null && Number.isFinite(speedOverride) && speedOverride >= 0 ? speedOverride : SPEED_FACTORS[s.speed];
   gameSettings.pauseAfterTrick = s.pauseAfterTrick;
   gameSettings.autoPlayLast = s.autoPlayLast;
+  // Only this table has it: puzzles, a Rush, a friend's table and anything else that plays cards never do.
+  gameSettings.takeBack = s.takeBack !== false;
   gameSettings.botLevel = s.botLevel;
   setSoundEnabled(s.sound);
   const fourColor = document.body.classList.contains("four-color");
@@ -781,7 +783,10 @@ window.addEventListener("keydown", (e) => {
     else if (e.key >= "1" && e.key <= "6" && e.key.length === 1) overlay.pickByIndex?.(Number(e.key) - 1);
     return;
   }
-  if (e.key.toLowerCase() === "l") game.toggleLastTrick(true);
+  if (e.key === "Backspace") {
+    // The card you just played comes back, while it still can.
+    if (game.takeBack()) e.preventDefault();
+  } else if (e.key.toLowerCase() === "l") game.toggleLastTrick(true);
   else if (e.key >= "1" && e.key <= "6" && e.key.length === 1) game.pickByIndex(Number(e.key) - 1);
   // A bid key pressed before the bidding reaches you waits for your turn (the prompt has its own keys once it is up).
   else if (e.key.length === 1 && "poshcd".includes(e.key.toLowerCase())) game.queueBidKey(e.key.toLowerCase());
