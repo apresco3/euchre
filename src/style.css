@@ -266,25 +266,31 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   opacity: 0.55;
 }
 
-/* The seat number from the dealer ("S1"): a quiet fact beside the name, drawn close to it. */
+/* The seat number from the dealer ("S1"): a quiet badge beside the name, centered in the tag like the dealer's D. */
 .seat-place {
   display: none;
-  margin-left: -1px;
-  /* Centered like the chips, a smaller word rides high: this sets it back on the name's baseline,
-     by less where the name is small and the number, held at a readable size, is nearly as big. */
-  translate: 0 calc((1em - max(0.78em, 10px)) * 0.36);
-  color: var(--muted);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.seat-place-tag {
-  font-size: max(0.78em, 10px);
 }
 
 .seat.placed:not(.no-place) .seat-place {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+}
+
+.seat-place-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid rgba(244, 239, 227, 0.22);
+  border-radius: 999px;
+  background: rgba(244, 239, 227, 0.09);
+  color: rgba(244, 239, 227, 0.82);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .seat-place-said {
