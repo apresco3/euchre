@@ -70,10 +70,12 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
 let ending: (() => void) | null = null;
 /** What kind is running, for the one case where two arrive together (a new best with a match just won). */
 let running: MomentKind | null = null;
+/** Takes the celebration on screen off the table as well. */
+let halt: (() => void) | null = null;
 
 /** Ends the celebration on screen at once (a new match, a screen that takes the table over). */
 export function endCelebration(): void {
-  ending?.();
+  halt?.();
 }
 
 /**
@@ -205,6 +207,7 @@ function begin(table: Table3D, kind: MomentKind, duration: number, tone: "good" 
   const done = () => {
     if (ending !== done) return;
     ending = null;
+    halt = null;
     running = null;
     clearTimeout(timer);
     window.removeEventListener("pointerdown", skip, true);
@@ -213,6 +216,10 @@ function begin(table: Table3D, kind: MomentKind, duration: number, tone: "good" 
   };
   const timer = window.setTimeout(done, duration + 60);
   ending = done;
+  halt = () => {
+    table.stopFx();
+    done();
+  };
   window.addEventListener("pointerdown", skip, true);
   window.addEventListener("keydown", skip, true);
 }

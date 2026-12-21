@@ -2,7 +2,7 @@ import { cardKey } from "../../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, legalActions, teamOf } from "../../engine/hand";
 import { bidLabel, followNote } from "../../game/controller";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../../table/layout";
-import { celebrate } from "../../table/moments";
+import { celebrate, endCelebration } from "../../table/moments";
 import type { Table3D } from "../../table/scene";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, setPlayerName } from "../../ui/hud";
 import { playSound } from "../../ui/sound";
@@ -421,6 +421,7 @@ export class LiveTable {
   dispose(): void {
     this.disposed = true;
     this.queue = [];
+    endCelebration();
     this.stopAsking();
     this.hud.dismiss();
     this.hud.clearBids();

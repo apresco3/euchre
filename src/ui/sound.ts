@@ -92,8 +92,8 @@ export const SOUNDS: Record<Sound, readonly Voice[]> = {
   unlock: [bell(G5, 0.5, 0.07), bell(D6, 0.7, 0.06, 0.11)],
   up: [bell(880, 0.35, 0.05)],
   // Trump is named: the suit settles on the table. Alone: lower, an open fifth left hanging.
-  trump: [thump(120, 0.14, 0.2), bell(G4, 0.5, 0.06, 0.02)],
-  alone: [thump(98, 0.2, 0.24), bell(D4, 0.7, 0.06, 0.02), bell(A4, 0.9, 0.055, 0.16)],
+  trump: [thump(120, 0.14, 0.1), bell(G4, 0.5, 0.045, 0.02)],
+  alone: [thump(98, 0.2, 0.13), bell(D4, 0.7, 0.05, 0.02), bell(A4, 0.9, 0.045, 0.16)],
   // You euchre them: a quick snap and two bright notes up a fifth.
   euchre: [brush(1800, 0.05, 0.09), bell(E5, 0.4, 0.075, 0.02, 0.3), bell(B5, 0.75, 0.07, 0.13, 0.3)],
   // A march: all five tricks, five soft steps, with three notes up the chord over them.
@@ -104,10 +104,10 @@ export const SOUNDS: Record<Sound, readonly Voice[]> = {
     bell(G5, 0.8, 0.07, 0.3, 0.3),
   ],
   // A loner made: four notes for four points, the last one held, over a low octave.
-  loner: [thump(110, 0.2, 0.16), bell(C5 / 2, 1.3, 0.04), bell(C5, 0.4, 0.06, 0.02), bell(E5, 0.4, 0.06, 0.14), bell(G5, 0.45, 0.065, 0.26), bell(C6, 1.2, 0.075, 0.4, 0.35)],
+  loner: [thump(110, 0.2, 0.11), bell(C5 / 2, 1.3, 0.04), bell(C5, 0.4, 0.06, 0.02), bell(E5, 0.4, 0.06, 0.14), bell(G5, 0.45, 0.065, 0.26), bell(C6, 1.2, 0.075, 0.4, 0.35)],
   // The match is yours: a chord, then two notes rising out of it.
   win: [
-    thump(98, 0.24, 0.16),
+    thump(98, 0.24, 0.11),
     bell(G4, 1.5, 0.05),
     bell(C5, 1.5, 0.05, 0.03),
     bell(E5, 1.5, 0.05, 0.06),

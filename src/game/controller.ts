@@ -236,6 +236,7 @@ export class GameController {
   /** Shows a finished match on the table without playing, e.g. one opened from a shared link. */
   show(match: MatchState): void {
     this.generation++;
+    endCelebration();
     this.match = match;
     this.picking = null;
     this.clearQueue();

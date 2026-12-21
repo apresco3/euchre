@@ -10,7 +10,7 @@
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(ellipse 85% 60% at 50% 108%, rgba(224, 181, 82, 0.2), rgba(224, 181, 82, 0.06) 55%, transparent 78%);
+  background: radial-gradient(ellipse 85% 60% at 50% 108%, rgba(224, 181, 82, 0.26), rgba(224, 181, 82, 0.08) 55%, transparent 78%);
 }
 
 .moment-good .moment-veil {
