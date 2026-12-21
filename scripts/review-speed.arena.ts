@@ -1,7 +1,7 @@
 import { it } from "vitest";
 import { matchHands } from "../src/engine/timeline";
 import { DEFAULT_ANALYSIS, type DecisionReview, type GameReview, nextReview } from "../src/analysis/analyze";
-import type { AnalysisMessage, AnalysisRequest } from "../src/analysis/analysis.worker";
+import type { AnalysisMessage, AnalysisRequest, WorkerRequest } from "../src/analysis/analysis.worker";
 import { answer } from "../src/analysis/respond";
 import { MatchAnalysis } from "../src/analysis/client";
 import type { BotLevel } from "../src/ai/search";
@@ -25,7 +25,10 @@ import { env, playMatch, rulesBot, selected } from "./lib";
  *
  * Prints when the review opens (every own decision looked at), when the
  * player's own grades are settled, when half and all of the other seats'
- * decisions are in, and where the one-core time went. LEVEL=casual|strong
+ * decisions are in, when "Cards or play?" can show (every hand looked at all
+ * round: "split") and when its deals are valued ("deals"), and where the
+ * one-core time went. DEALS=0 leaves the deals' playouts out, to see what
+ * they add. LEVEL=casual|strong
  * tells the review the table's level. The DECISIONS line holds every
  * decision's final grade and loss: save two runs' output and compare them
  * with `node scripts/review-compare.mjs before.log after.log`.
@@ -84,7 +87,22 @@ it.runIf(selected("review-speed"))("time for a review to arrive, by stage and po
   for (const seed of seeds) {
     const match = playMatch(seed, () => rulesBot);
     const memo = new Map<string, Timed>();
-    const compute = (request: AnalysisRequest): Timed => {
+    const compute = (request: WorkerRequest): Timed => {
+      if (request.type === "deal") {
+        const key = `deal ${request.seed}`;
+        let timed = memo.get(key);
+        if (!timed) {
+          const start = cpuMs();
+          timed = { message: answer(request), ms: cpuMs() - start };
+          memo.set(key, timed);
+          const t = totals.get("deal values") ?? { ms: 0, n: 0, deals: 0 };
+          t.ms += timed.ms;
+          t.n++;
+          t.deals += request.playouts;
+          totals.set("deal values", t);
+        }
+        return timed;
+      }
       const { id: _, before: __, progress, ...rest } = request;
       const key = JSON.stringify({ ...rest, resumed: progress !== undefined });
       let timed = memo.get(key);
@@ -109,7 +127,7 @@ it.runIf(selected("review-speed"))("time for a review to arrive, by stage and po
       class SimWorker {
         onmessage: ((event: { data: AnalysisMessage }) => void) | null = null;
         onerror: ((event: { message: string }) => void) | null = null;
-        postMessage(request: AnalysisRequest): void {
+        postMessage(request: WorkerRequest): void {
           const { message, ms } = compute(request);
           // A copy, as a real worker's answer is: work resumed from it must not change what was timed.
           sim.schedule(sim.now + ms, () => this.onmessage?.({ data: structuredClone({ ...message, id: request.id }) as AnalysisMessage }));
@@ -117,10 +135,10 @@ it.runIf(selected("review-speed"))("time for a review to arrive, by stage and po
         terminate(): void {}
       }
       (globalThis as { Worker?: unknown }).Worker = SimWorker;
-      const analysis = new MatchAnalysis(0, level ? { ...DEFAULT_ANALYSIS, level } : DEFAULT_ANALYSIS, workers);
+      const analysis = new MatchAnalysis(0, { ...DEFAULT_ANALYSIS, ...(level ? { level } : {}), ...(env.DEALS === "0" ? { dealPlayouts: 0 } : {}) }, workers);
       const job = analysis.finish(match, () => {});
       const othersTotal = matchHands(match).reduce((n, h) => n + h.log.filter((e) => e.seat !== 0).length, 0);
-      const marks: { open?: number; settled?: number; half?: number; bids?: number; full?: number; versions: number } = { versions: 0 };
+      const marks: { open?: number; settled?: number; half?: number; bids?: number; split?: number; deals?: number; full?: number; versions: number } = { versions: 0 };
       const others = (review: GameReview) => review.hands.flatMap((h) => h.others ?? []);
       const otherBids = matchHands(match).reduce((n, h) => n + h.log.filter((e) => e.seat !== 0 && e.action.type !== "play").length, 0);
       const follow = (review: GameReview) => {
@@ -131,6 +149,8 @@ it.runIf(selected("review-speed"))("time for a review to arrive, by stage and po
         const got = others(review);
         if (got.length * 2 >= othersTotal) marks.half ??= sim.now;
         if (got.filter((d) => d.before.phase !== "play").length >= otherBids) marks.bids ??= sim.now;
+        if (review.hands.every((h) => h.others)) marks.split ??= sim.now;
+        if (review.hands.every((h) => h.deal)) marks.deals ??= sim.now;
         if (!review.pending) marks.full = sim.now;
         void nextReview(review)?.then(follow);
       };
@@ -141,9 +161,9 @@ it.runIf(selected("review-speed"))("time for a review to arrive, by stage and po
       const s = (ms: number | undefined) => (ms === undefined ? "-" : (ms / 1000).toFixed(1));
       console.log(
         `seed ${seed}, ${review.hands.length} hands, ${workers} worker(s): opens ${s(marks.open)} s, own settled ${s(marks.settled)} s, ` +
-          `others' bids ${s(marks.bids)} s, half of others ${s(marks.half)} s, everything ${s(marks.full)} s (${marks.versions} versions)`,
+          `others' bids ${s(marks.bids)} s, half of others ${s(marks.half)} s, split ${s(marks.split)} s, deals ${s(marks.deals)} s, everything ${s(marks.full)} s (${marks.versions} versions)`,
       );
-      for (const key of ["open", "settled", "bids", "half", "full"] as const) note(`${workers} ${key}`, (marks[key] ?? NaN) / 1000);
+      for (const key of ["open", "settled", "bids", "half", "split", "deals", "full"] as const) note(`${workers} ${key}`, (marks[key] ?? NaN) / 1000);
       if (workers === pools[0]) {
         const all: DecisionReview[] = review.hands.flatMap((h) => [...h.decisions, ...(h.others ?? [])]);
         for (const h of review.hands) {
@@ -164,7 +184,7 @@ it.runIf(selected("review-speed"))("time for a review to arrive, by stage and po
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   for (const workers of pools) {
     const m = (key: string) => avg(stages[`${workers} ${key}`]!).toFixed(1);
-    console.log(`MEAN ${workers} worker(s): opens ${m("open")} s, own settled ${m("settled")} s, others' bids ${m("bids")} s, half of others ${m("half")} s, everything ${m("full")} s`);
+    console.log(`MEAN ${workers} worker(s): opens ${m("open")} s, own settled ${m("settled")} s, others' bids ${m("bids")} s, half of others ${m("half")} s, split ${m("split")} s, deals ${m("deals")} s, everything ${m("full")} s`);
   }
   console.log(`DECISIONS ${JSON.stringify(out)}`);
 });

@@ -7,7 +7,9 @@ import { type Action, type HandState, type Seat, actionEquals, teamOf } from "..
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { DEAL_PLAYOUTS, splitLuck } from "../analysis/luck";
 import { bestStreak, coachFor } from "./reviewCoach";
+import { type LuckVoice, luckSection, luckWaiting } from "./reviewLuck";
 import { celebrate, countUp, popIn } from "./reviewFx";
 import { SpotTable, clearKitty, sameCall, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
 
@@ -536,6 +538,7 @@ export class ReviewView {
     const focused = document.activeElement instanceof HTMLElement && this.panel.contains(document.activeElement) ? document.activeElement : null;
     const onRow = focused?.classList.contains("move-row") ?? false;
     const onSeat = focused?.classList.contains("review-seat") ?? false;
+    const onLuck = focused?.classList.contains("luck-chart") ?? false;
 
     this.items.length = 0;
     this.own.length = 0;
@@ -576,7 +579,7 @@ export class ReviewView {
       this.detail.scrollTop = scroll.detail;
     }
     if (focused && !this.panel.contains(document.activeElement)) {
-      const to = onSeat ? this.seatButtons.get(this.seat) : onRow && now ? now.row : null;
+      const to = onSeat ? this.seatButtons.get(this.seat) : onRow && now ? now.row : onLuck ? this.summaryView.querySelector<HTMLElement>(".luck-chart") : null;
       (to ?? this.panel).focus({ preventScroll: true });
     }
   }
@@ -599,7 +602,7 @@ export class ReviewView {
       tab.setAttribute("aria-controls", `review-view-${id}`);
       tabs.append(tab);
     }
-    const close = button("btn secondary review-close", "Done", () => this.close());
+    const close = button("btn secondary review-close", "Close", () => this.close());
     close.setAttribute("aria-label", "Close the review");
     close.title = "Close the review (Esc)";
     header.append(title, tabs, close);
@@ -799,6 +802,8 @@ export class ReviewView {
 
     this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
     view.append(this.othersBox);
+    const luck = this.luck();
+    if (luck) view.append(luck);
 
     // Key moments: the costliest moves, then the great ones.
     const worst = this.own
@@ -844,7 +849,7 @@ export class ReviewView {
     hands.append(el("h3", "", "Hand by hand"), el("p", "summary-note", "Bars show expected points given up in each hand."));
     const scale = Math.max(0.5, ...x.perHand);
     this.review.hands.forEach((hand, h) => {
-      const first = this.own.findIndex((i) => i.hand === hand);
+      const target = this.handTarget(hand);
       const lost = x.perHand[h] ?? 0;
       const head = el("span", "handrow-head");
       head.append(el("strong", "", `Hand ${hand.handNumber}`), el("span", "handrow-result", handSummary(hand)));
@@ -865,17 +870,13 @@ export class ReviewView {
       const meter = el("span", "handrow-meter");
       meter.append(bar, el("span", "handrow-value", lost < 0.005 ? "0" : `−${lost.toFixed(2)}`));
       const content = [head, meter, dots];
-      if (first < 0) {
+      if (target < 0) {
         const row = el("div", "handrow");
         row.append(...content);
         hands.append(row);
         return;
       }
       // Open the hand at its costliest move, or its first.
-      let target = first;
-      this.own.forEach((item, i) => {
-        if (item.hand === hand && PROBLEMS.has(item.decision.grade) && item.decision.loss > (PROBLEMS.has(this.own[target]!.decision.grade) ? this.own[target]!.decision.loss : 0)) target = i;
-      });
       const row = button("handrow", content, () => this.open(target));
       row.setAttribute("aria-label", `Hand ${hand.handNumber}: ${handSummary(hand)}. Gave up ${points(lost)} points. Open in the review.`);
       hands.append(row);
@@ -886,6 +887,48 @@ export class ReviewView {
     how.textContent = `Every move is judged only on what ${you()} could see at the time, plus what could be worked out from the bidding and the cards already played. Numbers are expected points for ${whose} team in that hand.`;
     view.append(how);
     stats.after(this.explainer());
+  }
+
+  /** Whether the hands of "Cards or play?" are showing, across rebuilds and reviews. */
+  private static luckOpen = false;
+
+  /**
+   * "Cards or play?": the result split into the cards and each side's play
+   * (see splitLuck). It needs every seat's moves, so it waits with the other
+   * seats' rows and is left out when their analysis never arrives.
+   */
+  private luck(): HTMLElement | null {
+    const review = this.review;
+    const waiting = (review.pending ?? false) && !this.othersFailed;
+    const split = splitLuck(review);
+    if (!split) return waiting ? luckWaiting(review.hands.filter((h) => h.others).length, review.hands.length) : null;
+    const seat = review.seat;
+    const voice: LuckVoice = {
+      name: playerIsYou() ? null : SEAT_NAMES[seat]!,
+      opponents: TEAM_NAMES[1 - teamOf(seat)]!,
+      seats: [0, 1, 2, 3].map((k) => SEAT_NAMES[(seat + k) % 4]!) as [string, string, string, string],
+    };
+    return luckSection(split, {
+      voice,
+      open: ReviewView.luckOpen,
+      onToggle: (open) => (ReviewView.luckOpen = open),
+      openHand: (handNumber) => {
+        const target = this.handTarget(review.hands.find((h) => h.handNumber === handNumber));
+        return target < 0 ? null : () => this.open(target);
+      },
+      handSummary: (handNumber) => handSummary(review.hands.find((h) => h.handNumber === handNumber)!),
+      dealsComing: waiting,
+    });
+  }
+
+  /** Where a hand opens in the player's own moves: its costliest flagged move, else its first; −1 if they made none in it. */
+  private handTarget(hand: HandReview | undefined): number {
+    let target = this.own.findIndex((i) => i.hand === hand);
+    if (target < 0) return -1;
+    this.own.forEach((item, i) => {
+      if (item.hand === hand && PROBLEMS.has(item.decision.grade) && item.decision.loss > (PROBLEMS.has(this.own[target]!.decision.grade) ? this.own[target]!.decision.loss : 0)) target = i;
+    });
+    return target;
   }
 
   /** Whether "How to read this review" stays open, across rebuilds and reviews. */
@@ -926,6 +969,14 @@ export class ReviewView {
     item(
       "Luck isn't graded.",
       `The result of the hand and cards that only showed up later are never used, so a sound play that lost still grades well and a lucky one doesn't. "Give or take" is the sampling margin; close calls are checked on more deals before they are graded.`,
+    );
+    item(
+      "The deal.",
+      `Every hand is one shuffle of the 24 cards, fixed by the game's seed before anyone bids. Nothing in it looks at who sits where, at the score or at how anyone is doing, and no hand is ever adjusted for a player or a bot.`,
+    );
+    item(
+      "Cards or play?",
+      `The play is the expected points each player gave up over their decisions, judged as the grades are, on what that player could see; what the opponents gave up counts for ${whose} side. (For this sum each loss is measured on deals other than the ones that picked the best option, so that noise doesn't lean against whoever had fewer deals; a player's figure can differ a little from their points given up above, and a move that was best can show a shade above zero.) The cards are the rest of the real result, so the parts add up to the final margin. Of the cards, "dealt" is what the four hands were worth before the bidding: the average of ${DEAL_PLAYOUTS} playouts of that deal by Expert bots, against an average deal (dealing is worth about half a point to the dealer's side, shown apart). "Fell" is what is left: how the unseen cards lay for the choices made. All of it is estimated; a game's figures are good to about half a point.`,
     );
     box.open = ReviewView.explainerOpen;
     box.addEventListener("toggle", () => (ReviewView.explainerOpen = box.open));
