@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { LEVEL_RATINGS, START_RATING, emptyProgress, expectedScore, gameKey, nextPuzzle, overall, parseStored, solvedCount, withResult } from "./store";
+import { GRADING } from "../analysis/grading";
+import { LEVEL_RATINGS, START_RATING, emptyProgress, expectedScore, gameKey, nextPuzzle, overall, parseStored, scannedKey, solvedCount, withResult } from "./store";
 import type { PuzzleData } from "./types";
 
 const puzzle = (id: string, level: 1 | 2 | 3 = 2, cat: PuzzleData["cat"] = "bidding"): PuzzleData => ({ id, seed: 1, hand: 1, dealer: 0, acts: "", opts: [], best: "P", obvious: "O", loss: 0.4, err: 0.05, deals: 400, cat, level });
+/** One of the player's own mistakes, found with the grading in use now. */
+const own = (id: string): PuzzleData => ({ ...puzzle(id), at: 5, g: GRADING });
 
 describe("practice progress", () => {
   it("starts level with a medium puzzle a little above it", () => {
@@ -48,15 +51,15 @@ describe("practice progress", () => {
 
   it("reads back what it stored and shrugs off anything else", () => {
     const p = withResult(emptyProgress(), puzzle("a"), true);
-    const text = JSON.stringify({ v: 1, progress: p, mine: [puzzle("m1"), { nonsense: true }], scanned: ["k", 3] });
+    const text = JSON.stringify({ v: 1, progress: p, mine: [own("m1"), { nonsense: true }], scanned: [scannedKey("k"), 3] });
     const back = parseStored(text);
     expect(back.progress).toEqual(p);
     expect(back.mine.map((m) => m.id)).toEqual(["m1"]);
     // A mistake stored before the match score was kept has none; one that doesn't read is dropped, the puzzle kept.
     expect(back.mine[0]!.score).toBeUndefined();
-    const scored = JSON.stringify({ v: 1, mine: [{ ...puzzle("m2"), score: [7, 9] }, { ...puzzle("m3"), score: [1, "x"] }, { ...puzzle("m4"), score: 5 }] });
+    const scored = JSON.stringify({ v: 1, mine: [{ ...own("m2"), score: [7, 9] }, { ...own("m3"), score: [1, "x"] }, { ...own("m4"), score: 5 }] });
     expect(parseStored(scored).mine.map((m) => m.score)).toEqual([[7, 9], undefined, undefined]);
-    expect(back.scanned).toEqual(["k"]);
+    expect(back.scanned).toEqual([scannedKey("k")]);
     for (const bad of [null, "", "{", "[]", '{"v":2}', '{"v":1,"progress":{"rating":"high","cats":{"bidding":{"tried":1,"solved":5}}}}']) {
       expect(parseStored(bad).progress).toEqual(emptyProgress());
     }
@@ -91,14 +94,24 @@ describe("the next puzzle", () => {
     expect(nextPuzzle([set[0]!], emptyProgress(), "a")?.id).toBe("a");
   });
 
+  it("leaves out mistakes found with an earlier grading, and the list of games looked through with it", () => {
+    // Kept before the match score counted: no mark on the puzzle, a bare key in the list. The games are looked through again.
+    const old = JSON.stringify({ v: 1, progress: withResult(emptyProgress(), puzzle("m0"), true), mine: [{ ...puzzle("m0"), at: 5, score: [9, 6] }, { ...own("m1"), g: GRADING - 1 }, own("m2")], scanned: ["k0", `k1:${GRADING - 1}`, scannedKey("k2")] });
+    const back = parseStored(old);
+    expect(back.mine.map((m) => m.id)).toEqual(["m2"]);
+    expect(back.scanned).toEqual([scannedKey("k2")]);
+    // How the puzzle went is kept: if the game still shows the mistake, it comes back with its record.
+    expect(back.progress.done.m0?.solved).toBe(true);
+  });
+
   it("keeps the well-formed parts of a reset: progress empty, own puzzles untouched", () => {
-    const mine = [puzzle("m1")];
-    const stored = parseStored(JSON.stringify({ v: 1, progress: withResult(emptyProgress(), puzzle("a"), true), mine, scanned: ["k"] }));
+    const mine = [own("m1")];
+    const stored = parseStored(JSON.stringify({ v: 1, progress: withResult(emptyProgress(), puzzle("a"), true), mine, scanned: [scannedKey("k")] }));
     expect(stored.progress.done.a?.solved).toBe(true);
     // What resetProgress writes back: the same record with fresh progress.
     const after = parseStored(JSON.stringify({ v: 1, ...stored, progress: emptyProgress() }));
     expect(after.progress).toEqual(emptyProgress());
     expect(after.mine.map((m) => m.id)).toEqual(["m1"]);
-    expect(after.scanned).toEqual(["k"]);
+    expect(after.scanned).toEqual([scannedKey("k")]);
   });
 });

@@ -22,6 +22,21 @@ describe("merging the history", () => {
     expect(upload.map((e) => e.code)).toEqual(["a"]);
   });
 
+  it("lets a review made with a later grading stand over an earlier one, whichever is higher", () => {
+    // The account's 95 was graded on points alone; this device has reviewed the game again with the score counted.
+    const mine = { ...game("a", 5, 88), grading: 2 };
+    const one = mergeHistory([mine], [game("a", 5, 95)]);
+    expect(one.entries[0]).toMatchObject({ accuracy: 88, grading: 2 });
+    expect(one.upload.map((e) => e.code)).toEqual(["a"]);
+    const other = mergeHistory([game("a", 5, 95)], [mine]);
+    expect(other.entries).toEqual(one.entries);
+    expect(other.upload).toEqual([]);
+    // Two reviews with the same grading: the better, as ever, and its mark with it.
+    expect(mergeHistory([{ ...game("a", 5, 88), grading: 2 }], [{ ...game("a", 5, 90), grading: 2 }]).entries[0]).toMatchObject({ accuracy: 90, grading: 2 });
+    // A mark with no accuracy means nothing.
+    expect(mergeHistory([game("a", 5)], [game("a", 5, 70)]).entries[0]!.accuracy).toBe(70);
+  });
+
   it("is the same whichever device goes first, and settles", () => {
     const a = [game("a", 5, 80), game("x", 9)];
     const b = [game("a", 5, 85), game("y", 7)];

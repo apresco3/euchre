@@ -354,6 +354,15 @@ describe("the skill profile", () => {
     expect(Object.keys(mergeHabits({ ...emptyHabits(), skills: phone }, { ...emptyHabits(), skills: laptop }, 10).skills).sort()).toEqual(["k2", "k3"]);
   });
 
+  it("lets a tally made with a later grading stand over an earlier review, and keeps the mark", () => {
+    const old = { k1: skillGame(10, { pass: [10, 50, 8, 0] }, 90) };
+    const now = { k1: { ...skillGame(10, { pass: [10, 20, 9, 0] }, 40), g: 2 } };
+    expect(mergeSkillGames(old, now).k1).toEqual(now.k1);
+    expect(mergeSkillGames(now, old).k1).toEqual(now.k1);
+    expect(parseSkillGames(now).k1!.g).toBe(2);
+    expect(parseSkillGames(old).k1!.g).toBeUndefined();
+  });
+
   it("reads back only well-formed tallies", () => {
     const parsed = parseSkillGames({ ok: skillGame(5, { pass: [3, 10, 2, 1] }), bad: { at: 5, r: 6, t: { pass: [3, 10, 4, 0] } }, worse: { at: 5, r: 6, t: { pass: "x" } }, none: null });
     expect(Object.keys(parsed)).toEqual(["ok"]);
