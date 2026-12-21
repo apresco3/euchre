@@ -1,5 +1,8 @@
 import { CLEARED_KEY, HISTORY_LIMIT, type HistoryEntry, loadHistory, parseHistory, storeHistory } from "../game/history";
-import { type Stored, loadPractice, parseStored, savePractice } from "../puzzles/store";
+import { type Stored, loadPractice, overall, parseStored, savePractice } from "../puzzles/store";
+import { puzzlesCounted, readWorld, seeded } from "../progress/index";
+import { mergeProgressStates } from "../progress/merge";
+import { PROGRESS_KEY, type ProgressState, type SyncedProgress, loadProgressState, parseProgressState, saveProgressState, syncedPart } from "../progress/store";
 import { type Settings, loadSettings, saveSettings } from "../ui/settings";
 import type { Account } from "./auth";
 import { supabase } from "./client";
@@ -19,6 +22,8 @@ interface Base {
   readonly user: string;
   readonly practice: Stored | null;
   readonly settings: Settings | null;
+  /** The rating, badges and the rest of src/progress; missing in a base kept before those were synced. */
+  readonly progress: SyncedProgress | null;
   /** The texts last seen in storage, so a sync can tell cheaply that nothing has changed. */
   readonly seen: string;
 }
@@ -37,6 +42,8 @@ interface GameRow {
 interface StateRow {
   practice: unknown;
   settings: unknown;
+  /** Missing until the migration that adds it has been run (see `progressColumn`). */
+  progress?: unknown;
   history_cleared_at: number;
   rev: number;
 }
@@ -49,6 +56,7 @@ function loadBase(user: string): Base | null {
       user,
       practice: raw.practice ? parseStored(JSON.stringify({ v: 1, ...raw.practice })) : null,
       settings: raw.settings && typeof raw.settings === "object" ? raw.settings : null,
+      progress: raw.progress && typeof raw.progress === "object" ? syncedPart(parseProgressState(raw.progress)) : null,
       seen: typeof raw.seen === "string" ? raw.seen : "",
     };
   } catch {
@@ -76,7 +84,7 @@ function localClearedAt(): number {
 /** Everything a sync looks at, as one text: when it hasn't changed, there is nothing to send. */
 function fingerprint(): string {
   try {
-    return ["euchre.history", "euchre.practice", "euchre.settings", CLEARED_KEY].map((key) => localStorage.getItem(key) ?? "").join("\u0001");
+    return ["euchre.history", "euchre.practice", "euchre.settings", PROGRESS_KEY, CLEARED_KEY].map((key) => localStorage.getItem(key) ?? "").join("\u0001");
   } catch {
     return "";
   }
@@ -108,13 +116,24 @@ export interface SyncOutcome {
   readonly games: number;
 }
 
+/**
+ * Whether the account's row has the `progress` column (supabase/migrations/20261221020000_progress.sql).
+ * A site deployed before that migration is run finds out at its first sync and goes on syncing the rest.
+ */
+let progressColumn = true;
+
 async function syncOnce(account: Account): Promise<SyncOutcome> {
   const user = account.id;
-  const [games, state] = await Promise.all([
+  const readState = () => supabase.from("user_state").select(`practice, settings, ${progressColumn ? "progress, " : ""}history_cleared_at, rev`).eq("user_id", user).maybeSingle();
+  let [games, state] = await Promise.all([
     supabase.from("games").select("code, at, level, score_us, score_them, won, accuracy, tally").eq("user_id", user).order("at", { ascending: false }).limit(HISTORY_LIMIT),
-    supabase.from("user_state").select("practice, settings, history_cleared_at, rev").eq("user_id", user).maybeSingle(),
+    readState(),
   ]);
   if (games.error) throw games.error;
+  if (state.error && progressColumn && /progress/.test(state.error.message)) {
+    progressColumn = false;
+    state = await readState();
+  }
   if (state.error) throw state.error;
   const row = state.data as StateRow | null;
   const remoteHistory = fromRows((games.data ?? []) as GameRow[]);
@@ -132,13 +151,33 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
   const practice = mergePractice(localPractice, remotePractice, base?.practice ?? null);
   if (!same(practice, localPractice)) savePractice(practice);
 
+  // Progress (the rating, badges, Puzzle Rush bests): see progress/merge.ts.
+  const remoteProgress = progressColumn && row?.progress && typeof row.progress === "object" ? parseProgressState(row.progress) : null;
+  const storedProgress = loadProgressState();
+  // A device new to the account takes the account's rating as it is, rather than starting one from the history.
+  const startedProgress: ProgressState = !storedProgress.seeded && remoteProgress && !base?.progress ? { ...storedProgress, seeded: true } : seeded(storedProgress, history.entries);
+  // Puzzles solved here since the last look are counted to today before the other side's are folded in.
+  const localProgress = puzzlesCounted(startedProgress, { ...readWorld(), practice: localPractice.progress });
+  const baseProgress = base?.progress ? { ...localProgress, ...base.progress } : null;
+  const progress: ProgressState = { ...mergeProgressStates(localProgress, remoteProgress, baseProgress), puzzlesSeen: overall(practice.progress).solved };
+  if (!same(progress, storedProgress)) saveProgressState(progress);
+
   const localSettings = loadSettings();
   const merged = mergeSettings(localSettings, remoteSettings, base?.settings ?? null);
   const settingsChanged = !same(merged, localSettings);
   if (settingsChanged) saveSettings(merged);
   // Read back through the usual checks, so an odd value from the account can't stick.
   const settings = settingsChanged ? loadSettings() : localSettings;
-  saveBase({ user, practice, settings, seen: fingerprint() });
+  // This device now holds everything the account had when it was read, so until the writes below go through
+  // that copy is what the two sides agree on. (Were the merged copy noted now and a write then failed, the
+  // next sync would take the account's older counts for changes and subtract them.)
+  saveBase({
+    user,
+    practice: remotePractice ?? base?.practice ?? null,
+    settings: (remoteSettings as Settings | null) ?? base?.settings ?? null,
+    progress: remoteProgress ? syncedPart(remoteProgress) : (base?.progress ?? null),
+    seen: "",
+  });
 
   if (clearedAt > Number(row?.history_cleared_at ?? 0)) {
     const { error } = await supabase.from("games").delete().eq("user_id", user).lte("at", clearedAt);
@@ -148,16 +187,19 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
     const { error } = await supabase.from("games").upsert(history.upload.map((e) => toRow(e, user)), { onConflict: "user_id,code_hash" });
     if (error) throw error;
   }
-  const next = { practice, settings, history_cleared_at: clearedAt };
+  const sent = syncedPart(progress);
+  const next = { practice, settings, history_cleared_at: clearedAt, ...(progressColumn ? { progress: sent } : {}) };
   if (!row) {
     const { error } = await supabase.from("user_state").insert({ user_id: user, ...next, rev: 1 });
     // Another device got there first: go round again and merge with what it wrote.
     if (error) throw new Retry();
-  } else if (!same(practice, remotePractice) || !same(settings, remoteSettings) || clearedAt !== Number(row.history_cleared_at)) {
+  } else if (!same(practice, remotePractice) || !same(settings, remoteSettings) || clearedAt !== Number(row.history_cleared_at) || (progressColumn && !same(sent, remoteProgress && syncedPart(remoteProgress)))) {
     const { data, error } = await supabase.from("user_state").update({ ...next, rev: row.rev + 1 }).eq("user_id", user).eq("rev", row.rev).select("rev");
     if (error) throw error;
     if (!data || data.length === 0) throw new Retry();
   }
+  // The account has it all: from here on the merged copy is the common ground.
+  saveBase({ user, practice, settings, progress: progressColumn ? syncedPart(progress) : (base?.progress ?? null), seen: fingerprint() });
   return { settingsChanged, games: history.entries.length };
 }
 
