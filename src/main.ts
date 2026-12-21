@@ -362,7 +362,10 @@ function resultLines(match: MatchState, against: string, strip: HTMLDivElement[]
   sub.textContent = `${hands} ${hands === 1 ? "hand" : "hands"} · ${against}`;
   const lines: (string | Node)[] = [sub, ...strip];
   const coach = strip[0]?.querySelector(".coach-line") ?? null;
-  const well = didWell(match, coach?.textContent ?? "");
+  // What is already being said beside it: the coach's line, and any badge the game has just won ("March:
+  // take all five tricks with your partner"). The line never says the same thing a second time.
+  const said = [coach, ...(strip[0]?.querySelectorAll(".badge-new-name, .badge-new-how") ?? [])].map((node) => node?.textContent ?? "").join(" · ");
+  const well = didWell(match, said);
   if (well) {
     const line = document.createElement("div");
     line.className = "did-well";

@@ -1157,6 +1157,12 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   }
 }
 
+/* At a friends' table (or watching one) the header is that table's own bar and nothing else, as it was
+   (online.css): there is no room beside it on a phone, and New game there means leaving. */
+body.online-live .hud .menu > .btn {
+  display: none;
+}
+
 /* A phone held upright: the bid buttons sit just above your hand, off the middle of the table. */
 @media (max-width: 700px) and (max-aspect-ratio: 5/8) {
   /* Notes go above your name, which sits over your hand here. */

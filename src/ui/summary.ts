@@ -148,7 +148,7 @@ export function didWell(match: MatchState, said = ""): string | null {
   const marches = hands.filter((h) => h.result.makers === 0 && !h.result.alone && h.result.makerTricks === 5).length;
   // What the line already on screen is about. Each of these is one subject; nothing below repeats a subject
   // it has taken (a lone hand stopped is a euchre, so that line has taken euchres too).
-  const about = { loner: /\blone\b|\balone\b/i.test(said), euchre: /\beuchres?\b|stopped/i.test(said), march: /\bmarch/i.test(said) };
+  const about = { loner: /\blone\b|\balone\b/i.test(said), euchre: /\beuchres?\b|stopped/i.test(said), march: /\bmarch|all five tricks/i.test(said) };
   if (loners > 0 && !about.loner) return loners === 1 ? "Your lone hand took all five tricks." : `Your lone hands took all five tricks ${times(loners)}.`;
   if (mine.length >= 2 && made.length === mine.length) return `You called trump ${times(mine.length)} and made it every time.`;
   if (stopped > 0 && !about.euchre && !about.loner) return stopped === 1 ? "Your side stopped a lone hand." : `Your side stopped ${stopped} lone hands.`;
