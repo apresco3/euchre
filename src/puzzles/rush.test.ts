@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_STRIKES, answered, finish, rng, rushOrder, rushShareText, startRun } from "./rush";
-import { parseBests } from "./rushStore";
+import { loadBests, parseBests, recordRush } from "./rushStore";
 import type { PuzzleData } from "./types";
 
 const make = (id: string, level: 1 | 2 | 3, loss: number) => ({ id, level, loss }) as PuzzleData;
@@ -57,5 +57,32 @@ describe("rush bests", () => {
     expect(parseBests(JSON.stringify({ v: 1, best: { timed: 9, survival: -2 } }))).toEqual({ timed: 9, survival: 0 });
     expect(parseBests("nonsense")).toEqual({ timed: 0, survival: 0 });
     expect(parseBests(null)).toEqual({ timed: 0, survival: 0 });
+  });
+});
+
+describe("rush bests kept with the progress", () => {
+  it("brings the earlier store's bests over once, then records runs with the progress", () => {
+    const data = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    });
+    try {
+      data.set("euchre.rush", JSON.stringify({ v: 1, best: { timed: 9, survival: 4 } }));
+      expect(loadBests()).toEqual({ timed: 9, survival: 4 });
+      // The old store is gone, and what it held is in the progress (which follows the account).
+      expect(data.has("euchre.rush")).toBe(false);
+      expect(JSON.parse(data.get("euchre.progress")!).rush).toEqual({ timed: { best: 9, runs: 1 }, survival: { best: 4, runs: 1 } });
+      expect(recordRush("timed", 7)).toEqual({ best: 9, record: false });
+      expect(recordRush("timed", 11)).toEqual({ best: 11, record: true });
+      expect(loadBests()).toEqual({ timed: 11, survival: 4 });
+      // A stale copy turning up again never lowers a best.
+      data.set("euchre.rush", JSON.stringify({ v: 1, best: { timed: 2, survival: 4 } }));
+      expect(loadBests()).toEqual({ timed: 11, survival: 4 });
+      expect(JSON.parse(data.get("euchre.progress")!).rush.survival.runs).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
