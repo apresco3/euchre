@@ -4,7 +4,7 @@ import { type Card, cardEquals, cardKey, createDeck } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
 import { bidLabel, followNote } from "../game/controller";
 import { type Placement, deckPlacement, layoutTable, seatDir, sortHand, turnedState } from "../table/layout";
-import type { Table3D } from "../table/scene";
+import type { CardMarker, Table3D } from "../table/scene";
 import { type Hud, getUiScale } from "./hud";
 import { describeTable } from "./tableText";
 
@@ -280,9 +280,14 @@ export class SpotTable {
     showSpotHud(this.hud, s, scores);
     this.hud.setTurn(null);
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") this.hud.showBid(d.seat, bidLabel(action, d.seat === s.dealer));
-    const highlights = new Map<string, number>();
-    if ((action.type === "play" || action.type === "discard") && tint !== null) highlights.set(cardKey(action.card), tint);
-    this.table.setHighlights(highlights);
+    // The card laid is marked out with a label that says what it is: colour is never the only sign.
+    const marks = new Map<string, CardMarker>();
+    if ((action.type === "play" || action.type === "discard") && tint !== null) {
+      const fine = tint === 0x2f8f2f;
+      const mark: CardMarker = actionEquals(action, d.best) ? { color: 0x74d455, sign: "★", label: "Best" } : fine ? { color: 0x74d455, sign: "✓", label: "Good" } : { color: tint, label: "Not the best" };
+      marks.set(cardKey(action.card), mark);
+    }
+    this.table.setMarkers(marks);
     describeTable(after, d.seat, { counted: center ? after.tricks.length - 1 : undefined });
     void this.table.sync(this.layout(after, center), { duration: 320 });
   }

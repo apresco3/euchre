@@ -1,11 +1,11 @@
 import "./review.css";
-import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview } from "../analysis/analyze";
+import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview, showsWinChance } from "../analysis/analyze";
 import { insightFor, reasonsFor, scoreInsight } from "../analysis/reasons";
 import { observe } from "../engine/view";
 import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, actionEquals, teamOf } from "../engine/hand";
 import type { ActionValue, Outcomes } from "../ai/search";
-import type { Table3D } from "../table/scene";
+import type { CardMarker, Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
 import { placeNote, placeShown } from "./seatPlace";
 import { DEAL_PLAYOUTS, splitLuck } from "../analysis/luck";
@@ -43,6 +43,9 @@ const GRADE_GLYPHS: Record<Grade, string> = {
   blunder: "??",
   forced: "→",
 };
+
+/** The green a best card is marked out in on the table. */
+export const MARK_BEST = 0x74d455;
 
 const GRADE_ORDER: Grade[] = ["great", "best", "good", "inaccuracy", "mistake", "blunder"];
 const PROBLEMS = new Set<Grade>(["inaccuracy", "mistake", "blunder"]);
@@ -219,14 +222,21 @@ function handSummary(hand: HandReview): string {
   return `${makers} called ${SUIT_NAMES[hand.end.trump!]}${r.alone ? " alone" : ""}: ${outcome}`;
 }
 
-/** What the figure beside a flagged move is. */
-const LOSS_HINT = "Points given up against the best move, counting what they cost in win chance at the score";
 export const signed = (v: number) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
 const points = (v: number) => (Math.abs(v) < 0.005 ? "0" : v.toFixed(2));
 const isBidding = (d: DecisionReview) => d.before.phase !== "play";
 
-/** Whether the match score changed the verdict on a move: then the review says so and shows the win chances. */
-export const byScore = (d: DecisionReview) => d.match?.matters !== undefined;
+/**
+ * Whether a move's figures are shown as chances of winning the game: where the match score changed the verdict, and
+ * wherever the graded figure of any option is visibly not its plain expected points (late in a game the grade's
+ * points are win chance at the going rate, and can be figures no hand could score). Everywhere else the figure
+ * shown is the expected points, to within the review's own tie line.
+ */
+export const byScore = (d: DecisionReview) => showsWinChance(d);
+/** What a flagged move gave up, as it is listed beside the move: win chance where the figures are win chances, else points. */
+export const lossShown = (d: DecisionReview) => (byScore(d) ? `−${winLost(d)}` : `−${d.loss.toFixed(2)}`);
+/** What that figure is, for a hover. */
+export const lossHint = (d: DecisionReview) => (byScore(d) ? "Chance of winning the game given up against the best move" : "Expected points given up against the best move");
 /** A chance of winning the game as it is listed: "73.4%". */
 export const winShown = (win: number) => `${(100 * win).toFixed(1)}%`;
 /** One option's chance of winning the game, where the review has it. */
@@ -606,7 +616,11 @@ export class ReviewView {
     } else {
       this.mark(now.row);
       // Only a move whose review changed is drawn again; the table is as it was.
-      if (now.decision !== current.decision) this.renderDetail(now.decision, now.hand);
+      if (now.decision !== current.decision) {
+        this.renderDetail(now.decision, now.hand);
+        // A grade that settled differently changes the mark on the card played.
+        this.markCards(now.decision);
+      }
       else this.detail.querySelector(".detail-count")?.replaceChildren(`${this.index + 1} / ${this.items.length}`);
     }
     if (!seatChanged) {
@@ -755,8 +769,8 @@ export class ReviewView {
         label.append(...actionLabel(decision.chosen, decision.before));
         row.append(this.badge(decision), el("span", "move-situation", situation(decision)), label);
         if (PROBLEMS.has(decision.grade)) {
-          const loss = el("span", "move-loss", `−${decision.loss.toFixed(2)}`);
-          loss.title = LOSS_HINT;
+          const loss = el("span", "move-loss", lossShown(decision));
+          loss.title = lossHint(decision);
           row.append(loss);
         }
         group.append(row);
@@ -786,7 +800,9 @@ export class ReviewView {
     const whose = playerPossessive();
     const x = this.extras;
 
-    const coach = coachFor(this.review, { name: playerIsYou() ? null : SEAT_NAMES[0]! });
+    // The coach names what the costliest move gave up in the same figure the move itself shows.
+    const coached = { ...this.review, hands: this.review.hands.map((h) => ({ ...h, decisions: h.decisions.map((d) => (byScore(d) ? { ...d, given: `${winLost(d)} of win chance` } : d)) })) };
+    const coach = coachFor(coached, { name: playerIsYou() ? null : SEAT_NAMES[0]! });
     const verdict = el("div", `coach coach-${coach.tone}`);
     verdict.append(el("div", "coach-headline", coach.headline));
     if (coach.lesson) verdict.append(el("div", "coach-lesson", coach.lesson));
@@ -799,6 +815,11 @@ export class ReviewView {
     this.accuracyFigure = figure;
     acc.append(figure, el("span", "sr-only", `Accuracy ${Math.round(this.review.accuracy)}%`), el("div", "accuracy-label", "Accuracy"));
     acc.title = "100% means every move was as good as the best one available. It falls as moves give up more expected points.";
+    // "How to read this review" is at the foot of the summary: this is the way to it from the grades.
+    const help = button("accuracy-help", "?", () => {});
+    help.setAttribute("aria-label", "How to read this review");
+    help.title = "How to read this review";
+    acc.append(help);
     const counts = el("dl", "grade-counts");
     for (const g of GRADE_ORDER) {
       const row = el("div", "grade-count");
@@ -836,11 +857,9 @@ export class ReviewView {
       stats.classList.add("with-streak");
     }
     view.append(stats);
-
-    this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
-    view.append(this.othersBox);
-    const luck = this.luck();
-    if (luck) view.append(luck);
+    if (this.own.some((i) => i.decision.grade !== "forced" && byScore(i.decision))) {
+      view.append(el("p", "summary-note summary-unit", "These totals are in points as the grades count them: expected points, and near the end of the game the win chance a move gave up at what a point was worth there."));
+    }
 
     // Key moments: the costliest moves, then the great ones.
     const worst = this.own
@@ -862,7 +881,8 @@ export class ReviewView {
       moments.append(head);
     } else moments.append(el("h3", "", "Key moments"));
     if (worst.length + greats.length === 0) {
-      moments.append(el("p", "summary-note", `Nothing stands out: none of ${whose} moves gave up much.`));
+      // A clean game: one line in place of the section, and the next one moves up.
+      moments.replaceChildren(el("p", "summary-note summary-clean", `A clean game: none of ${whose} moves gave up enough to look at again.`));
     } else {
       if (worst.length === 0) moments.append(el("p", "summary-note", `No inaccuracies, mistakes or blunders in ${whose} game.`));
       const listEl = el("div", "moment-list");
@@ -873,7 +893,7 @@ export class ReviewView {
         const text = el("span", "moment-text");
         text.append(label, el("span", "moment-where", `Hand ${item.hand.handNumber} · ${situation(d)}`));
         const b = button("moment", [gradeBadge(d.grade), text], () => this.open(i));
-        if (PROBLEMS.has(d.grade)) b.append(el("span", "moment-loss", `−${d.loss.toFixed(2)}`));
+        if (PROBLEMS.has(d.grade)) b.append(el("span", "moment-loss", lossShown(d)));
         else b.append(el("span", "moment-gain", GRADE_LABELS[d.grade]));
         listEl.append(b);
       }
@@ -920,10 +940,23 @@ export class ReviewView {
     });
     view.append(hands);
 
+    // What the player did and can work on comes first; the wider game (which arrives later, so nothing above it moves when it does)
+    // and the explanation follow.
+    this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
+    view.append(this.othersBox);
+    const luck = this.luck();
+    if (luck) view.append(luck);
+    const explainer = this.explainer() as HTMLDetailsElement;
+    view.append(explainer);
+    help.addEventListener("click", () => {
+      explainer.open = true;
+      explainer.scrollIntoView({ block: "start", behavior: "smooth" });
+      explainer.querySelector("summary")?.focus({ preventScroll: true });
+    });
+
     const how = el("p", "summary-note summary-how");
     how.textContent = `Every move is judged only on what ${you()} could see at the time, plus what could be worked out from the bidding and the cards already played. Numbers are expected points for ${whose} team in that hand, weighed by what they did to the chance of winning at the score.`;
     view.append(how);
-    stats.after(this.explainer());
   }
 
   /** Whether the hands of "Cards or play?" are showing, across rebuilds and reviews. */
@@ -1383,8 +1416,10 @@ export class ReviewView {
       body.replaceChildren(name);
       if (actionEquals(action, d.chosen)) body.append(playerIsYou() ? ", the move you made." : ", the move played.");
       else if (actionEquals(action, d.best) || (gap !== null && gap < THRESHOLDS.best)) body.append(", which the review rates best.");
-      else if (gap !== null) body.append(`, which the review rates ${gap.toFixed(2)} below the best.`);
-      else body.append(".");
+      else if (gap !== null) {
+        const [top, its] = [winOf(d, d.best), winOf(d, action)];
+        body.append(byScore(d) && top !== null && its !== null ? `, which the review rates ${winGap(top, its)} of win chance below the best.` : `, which the review rates ${gap.toFixed(2)} below the best.`);
+      } else body.append(".");
       // The bots play each hand for its points. Where the score is what makes another move best, say so, or the two lines contradict each other.
       if (d.match?.matters === "answer" && gap !== null && gap >= THRESHOLDS.good) body.append(" The bots play every hand for its points and don't look at the score, which is what changes the answer here.");
     };
@@ -1466,11 +1501,11 @@ export class ReviewView {
     const raw = Math.max(0, d.bestValue - d.chosenValue);
     const margin = num(d.lossError);
     const score = scoreOf(d);
-    if (score && d.match) {
+    if (byScore(d) && d.match) {
       // The grade went by the win chance here: that is the figure, with what it counts as on the grades' scale.
       const winMargin = num(d.match.winLossError);
-      p.append(`Gave up about ${winLost(d)} of win chance`, winMargin !== null && winMargin >= 0.001 ? ` (give or take ${winShown(winMargin)})` : "", `, which counts as ${d.loss.toFixed(2)} points at this score. Better: `, name(d.best), ".");
-      p.append(" ", el("span", "detail-insight", score));
+      p.append(`Gave up about ${winLost(d)} of win chance`, winMargin !== null && winMargin >= 0.001 ? ` (give or take ${winShown(winMargin)})` : "", `, which the grades count as ${d.loss.toFixed(2)} points at this score. Better: `, name(d.best), ".");
+      if (score) p.append(" ", el("span", "detail-insight", score));
       // Where the points alone would pick another move, the usual sentence about the hand would argue for the wrong one.
       if (d.match.matters === "answer") return p;
     } else {
@@ -1721,8 +1756,8 @@ export class ReviewView {
     top.append(back, el("span", "detail-count", r.queue.length > 1 ? `Retry ${r.at + 1} of ${r.queue.length}` : "Retry"));
     const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d, true)}`);
     const was = el("p", "retry-was");
-    const loss = el("span", "retry-was-loss", `−${d.loss.toFixed(2)}`);
-    loss.title = LOSS_HINT;
+    const loss = el("span", "retry-was-loss", lossShown(d));
+    loss.title = lossHint(d);
     was.append("In the game: ", strong(d.chosen), " ", this.badge(d, true), " ", loss);
     body.append(top, where, was);
 
@@ -1828,14 +1863,30 @@ export class ReviewView {
     this.onTable = s;
     this.renderHud(d, hand);
 
-    const highlights = new Map<string, number>();
-    const best = d.best;
-    if ((best.type === "play" || best.type === "discard") && d.grade !== "forced") highlights.set(cardKey(best.card), 0x2f8f2f);
-    if ((d.chosen.type === "play" || d.chosen.type === "discard") && PROBLEMS.has(d.grade)) {
-      highlights.set(cardKey(d.chosen.card), parseInt(GRADE_COLORS[d.grade].slice(1), 16));
-    }
-    this.table.setHighlights(highlights);
+    this.markCards(d);
     void this.table.sync(this.layout(s), { duration: 300 });
+  }
+
+  /** Marks out the best card and the card played at a decision (and again when its review changes). */
+  private markCards(d: DecisionReview): void {
+    const s = d.before;
+    // The best card and the card played are marked out on the table, each with a label that says which it is
+    // (the colour alone never does), and a card as good as the best with a thin outline.
+    const marks = new Map<string, CardMarker>();
+    const cardOf = (a: Action) => (a.type === "play" || a.type === "discard" ? a.card : null);
+    if (d.grade !== "forced") {
+      const [best, chosen] = [cardOf(d.best), cardOf(d.chosen)];
+      const same = actionEquals(d.best, d.chosen);
+      const top = Math.max(...d.values.map((v) => v.value));
+      for (const v of d.values) {
+        const card = cardOf(v.action);
+        if (card && (top - v.value < THRESHOLDS.best || v.value >= d.bestValue)) marks.set(cardKey(card), { color: MARK_BEST, thin: true });
+      }
+      if (best) marks.set(cardKey(best), { color: MARK_BEST, sign: GRADE_GLYPHS.best, label: same ? `Best · ${subj(d.seat)} played it` : "Best" });
+      if (chosen && !same) marks.set(cardKey(chosen), { color: parseInt(GRADE_COLORS[d.grade].slice(1), 16), sign: GRADE_GLYPHS[d.grade], label: `${Subj(d.seat)} played` });
+    }
+    const dim = marks.size > 0 ? s.hands[d.seat]!.map(cardKey).filter((key) => !marks.has(key)) : [];
+    this.table.setMarkers(marks, dim);
   }
 
   /** The scores, names, trump and bids as they stood at a decision. */
@@ -1938,13 +1989,13 @@ export interface OptionsBoxSettings {
   /** A move tried again, tagged "retry" (or `triedTag`). */
   readonly tried?: Action | null;
   readonly triedTag?: string;
-  /** Leave the reviewed move's own color out of the key to the tints on the table. */
+  /** No longer used: the cards on the table carry their own labels. */
   readonly bestOnly?: boolean;
 }
 
 /** Every option at a decision with its expected points and odds, the recommended one first. */
 export function optionsBox(d: DecisionReview, settings: OptionsBoxSettings): HTMLElement {
-  const { tried = null, bestOnly = false } = settings;
+  const { tried = null } = settings;
   {
     const options = el("div", "options");
     const title = el("div", "options-title");
@@ -2010,18 +2061,6 @@ export function optionsBox(d: DecisionReview, settings: OptionsBoxSettings): HTM
       options.append(el("p", "options-note", `Averaged over ${deals} ways the unseen cards could lie, given the bidding and the cards played.`));
     }
     if (wins) options.append(el("p", "options-note", `Wins: the chance of winning the game after each option, read from how the hand ends on each of those deals and the score. The grade goes by it.`));
-    // What the tints on the cards in the hand mean (see renderTable).
-    if (d.best.type === "play" || d.best.type === "discard") {
-      const key = el("p", "options-note options-key");
-      const swatch = (color: string) => {
-        const dot = el("span", "key-swatch");
-        dot.style.background = color;
-        return dot;
-      };
-      key.append("On the table: ", swatch("#2f8f2f"), " the best card");
-      if (PROBLEMS.has(d.grade) && !bestOnly) key.append(" · ", swatch(GRADE_COLORS[d.grade]), ` the card ${subj(d.seat)} played`);
-      options.append(key);
-    }
     return options;
   }
 }

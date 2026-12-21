@@ -7,7 +7,7 @@ import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
 import { heuristicAction } from "../ai/heuristic";
 import { OUTCOME_POINTS } from "../ai/rollout";
-import { type AnalysisOptions, DEFAULT_ANALYSIS, type DecisionReview, SERIOUS_MIN_DEALS, THRESHOLDS, analyzeMatch, reviewDecision } from "./analyze";
+import { type AnalysisOptions, DEFAULT_ANALYSIS, type DecisionReview, SERIOUS_MIN_DEALS, THRESHOLDS, analyzeMatch, reviewDecision, showsWinChance } from "./analyze";
 import { GRADING, accuracyFor } from "./grading";
 import { scoreInsight } from "./reasons";
 import { RATE_MAX, RATE_MIN, rateFor, scoreScale, scoresBefore } from "./scoreScale";
@@ -248,6 +248,14 @@ describe("a review with the score", () => {
       expect(v.win!).toBeGreaterThanOrEqual(0);
       expect(v.win!).toBeLessThanOrEqual(1);
     }
+    // The graded figures here are not points a hand could score, so they are shown as win chances; the plain points always are.
+    expect(showsWinChance(d)).toBe(true);
+    expect(showsWinChance(last)).toBe(true);
+    for (const v of [...d.values, ...last.values]) expect(Math.abs(v.points!)).toBeLessThanOrEqual(4);
+    // With no score there is nothing but points; early in a game the graded figure is the points.
+    expect(showsWinChance(onPoints)).toBe(false);
+    const early = reviewDecision(thin, PASS, 0, options, 1, [0, 0]);
+    for (const v of early.values) expect(Math.abs(v.value - v.points!)).toBeLessThan(0.25);
     // A point is worth half the game here, and is counted at the limit: the figure is the win chance at that rate.
     expect(d.match!.point).toBe(0.5);
     expect(d.match!.rate).toBe(RATE_MAX);
@@ -292,6 +300,24 @@ describe("a review with the score", () => {
     });
     expect(compared).toBeGreaterThan(5);
     expect(Math.abs(now.accuracy - before.accuracy)).toBeLessThan(6);
+  });
+});
+
+describe("the sentence on a loss the score made smaller", () => {
+  it("gives no reason that argues the other way", () => {
+    const s = handWith({ dealer: 3, hands: ["10C JC KH 10S 9C", "AC KS QS JS 9S", "QC AS JD 10D 9D", "AD QD KD 9H JH"], upcard: "KC", kitty: "QH 10H AH" });
+    const outcomes = { euchred: 0.2, makerOne: 0.5, march: 0.3, loner: 0, oppEuchred: 0, oppOne: 0, oppMarch: 0, oppLoner: 0 };
+    const d = {
+      chosen: PASS,
+      best: ORDER,
+      loss: 0.2,
+      values: [
+        { action: ORDER, value: 0.9, points: 0.9, win: 0.9, outcomes },
+        { action: PASS, value: 0.7, points: 0.3, win: 0.88, outcomes: { ...outcomes, makerOne: 0.2, oppOne: 0.3 } },
+      ],
+      match: { score: [9, 4] as const, point: 0.05, rate: 0.05, winLoss: 0.02, winLossError: 0.005, pointsBest: ORDER, pointsLoss: 0.6, matters: "size" as const },
+    };
+    expect(scoreInsight(observe(s, 0), d)).toBe("Ahead 9–4 the 0.60 points given up cost only 2.0% of win chance.");
   });
 });
 
