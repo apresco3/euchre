@@ -48,7 +48,7 @@ import {
   winChanceReady,
 } from "./labModel";
 import { seenLayout } from "./spot";
-import { describeTable } from "./tableText";
+import { cardName, describeTable } from "./tableText";
 
 /**
  * The Hand lab: set up a hand, run every option on thousands of deals of the hidden cards, and read
@@ -70,7 +70,7 @@ export interface LabHost {
 }
 
 export interface LabStart {
-  /** A position code from a link (#lab=CODE): shown and run at once. */
+  /** A position code from a link (#lab=CODE): shown and run at once, as a decision brought over is. */
   readonly code?: string;
   /**
    * A decision brought over from a review: the hand just before it, whose move it was, the match score
@@ -217,8 +217,10 @@ export class LabView {
     } else if (start.from) {
       const position = positionFromDecision(start.from.before, start.from.seat, start.from.scores, start.from.level);
       const check = position ? validatePosition(position) : null;
-      if (check?.ok) this.draft = draftOf(check.position, newSeed());
-      else this.notice = "That decision couldn't be brought over: the lab works on games to 10.";
+      if (check?.ok) {
+        this.draft = draftOf(check.position, newSeed());
+        autorun = true;
+      } else this.notice = "That decision couldn't be brought over: the lab works on games to 10.";
     }
     if (this.draft.call || this.draft.played.length > 0) this.open.add("later");
     if (this.draft.holds.some((l) => l.length > 0) || this.draft.voids.some((l) => l.length > 0)) this.open.add("known");
@@ -602,7 +604,7 @@ export class LabView {
         b.setAttribute("aria-pressed", String(on));
         b.disabled = elsewhere || full;
         const where = elsewhere ? (at === "hand" ? "in your hand" : at === "up" ? "the turned-up card" : at === "played" ? "already played" : at === "discard" ? "your discard" : `in ${at}'s hand`) : "";
-        b.setAttribute("aria-label", `${rank} of ${SUIT_NAMES[suit]}${on ? ", picked" : where ? `, ${where}` : full ? ", your hand is full" : ""}`);
+        b.setAttribute("aria-label", `${cardName(card)}${on ? ", picked" : where ? `, ${where}` : full ? ", your hand is full" : ""}`);
         if (elsewhere) b.append(el("span", "lab-card-tag", at === "played" ? "out" : at === "discard" ? "disc" : at!));
         rowBox.append(b);
       }
@@ -641,7 +643,7 @@ export class LabView {
     if (found.round) next.round = found.round;
     if (found.score) next.score = found.score;
     this.draft = next;
-    this.target = next.hand.length >= 5 ? "up" : "hand";
+    this.target = next.hand.length >= 5 && !next.upcard ? "up" : "hand";
     this.open.delete("later");
     this.changed();
   }

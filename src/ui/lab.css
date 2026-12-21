@@ -800,7 +800,7 @@
   font-size: 19px;
   font-weight: 700;
   line-height: 1.3;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 .lab-answer-detail {
@@ -1297,6 +1297,13 @@
   .lab-seatmodel {
     grid-template-columns: 70px 1fr 1fr;
   }
+  .lab-deal-where {
+    white-space: normal;
+  }
+  .lab-dealbar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
   .lab-seatmodel .lab-select {
     flex-direction: column;
     align-items: stretch;
@@ -1309,12 +1316,23 @@
 
 /* A phone on its side: the two columns again, tighter, so the hand and the figures are both in reach. */
 @media (max-height: 480px) and (min-width: 700px) {
+  .lab-body {
+    overflow: hidden;
+  }
   .lab-cols {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 20px;
+    gap: 4px;
     max-width: none;
-    padding: 12px 16px 20px;
-    align-items: start;
+    height: 100%;
+    padding: 0 6px;
+  }
+  .lab-setup,
+  .lab-results {
+    box-sizing: border-box;
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 10px 20px;
   }
   .lab-header,
   .lab-footer {
@@ -1407,18 +1425,38 @@ body.lab-dealing .chips {
   min-height: 40px;
 }
 
+/* A phone on its side: two rows, the slider beside the buttons, so the table keeps its height. */
 @media (max-height: 480px) and (min-width: 700px) {
   .lab-dealbar {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 14px;
-    padding-top: 6px;
+    align-items: center;
+    gap: 4px 16px;
+    padding-top: 5px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
   }
-  .lab-deal-scrub {
+  .lab-deal-top {
     grid-column: 1 / -1;
-    grid-row: 2;
   }
-  .lab-deal-controls {
-    grid-column: 2;
-    grid-row: 1;
+  .lab-deal-info {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .lab-deal-where {
+    flex: none;
+  }
+  .lab-deal-caption {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lab-dealbar .lab-close {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .lab-deal-step,
+  .lab-deal-next {
+    min-height: 36px;
   }
 }
