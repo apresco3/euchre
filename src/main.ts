@@ -301,7 +301,7 @@ function reviewedOwn(match: MatchState, review: GameReview, at: number): void {
   keepMistakes(match, review, at);
   if (review.pending) return;
   loadProgress().then(
-    (progress) => progress.recordEvent({ kind: "reviewFinished", accuracy: review.accuracy, grades: review.counts }),
+    (progress) => progress.recordReview(match, review, at),
     () => {},
   );
 }
@@ -503,7 +503,7 @@ async function statsLoop(): Promise<boolean> {
     const choice = await openStats(hud, loadHistory());
     if (choice.type === "close") break;
     if (choice.type === "practice") {
-      if (await practiceLoop()) borrowed = true;
+      if (await practiceLoop(choice.set)) borrowed = true;
       continue;
     }
     if (choice.type === "clear") {
@@ -543,7 +543,7 @@ async function statsLoop(): Promise<boolean> {
  * Practice: the sheet where a set of puzzles is picked, and the puzzles. A puzzle takes over the table;
  * resolves with whether one did, so the caller can put back what was there (see resumeOwn).
  */
-async function practiceLoop(): Promise<boolean> {
+async function practiceLoop(start?: PracticeStart): Promise<boolean> {
   const practice = await need(loadPractice);
   // The puzzles are yours whoever's game is on the table: South is "You" while they are up.
   const guest = guestName;
@@ -552,7 +552,7 @@ async function practiceLoop(): Promise<boolean> {
     hud.refreshNames();
   }
   try {
-    return await runPractice(practice);
+    return await runPractice(practice, start);
   } finally {
     if (guest) {
       setPlayerName(guest);
@@ -561,8 +561,12 @@ async function practiceLoop(): Promise<boolean> {
   }
 }
 
-function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>): Promise<boolean> {
+/** A kind of puzzle to open Practice on (asked for from the skill profile in Stats). */
+type PracticeStart = Parameters<Awaited<ReturnType<typeof loadPractice>>["practiceLoop"]>[0]["start"];
+
+function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>, start?: PracticeStart): Promise<boolean> {
   return practice.practiceLoop({
+    ...(start ? { start } : {}),
     hud,
     table,
     history: loadHistory,

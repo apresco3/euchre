@@ -5,8 +5,7 @@ import type { PuzzleData } from "./types";
  * same one for everybody, with no server. The days are counted from a fixed date; each run of as
  * many days as the pack has puzzles goes through the whole pack once, in an order shuffled from
  * that run's number, so no puzzle comes back before every other has had its day. What the player
- * did with each day's puzzle is kept on this device (localStorage), and from that the streak of
- * days solved in a row.
+ * did with each day's puzzle is kept on this device (localStorage).
  */
 
 const KEY = "euchre.daily";
@@ -155,8 +154,9 @@ export function recordDaily(day: Day, id: string, solved: boolean): DailyLog {
 }
 
 /**
- * Days solved in a row up to `today`. A day not played yet doesn't break the streak (it is still
- * there to be kept up until the day is over); a day missed, or played and not solved, ends it.
+ * Days the daily puzzle was solved in a row up to `today` (a day not played yet doesn't end the run).
+ * A figure for the badges only: the streak the game shows is the day streak in progress/habits.ts,
+ * which any play keeps going and which covers a missed day.
  */
 export function dailyStreak(log: DailyLog, today: Day): number {
   let day = log[dayKey(today)] ? today : addDays(today, -1);
@@ -175,7 +175,7 @@ export function dayLabel(day: Day): string {
   return `${MONTHS[day.m - 1]} ${day.d}`;
 }
 
-/** The day's result as a line of text to send to a friend. */
+/** The day's result as a line of text to send to a friend. `streak` is the day streak (progress/habits.ts). */
 export function dailyShareText(day: Day, result: DailyResult, streak: number): string {
   const how = result.solved ? "solved first try" : "missed";
   return `Euchre Room daily · ${dayLabel(day)} · ${how}${streak > 0 ? ` 🔥 ${streak}` : ""}`;

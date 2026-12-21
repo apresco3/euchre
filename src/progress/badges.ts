@@ -222,3 +222,77 @@ export function earned(ctx: BadgeContext): string[] {
   add("week", ctx.weekDone);
   return BADGES.filter((b) => out.has(b.id)).map((b) => b.id);
 }
+
+/** How far along a badge is: `done` of `target`, in the badge's own unit (games, days, rating points…). */
+export interface BadgeProgress {
+  readonly badge: Badge;
+  readonly done: number;
+  readonly target: number;
+}
+
+/** Badges that say the same thing at different sizes: only the nearest of a family is put forward. */
+const familyOf = (id: string): string => id.replace(/-?\d+(x\d+)?$/, "").replace(/^beat-.*/, "beat");
+/** With nothing to tell them apart, the badges a newcomer meets first. */
+const STARTERS = ["first-win", "reviewed-1", "daily-3", "games-10", "fix", "rush-10"];
+
+/**
+ * The badges to go for next: of those not yet held, the ones closest to done, one of a kind, with
+ * how far along each is. `goalsMet` is how many of the week's three goals are met.
+ */
+export function nextBadges(ctx: BadgeContext, goalsMet = 0, limit = 3): BadgeProgress[] {
+  const { game, history, practice } = ctx;
+  const won = (level?: BotLevel) => (history.some((e) => e.won && (!level || e.level === level)) ? 1 : 0);
+  const reviewed = history.filter((e) => e.accuracy !== undefined);
+  const pack = Object.entries(practice.done).filter(([id, r]) => r.solved && id.startsWith("g")).length;
+  const rush = Math.max(ctx.rush.timed.best, ctx.rush.survival.best);
+  const counts: Record<string, readonly [number, number]> = {
+    "first-win": [won(), 1],
+    "beat-casual": [won("casual"), 1],
+    "beat-strong": [won("strong"), 1],
+    "beat-expert": [won("expert"), 1],
+    "all-levels": [won("casual") + won("strong") + won("expert"), 3],
+    "streak-3": [game.streak, 3],
+    "streak-5": [game.streak, 5],
+    "games-10": [game.games, 10],
+    "games-50": [game.games, 50],
+    "rating-1400": [game.peak, 1400],
+    "rating-1600": [game.peak, 1600],
+    "reviewed-1": [reviewed.length, 1],
+    "reviewed-10": [reviewed.length, 10],
+    "acc-90x5": [reviewed.filter((e) => e.accuracy! >= 90).length, 5],
+    "pz-streak-5": [practice.streak, 5],
+    "pz-streak-10": [practice.streak, 10],
+    "pz-1400": [Math.round(practice.rating), 1400],
+    "pz-1600": [Math.round(practice.rating), 1600],
+    "pack-50": [pack, 50],
+    "pack-100": [pack, 100],
+    "daily-3": [ctx.dailyStreak, 3],
+    "daily-7": [ctx.dailyStreak, 7],
+    "daily-30": [ctx.dailyStreak, 30],
+    "rush-10": [rush, 10],
+    "rush-20": [rush, 20],
+    week: [goalsMet, 3],
+  };
+  // A rating is measured from where it starts, not from zero.
+  const START: Record<string, number> = { "rating-1400": 1000, "rating-1600": 1000, "pz-1400": 1200, "pz-1600": 1200 };
+  const near = (p: BadgeProgress) => {
+    const from = START[p.badge.id] ?? 0;
+    return Math.max(0, Math.min(0.99, (p.done - from) / (p.target - from)));
+  };
+  const starter = (id: string) => (STARTERS.indexOf(id) + 1 || STARTERS.length + 1);
+  const open = BADGES.filter((b) => ctx.held[b.id] === undefined).map((badge): BadgeProgress => {
+    const [done, target] = counts[badge.id] ?? [0, 1];
+    return { badge, done: Math.min(done, target), target };
+  });
+  const order = [...open].sort((a, b) => near(b) - near(a) || starter(a.badge.id) - starter(b.badge.id));
+  const out: BadgeProgress[] = [];
+  const families = new Set<string>();
+  for (const p of order) {
+    const family = familyOf(p.badge.id);
+    if (families.has(family)) continue;
+    families.add(family);
+    out.push(p);
+    if (out.length === limit) break;
+  }
+  return out;
+}
