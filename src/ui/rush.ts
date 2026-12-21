@@ -3,6 +3,7 @@ import type { Action, Seat } from "../engine/hand";
 import { MAX_STRIKES, RUSH_LABELS, RUSH_SECONDS, type RushMode, type RushRun, answered, finish, rng, rushOrder, rushShareText, startRun } from "../puzzles/rush";
 import { loadBests, recordRush } from "../puzzles/rushStore";
 import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
+import { celebrate } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { type Hud, el } from "./hud";
 import { GRADE_COLORS, againIcon, situation } from "./review";
@@ -261,6 +262,7 @@ export class RushView {
     this.current = null;
     this.panel.classList.remove("rush-good", "rush-bad");
     this.endInfo = recordRush(this.mode, this.run.score);
+    if (this.endInfo.record) celebrate("best", { table: this.table });
     this.live.textContent = `Finished with ${this.run.score}.`;
     this.render();
     this.view.focus({ preventScroll: true });

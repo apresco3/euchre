@@ -1,0 +1,18 @@
+/*
+ * The table in words (src/ui/tableText.ts) is for screen readers and the keyboard only: on the page,
+ * reachable with Tab, and not drawn. A hand button that has the focus shows on the table itself, where
+ * its card lifts.
+ */
+.table-text {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

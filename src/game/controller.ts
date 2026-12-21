@@ -7,10 +7,12 @@ import { mixSeed } from "../engine/rng";
 import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
+import { celebrate, endCelebration, handMoment } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, suitSpan } from "../ui/hud";
 import { playSound } from "../ui/sound";
 import { handSummary } from "../ui/summary";
+import { attachTableText, describeTable } from "../ui/tableText";
 import { saveMatch } from "./save";
 
 /** Runs a match: deals, asks you or the bots for each move, and animates the table. */
@@ -48,6 +50,8 @@ export interface GameEvents {
   readonly onHandFinished?: (match: MatchState) => void;
   /** The match moved on: a hand was dealt or a move was made. */
   readonly onChange?: (match: MatchState) => void;
+  /** Something to say under a hand's result, when there is anything (a block for the result panel), else null. */
+  readonly resultNote?: (hand: HandState) => HTMLElement | null;
 }
 
 /** What to do after a match: a fresh deal, or the same cards again. */
@@ -91,6 +95,7 @@ export class GameController {
   ) {
     this.match = createMatch({ seed: randomSeed() });
     this.matchLevel = settings.botLevel;
+    attachTableText(table);
   }
 
   /** The bots' strength in the current match. */
@@ -150,6 +155,7 @@ export class GameController {
   private begin(match: MatchState, level: BotLevel): number {
     const gen = ++this.generation;
     this.idling = false;
+    endCelebration();
     this.picking = null;
     this.dropUndo();
     this.clearQueue();
@@ -318,6 +324,7 @@ export class GameController {
     this.generation++;
     this.dropUndo();
     if (match !== this.match) this.idling = false;
+    endCelebration();
     this.match = match;
     this.picking = null;
     this.clearQueue();
@@ -389,6 +396,7 @@ export class GameController {
         if (!this.alive(gen)) return;
         if (this.match.winner !== null) {
           this.hud.lastTrickButton.hidden = true;
+          if (!this.settings.autoplay) celebrate("match", { table: this.table, won: this.match.winner === teamOf(HUMAN) });
           const choice = await this.onMatchOver(this.match);
           if (!this.alive(gen)) return;
           void this.newMatch(choice === "rematch" ? this.match : undefined);
@@ -447,6 +455,9 @@ export class GameController {
       this.hud.setDealer(null);
       this.hud.setTurn(null);
     }
+    // Nothing is in words either while nothing has been dealt.
+    if (this.idling) describeTable(null);
+    else describeTable(hand, HUMAN, { scores: counted.scores, counted: counted.tricks.length });
   }
 
   /** The words beside your name when it is your move. They say what is expected, never what to do. */
@@ -622,6 +633,8 @@ export class GameController {
 
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") {
       this.hud.showBid(seat, bidLabel(action, seat === before.dealer));
+      if (action.type === "pass") playSound("knock");
+      else celebrate("trump", { table: this.table, hand: after });
     }
     if (action.type === "play" && before.tricks.length === 0 && before.trick!.plays.length === 0) this.hud.clearBids();
     const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
@@ -652,14 +665,17 @@ export class GameController {
     this.clearQueue();
     this.hud.setTurn(null);
     if (this.settings.autoplay && hand.result!.kind !== "thrownIn") return;
-    await sleep(500 * this.table.speed);
-    if (!this.alive(gen)) return;
-    // The hand that ends the match has no panel of its own: the match's result says how it went (one tap fewer).
-    if (this.match.winner !== null) return;
+    // The last trick is in its pile and the score has counted it: now the hand's moment, over the pause before the result.
+    celebrate("hand", { table: this.table, hand });
+    // The hand that ends the match has no panel of its own: the match's result says how it went (one tap
+    // fewer). With no panel to hold the table still, a euchre, march or loner that ended it gets its beat here.
+    const last = this.match.winner !== null;
+    await sleep((last && handMoment(hand) ? 1100 : 500) * this.table.speed);
+    if (!this.alive(gen) || last) return;
     const { headline, lines } = handSummary(hand, this.match.scores);
-    // CELEBRATIONS (feat/moments): the one place a solo hand's result reaches the screen. Call the
-    // exported function here, before the panel, with `hand` and `handSummary`'s `tone` ("good" is a
-    // result for your side). The match's own result is shown from matchEnd in main.ts.
+    // A line of the game's own under the result (the one-time offer of sound: see main.ts).
+    const extra = this.events.resultNote?.(hand);
+    if (extra) lines.push(extra);
     await this.hud.showPanel(headline, lines, [{ id: "next", label: "Next hand", primary: true }], { escapeId: "next" });
   }
 }

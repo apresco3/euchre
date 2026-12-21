@@ -12,6 +12,12 @@ export interface Placement {
   readonly quaternion: THREE.Quaternion;
   /** Size relative to a normal card; 1 when left out. */
   readonly scale?: number;
+  /**
+   * The card lies in the trick in the middle of the table. A card that is lifted to mark it (the review's
+   * and a puzzle's tint) then rises off the felt toward the viewer; slid along its own length, as a card
+   * held in a hand is, it would lie over the card of the player across.
+   */
+  readonly inTrick?: boolean;
 }
 
 /** How much bigger than a hand card the cards in the middle (the trick, the upcard) are drawn, unless the view says. */
@@ -149,7 +155,7 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
     center.plays.forEach((p, i) => {
       const pos = trickSpot(p.seat, tableScale);
       pos.y = 0.03 + i * 0.004;
-      place(p.card, pos, lying(0, true, TRICK_LEAN[p.seat]! + jitter(p.card, 1) * 0.05), tableScale);
+      out.set(cardKey(p.card), { position: pos, quaternion: lying(0, true, TRICK_LEAN[p.seat]! + jitter(p.card, 1) * 0.05), scale: tableScale, inTrick: true });
     });
   }
 

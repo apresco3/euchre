@@ -80,3 +80,16 @@ describe("hands laid face up", () => {
     expect(s.hands[1]!.every((c) => (layout.get(cardKey(c))!.scale ?? 1) === 1)).toBe(true);
   });
 });
+
+describe("the trick in the middle", () => {
+  it("marks its cards, and no others, as lying in the trick", () => {
+    let s = dealHand(deckFor(7, 1), 2);
+    while (s.phase !== "play" || s.trick!.plays.length < 2) {
+      const legal = legalActions(s);
+      s = applyAction(s, legal.find((a) => a.type !== "pass") ?? legal[0]!);
+    }
+    const layout = layoutTable(s, 0, { hand: frame });
+    const inTrick = [...layout].filter(([, p]) => p.inTrick).map(([key]) => key);
+    expect(inTrick.sort()).toEqual(s.trick!.plays.map((p) => cardKey(p.card)).sort());
+  });
+});

@@ -7,6 +7,7 @@ import type { DecisionReview, GameReview, HandReview } from "./analysis/analyze"
 import type { ReplayView } from "./ui/replay";
 import type { ReviewSpot, ReviewUi } from "./ui/review";
 import { Table3D } from "./table/scene";
+import { celebrate, handMoment } from "./table/moments";
 import { Hud, type PanelButton, TEAM_NAMES, playerIsYou, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
 import { clearSharedLink, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
@@ -217,7 +218,64 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
   onChange(match) {
     online?.soloChanged(match);
   },
+  resultNote: soundOffer,
 });
+
+const SOUND_OFFER_KEY = "euchre.soundOffer";
+/** Unanswered, the offer is made this many times at most. */
+const SOUND_OFFERS = 3;
+
+/**
+ * Sounds are off until asked for, so most players would never hear one. Once, under the result of the
+ * first hand that had a moment go their way (a euchre, a march, a loner made), a quiet line offers them.
+ * Either answer is the end of it; left unanswered it is offered at the next such hand, a few times at most.
+ */
+function soundOffer(hand: Parameters<typeof handMoment>[0]): HTMLElement | null {
+  if (settings.sound || autoplay || !handMoment(hand)?.ours) return null;
+  let shown = 0;
+  try {
+    const kept = localStorage.getItem(SOUND_OFFER_KEY);
+    if (kept === "done") return null;
+    shown = Number(kept ?? "0") || 0;
+    if (shown >= SOUND_OFFERS) return null;
+    localStorage.setItem(SOUND_OFFER_KEY, String(shown + 1));
+  } catch {
+    return null;
+  }
+  const answered = () => {
+    try {
+      localStorage.setItem(SOUND_OFFER_KEY, "done");
+    } catch {
+      // Storage unavailable: it may be offered once more.
+    }
+  };
+  const line = document.createElement("div");
+  line.className = "sound-offer";
+  const link = (label: string, onClick: () => void) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "link-btn";
+    b.textContent = label;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const on = link("Turn sounds on", () => {
+    answered();
+    settings.sound = true;
+    saveSettings(settings);
+    applySettings(settings, false);
+    line.textContent = "Sounds are on. Settings turns them off.";
+  });
+  const no = link("Not now", () => {
+    answered();
+    line.remove();
+  });
+  const dot = document.createElement("span");
+  dot.textContent = "·";
+  dot.setAttribute("aria-hidden", "true");
+  line.append("Moments like that have a sound. ", on, dot, no);
+  return line;
+}
 
 /**
  * The online features, once fetched: accounts and sync, friend tables, watching a game live. They are a
@@ -260,12 +318,15 @@ const loadOnline = __ONLINE__
   : null;
 
 /** The end-of-game panel. Review and replay come back here; the choice that leaves starts the next match. */
-async function afterMatch(match: MatchState, level: BotLevel = game.level): Promise<MatchEndChoice> {
+async function afterMatch(match: MatchState, level: BotLevel = game.level, fresh = true): Promise<MatchEndChoice> {
   if (!autoplay) {
     // Kept until you move on, so a reload at the end of a game doesn't lose its review.
     saveFinishedMatch(match, level);
     recordMatch(match, level);
     online?.syncSoon();
+    // The match's moment has the table to itself for a beat before its result comes up over it (the
+    // result of the last hand used to hold it; that tap is gone). Not on a reload: nothing is being celebrated.
+    if (fresh) await new Promise((resolve) => setTimeout(resolve, 700 * Math.min(1.5, table.speed)));
   }
   const choice = await matchEnd(match, level);
   clearFinishedMatch();
@@ -319,7 +380,6 @@ async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndCho
   // What the game did for your rating and badges; an autoplayed game does nothing for either.
   const strip = autoplay ? [] : await progressStrip(match, level, false);
   const reviewed = autoplay ? undefined : (review: GameReview) => reviewedOwn(match, review, Date.now());
-  // CELEBRATIONS (feat/moments): a match won or lost reaches the screen here, once (`match.winner === 0` is yours).
   return matchMenu(match, resultTitle(match), resultLines(match, `${LEVEL_LABELS[level]} bots`, strip), false, live.analysis, level, reviewed);
 }
 
@@ -330,7 +390,9 @@ async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndCho
 async function progressStrip(match: MatchState, level: BotLevel, friends: boolean): Promise<HTMLDivElement[]> {
   try {
     const progress = await loadProgress();
-    return [progress.outcomeStrip(progress.matchFinished(match, level, { friends }))];
+    const outcome = progress.matchFinished(match, level, { friends });
+    if (outcome.peak && outcome.fresh && outcome.games > 1) celebrate("best", { table });
+    return [progress.outcomeStrip(outcome)];
   } catch (error) {
     console.error(error);
     return [];
@@ -1132,7 +1194,7 @@ else if (shared) {
 else if (finished) {
   // The page was closed on a finished game: back to its result, review and replay.
   game.show(finished.match);
-  void afterMatch(finished.match, finished.level).then((choice) => game.newMatch(choice === "rematch" ? finished.match : undefined));
+  void afterMatch(finished.match, finished.level, false).then((choice) => game.newMatch(choice === "rematch" ? finished.match : undefined));
 } else if (autoplay) void game.newMatch();
 else if (firstVisit) {
   // A new player answers one question, which picks the bots to start against, and the cards are dealt.

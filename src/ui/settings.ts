@@ -139,7 +139,7 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
   toggle("autoPlayLast", "Auto-play your last card", "When it's the only card you have left");
   toggle("takeBack", "Take back a card", "For a second after you play it: tap it again, or press Backspace");
   toggle("fourColor", "Four-color deck", "Clubs green, diamonds blue");
-  toggle("sound", "Sounds", "Quiet card sounds");
+  toggle("sound", "Sounds and vibration", "Quiet card sounds; a short buzz with the big moments on a phone");
 
   const picked = await hud.showPanel("Settings", [body], [{ id: "done", label: "Done", primary: true }], {
     escapeId: "done",
