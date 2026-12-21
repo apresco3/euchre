@@ -256,6 +256,8 @@ export interface LabResult {
   readonly scoreAware: boolean;
   /** The equity table the win probabilities come from. */
   readonly equity: string;
+  /** True when that table is a stand-in made from too few hands (see EquityTable.provisional): the chances of winning are then rough. */
+  readonly equityProvisional: boolean;
   /** Deals each scored option was played out on. */
   readonly deals: number;
   readonly chunks: number;
@@ -458,6 +460,7 @@ export function summarize(job: LabJob, chunks: readonly LabChunk[]): LabResult {
     strength: job.options.strength ?? "full",
     scoreAware: job.options.scoreAware ?? false,
     equity: job.equity.name,
+    equityProvisional: job.equity.provisional,
     deals: p.deals,
     chunks: run.length,
     effectiveDeals: Math.round(p.effectiveDeals),
