@@ -978,11 +978,19 @@ button.handrow:hover {
   .review-panel .short {
     display: inline;
   }
+  /* One row: the steps, the tools, and the gold way forward at the right end, as on every sheet. */
+  .review-nav {
+    justify-content: flex-start;
+  }
   .review-steps {
+    display: contents;
+  }
+  .review-steps > .btn {
     order: -1;
   }
-  .review-next-mistake {
-    margin-left: 0;
+  .review-steps > .review-next-mistake {
+    order: 1;
+    margin-left: auto;
   }
 }
 
@@ -1107,11 +1115,19 @@ button.handrow:hover {
   .review-panel .short {
     display: inline;
   }
+  /* One row: the steps, the tools, and the gold way forward at the right end, as on every sheet. */
+  .review-nav {
+    justify-content: flex-start;
+  }
   .review-steps {
+    display: contents;
+  }
+  .review-steps > .btn {
     order: -1;
   }
-  .review-next-mistake {
-    margin-left: 0;
+  .review-steps > .review-next-mistake {
+    order: 1;
+    margin-left: auto;
   }
 }
 

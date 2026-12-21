@@ -602,7 +602,7 @@ export class ReviewView {
       tab.setAttribute("aria-controls", `review-view-${id}`);
       tabs.append(tab);
     }
-    const close = button("btn secondary review-close", "Done", () => this.close());
+    const close = button("btn secondary review-close", "Close", () => this.close());
     close.setAttribute("aria-label", "Close the review");
     close.title = "Close the review (Esc)";
     header.append(title, tabs, close);
@@ -976,7 +976,7 @@ export class ReviewView {
     );
     item(
       "Cards or play?",
-      `The play is the expected points each player gave up, as graded here; what the opponents gave up counts for ${whose} side. The cards are the rest of the real result, so the parts add up to the final margin. Of the cards, "dealt" is what the four hands were worth before the bidding: the average of ${DEAL_PLAYOUTS} playouts of that deal by Expert bots, against an average deal (dealing is worth about half a point to the dealer's side, shown apart). "Fell" is what is left: how the unseen cards lay for the choices made. All of it is estimated; a game's figures are good to about half a point.`,
+      `The play is the expected points each player gave up over their decisions, judged as the grades are, on what that player could see; what the opponents gave up counts for ${whose} side. (For this sum each loss is measured on deals other than the ones that picked the best option, so that noise doesn't lean against whoever had fewer deals; a player's figure can differ a little from their points given up above, and a move that was best can show a shade above zero.) The cards are the rest of the real result, so the parts add up to the final margin. Of the cards, "dealt" is what the four hands were worth before the bidding: the average of ${DEAL_PLAYOUTS} playouts of that deal by Expert bots, against an average deal (dealing is worth about half a point to the dealer's side, shown apart). "Fell" is what is left: how the unseen cards lay for the choices made. All of it is estimated; a game's figures are good to about half a point.`,
     );
     box.open = ReviewView.explainerOpen;
     box.addEventListener("toggle", () => (ReviewView.explainerOpen = box.open));

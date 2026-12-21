@@ -90,6 +90,13 @@ export interface DecisionReview {
   readonly deals?: number;
   /** Standard error of `loss`: how far sampling luck could plausibly move it. */
   readonly lossError?: number;
+  /**
+   * The same points given up, estimated so that sampling noise does not
+   * add to it (see evenLoss): what sums of losses over many decisions are
+   * made from where they must not lean one way ("Cards or play?", luck.ts).
+   * It can come out a little below zero. Never used for the grade.
+   */
+  readonly evenLoss?: number;
   /** Short facts the player knew that bear on the decision. */
   readonly reasons?: string[];
   /**
@@ -299,6 +306,7 @@ interface Verdict {
   readonly values: ActionValue[];
   readonly bestIndex: number;
   readonly loss: number;
+  readonly evenLoss: number;
   readonly lossError: number;
   /** True when more deals could not plausibly change the grade. */
   readonly settled: boolean;
@@ -375,7 +383,51 @@ function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly numbe
   // A Mistake or Blunder is the review's strongest claim, and one batch of deals can put the
   // size of a big loss off by half a point. It gets a proper sample before it is final.
   const thin = loss >= THRESHOLDS.inaccuracy && evaluator.deals < SERIOUS_MIN_DEALS;
-  return { values, bestIndex: recommended, loss, lossError, settled: !flagged && !fine && !thin };
+  const rivals = values.map((_, i) => i).filter((i) => live[i] && i !== chosenIndex);
+  return { values, bestIndex: recommended, loss, evenLoss: evenLoss(perDeal, chosenIndex, rivals), lossError, settled: !flagged && !fine && !thin };
+}
+
+/**
+ * Points given up, measured without the flattery of hindsight. `loss` picks
+ * the best option and measures its lead on the same deals, so when two
+ * options are really worth the same, noise alone makes one of them "better"
+ * and the loss is never below zero: added up over a game's decisions that
+ * is a few tenths of a point for a player who gave nothing away, and more
+ * the fewer deals a decision had. Here the deals are split in two: the best
+ * option is picked on one half and its lead over the move made is measured
+ * on the other, both ways round, and the two are averaged. Noise then
+ * cancels over many decisions instead of piling up (a move that really was
+ * best comes out at zero or a shade under), while a real loss keeps its
+ * size.
+ */
+export function evenLoss(perDeal: readonly (readonly number[])[], chosen: number, rivals: readonly number[]): number {
+  const own = perDeal[chosen]!;
+  // Options still in the running share every deal; a short list (it shouldn't happen) is left out.
+  const others = rivals.filter((i) => perDeal[i]!.length >= own.length);
+  const n = own.length;
+  if (others.length === 0 || n < 2) return 0;
+  let total = 0;
+  for (const half of [0, 1]) {
+    let pick = chosen;
+    let top = -Infinity;
+    for (const i of [chosen, ...others]) {
+      let sum = 0;
+      for (let d = half; d < n; d += 2) sum += perDeal[i]![d]!;
+      if (sum > top) {
+        top = sum;
+        pick = i;
+      }
+    }
+    if (pick === chosen) continue;
+    let lead = 0;
+    let count = 0;
+    for (let d = 1 - half; d < n; d += 2) {
+      lead += perDeal[pick]![d]! - own[d]!;
+      count++;
+    }
+    total += lead / count;
+  }
+  return total / 2;
 }
 
 /** Deals a Mistake or Blunder rests on before it is final (or the decision's cap, if lower). */
@@ -452,7 +504,7 @@ export function reviewInStages(
   }
   const provisional = !verdict.settled && evaluator.deals < cap;
 
-  const { values, bestIndex, loss, lossError } = verdict;
+  const { values, bestIndex, loss, evenLoss, lossError } = verdict;
   const chosenValue = values[chosenIndex]!.value;
   const isBest = loss < THRESHOLDS.best;
   // A twin of the move made is the same move, not an alternative to it.
@@ -473,6 +525,7 @@ export function reviewInStages(
     grade: gradeFor(loss, secondBestGap, legal.length, actionEquals(natural, chosen)),
     deals: evaluator.deals,
     lossError,
+    evenLoss,
     reasons: reasonsFor(view, chosen, best, values),
     ...(provisional ? { provisional } : {}),
   };

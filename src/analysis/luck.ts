@@ -107,7 +107,8 @@ export function handPoints(hand: HandState, team: Team): number {
 function handSplit(hand: HandReview, seat: Seat): HandSplit | null {
   if (!hand.others) return null;
   const team = teamOf(seat);
-  const lost = (who: (s: Seat) => boolean) => [...hand.decisions, ...hand.others!].reduce((n, d) => (who(d.seat) ? n + d.loss : n), 0);
+  // The even-handed estimate where the review has it (see evenLoss in analyze.ts): sums of plain losses lean against whoever had fewer deals.
+  const lost = (who: (s: Seat) => boolean) => [...hand.decisions, ...hand.others!].reduce((n, d) => (who(d.seat) ? n + (d.evenLoss ?? d.loss) : n), 0);
   const you = -lost((s) => s === seat);
   const partner = -lost((s) => s !== seat && teamOf(s) === team);
   const opponents = lost((s) => teamOf(s) !== team);

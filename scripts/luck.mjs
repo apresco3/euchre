@@ -57,6 +57,11 @@ for (const who of [...new Set(luck.map((r) => `${r.who} at a table of ${r.table}
   console.log(`  result ${pm(col("result"))}  =  cards ${pm(col("cards"))}  +  own play ${pm(col("you"))}  +  partner's ${pm(col("partner"))}  +  opponents' ${pm(col("opponents"))}`);
   console.log(`  cards  =  dealt ${pm(col("dealt"))}  +  whose deal ${pm(col("turn"))}  +  fell ${pm(col("fell"))}`);
   console.log(`  spread over games (sd): result ${sd(col("result")).toFixed(2)}, cards ${sd(col("cards")).toFixed(2)}, dealt ${sd(col("dealt")).toFixed(2)}, fell ${sd(col("fell")).toFixed(2)}, play ${sd(rows.map((r) => r.you + r.partner + r.opponents)).toFixed(2)}`);
+  if (rows.every((r) => r.even)) {
+    const naive = rows.map((r) => -r.lost[0] - r.lost[2] + r.lost[1] + r.lost[3]);
+    console.log(`  play, all four seats together: ${pm(rows.map((r) => r.you + r.partner + r.opponents))} (even-handed estimate, which the split uses); ${pm(naive)} from the review's plain points given up`);
+    console.log(`  even-handed points given up per game: reviewed seat ${pm(rows.map((r) => r.even[0]))}, left ${pm(rows.map((r) => r.even[1]))}, partner ${pm(rows.map((r) => r.even[2]))}, right ${pm(rows.map((r) => r.even[3]))}`);
+  }
   console.log(`  points given up per game: reviewed seat ${pm(rows.map((r) => r.lost[0]))}, left ${pm(rows.map((r) => r.lost[1]))}, partner ${pm(rows.map((r) => r.lost[2]))}, right ${pm(rows.map((r) => r.lost[3]))}`);
   console.log(`  cards by reviewed seat: ${SEATS.map((name, s) => `${name} ${pm(rows.filter((r) => r.seat === s).map((r) => r.cards))} (${rows.filter((r) => r.seat === s).length})`).join(", ")}`);
   console.log(`  cards by first dealer:  ${PLACES.map((name, p) => `${name} ${pm(rows.filter((r) => (r.firstDealer - r.seat + 4) % 4 === p).map((r) => r.cards))}`).join(", ")}`);

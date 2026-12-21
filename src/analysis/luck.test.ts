@@ -4,7 +4,8 @@ import { type MatchState, applyMatchAction, createMatch, nextHand } from "../eng
 import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { heuristicAction } from "../ai/heuristic";
-import { type AnalysisOptions, type GameReview, analyzeMatch, nextReview } from "./analyze";
+import { type AnalysisOptions, type GameReview, analyzeMatch, evenLoss, nextReview } from "./analyze";
+import { createRng } from "../engine/rng";
 import type { AnalysisMessage, WorkerRequest } from "./analysis.worker";
 import { MatchAnalysis } from "./client";
 import { dealValue } from "./dealValue";
@@ -46,6 +47,46 @@ describe("dealValue", () => {
   });
 });
 
+describe("evenLoss", () => {
+  /** Mean over many decisions of the plain loss (best on all deals less the chosen) and of evenLoss. */
+  function average(edge: number, deals: number, options: number, trials = 4000) {
+    const rng = createRng(42);
+    // Hand points are lumpy: −2, 1 or 2, like a call that is euchred, made or marched.
+    const draw = (shift: number) => (rng() < 0.3 - shift / 4 ? -2 : rng() < 0.8 ? 1 : 2);
+    let plain = 0;
+    let even = 0;
+    for (let t = 0; t < trials; t++) {
+      // Option 0 is the move made; option 1 is really `edge` better; the rest are worth the same as the move made.
+      const perDeal = Array.from({ length: options }, (_, i) => Array.from({ length: deals }, () => draw(i === 1 ? edge : 0)));
+      const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+      plain += Math.max(0, ...perDeal.slice(1).map((p) => mean(p) - mean(perDeal[0]!)));
+      even += evenLoss(perDeal, 0, perDeal.map((_, i) => i).slice(1));
+    }
+    return { plain: plain / trials, even: even / trials };
+  }
+
+  it("does not pile noise up when the options are worth the same, where the plain loss does", () => {
+    const { plain, even } = average(0, 24, 4);
+    expect(plain).toBeGreaterThan(0.15);
+    expect(Math.abs(even)).toBeLessThan(0.03);
+  });
+
+  it("keeps a real loss at about its size", () => {
+    // draw(shift) moves the mean by about 0.75 × shift.
+    const { even } = average(1.2, 48, 3);
+    const truth = average(1.2, 2000, 2, 40).plain;
+    expect(even).toBeGreaterThan(truth - 0.08);
+    expect(even).toBeLessThan(truth + 0.08);
+  });
+
+  it("is zero with no other option or too few deals, and for the move that is best on both halves", () => {
+    expect(evenLoss([[1, 1, 1]], 0, [])).toBe(0);
+    expect(evenLoss([[1], [2]], 0, [1])).toBe(0);
+    expect(evenLoss([[2, 2, 2, 2], [1, 1, 1, 1]], 0, [1])).toBe(0);
+    expect(evenLoss([[1, 1, 1, 1], [2, 2, 2, 2]], 0, [1])).toBe(1);
+  });
+});
+
 describe("splitLuck", () => {
   it("adds up to each hand's result and to the final margin, for either side", () => {
     const match = playedMatch(7);
@@ -60,10 +101,6 @@ describe("splitLuck", () => {
         expect(h.cards).toBeCloseTo(h.dealt! + h.turn + h.fell!, 9);
         expect(Math.abs(h.turn)).toBe(DEALER_EDGE);
         expect(h.turn > 0).toBe(teamOf(h.dealer) === team);
-        // Giving points up never helps the side that did it.
-        expect(h.you).toBeLessThanOrEqual(0);
-        expect(h.partner).toBeLessThanOrEqual(0);
-        expect(h.opponents).toBeGreaterThanOrEqual(0);
       }
       expect(split.cards + split.play).toBeCloseTo(split.result, 9);
       expect(split.dealt! + split.turn + split.fell!).toBeCloseTo(split.cards, 9);
@@ -89,13 +126,22 @@ describe("splitLuck", () => {
     });
   });
 
-  it("uses the review's own points given up", () => {
+  it("is made of each seat's points given up: the even-handed estimate, or the plain one where a review has none", () => {
     const match = playedMatch(9, 2);
     const review = reviewed(match, 0);
     const split = splitLuck(review)!;
-    expect(-split.you).toBeCloseTo(review.players[0]!.pointsLost, 9);
-    expect(-split.partner).toBeCloseTo(review.players[2]!.pointsLost, 9);
-    expect(split.opponents).toBeCloseTo(review.players[1]!.pointsLost + review.players[3]!.pointsLost, 9);
+    const all = review.hands.flatMap((h) => [...h.decisions, ...h.others!]);
+    const even = (seats: number[]) => all.reduce((n, d) => (seats.includes(d.seat) ? n + (d.evenLoss ?? 0) : n), 0);
+    expect(all.every((d) => d.grade === "forced" || d.evenLoss !== undefined)).toBe(true);
+    expect(-split.you).toBeCloseTo(even([0]), 9);
+    expect(-split.partner).toBeCloseTo(even([2]), 9);
+    expect(split.opponents).toBeCloseTo(even([1, 3]), 9);
+
+    // A review made before the estimate existed.
+    const old = { ...review, hands: review.hands.map((h) => ({ ...h, decisions: h.decisions.map(({ evenLoss: _, ...d }) => d), others: h.others!.map(({ evenLoss: _, ...d }) => d) })) };
+    const plain = splitLuck(old)!;
+    expect(-plain.you).toBeCloseTo(review.players[0]!.pointsLost, 9);
+    expect(plain.opponents).toBeCloseTo(review.players[1]!.pointsLost + review.players[3]!.pointsLost, 9);
   });
 
   it("waits for every seat, and does without the deals' values until they are in", () => {

@@ -83,8 +83,10 @@ function figures(review: GameReview) {
     dealt: r3(split.dealt!),
     turn: r3(split.turn),
     fell: r3(split.fell!),
-    // Points given up by each seat, in table order from the reviewed one: self, left, partner, right.
+    // Points given up by each seat as the review shows them, in table order from the reviewed one: self, left, partner, right.
     lost: [0, 1, 2, 3].map((k) => lost(((review.seat + k) % 4) as Seat)),
+    // The same by the even-handed estimate the split uses (evenLoss in analyze.ts).
+    even: [0, 1, 2, 3].map((k) => r3(review.hands.reduce((n, h) => n + [...h.decisions, ...(h.others ?? [])].reduce((m, d) => (d.seat === (review.seat + k) % 4 ? m + (d.evenLoss ?? d.loss) : m), 0), 0))),
     split,
   };
 }
