@@ -13,6 +13,8 @@ export interface AnalysisRequest {
   readonly step: number;
   readonly options: AnalysisOptions;
   readonly seed: number;
+  /** The match score when the hand was dealt, by team; left out, the decision is graded on plain points. */
+  readonly scores?: readonly [number, number];
   /** What a first look at this decision already worked out (see reviewInStages), to carry on from. */
   readonly progress?: ReviewProgress;
 }

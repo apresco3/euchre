@@ -205,6 +205,13 @@ export class Hud {
   private readonly turnedDown = el("div", "chip turned-down");
   /** Opens the last-trick view; shown once a trick has been taken this hand. */
   readonly lastTrickButton = el("button", "chip chip-btn", "Last trick");
+  /** In a game on cards played before: has the rest of the hand played for you (see GameController.skipHand). */
+  readonly skipButton = el("button", "skip-btn");
+  /** Beside it at the start of such a game: opens the list of hands to start from. */
+  readonly jumpButton = el("button", "skip-btn jump-btn", "Pick a hand");
+  private readonly skipBar = el("div", "skip-bar");
+  private readonly skipLine = el("div", "skip-line");
+  private skipLineTimer = 0;
   readonly menu = el("div", "menu");
   /** Elements made inert while a dialog is open, and where focus goes back to after. */
   private inerted: Element[] = [];
@@ -299,6 +306,16 @@ export class Hud {
       true,
     );
     this.startCard.hidden = true;
+    this.skipButton.type = "button";
+    this.jumpButton.type = "button";
+    this.jumpButton.title = "Start these cards from a later hand";
+    this.skipBar.setAttribute("role", "group");
+    this.skipBar.setAttribute("aria-label", "Skip ahead");
+    this.skipBar.append(this.skipButton, this.jumpButton);
+    this.skipBar.hidden = true;
+    this.skipLine.setAttribute("role", "status");
+    this.skipLine.hidden = true;
+    this.root.append(this.skipBar, this.skipLine);
     this.root.append(corner, this.trumpBox, this.menu, ...this.seats, ...this.bubbles, this.prompt, this.note, this.startCard, this.peek, this.overlay);
     parent.append(this.root);
   }
@@ -327,6 +344,7 @@ export class Hud {
     this.closePrompt();
     this.closeStart();
     this.hideLastTrick();
+    this.hideSkipLine();
     this.setNote("");
   }
 
@@ -469,6 +487,8 @@ export class Hud {
         place(this.seatPoints[who]!, who);
       }
     }
+    this.placeSkipLine();
+    this.fitSkip();
   }
 
   /** Updates name labels after setPlayerName. */
@@ -598,6 +618,84 @@ export class Hud {
   /** Takes one seat's bid bubble down, e.g. yours when a prompt or note is about to cover it. */
   hideBid(seat: Seat): void {
     this.bubbles[seat]!.classList.remove("show");
+  }
+
+  /**
+   * The quiet button beside your hand that plays the rest of the hand for you (null: none), and whether
+   * the list of hands to start from is offered with it.
+   */
+  setSkip(label: string | null, jump = false, short = label): void {
+    if (label !== null && this.skipButton.getAttribute("aria-label") !== label) {
+      // The short form is for a phone on which your name's line has no room for the whole of it (see fitSkip).
+      this.skipButton.replaceChildren(el("span", "skip-full", label), el("span", "skip-short", short ?? label));
+      this.skipButton.setAttribute("aria-label", label);
+      this.skipButton.title = `${label} (F)`;
+      this.skipButton.setAttribute("aria-keyshortcuts", "F");
+    }
+    const changed = this.jumpButton.hidden !== (!jump || label === null) || this.skipBar.hidden !== (label === null);
+    this.jumpButton.hidden = !jump || label === null;
+    this.skipBar.hidden = label === null;
+    if (changed || label !== null) this.fitSkip();
+  }
+
+  /**
+   * On your name's line (a phone held upright) the button must not touch your name tag, which grows with
+   * the dealer's chip, the suit called and "Your turn": it gives up the hand list first, then goes to its short form.
+   */
+  private fitSkip(): void {
+    const bar = this.skipBar;
+    bar.classList.remove("no-jump", "short");
+    if (bar.hidden || !this.root.classList.contains("name-above")) return;
+    const you = this.seats[this.bottom]!;
+    const touches = () => bar.getBoundingClientRect().left < you.getBoundingClientRect().right + 8;
+    if (!touches()) return;
+    bar.classList.add("no-jump");
+    if (touches()) bar.classList.add("short");
+  }
+
+  /**
+   * How a skipped hand came out, in a line that goes away by itself; `undo` (when the hand can still be
+   * played instead) is offered beside it for as long as it is up.
+   */
+  showSkipLine(text: string, undo: (() => void) | null, ms: number): void {
+    clearTimeout(this.skipLineTimer);
+    const said = el("span", "skip-line-text", text);
+    this.skipLine.replaceChildren(said);
+    if (undo) {
+      const back = el("button", "link-btn", "Play it instead");
+      back.type = "button";
+      back.addEventListener("click", undo);
+      this.skipLine.append(back);
+    }
+    this.skipLine.hidden = false;
+    this.placeSkipLine();
+    this.skipLine.classList.remove("flash");
+    void this.skipLine.offsetWidth; // restart the animation
+    this.skipLine.classList.add("flash");
+    this.skipLineTimer = window.setTimeout(() => this.hideSkipLine(), ms);
+  }
+
+  /** Takes the offer to play a skipped hand off its line; the line itself stays its time. */
+  endSkipUndo(): void {
+    this.skipLine.querySelector("button")?.remove();
+  }
+
+  /** The line sits where notes do, just above your hand; while the bid buttons are there it stands on top of them. */
+  private placeSkipLine(): void {
+    if (this.skipLine.hidden) return;
+    const shown = this.prompt.classList.contains("show") && this.prompt.getClientRects().length > 0;
+    if (!shown) {
+      this.skipLine.style.bottom = "";
+      return;
+    }
+    const top = this.prompt.getBoundingClientRect().top - this.root.getBoundingClientRect().top;
+    this.skipLine.style.bottom = `${Math.round((this.root.getBoundingClientRect().height - top) / uiScale + 4)}px`;
+  }
+
+  hideSkipLine(): void {
+    clearTimeout(this.skipLineTimer);
+    this.skipLine.hidden = true;
+    this.skipLine.replaceChildren();
   }
 
   /** A short instruction under your hand, such as "Choose a card to discard". */

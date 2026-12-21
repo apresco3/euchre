@@ -1,3 +1,4 @@
+import { GRADING, currentGrading } from "../analysis/grading";
 import { CATEGORIES, type Category, type Level, type PuzzleData } from "./types";
 
 /**
@@ -44,11 +45,20 @@ export interface Progress {
 
 export interface Stored {
   progress: Progress;
-  /** Puzzles from the player's own games. */
+  /** Puzzles from the player's own games, found with the grading in use now (PuzzleData.g). */
   mine: PuzzleData[];
-  /** The games (by `gameKey`) already looked through for mistakes. */
+  /** The games already looked through for mistakes with the grading in use now (`scannedKey` of their `gameKey`). */
   scanned: string[];
 }
+
+/**
+ * How a game looked through for mistakes is listed: its key with the grading it was looked through
+ * with. When the grading changes (GRADING), what was found before is not mixed with what is found
+ * now: the old puzzles and the old list are left out when the store is read, and Practice looks
+ * through the games in the history again, a few each time it is opened.
+ */
+export const scannedKey = (key: string): string => `${key}:${GRADING}`;
+const SCANNED_NOW = `:${GRADING}`;
 
 export function emptyProgress(): Progress {
   return {
@@ -83,7 +93,7 @@ export function parseStored(text: string | null): Stored {
     }
     if (Array.isArray(raw.mine)) {
       out.mine = (raw.mine as PuzzleData[])
-        .filter((m) => m && typeof m.id === "string" && typeof m.acts === "string" && Array.isArray(m.opts))
+        .filter((m) => m && typeof m.id === "string" && typeof m.acts === "string" && Array.isArray(m.opts) && currentGrading(m.g))
         .slice(0, MINE_LIMIT)
         .map((m) => {
           // The match score came later: a mistake stored without one (or with one that doesn't read) just has none.
@@ -93,7 +103,7 @@ export function parseStored(text: string | null): Stored {
           return rest;
         });
     }
-    if (Array.isArray(raw.scanned)) out.scanned = raw.scanned.filter((k): k is string => typeof k === "string").slice(0, 400);
+    if (Array.isArray(raw.scanned)) out.scanned = raw.scanned.filter((k): k is string => typeof k === "string" && k.endsWith(SCANNED_NOW)).slice(0, 400);
   } catch {
     // Unreadable: start afresh.
   }
@@ -182,7 +192,8 @@ export function addMine(key: string, puzzles: readonly PuzzleData[]): Stored {
   const stored = loadPractice();
   const have = new Set(stored.mine.map((m) => m.id));
   stored.mine = [...puzzles.filter((p) => !have.has(p.id)), ...stored.mine].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, MINE_LIMIT);
-  if (!stored.scanned.includes(key)) stored.scanned = [key, ...stored.scanned].slice(0, 400);
+  const listed = scannedKey(key);
+  if (!stored.scanned.includes(listed)) stored.scanned = [listed, ...stored.scanned].slice(0, 400);
   savePractice(stored);
   return stored;
 }

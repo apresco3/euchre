@@ -1,0 +1,245 @@
+import type { GameReview, Grade, HandReview } from "../analysis/analyze";
+import type { BotLevel } from "../ai/search";
+import { type Action, type HandState, type Seat, actionEquals, dealHand, legalActions } from "../engine/hand";
+import { type MatchState, applyMatchAction, createMatch, deckFor, nextHand } from "../engine/match";
+import { decodeMatch, encodeMatch } from "../engine/record";
+import { matchHands } from "../engine/timeline";
+import { isBotLevel } from "./save";
+
+/**
+ * Skipping hands in a game on cards you have played before ("Play these cards").
+ *
+ * The cards of a hand come from the match's seed and the hand's number, and the deal passes to the
+ * left whatever happens, so hand 4 of the same cards is the same hand whatever the score has become.
+ * The table's bots choose from what their seat can see and a seed made of the match's seed, the
+ * hand's number and the number of moves so far (see botSeed.ts): never from the score. So while your
+ * own moves in a hand are the ones you made last time, against bots of the same level, the rest of
+ * the hand can only go the way it went: it is taken from the earlier game's record ("same").
+ * Anywhere else (you have played differently, the bots are another level, the earlier game never got
+ * this far) an Expert bot plays your seat to the end of the hand ("bot").
+ *
+ * Nothing here is offered in a rated game, in Today's deal, at a friends' table or while the game is
+ * shared live. A game with a skipped hand is practice: see main.ts for what it is kept out of.
+ */
+
+/** How the rest of a hand was played for you: as in the earlier game, or by a bot in your seat. */
+export type SkipKind = "same" | "bot";
+
+/** A hand of the game on the table that was not played to its end by you. */
+export interface Skip {
+  /** The hand's number (1-based). */
+  readonly hand: number;
+  /** The moves of the hand before this one are yours; from it on they were made for you. */
+  readonly from: number;
+  readonly how: SkipKind;
+}
+
+/** The game these cards were last played in. */
+export interface Earlier {
+  /** The bots it was played against. */
+  readonly level: BotLevel;
+  /** The whole game, finished. */
+  readonly match: MatchState;
+  /** Your worst grade in each hand, where a review of the game had one when these cards were dealt again. */
+  readonly grades?: readonly (Grade | null)[];
+}
+
+/** What a game on the same cards knows about the one before it, and which of its own hands were skipped. */
+export interface SameCards {
+  readonly seed: number;
+  readonly firstDealer: Seat;
+  /** Null when the earlier game wasn't yours to repeat (a shared game, one played with friends). */
+  readonly earlier: Earlier | null;
+  readonly skipped: readonly Skip[];
+}
+
+/** The start of a game on `earlier`'s cards. */
+export function sameCards(match: Pick<MatchState, "seed">, firstDealer: Seat, earlier: Earlier | null): SameCards {
+  return { seed: match.seed, firstDealer, earlier, skipped: [] };
+}
+
+/** Whether `same` is about this match: the same shuffles and the same first dealer. */
+export function sameMatch(same: SameCards | null, match: MatchState): same is SameCards {
+  return same !== null && same.seed === match.seed && same.firstDealer === matchHands(match)[0]!.dealer;
+}
+
+/**
+ * The rest of the hand on the table as the earlier game played it, when that is how it must go again:
+ * the earlier game finished this hand, against bots of this level, and every move so far is the one
+ * made then. Null otherwise.
+ */
+export function restAsBefore(same: SameCards | null, match: MatchState, level: BotLevel): Action[] | null {
+  if (!sameMatch(same, match) || !same.earlier || same.earlier.level !== level) return null;
+  const hand = match.hand;
+  if (match.winner !== null || hand.phase === "done") return null;
+  const before = matchHands(same.earlier.match)[match.handNumber - 1];
+  if (!before || before.phase !== "done" || before.dealer !== hand.dealer || before.log.length <= hand.log.length) return null;
+  if (!hand.log.every((e, i) => actionEquals(e.action, before.log[i]!.action))) return null;
+  return before.log.slice(hand.log.length).map((e) => e.action);
+}
+
+/** Which way the hand on the table would be skipped; null when the match is none that can be. */
+export function skipKind(same: SameCards | null, match: MatchState, level: BotLevel): SkipKind | null {
+  if (!sameMatch(same, match) || match.winner !== null || match.hand.phase === "done") return null;
+  return restAsBefore(same, match, level) ? "same" : "bot";
+}
+
+/** The match with the hand on the table as it was dealt: where "Play it instead" goes back to. */
+export function handRestart(match: MatchState, scores: readonly [number, number]): MatchState {
+  return { ...match, scores, winner: null, hand: dealHand(deckFor(match.seed, match.handNumber), match.hand.dealer, match.rules) };
+}
+
+/** `same` with a hand marked as skipped (once: a hand skipped again after "Play it instead" keeps the later mark). */
+export function withSkip(same: SameCards, skip: Skip): SameCards {
+  return { ...same, skipped: [...same.skipped.filter((s) => s.hand !== skip.hand), skip].sort((a, b) => a.hand - b.hand) };
+}
+
+/** The hands of the earlier game a new game on its cards can start from: every one it dealt. */
+export function startableHands(earlier: Earlier): number {
+  return matchHands(earlier.match).length;
+}
+
+/**
+ * A game on the earlier game's cards that starts at hand `from`: the hands before it are taken as
+ * they went then (and marked skipped). Null when `from` is no hand of the earlier game.
+ */
+export function startFrom(earlier: Earlier, from: number): { match: MatchState; same: SameCards } | null {
+  const before = matchHands(earlier.match);
+  const firstDealer = before[0]!.dealer;
+  let match = createMatch({ seed: earlier.match.seed, rules: earlier.match.rules, firstDealer });
+  let same = sameCards(match, firstDealer, earlier);
+  if (!Number.isInteger(from) || from < 1 || from > before.length) return null;
+  for (let n = 1; n < from; n++) {
+    for (const { action } of before[n - 1]!.log) match = applyMatchAction(match, action);
+    if (match.winner !== null || match.hand.phase !== "done") return null;
+    same = withSkip(same, { hand: n, from: 0, how: "same" });
+    match = nextHand(match);
+  }
+  return { match, same };
+}
+
+/** One hand of the earlier game, for the list a later start is picked from. */
+export interface EarlierHand {
+  readonly hand: number;
+  /** The score when it was dealt: your side, then theirs. */
+  readonly scores: readonly [number, number];
+  readonly end: HandState;
+  /** Your worst grade in it, when a review had one. */
+  readonly grade: Grade | null;
+}
+
+export function earlierHands(earlier: Earlier): EarlierHand[] {
+  let scores: [number, number] = [0, 0];
+  return matchHands(earlier.match).map((end, i) => {
+    const row = { hand: i + 1, scores, end, grade: earlier.grades?.[i] ?? null };
+    const r = end.result;
+    if (r?.kind === "played") {
+      scores = [...scores];
+      scores[r.scoringTeam] += r.points;
+    }
+    return row;
+  });
+}
+
+const WORST: readonly Grade[] = ["blunder", "mistake", "inaccuracy"];
+
+/** Your worst grade in each hand of a review (an Inaccuracy or worse; null for a hand with none, or one not yet reviewed). */
+export function worstGrades(review: GameReview | null, hands: number): (Grade | null)[] {
+  return Array.from({ length: hands }, (_, i) => {
+    const hand = review?.hands.find((h) => h.handNumber === i + 1);
+    return WORST.find((g) => hand?.decisions.some((d) => d.grade === g)) ?? null;
+  });
+}
+
+/**
+ * A review with the moves that were made for you taken out of your decisions: they are not graded as
+ * yours, and nothing counted from the review (accuracy, the grade counts, points given up) includes
+ * them. Each such hand is marked `skipped`. `summarize` is the analysis's own (analysis/analyze.ts),
+ * passed in so this file doesn't pull the analysis into the first download.
+ */
+export function withoutSkipped(review: GameReview, skipped: readonly Skip[], summarize: (seat: Seat, hands: HandReview[]) => GameReview): GameReview {
+  if (skipped.length === 0) return review;
+  const hands = review.hands.map((hand): HandReview => {
+    const skip = skipped.find((s) => s.hand === hand.handNumber);
+    if (!skip) return hand;
+    const decisions = hand.decisions.filter((d) => d.step < skip.from);
+    return { ...hand, decisions, pointsLost: decisions.reduce((n, d) => n + d.loss, 0), skipped: { from: skip.from, how: skip.how } };
+  });
+  return { ...summarize(review.seat, hands), ...(review.pending ? { pending: true } : {}) };
+}
+
+// What follows reads and writes the device's storage.
+
+const KEY = "euchre.sameCards";
+const VERSION = 1;
+const GRADES: readonly string[] = ["great", "best", "good", "inaccuracy", "mistake", "blunder", "forced"];
+
+interface Stored {
+  readonly v: number;
+  readonly seed: number;
+  readonly firstDealer: Seat;
+  readonly earlier: { readonly level: BotLevel; readonly code: string; readonly grades?: readonly (Grade | null)[] } | null;
+  readonly skipped: readonly Skip[];
+}
+
+export function serializeSameCards(same: SameCards): string {
+  const e = same.earlier;
+  const stored: Stored = {
+    v: VERSION,
+    seed: same.seed,
+    firstDealer: same.firstDealer,
+    earlier: e && { level: e.level, code: encodeMatch(e.match), ...(e.grades ? { grades: e.grades } : {}) },
+    skipped: same.skipped,
+  };
+  return JSON.stringify(stored);
+}
+
+/** Reads serializeSameCards's text back; null unless every part of it checks out. */
+export function deserializeSameCards(text: string | null): SameCards | null {
+  try {
+    const raw = JSON.parse(text ?? "null") as Partial<Stored> | null;
+    if (!raw || raw.v !== VERSION || !Number.isInteger(raw.seed) || ![0, 1, 2, 3].includes(raw.firstDealer as number) || !Array.isArray(raw.skipped)) return null;
+    const skipped: Skip[] = [];
+    for (const s of raw.skipped as Partial<Skip>[]) {
+      if (!s || !Number.isInteger(s.hand) || s.hand! < 1 || !Number.isInteger(s.from) || s.from! < 0 || (s.how !== "same" && s.how !== "bot")) return null;
+      skipped.push({ hand: s.hand!, from: s.from!, how: s.how });
+    }
+    let earlier: Earlier | null = null;
+    const e = raw.earlier;
+    if (e) {
+      if (typeof e.code !== "string" || !isBotLevel(e.level)) return null;
+      const match = decodeMatch(e.code);
+      if (match.seed !== raw.seed! >>> 0 || matchHands(match)[0]!.dealer !== raw.firstDealer) return null;
+      const grades = Array.isArray(e.grades) ? e.grades.map((g) => (typeof g === "string" && GRADES.includes(g) ? (g as Grade) : null)) : undefined;
+      earlier = { level: e.level, match, ...(grades ? { grades } : {}) };
+    }
+    return { seed: raw.seed! >>> 0, firstDealer: raw.firstDealer!, earlier, skipped };
+  } catch {
+    return null;
+  }
+}
+
+/** Kept beside the match in progress (see save.ts), so a reload part-way still knows the earlier game and what was skipped. */
+export function saveSameCards(same: SameCards | null): void {
+  try {
+    if (same) localStorage.setItem(KEY, serializeSameCards(same));
+    else localStorage.removeItem(KEY);
+  } catch {
+    // Storage unavailable, or a game that can't be packed: the match goes on without the earlier one.
+  }
+}
+
+/** What is kept about `match`, if it is the game on the same cards that was last started here. */
+export function loadSameCards(match: MatchState): SameCards | null {
+  try {
+    const same = deserializeSameCards(localStorage.getItem(KEY));
+    return sameMatch(same, match) ? same : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A move the rest of a hand may be played with: the one given, as the hand's own rules spell it. */
+export function legalMatch(hand: HandState, action: Action): Action | null {
+  return legalActions(hand).find((a) => actionEquals(a, action)) ?? null;
+}
