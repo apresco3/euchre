@@ -25,9 +25,9 @@ const SPEED_LABELS: Record<AnimationSpeed, string> = { slow: "Slow", normal: "No
 
 export const LEVEL_LABELS: Record<BotLevel, string> = { casual: "Casual", strong: "Strong", expert: "Expert" };
 const LEVEL_HINTS: Record<BotLevel, string> = {
-  casual: "Looser bots: they study few deals and bid on thin hands",
-  strong: "Sound bidding and card play",
-  expert: "The strongest: they study the most deals before every move",
+  casual: "Plays by feel: bids on a count of good cards and slips on close plays",
+  strong: "A sound club player: reads the bidding, misjudges now and then",
+  expert: "Counts cards and reads every bid and play; the review's own standard",
 };
 
 const KEY = "euchre.settings";

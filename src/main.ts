@@ -99,7 +99,12 @@ function liveWorkers(): number | undefined {
   if (!handheld && !saveData && cores > 4) return undefined;
   return Math.max(1, Math.min(2, cores - 2));
 }
-const newLiveAnalysis = (kit: AnalysisKit): MatchAnalysis => new kit.MatchAnalysis(HUMAN, undefined, liveWorkers());
+/** The review reads the other seats as the bots that were actually at the table (Casual, Strong or Expert). */
+const newLiveAnalysis = (kit: AnalysisKit, level: BotLevel = game.level): MatchAnalysis => {
+  const analysis = new kit.MatchAnalysis(HUMAN, undefined, liveWorkers());
+  analysis.setLevel(level);
+  return analysis;
+};
 
 const params = new URLSearchParams(location.search);
 const autoplay = params.has("autoplay");
@@ -188,6 +193,7 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
         live = { match, analysis: newLiveAnalysis(kit) };
       }
       live.match = match;
+      live.analysis.setLevel(game.level);
       live.analysis.addHand(match, match.history.length + 1);
     });
   },
@@ -210,7 +216,7 @@ async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndCho
   const kit = await need(loadAnalysis);
   if (live?.match !== match) {
     live?.analysis.dispose();
-    live = { match, analysis: newLiveAnalysis(kit) };
+    live = { match, analysis: newLiveAnalysis(kit, level) };
   }
   const lines = [`Final score ${us}–${them} · ${LEVEL_LABELS[level]} bots`, matchStats(match)];
   // The history keeps your accuracy once the game has been reviewed, and Practice your mistakes.
@@ -495,7 +501,9 @@ function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
       recordReviewAccuracy(match, review.accuracy);
       keepMistakes(match, review, entry.at);
     };
-    return { match, level: entry.level, analysis: new kit.MatchAnalysis(HUMAN), review: null, onReview };
+    const analysis = new kit.MatchAnalysis(HUMAN);
+    analysis.setLevel(entry.level);
+    return { match, level: entry.level, analysis, review: null, onReview };
   } catch {
     return null;
   }

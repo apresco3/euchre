@@ -1,7 +1,8 @@
 import { type Card, type Suit, cardEquals, createDeck, effectiveSuit } from "../engine/cards";
 import { type HandState, type Seat, SEATS } from "../engine/hand";
 import { type PlayerView, bidRounds } from "../engine/view";
-import { bidLikelihood } from "./heuristic";
+import { type BidStyle, bidLikelihood } from "./heuristic";
+import { type PlayContext, type TrickFacts, playLikelihood, trickFacts } from "./playmodel";
 
 /**
  * Deals the cards a player can't see in a way that fits everything they know:
@@ -181,9 +182,13 @@ export interface BidTrust {
   readonly floor: number;
   /** Read round-2 bids suit by suit (BOT_BIDDING_BY_SUIT) rather than by the hand's best suit alone. */
   readonly bySuit?: boolean;
+  /** Whose bidding each seat's bids are read as, by seat; the Expert bots' where left out. */
+  readonly styles?: readonly (BidStyle | undefined)[];
+  /** `floor` seat by seat, for a seat whose bids deserve less trust (a person's, say). */
+  readonly floors?: readonly (number | undefined)[];
 }
 
-/** The bots' own sampling: the plain bid model taken at its word. */
+/** The plain bid model taken at its word: the sampler's default, and how the Strong bots read the bidding. */
 export const FULL_TRUST: BidTrust = { floor: 0 };
 
 /** How well a deal fits the bids other players made, going by how the table bots bid. */
@@ -195,10 +200,56 @@ export function bidWeight(view: PlayerView, deal: HandState, trust: BidTrust = F
     const hand = biddingHand(deal, entry.seat, view.pickedUp);
     const round = rounds[i]!;
     const stuck = round === 2 && view.rules.stickTheDealer && entry.seat === view.dealer;
-    const likelihood = bidLikelihood(hand, entry, { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck, bySuit: trust.bySuit });
-    weight *= trust.floor + (1 - trust.floor) * likelihood;
+    const likelihood = bidLikelihood(hand, entry, { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck, bySuit: trust.bySuit, style: trust.styles?.[entry.seat] });
+    const floor = trust.floors?.[entry.seat] ?? trust.floor;
+    weight *= floor + (1 - floor) * likelihood;
   });
   return weight;
+}
+
+/** One card another player has played, with what was fixed about the moment. */
+interface SeenPlay {
+  readonly seat: Seat;
+  readonly card: Card;
+  /** That card and the ones the same player played after it: with the cards still held, the hand it came from. */
+  readonly later: readonly Card[];
+  readonly ctx: PlayContext;
+  readonly facts: TrickFacts;
+}
+
+/** The plays other seats have made, for weighting deals by them. */
+function seenPlays(view: PlayerView): SeenPlay[] {
+  const trump = view.trump;
+  if (trump === null || view.maker === null) return [];
+  const tricks = view.trick ? [...view.tricks, view.trick] : view.tricks;
+  const players = view.sittingOut === null ? 4 : 3;
+  const out: SeenPlay[] = [];
+  const after: Card[][] = [[], [], [], []];
+  for (let t = tricks.length - 1; t >= 0; t--) {
+    const plays = tricks[t]!.plays;
+    for (let k = plays.length - 1; k >= 0; k--) {
+      const { seat, card } = plays[k]!;
+      after[seat] = [card, ...after[seat]!];
+      if (seat === view.seat) continue;
+      const ctx: PlayContext = { trump, seat, maker: view.maker, prior: plays.slice(0, k), players, trickNumber: t };
+      out.push({ seat, card, later: after[seat]!, ctx, facts: trickFacts(ctx) });
+    }
+  }
+  return out;
+}
+
+/** How well a deal fits the cards other players have played, going by how the table bots play. */
+function playWeight(deal: HandState, plays: readonly SeenPlay[], trust: PlayTrust): number {
+  let weight = 1;
+  for (const p of plays) weight *= playLikelihood([...deal.hands[p.seat]!, ...p.later], p.card, p.ctx, trust.floors?.[p.seat] ?? trust.floor, p.facts);
+  return weight;
+}
+
+/** How far the cards played are trusted when weighting deals; see SamplingOptions.plays. */
+export interface PlayTrust {
+  readonly floor: number;
+  /** `floor` seat by seat, for seats that play less like the model (a person, the weaker bots). */
+  readonly floors?: readonly (number | undefined)[];
 }
 
 export interface SamplingOptions {
@@ -216,6 +267,12 @@ export interface SamplingOptions {
   /** Most candidates per deal returned when `spread` asks for more. */
   readonly maxOversample?: number;
   readonly trust?: BidTrust;
+  /**
+   * Read the cards other players have played as well as their bids (see
+   * playmodel.ts). `floor` is the share of every play taken to say nothing.
+   * Left out, plays count only for the suits they show a player is out of.
+   */
+  readonly plays?: PlayTrust;
 }
 
 /** How many evenly weighted deals a weighted set is worth (Kish's effective sample size). */
@@ -234,14 +291,16 @@ export function effectiveSize(weights: readonly number[]): number {
  * are drawn per returned deal and resampled by weight.
  */
 export function sampleDeals(view: PlayerView, count: number, rng: () => number, options: number | SamplingOptions = 4): HandState[] {
-  const { oversample = 4, spread = 0, maxOversample = 64, trust = FULL_TRUST } = typeof options === "number" ? { oversample: options } : options;
+  const { oversample = 4, spread = 0, maxOversample = 64, trust = FULL_TRUST, plays } = typeof options === "number" ? ({ oversample: options } as SamplingOptions) : options;
   const candidates: HandState[] = [];
   const weights: number[] = [];
+  const seen = plays ? seenPlays(view) : [];
   const draw = (n: number) => {
     for (let i = 0; i < n; i++) {
       const deal = sampleDeal(view, rng);
       candidates.push(deal);
-      weights.push(bidWeight(view, deal, trust));
+      const weight = bidWeight(view, deal, trust);
+      weights.push(seen.length > 0 && plays ? weight * playWeight(deal, seen, plays) : weight);
     }
   };
   draw(count * oversample);

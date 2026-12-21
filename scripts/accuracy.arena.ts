@@ -1,6 +1,7 @@
 import { it } from "vitest";
 import { DEFAULT_ANALYSIS, GRADE_LABELS, type Grade, accuracyFor, analyzeMatch } from "../src/analysis/analyze";
-import { type Bot, env, playMatch, randomBot, rulesBot, searchBot, selected } from "./lib";
+import type { BotLevel } from "../src/ai/search";
+import { type Bot, env, levelBot, playMatch, randomBot, rulesBot, selected } from "./lib";
 
 /**
  * Calibrates the accuracy score: South is played by random legal moves, the
@@ -9,14 +10,18 @@ import { type Bot, env, playMatch, randomBot, rulesBot, searchBot, selected } fr
  *
  *   RUN=accuracy npm run arena
  *
- * WHO=random,rules,search picks the players, GAMES the games each (default
- * 2), FIRST_SEED the first match seed. Prints accuracy, points given up
+ * WHO=random,rules,search,casual,strong picks the players, GAMES the games
+ * each (default 2), FIRST_SEED the first match seed. TABLE=casual|strong
+ * seats bots of that level at the other three seats and tells the review
+ * so (AnalysisOptions.level); left out, they are Experts and the review is
+ * not told, as the app runs it when no level is passed. Prints accuracy, points given up
  * per decision, grade counts and how long the review took per hand.
  */
-const PLAYERS: Record<string, Bot> = { random: randomBot, rules: rulesBot, search: searchBot(96) };
+const PLAYERS: Record<string, Bot> = { random: randomBot, rules: rulesBot, search: levelBot("expert"), casual: levelBot("casual"), strong: levelBot("strong") };
 
 it.runIf(selected("accuracy"))("accuracy of random, rule-based and search play", () => {
-  const table = searchBot(96);
+  const level = env.TABLE as BotLevel | undefined;
+  const table = levelBot(level ?? "expert");
   const games = Number(env.GAMES ?? 2);
   const first = Number(env.FIRST_SEED ?? 1);
   for (const who of (env.WHO ?? "random,rules,search").split(",")) {
@@ -29,7 +34,7 @@ it.runIf(selected("accuracy"))("accuracy of random, rule-based and search play",
     for (let seed = first; seed < first + games; seed++) {
       const match = playMatch(seed, (seat) => (seat === 0 ? south : table));
       const start = performance.now();
-      const review = analyzeMatch(match, 0, { ...DEFAULT_ANALYSIS, allSeats: false });
+      const review = analyzeMatch(match, 0, { ...DEFAULT_ANALYSIS, allSeats: false, ...(level ? { level } : {}) });
       seconds += (performance.now() - start) / 1000;
       hands += review.hands.length;
       for (const d of review.hands.flatMap((h) => h.decisions)) {

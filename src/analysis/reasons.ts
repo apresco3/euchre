@@ -100,7 +100,7 @@ function bidReasons(view: PlayerView, chosen: Action, best: Action, values: read
   const bestCall = values.filter((v) => v.action.type !== "pass" && v.outcomes).sort((a, b) => b.value - a.value)[0];
   if (bestCall?.outcomes) {
     const o = bestCall.outcomes;
-    if (isCall(bestCall.action)) out.push(`Estimate: ${callText(bestCall.action)} gets euchred ${pct(o.euchred)} of the time and takes all five ${pct(o.march + o.loner)}`);
+    if (isCall(bestCall.action)) out.push(`Estimate: ${callText(bestCall.action, view)} gets euchred ${pct(o.euchred)} of the time and takes all five ${pct(o.march + o.loner)}`);
   }
   return out;
 }
@@ -224,23 +224,42 @@ export function insightFor(view: PlayerView, chosen: Action, best: Action, value
   const who = voice(view.seat, name);
   if (view.phase === "play") return chosen.type === "play" && best.type === "play" ? playInsight(view, chosen.card, best.card, who) : null;
   if (view.phase === "discard") return chosen.type === "discard" && best.type === "discard" ? discardInsight(view, chosen.card, best.card, who) : null;
-  return bidInsight(chosen, best, values, who);
+  return bidInsight(view, chosen, best, values, who);
 }
 
 const isCall = (a: Action): a is Extract<Action, { type: "orderUp" | "callTrump" }> => a.type === "orderUp" || a.type === "callTrump";
 
-function bidInsight(chosen: Action, best: Action, values: readonly ActionValue[], who: Voice): string | null {
-  const of = (a: Action) => values.find((v) => actionEquals(v.action, a))?.outcomes;
+/** A call euchred this often is not one to describe as a strong hand, even when it is the best bid. */
+const SHAKY_CALL = 0.3;
+
+function bidInsight(view: PlayerView, chosen: Action, best: Action, values: readonly ActionValue[], who: Voice): string | null {
+  const scored = (a: Action) => values.find((v) => actionEquals(v.action, a));
+  const of = (a: Action) => scored(a)?.outcomes;
   const [mine, theirs] = [of(chosen), of(best)];
   const makes = (o: NonNullable<typeof mine>) => o.makerOne + o.march + o.loner;
+  const said = (a: Extract<Action, { type: "orderUp" | "callTrump" }>) => callText(a, view);
   if (!isCall(chosen) && isCall(best)) {
     if (!theirs) return null;
     const alone = best.alone ? `, and takes all five alone ${pct(theirs.loner)} of the time` : "";
-    return `This hand was strong enough to call: ${callText(best)} makes the point ${pct(makes(theirs))} of the time and is euchred ${pct(theirs.euchred)}${alone}.`;
+    // A call that loses points on average, or is euchred often, is best only because passing is worse: say what passing lets in.
+    const shaky = (scored(best)?.value ?? 0) < 0 || theirs.euchred >= SHAKY_CALL;
+    if (shaky && mine) {
+      const theyCall = mine.oppEuchred + mine.oppOne + mine.oppMarch + mine.oppLoner;
+      const theyMake = mine.oppOne + mine.oppMarch + mine.oppLoner;
+      const opponents = SEATS.filter((seat) => teamOf(seat) !== teamOf(view.seat)).map((seat) => SEAT_NAMES[seat]);
+      if (theyCall > 0.4 && theyMake > 0.3) {
+        return (
+          `Passing was worse: after a pass ${opponents.join(" or ")} names trump ${pct(theyCall)} of the time and makes it ${pct(theyMake)}. ` +
+          `${capital(said(best))} is euchred ${pct(theirs.euchred)} of the time, and still loses less.`
+        );
+      }
+      return `Not a strong hand, but passing was worse: ${said(best)} makes the point ${pct(makes(theirs))} of the time and is euchred ${pct(theirs.euchred)}${alone}, which still beats what a pass leads to.`;
+    }
+    return `This hand was strong enough to call: ${said(best)} makes the point ${pct(makes(theirs))} of the time and is euchred ${pct(theirs.euchred)}${alone}.`;
   }
   if (isCall(chosen) && !isCall(best)) {
     if (!mine) return null;
-    return `This hand was too thin to call: ${callText(chosen)} is euchred ${pct(mine.euchred)} of the time, which costs more than passing does.`;
+    return `This hand was too thin to call: ${said(chosen)} is euchred ${pct(mine.euchred)} of the time, which costs more than passing does.`;
   }
   if (!isCall(chosen) || !isCall(best) || !mine || !theirs) return null;
   const sameSuit = chosen.type === best.type && (chosen.type !== "callTrump" || (best.type === "callTrump" && chosen.suit === best.suit));
@@ -260,9 +279,11 @@ function bidInsight(chosen: Action, best: Action, values: readonly ActionValue[]
   return null;
 }
 
-function callText(a: Extract<Action, { type: "orderUp" | "callTrump" }>): string {
+/** A call in words; the dealer picks the card up, everyone else orders it up. */
+function callText(a: Extract<Action, { type: "orderUp" | "callTrump" }>, view: PlayerView): string {
   const alone = a.alone ? " alone" : "";
-  return a.type === "callTrump" ? `calling ${a.suit}${alone}` : `ordering it up${alone}`;
+  if (a.type === "callTrump") return `calling ${a.suit}${alone}`;
+  return `${view.seat === view.dealer ? "picking it up" : "ordering it up"}${alone}`;
 }
 
 function discardInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): string | null {

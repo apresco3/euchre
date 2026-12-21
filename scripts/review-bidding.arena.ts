@@ -7,7 +7,7 @@ import { type PlayerView, observe } from "../src/engine/view";
 import { bidStrength } from "../src/ai/heuristic";
 import { RolloutEvaluator } from "../src/ai/rollout";
 import { sampleDeal } from "../src/ai/sampler";
-import { chooseAction, mean } from "../src/ai/search";
+import { BOT_LEVELS, chooseAction, mean } from "../src/ai/search";
 import { env, samplingFromEnv, searchBot, selected } from "./lib";
 
 /**
@@ -101,7 +101,7 @@ export function fittingDeals(view: PlayerView, count: number, seed: number): Han
     for (const [i, bid] of view.bids.entries()) {
       // The player's own earlier bids are a given; everyone else's must be what a bot would do.
       if (bid.seat !== view.seat) {
-        const would = chooseAction(observe(s, s.turn), { samples: 48, seed: mixSeed(seed, tries * 16 + i) }).action;
+        const would = chooseAction(observe(s, s.turn), { ...BOT_LEVELS.expert, samples: 48, seed: mixSeed(seed, tries * 16 + i) }).action;
         if (!actionEquals(would, bid.action)) {
           fits = false;
           break;

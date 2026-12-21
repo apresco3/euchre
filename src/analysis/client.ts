@@ -13,7 +13,9 @@ import {
   reviewDecision,
   setNextReview,
   summarize,
+  withTable,
 } from "./analyze";
+import type { BotLevel } from "../ai/search";
 import type { AnalysisMessage, AnalysisRequest } from "./analysis.worker";
 
 export interface AnalysisJob {
@@ -105,12 +107,15 @@ export class MatchAnalysis {
   private readonly workersIdle: number;
   private readonly workersWaiting: number;
 
+  private options: AnalysisOptions;
+
   constructor(
     private readonly seat: Seat,
-    private readonly options: AnalysisOptions = DEFAULT_ANALYSIS,
+    options: AnalysisOptions = DEFAULT_ANALYSIS,
     /** A fixed number of workers; by default it goes by the machine's cores. */
     workers?: number,
   ) {
+    this.options = withTable(options, seat);
     this.workersIdle = workers ?? poolSize();
     this.workersWaiting = workers ?? poolSize(undefined, MAX_WORKERS_WAITING);
     this.workers = this.workersIdle;
@@ -118,6 +123,15 @@ export class MatchAnalysis {
 
   get disposed(): boolean {
     return this.isDisposed;
+  }
+
+  /**
+   * The level of the bots this match is played against (see
+   * AnalysisOptions.level), for hands queued from now on: set it before the
+   * first hand is added. Hands already queued keep the reading they had.
+   */
+  setLevel(level: BotLevel): void {
+    if (this.options.level !== level) this.options = withTable({ ...this.options, level }, this.seat);
   }
 
   /** Queues a finished hand of the match (numbered from 1). Does nothing if it is already queued. */

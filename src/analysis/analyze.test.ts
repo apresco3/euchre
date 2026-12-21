@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { type Card, cardKey, effectiveSuit } from "../engine/cards";
-import { type Action, applyAction, legalActions } from "../engine/hand";
+import { type Action, type HandState, type Seat, applyAction, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
 import { heuristicAction } from "../ai/heuristic";
-import { type DecisionReview, type HandReview, analyzeMatch, decisionAccuracy, gradeFor, interchangeable, recommendedIndex, replayHand, reviewDecision, summarize } from "./analyze";
+import { type DecisionReview, type HandReview, analyzeMatch, decisionAccuracy, gradeFor, interchangeable, recommendedIndex, replayHand, reviewDecision, summarize, withTable } from "./analyze";
+import { reviewSampling } from "../ai/rollout";
+import { bidWeight, sampleDeals } from "../ai/sampler";
 import { insightFor, reasonsFor } from "./reasons";
 import { parseCard } from "../engine/cards";
 
@@ -111,7 +113,7 @@ describe("reviewDecision", () => {
   it("keeps dealing on a close decision and stops early on a clear one", () => {
     const options = { samples: 12, maxSamples: 48, maxBidSamples: 48, playerSamples: 6 };
     const clear = reviewDecision(monster(), { type: "orderUp", alone: true }, 0, options, 1);
-    expect(clear.deals).toBeLessThan(48);
+    expect(clear.deals).toBe(12);
     // Right bower and two low trump, K♣ turned up to an opponent: ordering up or passing is close.
     const close = handWith({
       dealer: 3,
@@ -120,7 +122,8 @@ describe("reviewDecision", () => {
       kitty: "QH 10H AH",
     });
     const review = reviewDecision(close, { type: "pass" }, 0, options, 1);
-    expect(review.deals).toBe(48);
+    // One batch does not settle it: more deals are added (how many depends on how the first ones fall).
+    expect(review.deals).toBeGreaterThan(12);
   });
 
   it("calls going alone with them the best move", () => {
@@ -137,6 +140,65 @@ describe("reviewDecision", () => {
     if (s.phase === "done") return; // South sat out or the hand ended early
     const review = reviewDecision(s, legalActions(s)[0]!, 0, { samples: 8 }, 1);
     expect(review.grade).toBe("forced");
+  });
+});
+
+describe("the table the match was played at", () => {
+  /** East deals and turns down the 9♥ after three passes; South, first to speak in round 2, holds little. */
+  const turnedDown = () => {
+    let s = handWith({
+      dealer: 3,
+      hands: ["AS KS 9C 10C 9D", "QS 10S KD QD KC", "AC QC JS 10D AD", "QH 10H KH JC 9S"],
+      upcard: "9H",
+      kitty: "JH JD AH",
+    });
+    for (let i = 0; i < 4; i++) s = applyAction(s, { type: "pass" });
+    return s;
+  };
+  const hearts = (deals: HandState[], seat: Seat) => deals.reduce((n, d) => n + d.hands[seat]!.filter((c) => effectiveSuit(c, "hearts") === "hearts").length, 0) / deals.length;
+
+  it("reads a Casual dealer's pass as saying less than an Expert's", () => {
+    // An Expert dealer picks up on little, so one who turned the card down is short of hearts;
+    // a Casual dealer waits for a real hand, and may well have passed holding two or three.
+    // East really did hold K♥ Q♥ 10♥ here: all but impossible for an Expert who passed, quite likely for a Casual.
+    const state = turnedDown();
+    const view = observe(state, 0);
+    const casualTable = reviewSampling({ level: "casual", human: 0 });
+    expect(bidWeight(view, state, casualTable.trust)).toBeGreaterThan(1.5 * bidWeight(view, state, reviewSampling().trust));
+    const expert = hearts(sampleDeals(view, 600, createRng(3), reviewSampling()), 3);
+    const casual = hearts(sampleDeals(view, 600, createRng(3), casualTable), 3);
+    expect(casual).toBeGreaterThan(expert);
+  });
+
+  it("trusts a person's bids less than a bot's", () => {
+    // From North's seat, South (a person) passed twice: read as a bot, South is short of every suit's top cards.
+    let s = turnedDown();
+    s = applyAction(s, { type: "pass" });
+    s = applyAction(s, { type: "pass" });
+    const view = observe(s, 2);
+    const sampling = reviewSampling({ level: "expert", human: 0 });
+    expect(sampling.trust!.floors![0]).toBeGreaterThan(sampling.trust!.floor);
+    expect(sampling.trust!.floors![1]).toBeUndefined();
+    expect(bidWeight(view, s, sampling.trust)).toBeGreaterThan(bidWeight(view, s, reviewSampling().trust));
+  });
+
+  it("reviews a decision at any level, the same way each time, and as before when no level is given", () => {
+    const before = turnedDown();
+    const chosen: Action = { type: "pass" };
+    const plain = reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6 }, 7);
+    expect(reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6, level: undefined }, 7)).toEqual(plain);
+    for (const level of ["casual", "strong", "expert"] as const) {
+      const review = reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6, level, human: 0 }, 7);
+      expect(review.values).toHaveLength(plain.values.length);
+      expect(review.loss).toBeGreaterThanOrEqual(0);
+      expect(reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6, level, human: 0 }, 7)).toEqual(review);
+    }
+  }, 60_000);
+
+  it("takes the reviewed seat for the person when a level is given", () => {
+    expect(withTable({ samples: 8, level: "strong" }, 2).human).toBe(2);
+    expect(withTable({ samples: 8, level: "strong", human: null }, 2).human).toBeNull();
+    expect(withTable({ samples: 8 }, 2).human).toBeUndefined();
   });
 });
 
@@ -416,6 +478,43 @@ describe("textbook spots", () => {
     expect(review.best).toEqual({ type: "orderUp", alone: false });
     expect(insightFor(observe(s, 0), { type: "pass" }, review.best, review.values)).toMatch(/^This hand was strong enough to call: ordering it up makes the point \d+% of the time and is euchred \d+%\.$/);
   }, 60_000);
+});
+
+describe("a thin call that is still the best bid", () => {
+  // South deals with 9♠ Q♥ 10♥ 9♥ 10♦ and the 10♠ turned up; three passes come round.
+  const dealerSpot = () => {
+    let s = handWith({
+      dealer: 0,
+      hands: ["9S QH 10H 9H 10D", "AS KD QD AC 9C", "KS QS AD KC 10C", "JS JC AH KH QC"],
+      upcard: "10S",
+      kitty: "JH JD 9D",
+    });
+    for (let i = 0; i < 3; i++) s = applyAction(s, { type: "pass" });
+    return s;
+  };
+  const outcomes = (o: Partial<NonNullable<ReturnType<typeof reviewDecision>["values"][number]["outcomes"]>>) => ({ euchred: 0, makerOne: 0, march: 0, loner: 0, oppEuchred: 0, oppOne: 0, oppMarch: 0, oppLoner: 0, ...o });
+  const pickUp: Action = { type: "orderUp", alone: false };
+  const passed: Action = { type: "pass" };
+
+  it("says passing was worse, not that the hand was strong, and has the dealer pick up", () => {
+    const view = observe(dealerSpot(), 0);
+    const values = [
+      { action: passed, value: -0.8, outcomes: outcomes({ oppEuchred: 0.1, oppOne: 0.45, oppMarch: 0.2, makerOne: 0.15, euchred: 0.1 }) },
+      { action: pickUp, value: -0.15, outcomes: outcomes({ euchred: 0.4, makerOne: 0.55, march: 0.05 }) },
+    ];
+    expect(insightFor(view, passed, pickUp, values)).toBe(
+      "Passing was worse: after a pass West or East names trump 75% of the time and makes it 65%. Picking it up is euchred 40% of the time, and still loses less.",
+    );
+  });
+
+  it("still calls a sound hand strong enough, in the dealer's words", () => {
+    const view = observe(dealerSpot(), 0);
+    const values = [
+      { action: passed, value: -0.3, outcomes: outcomes({ oppOne: 0.5, makerOne: 0.5 }) },
+      { action: pickUp, value: 0.6, outcomes: outcomes({ euchred: 0.12, makerOne: 0.7, march: 0.18 }) },
+    ];
+    expect(insightFor(view, passed, pickUp, values)).toBe("This hand was strong enough to call: picking it up makes the point 88% of the time and is euchred 12%.");
+  });
 });
 
 describe("reasons in the third person", () => {

@@ -1,10 +1,10 @@
-import { type Action, type HandState, type Seat, type Team, applyAction, legalActions, teamOf } from "../engine/hand";
+import { type Action, type HandState, SEATS, type Seat, type Team, applyAction, legalActions, teamOf } from "../engine/hand";
 import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { cardKey } from "../engine/cards";
 import { type SamplingOptions, sampleDeals } from "./sampler";
-import { type ActionValue, CALL_MARGIN, type Outcomes, chooseAction } from "./search";
+import { type ActionValue, BOT_LEVELS, type BotLevel, CALL_MARGIN, type Outcomes, type SearchOptions, chooseAction } from "./search";
 import { DoubleDummy, makerTricksSoFar, positionOf } from "./solver";
 
 /**
@@ -57,6 +57,53 @@ export interface RolloutOptions {
    * is faster but does not bid the way the table bots do.
    */
   readonly bidder?: "bots" | "rules";
+  /**
+   * Who was at the table. Left out, every other player bids and plays (and
+   * is read) as an Expert bot.
+   */
+  readonly table?: Table;
+}
+
+/** The players a hand was played with, so that a review reads and plays them as they are. */
+export interface Table {
+  /** The level of the bots. */
+  readonly level: BotLevel;
+  /**
+   * The seat a person played, if any. Their bids and plays are read with
+   * much less trust than a bot's (nobody knows how they bid), and when
+   * another seat's decision is scored they are played as an Expert bot.
+   */
+  readonly human?: Seat | null;
+}
+
+/** The level a seat is played and read at. */
+const levelOf = (table: Table | undefined, seat: Seat): BotLevel => (!table || seat === table.human ? "expert" : table.level);
+
+/** Share of a person's bids and plays taken to say nothing about their cards. */
+const HUMAN_BID_FLOOR = 0.25;
+const HUMAN_PLAY_FLOOR = 0.5;
+/** The same for the plays of the bots that play less like the Experts the play model was counted from. */
+const PLAY_FLOORS: Record<BotLevel, number | undefined> = { expert: undefined, strong: 0.25, casual: 0.5 };
+
+/** How the review deals the hidden cards at a given table: REVIEW_SAMPLING, with each seat read as who it was. */
+export function reviewSampling(table?: Table): SamplingOptions {
+  if (!table) return REVIEW_SAMPLING;
+  const person = (seat: Seat) => seat === table.human;
+  return {
+    ...REVIEW_SAMPLING,
+    trust: {
+      ...REVIEW_SAMPLING.trust!,
+      styles: SEATS.map((seat) => levelOf(table, seat)),
+      floors: SEATS.map((seat) => (person(seat) ? HUMAN_BID_FLOOR : undefined)),
+    },
+    ...(REVIEW_SAMPLING.plays ? { plays: { ...REVIEW_SAMPLING.plays, floors: SEATS.map((seat) => (person(seat) ? HUMAN_PLAY_FLOOR : PLAY_FLOORS[table.level])) } } : {}),
+  };
+}
+
+/** A seat's own search inside a playout: its level's, on `samples` deals at most. */
+function searchOptions(table: Table | undefined, seat: Seat, samples: number, seed: number): SearchOptions {
+  const level = BOT_LEVELS[levelOf(table, seat)];
+  return { ...level, samples: Math.min(level.samples, samples), seed };
 }
 
 export const BID_SAMPLES = 12;
@@ -66,9 +113,11 @@ export const BID_SAMPLES = 12;
  * rollout sample as the table bots do). The numbers shown with a review
  * are read straight off these deals, so they have to be many different
  * hands, not a few likely ones repeated, and the bid model is not taken
- * as gospel; see SamplingOptions.
+ * as gospel; see SamplingOptions. The cards the others have played are read
+ * as the Expert bots read them, so a play an Expert makes on such a reading
+ * is not marked down by a review that knows less than the bot did.
  */
-export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true } };
+export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true }, plays: { floor: 0.1 } };
 
 /** Ways a hand can end, in the order of the fields of Outcomes; 8 is a hand thrown in. */
 export const OUTCOME_KEYS = ["euchred", "makerOne", "march", "loner", "oppEuchred", "oppOne", "oppMarch", "oppLoner"] as const satisfies readonly (keyof Outcomes)[];
@@ -162,22 +211,26 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
       // Hands nowhere near a call pass without a search, as the bots do.
       if (options.bidder === "rules" || quickPass(view)) return heuristicAction(view);
       // The deciding player's own later bid, played as a table bot would: thought through afresh each deal.
-      if (view.seat === bids.decider) return chooseAction(view, { samples: TABLE_BID_SAMPLES, seed }).action;
+      if (view.seat === bids.decider) return chooseAction(view, { ...BOT_LEVELS.expert, samples: TABLE_BID_SAMPLES, seed }).action;
+      const own = searchOptions(options.table, view.seat, options.bidSamples ?? BID_SAMPLES, seed);
+      // A bid made by rule is cheap, and its line moves from deal to deal: nothing to remember.
+      if (own.bidding === "rules") return chooseAction(view, own).action;
       const key = bidKey(view);
       let action = bids.known.get(key);
       if (!action) {
         const consider = plausibleBid(view);
-        const first = chooseAction(view, { samples: options.bidSamples ?? BID_SAMPLES, seed }, consider);
+        const first = chooseAction(view, own, consider);
         action = first.action;
         // A few deals leave a close call to luck, and luck calls too often (the best of
         // several noisy options looks better than it is). Look again, harder, when close.
-        if (closeCall(first.values)) action = chooseAction(view, { samples: CLOSE_BID_SAMPLES, seed: seed + 1 }, consider).action;
+        if (closeCall(first.values)) action = chooseAction(view, { ...searchOptions(options.table, view.seat, CLOSE_BID_SAMPLES, seed + 1) }, consider).action;
         bids.known.set(key, action);
       }
       return action;
     }
     case "play":
-      return chooseAction(view, { samples: options.playerSamples, seed }).action;
+      // The player whose decision is being scored is taken to play the rest of the hand well.
+      return chooseAction(view, view.seat === bids.decider ? { ...BOT_LEVELS.expert, samples: options.playerSamples, seed } : searchOptions(options.table, view.seat, options.playerSamples, seed)).action;
     case "discard": {
       const samples = options.discardSamples ?? DISCARD_SAMPLES;
       if (options.bidder === "rules" || samples <= 0) return heuristicAction(view);
@@ -185,7 +238,7 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
       const key = `d${view.maker}${view.alone ? "a" : ""}|${view.hand.map(cardKey).sort().join(" ")}`;
       let action = bids.known.get(key);
       if (!action) {
-        action = chooseAction(view, { samples, seed }).action;
+        action = chooseAction(view, { ...BOT_LEVELS.expert, samples, seed }).action;
         bids.known.set(key, action);
       }
       return action;
@@ -315,7 +368,7 @@ export class RolloutEvaluator {
   /** Scores `count` more deals. */
   add(count: number): void {
     const batchSeed = mixSeed(this.options.seed, 104729 * this.batches++);
-    const deals = sampleDeals(this.view, count, createRng(batchSeed), this.options.sampling ?? REVIEW_SAMPLING);
+    const deals = sampleDeals(this.view, count, createRng(batchSeed), this.options.sampling ?? reviewSampling(this.options.table));
     deals.forEach((deal, d) => {
       const solvers: Solvers = new Map();
       const seed = mixSeed(batchSeed, 7919 * (d + 1));

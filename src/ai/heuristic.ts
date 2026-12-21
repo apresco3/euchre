@@ -123,9 +123,9 @@ export const BOT_BIDDING = {
  * dealer's partner names next only on much more and prefers the other
  * colour. `next` is added to the strength of the next suit before the
  * cut-off applies. With it the model says who is likely to hold what after
- * a passed-out round far better (see `RUN=bid-model npm run arena`); the
- * review uses it to deal the hidden cards. The bots' own sampling keeps the
- * plain summary above, so they play exactly as before.
+ * a passed-out round far better (see `RUN=bid-model npm run arena`). The
+ * review and the Expert bots deal the hidden cards with it; the Strong bots
+ * keep the plain summary above.
  */
 export const BOT_BIDDING_BY_SUIT = [
   { call: 5.1, soft: 1.1, next: 1.75 },
@@ -134,6 +134,30 @@ export const BOT_BIDDING_BY_SUIT = [
   // The dealer in round 2 is usually stuck; unfitted.
   { call: 4.5, soft: 1.0, next: 0 },
 ] as const;
+
+/**
+ * Whose bidding a bid is read as: the Expert bots' (the default), the
+ * Strong bots' (the same lines, less sharply kept, since they bid on fewer
+ * deals) or the Casual bots', who count their hand and call at a fixed
+ * line whatever the seat.
+ */
+export type BidStyle = "expert" | "strong" | "casual";
+
+/** How much more gradual the Strong bots' switch from pass to call is than the Experts'. */
+const STRONG_SOFTER = 1.3;
+
+/**
+ * The Casual bots' bidding: the rule-based player's lines, each moved up or
+ * down by up to `jitter` from one bid to the next (some hands they fancy,
+ * some they don't), and alone only on a monster.
+ */
+export const CASUAL_BIDDING = { round1: 6.25, round2: 5.25, alone: GO_ALONE, jitter: 1 } as const;
+
+/** A Casual bot's bid; `rng` moves its calling line for this bid. */
+export function casualBid(view: PlayerView, rng: () => number): Action {
+  const shift = (2 * rng() - 1) * CASUAL_BIDDING.jitter;
+  return ruleAction(view, CASUAL_BIDDING.round1 + shift, CASUAL_BIDDING.round2 + shift, CASUAL_BIDDING.alone);
+}
 
 /** The suit of the same colour as `suit`: the one whose jack is its left bower. */
 export const nextSuit = (suit: Suit): Suit => SUITS.find((s) => s !== suit && isLeftBower({ rank: "J", suit: s }, suit))!;
@@ -151,14 +175,20 @@ const cutoffs = (ctx: BidContext) => (ctx.round === 1 ? BOT_BIDDING.round1 : BOT
  * an unlikely fit for a player who passed. `bySuit` reads round 2 with
  * BOT_BIDDING_BY_SUIT.
  */
-export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: BidContext & { stuck: boolean; bySuit?: boolean }): number {
+export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: BidContext & { stuck: boolean; bySuit?: boolean; style?: BidStyle }): number {
   const { action } = entry;
   const position = bidPosition(ctx.seat, ctx.dealer);
-  const bySuit = ctx.round === 2 && ctx.bySuit ? BOT_BIDDING_BY_SUIT[position]! : null;
+  const casual = ctx.style === "casual";
+  const bySuit = ctx.round === 2 && ctx.bySuit && !casual ? BOT_BIDDING_BY_SUIT[position]! : null;
   const { call: threshold, soft } = bySuit ?? cutoffs(ctx);
-  const call = (s: number) => sigmoid((s - threshold) / soft);
+  const wide = ctx.style === "strong" ? STRONG_SOFTER : 1;
+  // The Casual bots call when a count of the hand reaches a line that wanders evenly within `jitter` of its usual place.
+  const casualLine = ctx.round === 1 ? CASUAL_BIDDING.round1 : CASUAL_BIDDING.round2;
+  const call = casual
+    ? (s: number) => Math.min(1, Math.max(0, (s - casualLine + CASUAL_BIDDING.jitter) / (2 * CASUAL_BIDDING.jitter)))
+    : (s: number) => sigmoid((s - threshold) / (soft * wide));
   const aloneFactor = (s: number, alone: boolean) => {
-    const p = sigmoid((s - BOT_BIDDING.alone) / BOT_BIDDING.aloneSoft);
+    const p = casual ? sigmoid((s - CASUAL_BIDDING.alone) / 0.3) : sigmoid((s - BOT_BIDDING.alone) / BOT_BIDDING.aloneSoft);
     return alone ? p : 1 - p;
   };
 
@@ -251,6 +281,23 @@ export function botLikeAction(view: PlayerView): Action {
   if (view.phase !== "bid1" && view.phase !== "bid2") return heuristicAction(view);
   const position = bidPosition(view.seat, view.dealer);
   return ruleAction(view, BOT_BIDDING.round1[position]!.call, BOT_BIDDING.round2[position]!.call, BOT_BIDDING.alone);
+}
+
+/** The same, with round 2 bid suit by suit (BOT_BIDDING_BY_SUIT): "next" named on less against the dealer, on more by the dealer's partner. */
+export function botLikeActionBySuit(view: PlayerView): Action {
+  if (view.phase !== "bid2") return botLikeAction(view);
+  const { hand, seat, dealer, upcard } = view;
+  const model = BOT_BIDDING_BY_SUIT[bidPosition(seat, dealer)]!;
+  const next = nextSuit(upcard.suit);
+  let best: { suit: Suit; s: number; raw: number } | null = null;
+  for (const suit of round2Suits(upcard)) {
+    const raw = bidStrength(hand, suit, { seat, dealer, upcard, round: 2 });
+    const s = raw + (suit === next ? model.next : 0);
+    if (best === null || s > best.s) best = { suit, s, raw };
+  }
+  const stuck = view.rules.stickTheDealer && seat === dealer;
+  if (best!.s < model.call && !stuck) return { type: "pass" };
+  return { type: "callTrump", suit: best!.suit, alone: best!.raw >= BOT_BIDDING.alone };
 }
 
 function ruleAction(view: PlayerView, callRound1: number, callRound2: number, goAlone: number): Action {

@@ -3,7 +3,7 @@ import type { MatchState } from "../engine/match";
 import { matchHands, replayHand } from "../engine/timeline";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
-import { type ActionValue, mean, preferredIndex } from "../ai/search";
+import { type ActionValue, type BotLevel, mean, preferredIndex } from "../ai/search";
 import { RolloutEvaluator } from "../ai/rollout";
 import type { SamplingOptions } from "../ai/sampler";
 import { heuristicAction } from "../ai/heuristic";
@@ -219,6 +219,19 @@ export interface AnalysisOptions {
    * quickly before the close ones get the rest of their deals.
    */
   readonly firstLook?: boolean;
+  /**
+   * The level of the bots the match was played against. With it the review
+   * reads the other players' bids and plays as bots of that level make
+   * them, and plays the rest of each hand out with those bots. Left out,
+   * everyone is taken for an Expert bot.
+   */
+  readonly level?: BotLevel;
+  /**
+   * The seat a person played (with `level`; analyzeHand and MatchAnalysis
+   * fill in the reviewed seat). When another seat's decision is reviewed,
+   * that person's bids and plays are trusted far less than a bot's.
+   */
+  readonly human?: Seat | null;
   /** Review the other three seats too (for their accuracy), not just the player's. */
   readonly allSeats?: boolean;
   /** Settings for the other seats' decisions, which only feed a summary. */
@@ -240,6 +253,11 @@ export const DEFAULT_ANALYSIS: AnalysisOptions = {
   allSeats: true,
   others: { samples: 24, maxSamples: 48, maxBidSamples: 72 },
 };
+
+/** With a bot level given and nobody named as the person at the table, the reviewed seat is the person. */
+export function withTable(options: AnalysisOptions, seat: Seat): AnalysisOptions {
+  return options.level && options.human === undefined ? { ...options, human: seat } : options;
+}
 
 /** The settings for one seat's decisions: the player's own, or the lighter ones for everyone else. */
 export function optionsFor(options: AnalysisOptions, own: boolean): AnalysisOptions {
@@ -372,6 +390,7 @@ export function reviewDecision(before: HandState, chosen: Action, step: number, 
     exactTricks: options.exactTricks ?? 2,
     bidder: options.bidder,
     sampling: options.sampling,
+    table: options.level ? { level: options.level, human: options.human ?? null } : undefined,
     seed,
   });
   const chosenIndex = evaluator.actions.findIndex((a) => actionEquals(a, chosen));
@@ -506,6 +525,7 @@ export function analyzeHand(
   options: AnalysisOptions = DEFAULT_ANALYSIS,
   onDecision?: () => void,
 ): HandReview {
+  options = withTable(options, seat);
   const states = replayHand(match, handNumber, finished);
   const reviews: DecisionReview[] = [];
   finished.log.forEach(({ seat: actor, action }, step) => {

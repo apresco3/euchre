@@ -24,11 +24,13 @@ function shortMatch(seed: number): MatchState {
 /** Stands in for a web worker: answers each request a moment later, in the order asked. */
 class FakeWorker {
   static order: number[] = [];
+  static tables: string[] = [];
   onmessage: ((event: { data: AnalysisMessage }) => void) | null = null;
   onerror: ((event: { message: string }) => void) | null = null;
   postMessage(request: AnalysisRequest): void {
     setTimeout(() => {
       FakeWorker.order.push(request.before.turn);
+      FakeWorker.tables.push(`${request.options.level}/${request.options.human}`);
       const review = reviewDecision(request.before, request.chosen, request.step, request.options, request.seed);
       this.onmessage?.({ data: { type: "decision", id: request.id, review } });
     }, 0);
@@ -50,9 +52,31 @@ async function versions(review: GameReview): Promise<GameReview[]> {
 describe("MatchAnalysis.finish", () => {
   beforeEach(() => {
     FakeWorker.order = [];
+    FakeWorker.tables = [];
     vi.stubGlobal("Worker", FakeWorker);
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("tells the workers the level of the bots once it is set, with the reviewed seat as the person", async () => {
+    const match = shortMatch(5);
+    const plain = new MatchAnalysis(0, QUICK, 2);
+    await plain.finish(match, () => {}).full;
+    expect(new Set(FakeWorker.tables)).toEqual(new Set(["undefined/undefined"]));
+    plain.dispose();
+
+    FakeWorker.tables = [];
+    const levelled = new MatchAnalysis(0, QUICK, 2);
+    levelled.setLevel("casual");
+    await levelled.finish(match, () => {}).full;
+    expect(new Set(FakeWorker.tables)).toEqual(new Set(["casual/0"]));
+    levelled.dispose();
+
+    FakeWorker.tables = [];
+    const given = new MatchAnalysis(0, { ...QUICK, level: "strong" }, 2);
+    await given.finish(match, () => {}).full;
+    expect(new Set(FakeWorker.tables)).toEqual(new Set(["strong/0"]));
+    given.dispose();
+  });
 
   it("hands over the player's review first and the other seats' afterwards", async () => {
     const match = shortMatch(5);

@@ -4,7 +4,7 @@ import { type Seat, applyAction, dealHand } from "../src/engine/hand";
 import { deckFor } from "../src/engine/match";
 import { observe } from "../src/engine/view";
 import { BOT_BIDDING, BOT_BIDDING_BY_SUIT, bidPosition, bidStrength, nextSuit } from "../src/ai/heuristic";
-import { chooseAction } from "../src/ai/search";
+import { BOT_LEVELS, type BotLevel, chooseAction } from "../src/ai/search";
 import { env, selected } from "./lib";
 
 /**
@@ -78,6 +78,8 @@ function fit(rows: readonly { strength: number; yes: boolean }[]): { call: numbe
 it.runIf(selected("bid-model"))("fit the bots' bidding cut-offs", () => {
   const first = Number(env.FIRST_SEED ?? 1);
   const seeds = Number(env.SEEDS ?? 600);
+  // WHO=strong fits the Strong bots' bidding instead (the review reads them with the Expert numbers, softened).
+  const level = (env.WHO ?? "expert") as BotLevel;
   const rows: Row[] = [];
   for (let seed = first; seed < first + seeds; seed++) {
     let s = dealHand(deckFor(seed, 77), (seed % 4) as Seat);
@@ -86,7 +88,7 @@ it.runIf(selected("bid-model"))("fit the bots' bidding cut-offs", () => {
       const round = s.phase === "bid1" ? 1 : 2;
       const suits = round === 1 ? [s.upcard.suit] : SUITS.filter((x) => x !== s.upcard.suit);
       const strength = Math.max(...suits.map((suit) => bidStrength(view.hand, suit, { seat: s.turn, dealer: s.dealer, upcard: s.upcard, round })));
-      const { action } = chooseAction(view, { samples: 96, seed: seed * 31 + k });
+      const { action } = chooseAction(view, { ...BOT_LEVELS[level], seed: seed * 31 + k });
       const stuck = round === 2 && s.turn === s.dealer && s.rules.stickTheDealer;
       const alone = (action.type === "orderUp" || action.type === "callTrump") && action.alone;
       const of = (suit: (typeof SUITS)[number]) => bidStrength(view.hand, suit, { seat: s.turn, dealer: s.dealer, upcard: s.upcard, round });

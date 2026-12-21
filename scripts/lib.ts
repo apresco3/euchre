@@ -1,11 +1,11 @@
-import { type Action, type HandState, type Seat, legalActions, teamOf } from "../src/engine/hand";
+import { type Action, type HandState, type Seat, applyAction, legalActions, teamOf } from "../src/engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../src/engine/match";
 import { createRng, mixSeed } from "../src/engine/rng";
 import { observe } from "../src/engine/view";
 import { heuristicAction } from "../src/ai/heuristic";
 import { REVIEW_SAMPLING } from "../src/ai/rollout";
 import type { SamplingOptions } from "../src/ai/sampler";
-import { type SearchOptions, chooseAction, evaluateActions } from "../src/ai/search";
+import { BOT_LEVELS, type BotLevel, type SearchOptions, chooseAction, evaluateActions } from "../src/ai/search";
 
 /** Shared helpers for the arena scripts: bots to pit against each other and duplicate matches. */
 
@@ -24,9 +24,39 @@ export const randomBot: Bot = {
 
 export const rulesBot: Bot = { name: "rules", act: (hand) => heuristicAction(observe(hand, hand.turn)) };
 
+/** The Expert bot on `samples` deals, with any options changed. */
 export const searchBot = (samples: number, extra: Partial<SearchOptions> = {}, name = `search${samples}`): Bot => ({
   name,
-  act: (hand, salt) => chooseAction(observe(hand, hand.turn), { samples, seed: salt, ...extra }).action,
+  act: (hand, salt) => chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS.expert, samples, seed: salt, ...extra }).action,
+});
+
+/**
+ * The Expert bot as it was before it read round-2 bids by suit and the
+ * cards played: the plain bid model taken at its word, voids only.
+ */
+export const plainBot = (samples = 96): Bot => ({
+  name: `plain${samples}`,
+  act: (hand, salt) => chooseAction(observe(hand, hand.turn), { samples, seed: salt }).action,
+});
+
+/**
+ * A bot from a short description: "random", "rules", "plain", a level name
+ * (casual, strong, expert) or search options as JSON, which are laid over
+ * the expert level: '{"samples":32}', '{"callMargin":0.1}'.
+ */
+export function botFromSpec(spec: string): Bot {
+  if (spec === "random") return randomBot;
+  if (spec === "rules") return rulesBot;
+  if (spec === "plain") return plainBot();
+  if (spec in BOT_LEVELS) return levelBot(spec as BotLevel);
+  const extra = JSON.parse(spec) as Partial<SearchOptions>;
+  return { name: spec, act: (hand, salt) => chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS.expert, ...extra, seed: salt }).action };
+}
+
+/** A table bot of the given level, exactly as the game runs it. */
+export const levelBot = (level: BotLevel): Bot => ({
+  name: level,
+  act: (hand, salt) => chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS[level], seed: salt }).action,
 });
 
 /** The search bot as it was before tie-breaking and the call margin: the first top-valued option. */
@@ -68,6 +98,29 @@ export function playMatch(seed: number, botFor: (seat: Seat) => Bot, saltBase = 
     }
     match = applyMatchAction(match, botFor(match.hand.turn).act(match.hand, mixSeed(saltBase, salt++)));
   }
+}
+
+/** Plays one hand out; returns the hand points for team 0. */
+export function playHand(start: HandState, botFor: (seat: Seat) => Bot, saltBase: number): { points: number; end: HandState; ms: number; moves: number; slowest: number } {
+  let s = start;
+  let salt = 0;
+  let ms = 0;
+  let moves = 0;
+  let slowest = 0;
+  while (s.phase !== "done") {
+    const t = performance.now();
+    const action = botFor(s.turn).act(s, mixSeed(saltBase, salt++));
+    if (s.phase === "play") {
+      const took = performance.now() - t;
+      ms += took;
+      moves++;
+      slowest = Math.max(slowest, took);
+    }
+    s = applyAction(s, action);
+  }
+  const r = s.result!;
+  const points = r.kind === "thrownIn" ? 0 : r.scoringTeam === 0 ? r.points : -r.points;
+  return { points, end: s, ms, moves, slowest };
 }
 
 /**
@@ -126,7 +179,7 @@ export const selected = (name: string, byDefault = false): boolean => (env.RUN ?
 
 /**
  * How the review draws its deals, with any part overridden for an experiment:
- * OVERSAMPLE, SPREAD, MAXOVER, FLOOR, BYSUIT=0|1. OVERSAMPLE=4 SPREAD=0 FLOOR=0 BYSUIT=0
+ * OVERSAMPLE, SPREAD, MAXOVER, FLOOR, BYSUIT=0|1, PLAYS=0 (voids only), PLAY_FLOOR. OVERSAMPLE=4 SPREAD=0 FLOOR=0 BYSUIT=0
  * is the review as it was before deals were spread out and round 2 was read suit by suit.
  */
 export function samplingFromEnv(): SamplingOptions {
@@ -135,6 +188,7 @@ export function samplingFromEnv(): SamplingOptions {
     spread: Number(env.SPREAD ?? REVIEW_SAMPLING.spread),
     maxOversample: Number(env.MAXOVER ?? REVIEW_SAMPLING.maxOversample),
     trust: { floor: Number(env.FLOOR ?? REVIEW_SAMPLING.trust!.floor), bySuit: env.BYSUIT ? env.BYSUIT === "1" : REVIEW_SAMPLING.trust!.bySuit },
+    ...(env.PLAYS === "0" ? {} : { plays: { floor: Number(env.PLAY_FLOOR ?? REVIEW_SAMPLING.plays!.floor) } }),
   };
 }
 
