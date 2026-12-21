@@ -46,7 +46,7 @@ export interface Secret {
 }
 
 /** The bots that fill the empty chairs, by table seat. */
-export const BOT_NAMES = ["Wren (bot)", "Finch (bot)", "Robin (bot)", "Jay (bot)"];
+export const BOT_NAMES = ["Wren (bot)", "Finch (bot)", "Lark (bot)", "Jay (bot)"];
 
 /** The name at each table seat: the player sitting there, or its bot. */
 export function seatNames(seats: readonly SeatRow[]): string[] {
