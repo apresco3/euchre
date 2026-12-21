@@ -278,7 +278,11 @@ function soundOffer(hand: Parameters<typeof handMoment>[0]): HTMLElement | null 
   const dot = document.createElement("span");
   dot.textContent = "·";
   dot.setAttribute("aria-hidden", "true");
-  line.append("Moments like that have a sound. ", on, dot, no);
+  // The two answers keep together: beside the sentence where there is room, under it on a phone.
+  const answers = document.createElement("span");
+  answers.className = "sound-offer-answers";
+  answers.append(on, dot, no);
+  line.append("Moments like that have a sound. ", answers);
   return line;
 }
 
