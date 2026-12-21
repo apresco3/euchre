@@ -453,5 +453,6 @@ export function soundFrame(raw: unknown): raw is Frame {
   // No card twice, and the hand sizes are possible.
   if (new Set(all.map(cardKey)).size !== all.length) return false;
   if (v.handSizes.length !== 4 || !v.handSizes.every((n) => Number.isInteger(n) && n >= 0 && n <= 6) || v.handSizes[0] !== v.hand.length) return false;
-  return f.names.every((n) => typeof n === "string");
+  // A name at a table is 20 characters at most, a bot's a little more; nothing longer is put on the screen.
+  return f.names.every((n) => typeof n === "string" && n.length <= 40);
 }

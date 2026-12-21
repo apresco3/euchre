@@ -138,12 +138,17 @@ export class TableSession {
     }
     this.host?.setSeats(seats);
     this.events.onLobby();
+    this.note();
     this.refresh();
   }
 
   private note(): void {
-    const hostAway = !this.isHost && this.table.status === "playing" && this.present.size > 0 && !this.present.has(this.table.host_id);
-    this.events.onNotice(!this.connected ? "Reconnecting…" : this.trouble ? "Trouble reaching the server; retrying…" : hostAway ? "Waiting for the host to come back…" : null);
+    const playing = this.table.status === "playing" && this.present.size > 0;
+    const hostAway = !this.isHost && playing && !this.present.has(this.table.host_id);
+    // Someone else whose chair a bot is keeping warm.
+    const away = playing ? this.seats.filter((s) => s.user_id !== this.account.id && !this.present.has(s.user_id)).map((s) => s.name) : [];
+    const gone = away.length === 0 ? null : away.length === 1 ? `${away[0]} is away` : `${away.slice(0, -1).join(", ")} and ${away.at(-1)} are away`;
+    this.events.onNotice(!this.connected ? "Reconnecting…" : this.trouble ? "Trouble reaching the server; retrying…" : hostAway ? "Waiting for the host to come back…" : gone);
   }
 
   /** Works out the frame from what has arrived and passes it on if it is new. */

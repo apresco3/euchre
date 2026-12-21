@@ -5,10 +5,48 @@
   gap: 0;
 }
 
-/* These sheets can be taller than a small screen: they scroll inside it. */
+/*
+ * These sheets can be taller than a small screen. The title and the buttons stay put and the part
+ * between them scrolls, so a sheet never opens scrolled past its own title (the Done button takes
+ * the focus) and the way out is always in reach. The height allows for the HUD's zoom and for a
+ * phone's notch or home bar.
+ */
 .online-panel {
-  max-height: calc(100dvh - 20px);
+  display: flex;
+  flex-direction: column;
+  max-height: calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / var(--ui-scale, 1) - 20px);
+  overflow: hidden;
+}
+
+.online-panel > h2,
+.online-panel > .prompt-buttons {
+  flex: none;
+}
+
+/* Never wider than the sheet has room for (the sheet is 90vw at most, less its padding). */
+.online-panel > .settings,
+.online-panel > .prompt-buttons {
+  width: min(440px, calc(90vw - 58px));
+}
+
+/* A line over the buttons, like the ones between the sections: it is where the scrolling part ends. */
+.online-panel > .prompt-buttons {
+  margin-top: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.online-panel > .settings {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the focus rings of what sits at the edges. */
+  margin-left: -4px;
+  margin-right: -4px;
+  padding: 0 4px 3px;
+  box-sizing: content-box;
 }
 
 .online-section {
@@ -29,9 +67,11 @@
   border-top: 0;
 }
 
+/* A field and its button are one height, whatever their fonts make of the same padding. */
 .online-section .share-row {
   margin-top: 0;
   justify-content: stretch;
+  align-items: stretch;
 }
 
 .online-section .share-row > input {
@@ -64,6 +104,11 @@
   display: flex;
   gap: 4px 14px;
   flex-wrap: wrap;
+}
+
+/* Text links start where the text above them does. */
+.online-actions .link-btn:first-child {
+  padding-left: 0;
 }
 
 .online-status:empty {
@@ -136,12 +181,12 @@
   border-color: var(--gold);
 }
 
+/* A friend's name is shown whole: a long one takes a second line rather than losing its end. */
 .online-seat-name {
   font-size: 15px;
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .online-seat:not(.taken) .online-seat-name {
@@ -171,16 +216,57 @@ body.online-live .menu > :not(.online-bar) {
   text-overflow: ellipsis;
 }
 
+/* The same line for a phone, under the score (the bar has room for its buttons only). */
+.online-chip-under {
+  display: none;
+  box-sizing: border-box;
+  /* Narrow enough to stay clear of the name of whoever sits across, and so on two lines if need be. */
+  max-width: 142px;
+  white-space: normal;
+  line-height: 1.25;
+  border-radius: 12px;
+}
+
+/* Sharing live is on: a small red light, as on a camera. */
+.online-live-chip::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5645a;
+}
+
+body.reviewing .online-live-chip,
+body.replaying .online-live-chip {
+  display: none;
+}
+
 @media (max-width: 560px) {
+  /* Kept inside the 150px the score box leaves free, however long the names in it. */
+  .online-bar {
+    gap: 6px;
+  }
+
   .online-bar .btn {
-    padding-left: 10px;
-    padding-right: 10px;
+    padding-left: 8px;
+    padding-right: 8px;
     font-size: 13px;
   }
 
-  .online-chip {
-    max-width: 34vw;
+  .online-bar .online-chip {
+    display: none;
   }
+
+  .online-chip-under:not(.quiet) {
+    display: block;
+    font-size: 12px;
+  }
+}
+
+body.reviewing .online-chip-under,
+body.replaying .online-chip-under {
+  display: none;
 }
 
 /* The daily puzzle's leaderboard. */
@@ -193,8 +279,27 @@ body.online-live .menu > :not(.online-bar) {
   list-style: none;
   margin: 6px 0 0;
   padding: 0;
-  max-height: 240px;
-  overflow-y: auto;
+}
+
+.daily-gap {
+  padding: 0 2px 2px 38px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+.daily-gap + .daily-row {
+  border-top: 0;
+}
+
+.daily-more {
+  margin-top: 4px;
+  padding-left: 2px;
+}
+
+.daily-more[hidden] {
+  display: none;
 }
 
 .daily-row {
@@ -235,4 +340,79 @@ body.online-live .menu > :not(.online-bar) {
 
 .daily-mark.solved {
   color: #7fcf9a;
+}
+
+/* A phone held sideways: the account beside the friends' table, and whatever follows across both. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .online-panel > .settings,
+  .online-panel > .prompt-buttons {
+    width: min(620px, calc(90vw - 58px));
+  }
+
+  .online-sheet,
+  .online-lobby {
+    gap: 0 22px;
+    align-items: start;
+  }
+
+  .online-sheet > .online-section:nth-child(2):not(:last-child),
+  .online-sheet > .online-section:first-child:not(:last-child) ~ .online-section:nth-child(2) {
+    border-top: 0;
+    padding-top: 2px;
+  }
+
+  .online-sheet > .online-section:nth-child(n + 3),
+  .online-sheet > .online-section:only-child,
+  .online-lobby > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+
+  .online-lobby > .online-seats {
+    border-top: 0;
+    padding-top: 2px;
+  }
+
+  .online-result.result {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+}
+
+/* Where Practice shows the board: it is short now and opens in place, so its frame needn't scroll. */
+.practice-board:has(.daily-board) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* One option and the next: further apart than an option's name is from its own buttons. */
+.online-section > .setting.stacked + .setting.stacked {
+  margin-top: 6px;
+}
+
+/* Short messages and hints break into even lines, never leaving a word or two alone on the last. */
+.online-note p {
+  text-wrap: balance;
+}
+
+.online-panel .setting-hint,
+.online-chip-under {
+  text-wrap: pretty;
+}
+
+/* A section's heading sits as close to its own line of explanation as "Share live" does to its. */
+.online-section > .setting-name + .setting-hint {
+  margin-top: -5px;
+}
+
+/* A field with a long button beside it (the emailed link): on a narrow phone the button goes under it. */
+.online-section .online-email {
+  flex-wrap: wrap;
+}
+
+.online-section .online-email > input {
+  flex: 1 1 160px;
+}
+
+.online-section .online-email > .btn {
+  flex: 1 0 auto;
 }
