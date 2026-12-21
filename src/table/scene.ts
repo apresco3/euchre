@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type Card, cardKey, createDeck } from "../engine/cards";
 import type { Seat } from "../engine/hand";
 import { drawCardBack, drawCardFace } from "./cardArt";
+import { type FxCard, TableFx } from "./effects";
 import { CARD_H, CARD_W, type HandFrame, type Placement, revealedHands, seatDir } from "./layout";
 
 /** The 3D table: renders the felt and cards, animates moves, and reports card clicks. */
@@ -33,6 +34,14 @@ class CardObject {
   popTarget = 0;
   /** A refused click shakes the card until this time. */
   shakeUntil = 0;
+  /** Whether the card lies in the trick in the middle (see Placement.inTrick): its lift is then toward the viewer. */
+  inTrick = false;
+  /** How much of the lift is toward the viewer, 0 to 1: it turns over the card's move into the trick, so nothing jumps. */
+  eye = 0;
+  eyeFrom = 0;
+  /** Where a celebration has moved the card from its place, and how much it has swelled (see effects.ts). */
+  readonly fxOffset = new THREE.Vector3();
+  fxScale = 0;
   readonly card: Card;
 
   constructor(card: Card, geometry: THREE.PlaneGeometry, backMat: THREE.Material, anisotropy: number) {
@@ -106,6 +115,16 @@ export class Table3D {
   private revealed = false;
   /** Whether a frame is already on its way (see invalidate). */
   private frameQueued = false;
+  /** How many frames have been drawn: a table at rest stops counting (a check for anything that should not keep it awake). */
+  draws = 0;
+  /** The short effects of the game's big moments (see moments.ts); `playFx` starts the frames they need. */
+  readonly fx: TableFx;
+  /** Where the camera stands when no effect is moving it. */
+  private readonly cameraHome = new THREE.Vector3();
+  /** The card a hidden hand button has the keyboard's focus on (see ui/tableText.ts): lifted like one under the pointer. */
+  private focused: string | null = null;
+  /** Called when the playable cards change, so the hand's text can follow. */
+  onInteractive: (() => void) | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -114,7 +133,7 @@ export class Table3D {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
-    this.buildRoom();
+    this.fx = this.buildRoom();
     const anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const geometry = new THREE.PlaneGeometry(CARD_W, CARD_H);
     const backTexture = new THREE.CanvasTexture(drawCardBack());
@@ -153,7 +172,7 @@ export class Table3D {
     requestAnimationFrame((t) => this.frame(t));
   }
 
-  private buildRoom(): void {
+  private buildRoom(): TableFx {
     const felt = new THREE.CanvasTexture(feltCanvas());
     felt.colorSpace = THREE.SRGBColorSpace;
     felt.wrapS = felt.wrapT = THREE.RepeatWrapping;
@@ -178,7 +197,8 @@ export class Table3D {
     base.position.y = -0.65;
     this.scene.add(top, rim, base);
 
-    this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x101010, 0.9));
+    const sky = new THREE.HemisphereLight(0xfff1dc, 0x101010, 0.9);
+    this.scene.add(sky);
     // Soft fill from the player's side so your own cards aren't in shadow.
     const fill = new THREE.DirectionalLight(0xfff6ea, 0.8);
     fill.position.set(0, 6, 12);
@@ -191,6 +211,7 @@ export class Table3D {
     lamp.shadow.bias = -0.0004;
     lamp.shadow.radius = 4;
     this.scene.add(lamp, lamp.target);
+    return new TableFx(this.scene, lamp, fill, sky);
   }
 
   resize(): void {
@@ -212,7 +233,8 @@ export class Table3D {
     // Aiming nearer than the center lifts the table toward the top of the screen, clear of your hand.
     const aim = 0.75 + TALL_LIFT * tall;
     this.pixelsPerUnit = h / (2 * dist * tan);
-    this.camera.position.set(0, dist * Math.sin(elevation), dist * Math.cos(elevation) + aim);
+    this.cameraHome.set(0, dist * Math.sin(elevation), dist * Math.cos(elevation) + aim);
+    this.camera.position.copy(this.cameraHome);
     this.camera.lookAt(0, 0, aim);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
@@ -240,11 +262,13 @@ export class Table3D {
     let dist = Math.max(8.8 - 2.4 * this.short, 3.8 / (2 * tan * cam.aspect));
     // ...but never so far that the hand sinks into the table (wide, short screens).
     // The frame's height falls linearly with distance: y(d) = base + d * slope.
-    const base = cam.position.y + 0.62 * up.y;
+    // (From where the camera stands at rest: an effect may have it leaning in a little just now.)
+    const home = this.cameraHome;
+    const base = home.y + 0.62 * up.y;
     const slope = forward.y - tan * up.y;
     if (slope < 0) dist = Math.min(dist, (0.85 - base) / slope);
     const halfHeight = dist * tan;
-    const center = cam.position.clone().add(forward.clone().multiplyScalar(dist)).add(up.clone().multiplyScalar(-(halfHeight - 0.62)));
+    const center = home.clone().add(forward.clone().multiplyScalar(dist)).add(up.clone().multiplyScalar(-(halfHeight - 0.62)));
     const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.22);
     // Small screens get bigger cards in the middle of the table.
     const tableScale = 1.3 + 0.4 * Math.max(this.tall, this.short);
@@ -380,6 +404,8 @@ export class Table3D {
       const obj = this.cards.get(key)!;
       const delay = (options.delays?.get(key) ?? 0) * this.speed;
       const scale = target.scale ?? 1;
+      obj.inTrick = target.inTrick === true;
+      obj.eyeFrom = obj.eye;
       if (options.instant || duration === 0 || !obj.group.visible) {
         obj.group.visible = true;
         obj.tween = null;
@@ -427,6 +453,59 @@ export class Table3D {
     }
     if (this.hovered && !keys.has(this.hovered)) this.setHover(null);
     this.invalidate();
+    this.onInteractive?.();
+  }
+
+  /** Whether a card is being chosen just now, and whether this one may be. */
+  get choosing(): boolean {
+    return this.interactive.size > 0;
+  }
+
+  playable(key: string): boolean {
+    return this.interactive.has(key);
+  }
+
+  /** Does what a click on that card would: plays it if it may be played, else tells whoever listens for other clicks. */
+  activate(key: string): void {
+    if (this.interactive.has(key) && this.onPick) this.onPick(key);
+    else this.onCardClick?.(key);
+  }
+
+  /** Lifts the card that has the keyboard's focus, as the pointer would; null puts it back. */
+  setFocused(key: string | null): void {
+    if (this.focused === key) return;
+    const old = this.focused ? this.cards.get(this.focused) : null;
+    if (old && this.hovered !== this.focused) old.liftTarget = this.focused === this.queued ? QUEUED_LIFT : 0;
+    this.focused = key;
+    const now = key ? this.cards.get(key) : null;
+    if (now) now.liftTarget = 0.22;
+    this.invalidate();
+  }
+
+  /** The cards an effect may move, for those of the keys that are on the table. */
+  fxCards(keys: readonly string[]): FxCard[] {
+    return keys.flatMap((key) => this.cards.get(key) ?? []);
+  }
+
+  /** Starts effects (see effects.ts): `build` is given the clock they run on, and the frames they need follow. */
+  playFx(build: (fx: TableFx, now: number) => void): void {
+    build(this.fx, performance.now());
+    this.invalidate();
+  }
+
+  /** Ends any effects under way, faded out over `fade` milliseconds. */
+  stopFx(fade = 0): void {
+    this.fx.stop(performance.now(), fade);
+    this.invalidate();
+  }
+
+  /** The middle of where some cards lie (a pile of won tricks), or null for none. */
+  middleOf(keys: readonly string[]): THREE.Vector3 | null {
+    const cards = keys.flatMap((key) => this.cards.get(key) ?? []);
+    if (cards.length === 0) return null;
+    const at = new THREE.Vector3();
+    for (const card of cards) at.add(card.tween ? card.tween.toP : card.basePos);
+    return at.multiplyScalar(1 / cards.length);
   }
 
   /**
@@ -469,7 +548,7 @@ export class Table3D {
   setQueued(key: string | null): void {
     if (this.queued === key) return;
     const old = this.queued ? this.cards.get(this.queued) : null;
-    if (old && this.hovered !== this.queued) old.liftTarget = 0;
+    if (old && this.hovered !== this.queued) old.liftTarget = this.queued === this.focused ? 0.22 : 0;
     this.queued = key;
     const now = key ? this.cards.get(key) : null;
     if (now) now.liftTarget = QUEUED_LIFT;
@@ -549,7 +628,7 @@ export class Table3D {
       if (!key) this.canvas.style.cursor = "default";
       return;
     }
-    if (this.hovered) this.cards.get(this.hovered)!.liftTarget = this.hovered === this.queued ? QUEUED_LIFT : 0;
+    if (this.hovered) this.cards.get(this.hovered)!.liftTarget = this.hovered === this.queued ? QUEUED_LIFT : this.hovered === this.focused ? 0.22 : 0;
     this.hovered = key;
     if (key) this.cards.get(key)!.liftTarget = 0.22;
     this.canvas.style.cursor = key ? "pointer" : "default";
@@ -557,11 +636,15 @@ export class Table3D {
   }
 
   private readonly up = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3();
 
   private frame(now: number): void {
     this.frameQueued = false;
     /** Whether anything is still on its way somewhere, so another frame has to follow this one. */
-    let moving = false;
+    let moving = this.fx.update(now);
+    // An effect may lean the camera in along its line of sight; at rest it stands at home.
+    if (this.fx.dolly !== 0) this.camera.position.copy(this.cameraHome).addScaledVector(this.camera.getWorldDirection(this.forward), this.fx.dolly);
+    else this.camera.position.copy(this.cameraHome);
     for (const obj of this.cards.values()) {
       const tw = obj.tween;
       if (tw && now >= tw.start) {
@@ -571,6 +654,7 @@ export class Table3D {
         obj.basePos.y += Math.sin(Math.PI * t) * tw.arc;
         obj.baseQuat.slerpQuaternions(tw.fromQ, tw.toQ, e);
         obj.baseScale = tw.fromS + (tw.toS - tw.fromS) * e;
+        obj.eye = obj.eyeFrom + ((obj.inTrick ? 1 : 0) - obj.eyeFrom) * e;
         if (t >= 1) {
           obj.basePos.copy(tw.toP);
           obj.baseQuat.copy(tw.toQ);
@@ -584,14 +668,18 @@ export class Table3D {
       // A tween that has not started yet (a card later in the deal) still needs the frames up to its start.
       if (obj.tween || obj.lift !== obj.liftTarget || obj.pop !== obj.popTarget || now < obj.shakeUntil) moving = true;
       const shake = now < obj.shakeUntil ? Math.sin((obj.shakeUntil - now) / 22) * 0.05 * ((obj.shakeUntil - now) / 380) : 0;
-      this.up.set(shake, obj.lift, 0).applyQuaternion(obj.baseQuat);
-      obj.group.scale.setScalar(obj.baseScale * (1 + obj.pop));
-      obj.group.position.copy(obj.basePos).add(this.up);
+      if (!obj.tween) obj.eye = obj.inTrick ? 1 : 0;
+      this.up.set(shake, obj.lift * (1 - obj.eye), 0).applyQuaternion(obj.baseQuat);
+      // In the trick a lift is off the felt, straight toward the eye: the card stays where it is on the screen, clear of its neighbours.
+      if (obj.eye > 0) this.up.addScaledVector(this.forward.copy(this.cameraHome).sub(obj.basePos).normalize(), obj.lift * obj.eye);
+      obj.group.scale.setScalar(obj.baseScale * (1 + obj.pop + obj.fxScale));
+      obj.group.position.copy(obj.basePos).add(this.up).add(obj.fxOffset);
       const onTable = obj.basePos.y < 0.6;
       if (obj.front.castShadow !== onTable) obj.group.traverse((m) => (m.castShadow = onTable));
       obj.group.quaternion.copy(obj.baseQuat);
     }
     this.renderer.render(this.scene, this.camera);
+    this.draws++;
     if (moving) this.invalidate();
   }
 }

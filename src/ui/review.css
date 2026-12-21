@@ -978,11 +978,19 @@ button.handrow:hover {
   .review-panel .short {
     display: inline;
   }
+  /* One row: the steps, the tools, and the gold way forward at the right end, as on every sheet. */
+  .review-nav {
+    justify-content: flex-start;
+  }
   .review-steps {
+    display: contents;
+  }
+  .review-steps > .btn {
     order: -1;
   }
-  .review-next-mistake {
-    margin-left: 0;
+  .review-steps > .review-next-mistake {
+    order: 1;
+    margin-left: auto;
   }
 }
 
@@ -1107,11 +1115,19 @@ button.handrow:hover {
   .review-panel .short {
     display: inline;
   }
+  /* One row: the steps, the tools, and the gold way forward at the right end, as on every sheet. */
+  .review-nav {
+    justify-content: flex-start;
+  }
   .review-steps {
+    display: contents;
+  }
+  .review-steps > .btn {
     order: -1;
   }
-  .review-next-mistake {
-    margin-left: 0;
+  .review-steps > .review-next-mistake {
+    order: 1;
+    margin-left: auto;
   }
 }
 
@@ -1995,4 +2011,249 @@ body.replaying .note {
 .options-note,
 .detail-reasons li {
   text-wrap: pretty;
+}
+
+/* "Cards or play?" on the summary (reviewLuck.ts) */
+
+.luck-line {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.luck-chart {
+  display: grid;
+  gap: 9px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .luck-chart:hover,
+  .luck-hand-rows.linked:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.luck-bar-box {
+  display: grid;
+  gap: 5px;
+}
+
+.luck-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 14px;
+}
+
+.luck-seg {
+  flex: 0 0 0;
+  min-width: 3px;
+  border-radius: 3px;
+}
+
+/* The zero line stands a little proud of the bar. */
+.luck-zero {
+  flex: none;
+  width: 2px;
+  margin: -3px 1px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+.luck-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+/* Each part has a pattern of its own as well as a colour. */
+.luck-cards {
+  background: #d9bd7a;
+}
+
+.luck-you {
+  background: repeating-linear-gradient(135deg, #5db0ea 0 3px, #2c6f9f 3px 6px);
+}
+
+.luck-partner {
+  background:
+    radial-gradient(circle, #f1fbf8 1.1px, transparent 1.5px) 0 0 / 5px 5px,
+    #2f9480;
+}
+
+.luck-opponents {
+  background: repeating-linear-gradient(0deg, #f4ab96 0 2px, #b3583f 2px 4px);
+}
+
+.luck-key {
+  display: grid;
+  gap: 4px;
+}
+
+.luck-key-row {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.luck-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.luck-key-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.luck-key-total {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.luck-key-total .luck-key-name {
+  font-weight: 700;
+}
+
+.luck-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.luck-chevron {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.luck-chart.open .luck-chevron {
+  margin-top: 3px;
+  transform: rotate(-135deg);
+}
+
+.luck-hands {
+  margin-top: 8px;
+}
+
+.luck-table {
+  width: 100%;
+  /* The five figures share the width evenly, whatever their headings. */
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.luck-table th,
+.luck-table td {
+  padding: 0;
+  text-align: right;
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+.luck-table thead th {
+  padding-bottom: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.luck-table .luck-hand {
+  width: 34px;
+  text-align: left;
+}
+
+.luck-hand-rows,
+.luck-table tfoot {
+  border-top: 1px solid var(--line);
+}
+
+.luck-hand-rows.linked {
+  cursor: pointer;
+}
+
+.luck-row > * {
+  padding-top: 6px;
+}
+
+.luck-row:last-child > * {
+  padding-bottom: 6px;
+}
+
+.luck-table .luck-sub td {
+  padding-bottom: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.luck-table .luck-result,
+.luck-table tfoot .luck-row > * {
+  font-weight: 700;
+}
+
+.luck-table .luck-nil {
+  color: var(--muted);
+}
+
+.luck-link {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.luck-legend {
+  margin: 8px 0 0;
+}
+
+.luck-note {
+  margin: 8px 0 0;
+}
+
+.luck-bar-waiting {
+  margin: 2px 0 8px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 25%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.06) 75%);
+  background-size: 200% 100%;
+  animation: other-waiting 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .luck-bar-waiting {
+    animation: none;
+  }
 }

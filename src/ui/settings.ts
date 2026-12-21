@@ -12,6 +12,8 @@ export interface Settings {
   pauseAfterTrick: boolean;
   /** Play your last card of a hand for you. */
   autoPlayLast: boolean;
+  /** A card you just played can be taken back for about a second (solo games only). On unless it says false. */
+  takeBack?: boolean;
   sound: boolean;
   /** Clubs green, diamonds blue. */
   fourColor: boolean;
@@ -34,7 +36,7 @@ const KEY = "euchre.settings";
 
 export function defaultSettings(): Settings {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, sound: false, fourColor: false, botLevel: DEFAULT_LEVEL };
+  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, takeBack: true, sound: false, fourColor: false, botLevel: DEFAULT_LEVEL };
 }
 
 export function loadSettings(): Settings {
@@ -43,7 +45,7 @@ export function loadSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<keyof Settings, unknown>>;
     if (isBotLevel(saved.botLevel)) settings.botLevel = saved.botLevel;
     if (typeof saved.speed === "string" && saved.speed in SPEED_FACTORS) settings.speed = saved.speed as AnimationSpeed;
-    for (const key of ["pauseAfterTrick", "autoPlayLast", "sound", "fourColor"] as const) {
+    for (const key of ["pauseAfterTrick", "autoPlayLast", "takeBack", "sound", "fourColor"] as const) {
       if (typeof saved[key] === "boolean") settings[key] = saved[key];
     }
   } catch {
@@ -64,16 +66,16 @@ export function saveSettings(settings: Settings): void {
 export interface SettingsContext {
   /** The level of the match under way, if there is one: it keeps that level whatever is picked here. */
   readonly matchLevel: BotLevel | null;
-  /** Whether the site has its online features (accounts, friend tables): the sheet then offers them too. */
-  readonly online?: boolean;
+  /** Where the sheet was opened from, when that is a place to go back to ("Menu"): it gets a way back there, top left. */
+  readonly backLabel?: string;
 }
 
 /**
  * Opens the settings sheet. Each change is saved and passed to `apply` at once.
- * Resolves when it closes: "help", "stats" or "practice" if one of those was asked for
- * (they are also in the header, except on a phone held upright, where there is no room).
+ * Resolves when it closes: "back" if it was left by its way back to where it was opened from.
+ * It holds settings and nothing else: the other sheets are in the header, or in the Menu on a phone.
  */
-export async function openSettings(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<"done" | "help" | "stats" | "practice" | "online"> {
+export async function openSettings(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<"done" | "back"> {
   const changed = () => {
     saveSettings(settings);
     apply(settings);
@@ -119,13 +121,13 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
 
   choice("Animation speed", Object.keys(SPEED_FACTORS) as AnimationSpeed[], SPEED_LABELS, () => settings.speed, (speed) => (settings.speed = speed));
 
-  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "sound" | "fourColor", name: string, hint: string) => {
+  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor", name: string, hint: string) => {
     const row = el("label", "setting toggle");
     const text = el("span", "setting-text");
     text.append(el("span", "setting-name", name), el("span", "setting-hint", hint));
     const input = el("input");
     input.type = "checkbox";
-    input.checked = settings[key];
+    input.checked = settings[key] ?? true;
     input.addEventListener("change", () => {
       settings[key] = input.checked;
       changed();
@@ -135,18 +137,17 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
   };
   toggle("pauseAfterTrick", "Pause after each trick", "The trick stays on the table until you tap");
   toggle("autoPlayLast", "Auto-play your last card", "When it's the only card you have left");
+  toggle("takeBack", "Take back a card", "For a second after you play it: tap it again, or press Backspace");
   toggle("fourColor", "Four-color deck", "Clubs green, diamonds blue");
-  toggle("sound", "Sounds", "Quiet card sounds");
+  toggle("sound", "Sounds and vibration", "Quiet card sounds; a short buzz with the big moments on a phone");
 
-  const buttons = [
-    { id: "done", label: "Done", primary: true },
-    { id: "practice", label: "Practice" },
-    { id: "stats", label: "Stats" },
-    { id: "help", label: "How to play" },
-    ...(context.online ? [{ id: "online", label: "Online" }] : []),
-  ];
-  const picked = await hud.showPanel("Settings", [body], buttons, { escapeId: "done", className: "settings-panel" });
-  return picked === "help" || picked === "stats" || picked === "practice" || picked === "online" ? picked : "done";
+  const picked = await hud.showPanel("Settings", [body], [{ id: "done", label: "Done", primary: true }], {
+    escapeId: "done",
+    closeId: "done",
+    ...(context.backLabel ? { backId: "back", backLabel: context.backLabel } : {}),
+    className: "settings-panel",
+  });
+  return picked === "back" ? "back" : "done";
 }
 
 /** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */

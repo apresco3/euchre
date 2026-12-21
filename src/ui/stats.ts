@@ -2,15 +2,18 @@ import { type HistoryEntry, type Totals, totals } from "../game/history";
 import { type Hud, choosePanel, el } from "./hud";
 import { LEVEL_LABELS } from "./settings";
 import { type Progress, START_RATING, loadPractice, overall, solvedCount } from "../puzzles/store";
-import { CATEGORIES, CATEGORY_LABELS } from "../puzzles/types";
-import { profile, profileCard } from "../progress/ui";
+import { CATEGORIES, CATEGORY_LABELS, type Category } from "../puzzles/types";
+import { badgesBlock, goalsList, profile, profileHead, ratingTiles } from "../progress/ui";
+import { recapCard, recapHead, skillsBlock, streakCard } from "../progress/habitsUi";
+import "./stats.css";
 
 /** The Stats screen: totals over your finished games, the accuracy trend, and the games themselves. */
 
-export type StatsChoice = { type: "close" } | { type: "clear" } | { type: "practice" } | { type: "replay" | "review"; entry: HistoryEntry };
+export type StatsChoice = { type: "close" } | { type: "clear" } | { type: "practice"; set?: Category } | { type: "replay" | "review"; entry: HistoryEntry };
 
 const percent = (part: number, whole: number) => (whole === 0 ? "–" : `${Math.round((100 * part) / whole)}%`);
-const oneDecimal = (n: number) => n.toFixed(1);
+/** Accuracy as the review writes it: a whole percent. */
+const accuracyText = (n: number) => `${Math.round(n)}%`;
 
 function tile(value: string, name: string, detail = ""): HTMLDivElement {
   const node = el("div", "stat-tile");
@@ -25,7 +28,7 @@ function tiles(sum: Totals): HTMLDivElement {
   grid.append(
     tile(String(sum.games), sum.games === 1 ? "Game" : "Games", `${sum.wins} won · ${sum.games - sum.wins} lost`),
     tile(percent(sum.wins, sum.games), "Win rate"),
-    tile(sum.accuracy === null ? "–" : oneDecimal(sum.accuracy), "Avg accuracy", sum.reviewed ? `${sum.reviewed} reviewed` : "Review a game to see it"),
+    tile(sum.accuracy === null ? "–" : accuracyText(sum.accuracy), "Avg accuracy", sum.reviewed ? `${sum.reviewed} reviewed` : "Review a game to see it"),
     tile(percent(t.yourCallsMade, t.yourCalls), "Your calls made", t.yourCalls ? `${t.yourCallsMade} of ${t.yourCalls}` : "No calls yet"),
     tile(`${t.euchresFor} · ${t.euchresAgainst}`, "Euchres for · against"),
     tile(t.lonersTried ? `${t.lonersMade} of ${t.lonersTried}` : "–", "Loners made", t.lonersTried ? "" : "None tried yet"),
@@ -50,7 +53,7 @@ function trendChart(values: readonly number[]): HTMLDivElement | null {
   // Stretched to the box's width; the line and dots keep their own thickness (non-scaling strokes).
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", `Accuracy over your last ${shown.length} reviewed games, from ${oneDecimal(shown[0]!)} to ${oneDecimal(shown.at(-1)!)}`);
+  svg.setAttribute("aria-label", `Accuracy over your last ${shown.length} reviewed games, from ${accuracyText(shown[0]!)} to ${accuracyText(shown.at(-1)!)}`);
   const line = document.createElementNS(SVG, "polyline");
   line.setAttribute("points", shown.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" "));
   line.setAttribute("class", "trend-line");
@@ -81,7 +84,7 @@ function gameRow(entry: HistoryEntry, index: number): HTMLLIElement {
   result.append(el("span", "game-badge", entry.won ? "W" : "L"), `${entry.scores[0]}–${entry.scores[1]}`);
   result.setAttribute("aria-label", `${entry.won ? "Won" : "Lost"} ${entry.scores[0]} to ${entry.scores[1]}`);
   const level = el("span", "game-level", LEVEL_LABELS[entry.level]);
-  const accuracy = el("span", "game-accuracy", entry.accuracy === undefined ? "" : oneDecimal(entry.accuracy));
+  const accuracy = el("span", "game-accuracy", entry.accuracy === undefined ? "" : accuracyText(entry.accuracy));
   if (entry.accuracy !== undefined) accuracy.title = "Review accuracy";
   const actions = el("span", "game-actions");
   for (const [id, label] of [["replay", "Replay"], ["review", "Review"]] as const) {
@@ -96,7 +99,7 @@ function gameRow(entry: HistoryEntry, index: number): HTMLLIElement {
 }
 
 /**
- * How Practice is going: the rating, puzzles solved, the best streak, and for each kind of decision the
+ * How Practice is going: the puzzle rating, puzzles solved, the most solved in a row, and for each kind of decision the
  * share of puzzles solved at the first move.
  */
 function practiceBlock(progress: Progress): HTMLDivElement {
@@ -108,7 +111,7 @@ function practiceBlock(progress: Progress): HTMLDivElement {
   else {
     const rating = el("strong", "", String(Math.round(progress.rating)));
     rating.title = `Starts at ${START_RATING}; goes up when the first move is the best one, by more on harder puzzles`;
-    figures.append("Rating ", rating, ` · ${solvedCount(progress)} solved · ${percent(sum.solved, sum.tried)} at the first move · best streak ${progress.bestStreak}`);
+    figures.append("Puzzle rating ", rating, ` · ${solvedCount(progress)} solved · ${percent(sum.solved, sum.tried)} at the first move · most in a row ${progress.bestStreak}`);
   }
   const go = el("button", "chip chip-btn", sum.tried === 0 ? "Start practice" : "Practice");
   go.type = "button";
@@ -134,31 +137,75 @@ function practiceBlock(progress: Progress): HTMLDivElement {
   return box;
 }
 
-/** Shows the stats and resolves with what was asked for: close, clear the history, or open one of the games. */
+/** Games shown before "All games" is asked for. */
+const GAMES_SHOWN = 3;
+
+/**
+ * The past games, newest first: the latest few, the rest behind "All games", and at the end of the
+ * list the quiet way to clear the history (which asks before it does anything: see main.ts).
+ */
+function pastGames(entries: readonly HistoryEntry[]): HTMLDivElement {
+  const box = el("div", "past-games");
+  const list = el("ol", "game-list");
+  list.setAttribute("aria-label", "Past games, newest first");
+  entries.forEach((entry, i) => {
+    const row = gameRow(entry, i);
+    if (i >= GAMES_SHOWN) row.hidden = true;
+    list.append(row);
+  });
+  const foot = el("div", "past-games-foot");
+  if (entries.length > GAMES_SHOWN) {
+    const more = el("button", "link-btn", `All ${entries.length} games`);
+    more.type = "button";
+    more.setAttribute("aria-expanded", "false");
+    more.addEventListener("click", () => {
+      const open = more.getAttribute("aria-expanded") !== "true";
+      more.setAttribute("aria-expanded", String(open));
+      more.textContent = open ? "Fewer games" : `All ${entries.length} games`;
+      [...list.children].forEach((row, i) => ((row as HTMLElement).hidden = !open && i >= GAMES_SHOWN));
+    });
+    foot.append(more);
+  }
+  const clear = el("button", "link-btn past-games-clear", "Clear history");
+  clear.type = "button";
+  clear.addEventListener("click", () => choosePanel(clear, "clear"));
+  foot.append(clear);
+  box.append(list, foot);
+  return box;
+}
+
+/**
+ * Shows the stats and resolves with what was asked for: close, clear the history, practise (a kind of
+ * puzzle, when asked from the skill profile), or open one of the games.
+ *
+ * In order: the game rating and the day streak with the week's goals; the past games; the totals and
+ * how your play goes by kind of decision; last week; the badges; Practice.
+ */
 export async function openStats(hud: Hud, entries: readonly HistoryEntry[]): Promise<StatsChoice> {
   const body = el("div", "sheet stats-sheet");
   const scroll = el("div", "sheet-scroll");
-  // Your profile first: the game rating, the week's goals and the badges.
-  scroll.append(profileCard(profile()));
+  const p = profile();
+  const head = profileHead(p);
+  if (head) scroll.append(head);
+  scroll.append(ratingTiles(p), el("div", "sheet-heading", "This week"), streakCard(p.streak), goalsList(p));
   if (entries.length === 0) {
-    scroll.append(el("p", "sheet-empty", "No finished games yet. Play one to the end and it is kept here, with its replay and review."));
-    scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
+    scroll.append(el("div", "sheet-heading", "Past games"), el("p", "sheet-empty", "Finish a game and it shows up here, with its replay and its review."));
   } else {
     const sum = totals(entries);
+    scroll.append(el("div", "sheet-heading", "Past games"), pastGames(entries));
     scroll.append(el("div", "sheet-heading", "Your games"), tiles(sum));
     const chart = trendChart(sum.trend);
     if (chart) scroll.append(chart);
-    scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
-    const list = el("ol", "game-list");
-    list.setAttribute("aria-label", "Past games, newest first");
-    entries.forEach((entry, i) => list.append(gameRow(entry, i)));
-    scroll.append(el("div", "sheet-heading", "Past games"), list);
+    scroll.append(el("div", "sheet-heading", "Your play, by kind of decision"), skillsBlock(p.skills));
+    if (p.recap) scroll.append(recapHead(p.recap), recapCard(p.recap));
   }
+  scroll.append(badgesBlock(p));
+  scroll.append(el("div", "sheet-heading", "Practice"), practiceBlock(loadPractice().progress));
   body.append(scroll);
-  const buttons = [{ id: "close", label: "Done", primary: true }, ...(entries.length ? [{ id: "clear", label: "Clear history" }] : [])];
-  const choice = await hud.showPanel("Stats", [body], buttons, { escapeId: "close", className: "sheet-panel" });
+  const choice = await hud.showPanel("Stats", [body], [{ id: "close", label: "Done", primary: true }], { escapeId: "close", closeId: "close", className: "sheet-panel" });
   const [kind, index] = choice.split(":");
   const entry = entries[Number(index)];
   if ((kind === "replay" || kind === "review") && entry) return { type: kind, entry };
-  return { type: choice === "clear" ? "clear" : choice === "practice" ? "practice" : "close" };
+  if (kind === "practice") return (CATEGORIES as readonly string[]).includes(index ?? "") ? { type: "practice", set: index as Category } : { type: "practice" };
+  return { type: choice === "clear" ? "clear" : "close" };
 }

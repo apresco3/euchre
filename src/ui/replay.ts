@@ -7,6 +7,7 @@ import { CARD_H, type Placement, dealOrder, deckPlacement, layoutTable } from ".
 import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, getUiScale, playerIsYou, playerPossessive, verb } from "./hud";
+import { describeTable } from "./tableText";
 import { type DecisionReview, GRADE_LABELS, type GameReview, latestReview, nextReview } from "../analysis/analyze";
 import { GRADE_COLORS, type ReviewSpot, actionLabel, cardLabel, clearKitty, gradeBadge } from "./review";
 
@@ -238,7 +239,11 @@ export class ReplayView {
       this.speedButton,
       this.revealButton,
     );
-    const close = el("button", "btn secondary replay-close", "Done");
+    // Close, as on every screen: at the far end of the bar, apart from the transport.
+    const close = el("button", "btn secondary replay-close");
+    close.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    close.append("Close");
+    close.title = "Close the replay (Esc)";
     close.addEventListener("click", () => this.close());
     controls.append(close);
 
@@ -372,6 +377,7 @@ export class ReplayView {
   private renderHud(f: ReplayFrame): void {
     const state = f.state;
     const hand = this.timeline.hands[f.hand]!;
+    describeTable(state, this.human, { scores: f.scores, readOnly: true });
     this.hud.setScores(f.scores);
     this.hud.setDealer(state.dealer);
     this.hud.setTurn(state.phase === "done" ? null : state.turn);

@@ -1,18 +1,22 @@
 import "./practice.css";
+import "../today/card.css";
 import type { DecisionReview } from "../analysis/analyze";
 import type { Action, Seat } from "../engine/hand";
 import type { HistoryEntry } from "../game/history";
-import { type Day, dailyPuzzle, dailyShareText, dailyStreak, dayKey, dayLabel, dayOf, loadDaily, recordDaily } from "../puzzles/daily";
+import { type Day, dailyPuzzle, dailyShareText, dayKey, dayLabel, dayOf, loadDaily, recordDaily } from "../puzzles/daily";
 import { type MineScan, harvest, scanHistory } from "../puzzles/mine";
 import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
 import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
 import packText from "../puzzles/pack.json?raw";
-import { recordEvent } from "../progress";
+import { recordEvent, streak as dayStreak, streakName } from "../progress";
 import type { Table3D } from "../table/scene";
 import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles/rush";
 import { loadBests } from "../puzzles/rushStore";
+import { type Exits, exitHeader } from "./exits";
 import { type Hud, choosePanel, el } from "./hud";
 import { RushView, shareText } from "./rush";
+import { signed as points, verdict, versus } from "../today/deal";
+import { todayStatus } from "../today/index";
 import { GRADE_COLORS, actionLabel, againIcon, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
 import { SpotTable, missOf, verdictOf } from "./spot";
 
@@ -66,7 +70,7 @@ function shareButton(className: string, day: Day, label = "Share result"): HTMLB
     const result = log[dayKey(day)];
     if (!result) return;
     const link = `${location.origin}${location.pathname}`;
-    void shareText(`${dailyShareText(day, result, dailyStreak(log, day))}\n${link}`).then((said) => {
+    void shareText(`${dailyShareText(day, result, dayStreak().current)}\n${link}`).then((said) => {
       b.textContent = said;
       setTimeout(() => (b.textContent = label), 2200);
     });
@@ -179,17 +183,15 @@ export class PracticeView {
     private readonly onClose: () => void,
     /** A puzzle missed in a Rush, looked at again: nothing is counted, and there is only the way back. */
     private readonly review = false,
+    /** The level above this screen, if it was opened from one (the Practice sheet, a Rush's results). */
+    private readonly exits: Exits = {},
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
     this.progress = loadPractice().progress;
     this.panel.setAttribute("aria-label", "Practice");
     this.panel.dataset.mode = "retry";
     this.live.setAttribute("aria-live", "polite");
-    const header = el("header", "review-header");
-    const done = button("btn secondary review-close", "Done", () => this.close());
-    done.setAttribute("aria-label", "Leave practice");
-    done.title = "Leave practice (Esc)";
-    header.append(el("h2", "", "Practice"), this.meta, done);
+    const header = exitHeader(review ? "Missed puzzle" : set === "daily" ? "Daily puzzle" : exits.up === "Practice" ? "Puzzle" : "Practice", this.meta, exits, () => this.close());
     this.view.setAttribute("aria-label", "Puzzle");
     this.view.tabIndex = -1;
     this.panel.append(header, this.view, this.live);
@@ -334,9 +336,9 @@ export class PracticeView {
       return;
     }
     const streak = this.progress.streak;
-    const rating = el("span", "practice-rating", `Rating ${Math.round(this.progress.rating)}`);
+    const rating = el("span", "practice-rating", `Puzzle rating ${Math.round(this.progress.rating)}`);
     rating.title = "Goes up when the first move is the best one, by more on harder puzzles";
-    this.meta.replaceChildren(rating, el("span", "practice-streak", streak > 0 ? `Streak ${streak}` : ""));
+    this.meta.replaceChildren(rating, el("span", "practice-streak", streak > 0 ? `${streak} in a row` : ""));
   }
 
   private render(): void {
@@ -419,17 +421,18 @@ export class PracticeView {
       if (c.result !== null && c.counted) {
         const change = Math.round(this.progress.rating) - Math.round(c.ratingBefore);
         const counted = el("p", `practice-counted ${c.result ? "up" : "down"}`);
-        counted.append(c.result ? "Solved at the first move" : "Not solved at the first move", ` · rating ${change >= 0 ? "+" : "−"}${Math.abs(change)}`);
+        counted.append(c.result ? "Solved at the first move" : "Not solved at the first move", ` · puzzle rating ${change >= 0 ? "+" : "−"}${Math.abs(change)}`);
         box.append(counted);
       }
       if (daily) {
         // The day's result is the first answer of the day, whatever is tried afterwards.
         const log = loadDaily();
         const today = log[dayKey(this.day)];
-        const streak = dailyStreak(log, this.day);
         if (today) {
+          // The one streak there is: days on which anything was played (progress/habits.ts).
+          const run = streakName(dayStreak());
           const line = el("p", `practice-counted ${today.solved ? "up" : "down"}`);
-          line.append(`Daily puzzle, ${dayLabel(this.day)}: ${today.solved ? "solved first try" : "missed"}`, streak > 0 ? ` · ${streak} ${streak === 1 ? "day" : "days"} in a row` : "", ". A new one tomorrow.");
+          line.append(`Daily puzzle, ${dayLabel(this.day)}: ${today.solved ? "solved first try" : "missed"}`, run ? ` · ${run}` : "", ". A new one tomorrow.");
           box.append(line);
         }
       }
@@ -449,11 +452,12 @@ export class PracticeView {
     }
     body.append(contextBox(d));
 
-    const again = button(`btn ${c.state === "answered" && !solved ? "primary" : "secondary"}`, [againIcon(), "Try again"], () => this.again());
+    // The way forward is the one gold button, at the right; what looks back at this puzzle is beside it, plain.
+    const again = button("btn secondary", [againIcon(), "Try again"], () => this.again());
     again.title = "The same puzzle again (R)";
     const answer = button("btn secondary", "Show answer", () => this.showAnswer());
     answer.title = "Show the best move (B)";
-    const next = button(`btn ${solved ? "primary" : "secondary"} retry-next`, [c.state === "asking" ? "Skip " : "Next puzzle ", el("span", "", "▶")], () => this.next());
+    const next = button(`btn ${c.state !== "asking" ? "primary" : "secondary"} retry-next forward`, [c.state === "asking" ? "Skip " : "Next puzzle ", el("span", "", "▶")], () => this.next());
     next.title = c.state === "asking" ? "Another puzzle; this one isn't counted (N or →)" : "The next puzzle (N or →)";
     if (c.state !== "asking") actions.append(again);
     if (!solved) actions.append(answer);
@@ -462,12 +466,12 @@ export class PracticeView {
       if (c.result !== null) {
         // Short names: up to four buttons share this row, on a phone too.
         actions.append(shareButton("btn secondary", this.day, "Share"));
-        const back = button(`btn ${solved ? "primary" : "secondary"} retry-next`, "Back", () => this.close());
-        back.title = "Back to the Practice sheet (Esc)";
+        const back = button("btn primary retry-next forward", this.exits.up ? "Back" : "Done", () => this.close());
+        back.title = this.exits.up ? `Back to ${this.exits.up} (Esc)` : "Back to the table (Esc)";
         actions.append(back);
       }
     } else if (this.review) {
-      if (c.state !== "asking") actions.append(button(`btn ${solved ? "primary" : "secondary"} retry-next`, "Back to results", () => this.close()));
+      if (c.state !== "asking") actions.append(button("btn primary retry-next forward", "Back to results", () => this.close()));
     } else if (this.puzzles().length > 1 || c.state !== "asking") actions.append(next);
 
     view.replaceChildren(body, actions);
@@ -512,12 +516,13 @@ function puzzlesOf(set: PuzzleSet, mine: readonly PuzzleData[]): readonly Puzzle
   return set === "mine" ? mine : set === "all" ? PACK : PACK.filter((p) => p.cat === set);
 }
 
-/** The day's puzzle at the top of the sheet: how today went, the days solved in a row, and the result to share. */
+/** The day's puzzle at the top of the sheet: how today went, the day streak, and the result to share. */
 function dailyRow(): HTMLElement {
   const day = dayOf(new Date());
   const log = loadDaily();
   const today = log[dayKey(day)];
-  const streak = dailyStreak(log, day);
+  // The day streak (any play counts a day: progress/habits.ts), not a run of dailies solved.
+  const streak = dayStreak().current;
   const wrap = el("div", "practice-daily");
   const b = el("button", `practice-set practice-daily-go${today ? (today.solved ? " solved" : " missed") : ""}`);
   b.type = "button";
@@ -525,12 +530,47 @@ function dailyRow(): HTMLElement {
   const note = today ? (today.solved ? "Solved first try. A new one tomorrow" : "Missed today. A new one tomorrow") : "One puzzle a day, the same for everyone. Not played yet";
   text.append(el("span", "practice-set-name", `Daily puzzle · ${dayLabel(day)}`), el("span", "practice-set-note", note));
   const count = el("span", "practice-set-count", streak > 0 ? `🔥 ${streak}` : today ? (today.solved ? "✓" : "✗") : "Play");
-  count.title = streak > 0 ? `${streak} ${streak === 1 ? "day" : "days"} solved in a row` : "";
+  count.title = streak > 0 ? `${streak}-day streak: days in a row you played something` : "";
   b.append(text, count);
-  b.setAttribute("aria-label", `Daily puzzle, ${dayLabel(day)}: ${note}${streak > 0 ? `. ${streak} ${streak === 1 ? "day" : "days"} solved in a row` : ""}`);
+  b.setAttribute("aria-label", `Daily puzzle, ${dayLabel(day)}: ${note}${streak > 0 ? `. ${streak}-day streak` : ""}`);
   b.addEventListener("click", () => choosePanel(b, "set:daily"));
   wrap.append(b);
   if (today) wrap.append(shareButton("chip chip-btn practice-daily-share", day));
+  return wrap;
+}
+
+/**
+ * Today's deal under the day's puzzle: four hands, the same for everyone, set beside what an Expert bot
+ * made of them (src/today). The row says where the player stands with it and opens it.
+ */
+function todayRow(): HTMLElement {
+  const status = todayStatus();
+  const wrap = el("div", "practice-daily practice-today");
+  const b = el("button", `practice-set practice-today-go ${status.state}`);
+  b.type = "button";
+  const text = el("span", "practice-set-text");
+  const note =
+    status.state === "new"
+      ? "Four hands, the same for everyone, set beside an Expert bot's. Not played yet"
+      : status.state === "playing"
+        ? `Hand ${status.hand} of 4, as you left it`
+        : status.bot === null
+          ? "Played. New hands tomorrow"
+          : `${verdict(status.score, status.bot)}. New hands tomorrow`;
+  text.append(el("span", "practice-set-name", `Today's deal · ${dayLabel(status.day)}`), el("span", "practice-set-note", note));
+  const count = el("span", "practice-set-count", status.state === "new" ? "Play" : status.state === "playing" ? "Resume" : "");
+  if (status.state === "done") {
+    // The four hands as the squares the shared result has; the score alone until the bot's is known.
+    const botHands = status.botHands;
+    if (botHands) count.append(...status.hands.map((mine, i) => el("span", `today-square ${versus(mine, botHands[i] ?? 0)}`)));
+    else count.textContent = points(status.score);
+    count.classList.add("today-squares");
+    count.title = `Your points less the other side's over the four hands: ${points(status.score)}`;
+  }
+  b.append(text, count);
+  b.setAttribute("aria-label", `Today's deal, ${dayLabel(status.day)}: ${note}${status.state === "done" ? `. Your score ${points(status.score)}` : ""}`);
+  b.addEventListener("click", () => choosePanel(b, "today"));
+  wrap.append(b);
   return wrap;
 }
 
@@ -562,18 +602,19 @@ interface Home {
   update(scan: MineScan): void;
 }
 
-function homeSheet(progress: Progress, scan: MineScan): Home {
+function homeSheet(progress: Progress, scan: MineScan, today: boolean): Home {
   const body = el("div", "sheet practice-sheet");
   const scroll = el("div", "sheet-scroll");
   const tiles = el("div", "stat-tiles practice-tiles");
   const solvedInPack = PACK.filter((p) => progress.done[p.id]?.solved).length;
   tiles.append(
-    tile(String(Math.round(progress.rating)), "Rating", "Up for a first-move solve"),
+    tile(String(Math.round(progress.rating)), "Puzzle rating", "Up for a first-move solve"),
     tile(`${solvedInPack} of ${PACK.length}`, "Pack solved", solvedCount(progress) > solvedInPack ? `${solvedCount(progress) - solvedInPack} more of your own` : "At the first move"),
-    tile(String(progress.streak), "Streak", `Best ${progress.bestStreak}`),
+    tile(String(progress.streak), "In a row", `Best ${progress.bestStreak}`),
   );
   if (PACK.length > 0) {
     scroll.append(el("div", "sheet-heading", "Today"), dailyRow());
+    if (today) scroll.append(todayRow());
     // Once today's puzzle is answered, and with a signed-in player, the day's board sits under it.
     if (__ONLINE__ && loadDaily()[dayKey(dayOf(new Date()))]) {
       const box = el("div", "practice-board");
@@ -643,6 +684,13 @@ export interface PracticeHost {
   readonly open: (make: (done: () => void) => { relayout(): void; cardClicked?(key: string): void }) => Promise<void>;
   /** Called before the first puzzle goes on the table, which the game had until then. */
   readonly takeTable: () => void;
+  /**
+   * Today's deal was picked: the sheet closes and the loop ends at once, and the page opens it.
+   * Left out, the sheet has no row for it.
+   */
+  readonly today?: () => void;
+  /** A kind of puzzle to go straight to (from the skill profile in Stats); the sheet is there on the way back. */
+  readonly start?: Category;
 }
 
 /**
@@ -651,8 +699,12 @@ export interface PracticeHost {
  */
 export async function practiceLoop(host: PracticeHost): Promise<boolean> {
   let borrowed = false;
+  /** Close was pressed on a puzzle or a Rush: all the way back to the table, not to the sheet. */
+  let left = false;
+  const exits: Exits = { up: "Practice", leave: () => (left = true) };
   let scan: MineScan = { left: 0, total: 0, mine: loadPractice().mine };
   let home: Home | null = null;
+  let first = true;
   // Finished games not yet looked through are reviewed in the background while Practice is open.
   const stop = scanHistory(host.history(), (now) => {
     scan = now;
@@ -663,23 +715,30 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
   try {
     for (;;) {
       const progress = loadPractice().progress;
-      home = homeSheet(progress, scan);
+      home = homeSheet(progress, scan, host.today !== undefined);
       const started = overall(progress).tried > 0;
-      const choice = await host.hud.showPanel(
+      const straight = first && host.start && puzzlesOf(host.start, scan.mine).length > 0 ? `set:${host.start}` : null;
+      first = false;
+      const choice = straight ?? await host.hud.showPanel(
         "Practice",
         [home.body],
         [
-          { id: "set:all", label: started ? "Continue" : "Start", primary: true },
+          // Done at the left, the way forward at the right in gold; Close is in the corner, as on every sheet.
           { id: "close", label: "Done" },
+          { id: "set:all", label: started ? "Continue the pack" : "Start the pack", primary: true },
           ...(started ? [{ id: "reset", label: "Reset practice progress", minor: true }] : []),
         ],
-        { escapeId: "close", className: "sheet-panel" },
+        { escapeId: "close", closeId: "close", className: "sheet-panel" },
       );
       home = null;
+      if (choice === "today") {
+        host.today?.();
+        break;
+      }
       if (choice === "reset") {
         const sure = await host.hud.showPanel(
           "Reset practice progress?",
-          ["Your rating goes back to 1200 and your streak and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
+          ["Your puzzle rating goes back to 1200 and your run of solves and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
           [
             { id: "keep", label: "Keep it", primary: true },
             { id: "reset", label: "Reset progress", danger: true },
@@ -695,14 +754,25 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
         borrowed = true;
         await host.open((done) => {
           let inner: { relayout(): void; cardClicked?(key: string): void } | null = null;
-          const view = new RushView(mode, PACK, host.table, host.hud, done, (puzzle, back) => {
-            inner = new PracticeView("all", () => [puzzle], host.table, host.hud, () => {
-              inner = null;
-              back();
-            }, true);
-          });
+          const view: RushView = new RushView(
+            mode,
+            PACK,
+            host.table,
+            host.hud,
+            done,
+            (puzzle, back) => {
+              const out = () => {
+                inner = null;
+                back();
+              };
+              // Close on the missed puzzle leaves the Rush under it too.
+              inner = new PracticeView("all", () => [puzzle], host.table, host.hud, out, true, { up: "Results", leave: () => (view.close(), exits.leave?.()) });
+            },
+            { exits },
+          );
           return { relayout: () => (inner ?? view).relayout(), cardClicked: (key) => (inner ?? view).cardClicked?.(key) };
         });
+        if (left) break;
         continue;
       }
       if (!choice.startsWith("set:")) break;
@@ -710,7 +780,8 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
       if (puzzlesOf(set, scan.mine).length === 0) continue;
       if (!borrowed) host.takeTable();
       borrowed = true;
-      await host.open((done) => new PracticeView(set, () => puzzlesOf(set, scan.mine), host.table, host.hud, done));
+      await host.open((done) => new PracticeView(set, () => puzzlesOf(set, scan.mine), host.table, host.hud, done, false, exits));
+      if (left) break;
     }
   } finally {
     stop();
