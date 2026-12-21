@@ -1,7 +1,7 @@
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+node_modules/
+dist/
+coverage/
 .vercel/
 .env
 .env.*
+.DS_Store

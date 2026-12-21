@@ -1,0 +1,197 @@
+import { type Card, type Suit, cardEquals, createDeck, effectiveSuit } from "../engine/cards";
+import { type HandState, type Seat, SEATS } from "../engine/hand";
+import { type PlayerView, bidRounds } from "../engine/view";
+import { bidLikelihood } from "./heuristic";
+
+/**
+ * Deals the cards a player can't see in a way that fits everything they know:
+ * their own hand, cards already played, the upcard, hand sizes, and suits
+ * other players have shown they are out of. Deals are then weighted by how
+ * well each player's hidden hand fits the bids they made.
+ */
+
+interface Slot {
+  /** Seat whose hand this fills, or "kitty" / "discard". */
+  readonly owner: Seat | "kitty" | "discard";
+  capacity: number;
+  readonly voids: ReadonlySet<Suit>;
+  readonly cards: Card[];
+}
+
+/** Suits each seat has failed to follow, so can't hold. */
+export function knownVoids(view: PlayerView): Set<Suit>[] {
+  const voids = SEATS.map(() => new Set<Suit>());
+  const trump = view.trump;
+  if (trump === null) return voids;
+  const tricks = view.trick ? [...view.tricks, view.trick] : view.tricks;
+  for (const trick of tricks) {
+    const lead = trick.plays[0];
+    if (!lead) continue;
+    const led = effectiveSuit(lead.card, trump);
+    for (const play of trick.plays.slice(1)) {
+      if (effectiveSuit(play.card, trump) !== led) voids[play.seat]!.add(led);
+    }
+  }
+  return voids;
+}
+
+function playedCards(view: PlayerView): Card[] {
+  const tricks = view.trick ? [...view.tricks, view.trick] : view.tricks;
+  return tricks.flatMap((t) => t.plays.map((p) => p.card));
+}
+
+const has = (cards: readonly Card[], card: Card) => cards.some((c) => cardEquals(c, card));
+
+/** One random deal of the hidden cards consistent with the view's hard facts. */
+export function sampleDeal(view: PlayerView, rng: () => number): HandState {
+  const trump = view.trump;
+  const played = playedCards(view);
+  const voids = knownVoids(view);
+  const me = view.seat;
+  const known = [...view.hand, ...played, view.upcard, ...(view.discarded ? [view.discarded] : [])];
+  const pool = createDeck().filter((c) => !has(known, c));
+
+  const slots: Slot[] = [];
+  for (const seat of SEATS) {
+    if (seat === me) continue;
+    slots.push({ owner: seat, capacity: view.handSizes[seat]!, voids: voids[seat]!, cards: [] });
+  }
+  slots.push({ owner: "kitty", capacity: 3, voids: new Set(), cards: [] });
+
+  // After the dealer picks up and discards, someone else can't see the discard.
+  const discardDone = view.pickedUp && view.phase !== "discard";
+  const discardHidden = discardDone && view.dealer !== me;
+  const discardSlot: Slot | null = discardHidden ? { owner: "discard", capacity: 1, voids: new Set(), cards: [] } : null;
+  if (discardSlot) slots.push(discardSlot);
+
+  // A picked-up upcard that hasn't been played is in the dealer's hand (or was discarded).
+  if (view.pickedUp && view.dealer !== me && !has(played, view.upcard)) {
+    const dealerSlot = slots.find((s) => s.owner === view.dealer)!;
+    const dealerVoid = trump !== null && dealerSlot.voids.has(effectiveSuit(view.upcard, trump));
+    // It went to the discard only if the dealer has shown they can't be holding it.
+    const target = discardSlot && (dealerVoid || dealerSlot.capacity === 0) ? discardSlot : dealerSlot;
+    target.cards.push(view.upcard);
+    target.capacity--;
+  }
+
+  const needed = slots.reduce((n, s) => n + s.capacity, 0);
+  if (needed !== pool.length) throw new Error(`Sampler mismatch: ${pool.length} cards for ${needed} places`);
+
+  assign(pool, slots, trump, rng);
+
+  const hands: Card[][] = [[], [], [], []];
+  hands[me] = [...view.hand];
+  let kitty: Card[] = [];
+  let discarded: Card | null = view.discarded;
+  for (const slot of slots) {
+    if (slot.owner === "kitty") kitty = slot.cards;
+    else if (slot.owner === "discard") discarded = slot.cards[0]!;
+    else hands[slot.owner] = slot.cards;
+  }
+
+  return {
+    rules: view.rules,
+    dealer: view.dealer,
+    hands,
+    upcard: view.upcard,
+    kitty,
+    phase: view.phase,
+    turn: view.turn,
+    trump: view.trump,
+    maker: view.maker,
+    alone: view.alone,
+    sittingOut: view.sittingOut,
+    discarded,
+    tricks: view.tricks,
+    trick: view.trick,
+    log: view.bids,
+    result: null,
+  };
+}
+
+/** Randomized backtracking: most-constrained cards first. */
+function assign(pool: Card[], slots: Slot[], trump: Suit | null, rng: () => number): void {
+  const fits = (card: Card, slot: Slot) =>
+    slot.voids.size === 0 || !slot.voids.has(trump === null ? card.suit : effectiveSuit(card, trump));
+  const order = pool
+    .map((card) => ({ card, key: slots.filter((s) => fits(card, s)).length + rng() }))
+    .sort((a, b) => a.key - b.key)
+    .map((x) => x.card);
+
+  const step = (i: number): boolean => {
+    if (i === order.length) return true;
+    const card = order[i]!;
+    const open = slots.filter((s) => s.capacity > 0 && fits(card, s));
+    // Pick slots in random order, weighted by how much room each has left.
+    while (open.length > 0) {
+      const total = open.reduce((n, s) => n + s.capacity, 0);
+      let r = rng() * total;
+      let k = 0;
+      while (r >= open[k]!.capacity) r -= open[k++]!.capacity;
+      const slot = open.splice(k, 1)[0]!;
+      slot.cards.push(card);
+      slot.capacity--;
+      if (step(i + 1)) return true;
+      slot.cards.pop();
+      slot.capacity++;
+    }
+    return false;
+  };
+  if (!step(0)) throw new Error("No deal fits what this player knows");
+}
+
+/** The five cards a seat held when the bidding happened. */
+function biddingHand(deal: HandState, seat: Seat, pickedUp: boolean): Card[] {
+  const played = [...deal.tricks, ...(deal.trick ? [deal.trick] : [])]
+    .flatMap((t) => t.plays)
+    .filter((p) => p.seat === seat)
+    .map((p) => p.card);
+  const cards = [...deal.hands[seat]!, ...played];
+  if (seat !== deal.dealer || !pickedUp) return cards;
+  // The dealer picked up: put the discard back and take the upcard out.
+  if (deal.discarded) cards.push(deal.discarded);
+  return cards.filter((c) => !cardEquals(c, deal.upcard));
+}
+
+/** How well a deal fits the bids other players made, by the rule-based bidder. */
+export function bidWeight(view: PlayerView, deal: HandState): number {
+  const rounds = bidRounds(view.bids, view.dealer);
+  let weight = 1;
+  view.bids.forEach((entry, i) => {
+    if (entry.seat === view.seat) return;
+    const hand = biddingHand(deal, entry.seat, view.pickedUp);
+    const round = rounds[i]!;
+    const stuck = round === 2 && view.rules.stickTheDealer && entry.seat === view.dealer;
+    weight *= bidLikelihood(hand, entry, { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck });
+  });
+  return weight;
+}
+
+/**
+ * Draws `count` deals, favoring those that fit the bidding. Several candidates
+ * are drawn per returned deal and resampled by weight.
+ */
+export function sampleDeals(view: PlayerView, count: number, rng: () => number, oversample = 4): HandState[] {
+  const candidates: HandState[] = [];
+  const weights: number[] = [];
+  for (let i = 0; i < count * oversample; i++) {
+    const deal = sampleDeal(view, rng);
+    candidates.push(deal);
+    weights.push(bidWeight(view, deal));
+  }
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return candidates.slice(0, count);
+
+  // Systematic resampling.
+  const out: HandState[] = [];
+  const stepSize = total / count;
+  let target = rng() * stepSize;
+  let acc = 0;
+  let i = 0;
+  for (let k = 0; k < count; k++) {
+    while (acc + weights[i]! < target && i < candidates.length - 1) acc += weights[i++]!;
+    out.push(candidates[i]!);
+    target += stepSize;
+  }
+  return out;
+}
