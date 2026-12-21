@@ -35,7 +35,7 @@ suite("lab evaluation", () => {
   it("reports points, the chance of winning, how hands end and the method", () => {
     const r = evaluatePosition(weak, { ...fast, deals: 48, only: [pass, order] });
     expect(r.engine).toMatch(/^lab-/);
-    expect(r).toMatchObject({ seed: 5, deals: 48, strength: "fast", scoreAware: false, equity: "blind", score: [0, 0], weDealNext: true });
+    expect(r).toMatchObject({ seed: 5, deals: 48, strength: "fast", scoreAware: false, equity: "blind", equityProvisional: false, score: [0, 0], weDealNext: true });
     expect(r.effectiveDeals).toBe(48);
     expect(r.candidates).toBeGreaterThanOrEqual(48 * 32);
     const [passed, ordered, alone] = [r.options[0]!, r.options[1]!, r.options[2]!];

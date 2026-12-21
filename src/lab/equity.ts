@@ -33,7 +33,18 @@ export interface EquityTable {
   readonly dealing: readonly number[];
   /** One standard error of each of those, from the number of hands behind the table. */
   readonly error: readonly number[];
+  /** Hands of bot play behind the table. */
+  readonly hands: number;
+  /**
+   * True for a table made from too few hands to rely on (under
+   * FEW_HANDS): a stand-in until the real run is in. Anything that shows a
+   * chance of winning from it has to say so.
+   */
+  readonly provisional: boolean;
 }
+
+/** A table from fewer hands than this is marked provisional: its 9–9 cell alone would be uncertain by more than half a point. */
+export const FEW_HANDS = 8000;
 
 const POINTS = [1, 2, 4] as const;
 
@@ -84,7 +95,7 @@ export function equityTable(name: EquityName = "blind"): EquityTable {
   let table = cache.get(name);
   if (!table) {
     const data = EQUITY_DATA.tables[name];
-    table = { name, target: EQUITY_DATA.target, dealing: data.dealing.map((n) => n / EQUITY_SCALE), error: data.error.map((n) => n / EQUITY_SCALE) };
+    table = { name, target: EQUITY_DATA.target, dealing: data.dealing.map((n) => n / EQUITY_SCALE), error: data.error.map((n) => n / EQUITY_SCALE), hands: data.hands, provisional: data.hands < FEW_HANDS };
     cache.set(name, table);
   }
   return table;
