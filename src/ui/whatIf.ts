@@ -668,13 +668,15 @@ export class WhatIfView {
       if (this.failed) ask.append(el("strong", "", "The bots' move couldn't be worked out. "), "Step back or start over to try again.");
       else if (this.branch.over) ask.append("The hand is played out.");
       else if (this.branch.yours) {
+        // (In a game someone shared the seat goes by their name: the hand and the bid are theirs.)
+        const own = playerIsYou() ? "your" : `${this.who(this.seat)}'s`;
         const how = lastCard(hand, this.seat)
-          ? "Your last card is played for you."
+          ? `${own[0]!.toUpperCase()}${own.slice(1)} last card is played for you.`
           : hand.phase === "play"
-            ? "Play a card from your hand."
+            ? `Play a card from ${own} hand.`
             : hand.phase === "discard"
               ? "Choose the card to discard."
-              : "Make your bid on the table.";
+              : `Make ${own} bid on the table.`;
         ask.append(el("strong", "", playerIsYou() ? "Your move. " : `${this.who(this.seat)}'s move, made by you. `), how);
       } else {
         const benched = hand.sittingOut === this.seat && hand.trump !== null;
