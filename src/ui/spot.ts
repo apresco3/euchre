@@ -6,6 +6,7 @@ import { bidLabel, followNote } from "../game/controller";
 import { type Placement, deckPlacement, layoutTable, seatDir, sortHand, turnedState } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Hud, getUiScale } from "./hud";
+import { describeTable } from "./tableText";
 
 /**
  * A decision put back on the table to be made again: the position as the player saw it, the move
@@ -95,6 +96,8 @@ export function seenLayout(table: Table3D, real: HandState, _human: Seat, bottom
 
 /** The scores, dealer, trump, tricks and bids as they stood at a position. */
 export function showSpotHud(hud: Hud, s: HandState, scores: readonly number[]): void {
+  // In words too, from the chair of whoever's move it is (see tableText.ts).
+  describeTable(s, s.turn);
   hud.setScores(scores);
   hud.setDealer(s.dealer);
   hud.setTurn(s.turn);
@@ -280,6 +283,7 @@ export class SpotTable {
     const highlights = new Map<string, number>();
     if ((action.type === "play" || action.type === "discard") && tint !== null) highlights.set(cardKey(action.card), tint);
     this.table.setHighlights(highlights);
+    describeTable(after, d.seat, { counted: center ? after.tricks.length - 1 : undefined });
     void this.table.sync(this.layout(after, center), { duration: 320 });
   }
 
@@ -327,6 +331,7 @@ export class SpotTable {
    */
   clear(): void {
     this.disarm();
+    describeTable(null);
     this.decision = null;
     this.shown = null;
     this.center = null;

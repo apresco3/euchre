@@ -16,7 +16,8 @@ import {
   withTable,
 } from "./analyze";
 import type { BotLevel } from "../ai/search";
-import type { AnalysisMessage, AnalysisRequest } from "./analysis.worker";
+import type { AnalysisMessage, AnalysisRequest, DealRequest, WorkerRequest } from "./analysis.worker";
+import { type DealValue, dealSeed } from "./luck";
 
 export interface AnalysisJob {
   /**
@@ -25,7 +26,8 @@ export interface AnalysisJob {
    * `pending`: close decisions are `provisional` until they have had their
    * full share of deals, and the other seats come in hand by hand (a hand's
    * `others` once each of their decisions in it has had a first look, the
-   * seats' summaries once every hand has). `nextReview(review)` brings each
+   * seats' summaries once every hand has; then each hand's `deal`, what it
+   * was worth as dealt, all in one version). `nextReview(review)` brings each
    * fuller version.
    */
   readonly promise: Promise<GameReview>;
@@ -54,33 +56,38 @@ interface HandJob {
   settled: number;
   /** The whole hand, once every decision in it is settled. */
   review: HandReview | null;
+  /** Whether the deal is to be valued (see AnalysisOptions.dealPlayouts), and its value once it has been. */
+  readonly wantsDeal: boolean;
+  deal: DealValue | null;
 }
 
 /**
  * What a worker does next: the first look at the player's own decisions,
  * then the rest of the deals for their close ones (bids, which take longest,
  * before plays), then a first look at the other seats' decisions, hand by
- * hand, and last the rest of the deals for their close ones.
+ * hand, then what each deal was worth as dealt (quick, and "cards or play?"
+ * on the summary waits for it), and last the rest of the deals for the other
+ * seats' close decisions.
  */
-const Priority = { OwnFirstLook: 0, OwnBid: 1, OwnPlay: 2, OthersFirstLook: 3, Others: 4 } as const;
+const Priority = { OwnFirstLook: 0, OwnBid: 1, OwnPlay: 2, OthersFirstLook: 3, Deal: 4, Others: 5 } as const;
 type Priority = (typeof Priority)[keyof typeof Priority];
 
 /**
  * Settling the player's own close decisions (lane 1) and going through the
- * other seats (lane 2) go on side by side, each with half of the workers
+ * other seats and the deals (lane 2) go on side by side, each with half of the workers
  * while both have work waiting (with one worker, the player's own come
  * first). The settling takes long, and someone who has opened the review
  * and clicks on another seat should not have to wait it out.
  */
 const lane = (priority: Priority): 0 | 1 | 2 => (priority === Priority.OwnFirstLook ? 0 : priority >= Priority.OthersFirstLook ? 2 : 1);
 
-/** One decision waiting for a worker. */
+/** One decision (or one deal to value) waiting for a worker. */
 interface Task {
   readonly id: number;
   readonly handNumber: number;
   readonly job: HandJob;
   readonly priority: Priority;
-  readonly request: AnalysisRequest;
+  readonly request: WorkerRequest;
 }
 
 interface PoolWorker {
@@ -167,8 +174,10 @@ export class MatchAnalysis {
     const states = replayHand(match, handNumber, finished);
     const steps = finished.log.map((entry, step) => ({ ...entry, step })).filter((e) => this.options.allSeats || e.seat === this.seat);
     const ownTotal = steps.filter((e) => e.seat === this.seat).length;
-    const job: HandJob = { handNumber, states, total: steps.length, reviews: new Map(), ownTotal, ownSeen: 0, ownSettled: 0, seen: 0, settled: 0, review: null };
+    const playouts = this.options.allSeats ? (this.options.dealPlayouts ?? 0) : 0;
+    const job: HandJob = { handNumber, states, total: steps.length, reviews: new Map(), ownTotal, ownSeen: 0, ownSettled: 0, seen: 0, settled: 0, review: null, wantsDeal: playouts > 0, deal: null };
     this.hands.set(handNumber, job);
+    if (job.wantsDeal) this.enqueue(job, Priority.Deal, { type: "deal", start: states[0]!, seed: dealSeed(match.seed, handNumber), playouts });
 
     for (const { seat, action, step } of steps) {
       const before = states[step]!;
@@ -186,7 +195,7 @@ export class MatchAnalysis {
     this.settle(job);
   }
 
-  private enqueue(job: HandJob, priority: Priority, request: Omit<AnalysisRequest, "id">): void {
+  private enqueue(job: HandJob, priority: Priority, request: Omit<AnalysisRequest, "id"> | Omit<DealRequest, "id">): void {
     const id = this.nextId++;
     this.queue.push({ id, handNumber: job.handNumber, job, priority, request: { ...request, id } });
   }
@@ -218,6 +227,8 @@ export class MatchAnalysis {
       let handed = 0;
       /** Hands whose other seats had all been looked at in the last version handed over. */
       let handsShown = 0;
+      /** Whether the last version handed over had every deal's value. */
+      let dealsShown = false;
       const fail = (error: Error) => {
         drop(error);
         rejectFull(error);
@@ -249,12 +260,13 @@ export class MatchAnalysis {
               jobs.reduce((n, j) => n + j.ownTotal, 0),
             );
           }
-          if (queued && jobs.every((j) => j.review)) {
+          const valued = queued && jobs.every((j) => !j.wantsDeal || j.deal);
+          if (queued && valued && jobs.every((j) => j.review)) {
             this.waiters.delete(waiter);
             this.workers = this.workersIdle;
             const review = summarize(
               this.seat,
-              jobs.map((j) => j.review!),
+              jobs.map((j) => this.withDeal(j, j.review!)),
             );
             emit(review);
             resolveFull(review);
@@ -263,12 +275,15 @@ export class MatchAnalysis {
           const seen = queued && jobs.every((j) => j.ownSeen >= j.ownTotal);
           const settled = queued && jobs.every((j) => j.ownSettled >= j.ownTotal);
           const shown = jobs.filter((j) => this.looked(j)).length;
+          // The deals' values go out together, once every hand has been looked at all round: nothing reads them before.
+          const deals = valued && shown === count && jobs.some((j) => j.deal);
           // First when every own decision has been looked at; then again when the close ones are settled,
-          // and each time another hand has had its first look at the other seats.
-          if (seen && (handed === 0 || (provisional && settled) || shown > handsShown)) {
+          // each time another hand has had its first look at the other seats, and when the deals are valued.
+          if (seen && (handed === 0 || (provisional && settled) || shown > handsShown || (deals && !dealsShown))) {
             provisional = !settled;
             handsShown = shown;
-            emit({ ...summarize(this.seat, jobs.map((j) => j.review ?? this.handSoFar(j))), pending: true });
+            dealsShown = deals;
+            emit({ ...summarize(this.seat, jobs.map((j) => this.withDeal(j, j.review ?? this.handSoFar(j)))), pending: true });
           }
         },
         fail: (error) => {
@@ -349,7 +364,10 @@ export class MatchAnalysis {
           // Forget the hand, so that asking again retries it.
           this.dropHand(task.handNumber);
           this.failWaiters(new Error(data.error));
-        } else {
+        } else if (data.type === "deal") {
+          job.deal = data.deal;
+          for (const waiter of [...this.waiters]) waiter.update();
+        } else if (task.request.type === "decision") {
           this.record(job, data.review);
           if (data.review.provisional) {
             // A close one: back in the queue for its full share of deals, on top of the ones it has had.
@@ -369,7 +387,7 @@ export class MatchAnalysis {
       worker.terminate();
       const at = this.pool.indexOf(slot);
       if (at >= 0) this.pool.splice(at, 1);
-      for (const [n, job] of this.hands) if (!job.review) this.dropHand(n);
+      for (const [n, job] of this.hands) if (!job.review || (job.wantsDeal && !job.deal)) this.dropHand(n);
       this.failWaiters(new Error(e.message || "The analysis stopped unexpectedly"));
     };
     this.pool.push(slot);
@@ -393,6 +411,11 @@ export class MatchAnalysis {
   private settle(job: HandJob): void {
     if (job.review || job.settled < job.total) return;
     job.review = buildHandReview(job.handNumber, job.states, this.seat, [...job.reviews.values()], this.options.allSeats ?? false);
+  }
+
+  /** The hand with what its deal was worth, where that has been worked out. */
+  private withDeal(job: HandJob, review: HandReview): HandReview {
+    return job.deal ? { ...review, deal: job.deal } : review;
   }
 
   /** Whether every decision in the hand, the other seats' included, has had at least a first look. */

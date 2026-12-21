@@ -343,11 +343,16 @@
   font-weight: 700;
 }
 
-.profile-badges-head {
+/* A heading with its own actions at the far end (Share, Picture): they sit on the heading's line, clear of what is above. */
+.profile-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
+}
+
+.profile-head:first-child .sheet-heading {
+  margin-top: 6px;
 }
 
 .profile-share {
@@ -491,4 +496,58 @@
 /* "Settling · best 1070" breaks at the dot, never inside either half. */
 .stat-detail .keep {
   white-space: nowrap;
+}
+
+/* The badges to go for next: a chip, what earns it, and how far along it is. */
+.badge-next {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.badge-next-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge-next-item .badge-chip {
+  width: 32px;
+  height: 32px;
+}
+
+.badge-next-count {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.badge-held {
+  grid-template-columns: repeat(auto-fill, 46px);
+  justify-content: space-between;
+}
+
+.badge-all-toggle {
+  margin: 8px 0 0 -6px;
+  font-size: 12.5px;
+}
+
+.badge-all[hidden],
+.badge-detail[hidden] {
+  display: none;
+}
+
+/* In Stats the line saying what earns a badge stays, also on a phone held sideways. */
+.badge-next .badge-new-how {
+  display: block;
+}
+
+/* Under the badges held: one line until a badge is tapped. */
+.result .profile-badges p.badge-detail {
+  min-height: 0;
+  margin: 4px 0 0;
 }

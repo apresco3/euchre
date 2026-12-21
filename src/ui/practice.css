@@ -430,3 +430,60 @@
     font-size: 40px;
   }
 }
+
+/* The way out, the same on a puzzle, a Rush and a missed puzzle looked at again: one level up at the
+   left of the header, Close at the right; the way forward is the gold button at the right of the footer. */
+.exit-header .review-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exit-header .practice-meta {
+  margin-left: auto;
+}
+
+.exit-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin-left: -8px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.exit-up:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.exit-up:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .exit-up {
+    min-height: 40px;
+  }
+}
+
+/* With the way up beside it the title is said twice on a narrow panel: the way up is enough there. */
+@media (max-width: 520px) {
+  .exit-header.has-up h2 {
+    display: none;
+  }
+}
+
+.practice-panel .retry-actions .btn.forward {
+  margin-left: auto;
+}

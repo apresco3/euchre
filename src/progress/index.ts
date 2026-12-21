@@ -1,13 +1,15 @@
 import type { BotLevel } from "../ai/search";
-import type { Grade } from "../analysis/analyze";
+import type { GameReview, Grade } from "../analysis/analyze";
 import type { MatchState } from "../engine/match";
 import { encodeMatch } from "../engine/record";
-import { type HistoryEntry, loadHistory } from "../game/history";
+import { CLEARED_KEY, type HistoryEntry, loadHistory } from "../game/history";
 import { type Day, dailyStreak, dayKey, dayOf, loadDaily } from "../puzzles/daily";
 import { type Progress, gameKey, loadPractice, overall } from "../puzzles/store";
-import { BADGES, type Badge, type BadgeContext, type ReviewFacts, badgeOf, earned, matchFacts } from "./badges";
+import { BADGES, type Badge, type BadgeContext, type BadgeProgress, type ReviewFacts, badgeOf, earned, matchFacts, nextBadges } from "./badges";
 import { matchHeadline } from "./coach";
 import { type Goal, goalsMet, weekGoals } from "./goals";
+import { type ActivityKind, type HabitsState, PUZZLES_A_DAY, type Streak, absorbed, loadHabits, saveHabits, streakOf, withActivity, withBest } from "./habits";
+import { type SkillProfile, type WeekRecap, pruneSkillGames, skillProfile, skillTally, weekRecap, withSkillGame } from "./skills";
 import { PROVISIONAL_GAMES } from "./rating";
 import { type ProgressState, type RushMode, loadProgressState, saveProgressState, unratedReason, withBadges, withGame, withPuzzleDay, withRush, withUnrated } from "./store";
 
@@ -20,17 +22,24 @@ import { type ProgressState, type RushMode, loadProgressState, saveProgressState
  *   recordEvent(event)               something else worth a look happened (a review finished, a puzzle
  *                                    was answered, a Puzzle Rush ended); answers with the badges it unlocked;
  *   onUnlock(listener)               told about every badge as it is unlocked (the toast listens here);
- *   profile()                        everything the profile card shows.
+ *   profile()                        everything the profile card shows;
+ *   recordActivity(kind, when?)      something was done that makes a day count for the day streak;
+ *   streak()                         the day streak: the run, the best, and the last seven days;
+ *   skills()                         the skill profile: reviewed games by kind of decision;
+ *   recordReview(match, review, at)  a review of one of your own games has finished: keeps its tally
+ *                                    for the skill profile and reports it as an event.
  *
  * Each has a pure core (finishMatch, applyEvent, …) that takes the state and the world it reads from,
  * which is what the tests drive. Nothing here is called during a hand.
  */
 
-export { BADGES, GROUP_LABELS, badgeOf, matchFacts, type Badge, type BadgeGroup, type MatchFacts } from "./badges";
+export { BADGES, GROUP_LABELS, badgeOf, matchFacts, type Badge, type BadgeGroup, type BadgeProgress, type MatchFacts } from "./badges";
 export { matchHeadline } from "./coach";
 export { type Goal, weekGoals } from "./goals";
 export { BOT_RATINGS, PROVISIONAL_GAMES, START_RATING, expectedWin } from "./rating";
 export { type GameRating, type ProgressState, type RushMode, type RushRecord, loadProgressState } from "./store";
+export { type ActivityKind, type DayStatus, type Streak, type StreakDay, streakLine, streakName } from "./habits";
+export { type SkillKind, type SkillProfile, type SkillRow, type WeekRecap, MIN_DECISIONS, MIN_GAMES } from "./skills";
 
 /** What the badges are judged against besides the progress itself: read from the rest of the game's storage. */
 export interface World {
@@ -230,11 +239,17 @@ export function matchFinished(match: MatchState, level: BotLevel, options: { fri
   return outcome;
 }
 
-/** Notes an event and unlocks what it earned. `quiet` keeps it from the listeners (no toast). */
+/** Notes an event and unlocks what it earned. `quiet` keeps it from the listeners (no toast) and from the day streak. */
 export function recordEvent(event: ProgressEvent, options: { quiet?: boolean } = {}): EventResult {
   const state = loadProgressState();
   const { state: next, result } = applyEvent(state, readWorld(), event, Date.now());
   store(state, next);
+  // What counts a day for the streak (a finished game is read from the history: see `habitsNow`).
+  if (!options.quiet) {
+    if (event.kind === "reviewFinished") noteActivity("review");
+    else if (event.kind === "puzzle") noteActivity(event.daily ? "daily" : "puzzle");
+    else if (event.kind === "puzzleRush") noteActivity("puzzle", new Date(), PUZZLES_A_DAY);
+  }
   if (!options.quiet) announce(result.unlocked);
   return result;
 }
@@ -250,11 +265,121 @@ export interface Profile {
   readonly state: ProgressState;
   readonly world: World;
   readonly goals: readonly Goal[];
+  /** The day streak (habits.ts). */
+  readonly streak: Streak;
+  /** Reviewed games by kind of decision (skills.ts). */
+  readonly skills: SkillProfile;
+  /** The last finished week, when a game was finished in it. */
+  readonly recap: WeekRecap | null;
+  /** The badges to go for next, with how far along each is. */
+  readonly next: readonly BadgeProgress[];
 }
 
 export function profile(): Profile {
   recordEvent({ kind: "check" }, { quiet: true });
   const state = loadProgressState();
   const world = readWorld();
-  return { state, world, goals: weekGoals(world.history, state.days, world.today) };
+  const goals = weekGoals(world.history, state.days, world.today);
+  const next = nextBadges(contextOf(state, world, {}), goals.filter((g) => g.done >= g.target).length);
+  return { state, world, goals, streak: streak(), skills: skills(), recap: lastWeek(), next };
+}
+
+// The day streak and the skill profile (habits.ts, skills.ts)
+
+function clearedAt(): number {
+  try {
+    const at = Number(localStorage.getItem(CLEARED_KEY));
+    return Number.isFinite(at) && at > 0 ? at : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * What is kept for the streak and the skill profile, brought up to date: the days the rest of the
+ * game already knows of are counted in (finished games from the history, the daily puzzle's days,
+ * days with a few puzzles solved), which is also how a long-time player's streak starts from what
+ * they have done rather than from zero.
+ */
+function habitsNow(now: Date): HabitsState {
+  const stored = loadHabits();
+  const sources = { history: loadHistory(), daily: loadDaily(), puzzleDays: loadProgressState().days };
+  const next = withBest(absorbed(stored, sources), dayOf(now));
+  if (next !== stored) saveHabits(next);
+  return next;
+}
+
+function noteActivity(kind: ActivityKind, when: Date = new Date(), times = 1): Streak {
+  const before = habitsNow(when);
+  let next = before;
+  for (let i = 0; i < times; i++) next = withActivity(next, kind, dayOf(when));
+  // The run is counted as of now, which is `when` unless something from another day is being noted.
+  const today = dayOf(new Date());
+  next = withBest(next, today);
+  if (next !== before) saveHabits(next);
+  return streakOf(next, today);
+}
+
+/**
+ * Something was done that makes a day count for the day streak: "game" (a game finished), "review"
+ * (a review finished), "daily" (the daily puzzle answered, solved or not), "puzzle" (one practice
+ * puzzle answered: the day counts at the third) or "today" (Today's deal finished). `when` is the
+ * moment it was done (a Date or milliseconds; now when left out): it counts for the calendar day
+ * this device showed then. Safe to call again for the same thing. Answers with the streak after it.
+ *
+ * Finished games, reviews, the daily puzzle and practice puzzles are noted by this module already
+ * (from the history and from `recordEvent`); call this for anything else that should count.
+ */
+export function recordActivity(kind: ActivityKind, when: Date | number = new Date()): Streak {
+  return noteActivity(kind, typeof when === "number" ? new Date(when) : when);
+}
+
+/**
+ * The day streak as of now: `current` (days played in the run that is going, 0 when none is),
+ * `best` (the longest run there has been), `playedToday`, and `days`, the last seven days oldest
+ * first, each "counted", "forgiven" (a missed day the run went on over), "missed" or "today"
+ * (today, not played yet). `streakName` and `streakLine` put it in words.
+ */
+export function streak(now: Date = new Date()): Streak {
+  return streakOf(habitsNow(now), dayOf(now));
+}
+
+/**
+ * The skill profile: for each kind of decision the decisions made, the points given up per
+ * decision and the accuracy, with the strongest kind and the one to work on once there are
+ * `MIN_GAMES` reviewed games and `MIN_DECISIONS` decisions of a kind. From your own reviewed games only.
+ */
+export function skills(): SkillProfile {
+  return skillProfile(pruneSkillGames(loadHabits().skills, clearedAt()));
+}
+
+/** The last finished week in a few figures; null when no game was finished in it. */
+export function lastWeek(now: Date = new Date()): WeekRecap | null {
+  const habits = habitsNow(now);
+  return weekRecap(loadHistory(), pruneSkillGames(habits.skills, clearedAt()), habits.days, dayOf(now));
+}
+
+/**
+ * A review of one of your own games has finished (never a shared game's, and not one still `pending`).
+ * Its tally by kind of decision is kept for the skill profile, in place of any earlier review of the
+ * same game, and it counts for badges and for today's day. `at` is when the game ended.
+ */
+export function recordReview(match: MatchState, review: GameReview, at: number): EventResult {
+  try {
+    const tally = review.seat === 0 ? skillTally(review) : null;
+    if (tally) {
+      const code = encodeMatch(match);
+      const key = gameKey(code);
+      const ended = loadHistory().find((e) => e.code === code)?.at ?? at;
+      const habits = loadHabits();
+      const had = habits.skills[key];
+      // The same figures as last time: nothing to write (and nothing for a sync to send).
+      if (!had || had.at !== ended || JSON.stringify(had.t) !== JSON.stringify(tally)) {
+        saveHabits({ ...habits, skills: withSkillGame(pruneSkillGames(habits.skills, clearedAt()), key, { at: ended, r: Date.now(), t: tally }) });
+      }
+    }
+  } catch (error) {
+    console.error(error);
+  }
+  return recordEvent({ kind: "reviewFinished", accuracy: review.accuracy, grades: review.counts });
 }

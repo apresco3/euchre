@@ -631,11 +631,11 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   opacity: 0.55;
 }
 
-/* Fingers get bigger targets than a mouse needs. */
+/* Fingers get bigger targets than a mouse needs: 44px in the header, 48px for a bid. */
 @media (pointer: coarse) {
   .menu .btn {
-    min-width: 38px;
-    min-height: 38px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -1143,11 +1143,24 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   }
 }
 
-/* No room beside the score for more than Settings and New game: Stats and How to play are in Settings. */
+/* No room beside the score for a row of buttons: one, Menu, which lists every place (see ui/menu.ts). */
+.hud .menu .btn.narrow-only {
+  display: none;
+}
+
 @media (max-width: 520px) {
-  .menu .wide-only {
+  .hud .menu .btn.wide-only {
     display: none;
   }
+  .hud .menu .btn.narrow-only {
+    display: inline-flex;
+  }
+}
+
+/* At a friends' table (or watching one) the header is that table's own bar and nothing else, as it was
+   (online.css): there is no room beside it on a phone, and New game there means leaving. */
+body.online-live .hud .menu > .btn {
+  display: none;
 }
 
 /* A phone held upright: the bid buttons sit just above your hand, off the middle of the table. */
@@ -2037,5 +2050,742 @@ button.recap-trick.selected {
   }
   .alone-hint {
     display: none;
+  }
+}
+
+/* ---- The header: a name beside Practice and Stats where there is room, a dot while something waits ---- */
+
+.menu .btn {
+  position: relative;
+}
+
+.btn.icon-btn.labelled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.btn-label {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .btn.icon-btn.labelled {
+    padding-left: 12px;
+    padding-right: 14px;
+  }
+  .btn.icon-btn.labelled .btn-label {
+    display: inline;
+  }
+}
+
+/* The one button in the header that throws a game away is the quiet one. */
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.btn.ghost:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.menu-btn {
+  align-items: center;
+  gap: 7px;
+}
+
+.menu .btn.menu-btn {
+  min-height: 44px;
+  padding: 0 14px 0 12px;
+  font-size: 14px;
+}
+
+/* Something is waiting today (the day's puzzle unplayed). */
+.wait-dot {
+  display: none;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.menu .waiting > .wait-dot {
+  display: block;
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  box-shadow: 0 0 0 2px #151916;
+}
+
+/* With 44px buttons the trump box under them moves down by as much. */
+@media (pointer: coarse) and (max-width: 700px) {
+  .trump-box {
+    top: 60px;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .trump-box {
+    top: 56px;
+  }
+}
+
+/* The header stays in use above a match's result (see Hud.showPanel's menuLive). */
+.hud.menu-live .menu {
+  z-index: 3;
+}
+
+/* ---- Every sheet is left the same way: Close top right, one level up top left ---- */
+
+.panel-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: -10px -16px 8px;
+}
+
+.result .panel-head h2 {
+  margin: 0;
+}
+
+.panel-head-side.left {
+  justify-self: start;
+}
+
+.panel-head-side.right {
+  justify-self: end;
+}
+
+.panel-head-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.panel-head-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.panel-head-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.panel-head-x {
+  display: grid;
+}
+
+@media (pointer: coarse) {
+  .panel-head-btn {
+    min-height: 44px;
+  }
+}
+
+.sheet-panel .panel-head {
+  margin-left: -8px;
+  margin-right: -8px;
+}
+
+/* ---- A dialog that comes up from the bottom edge on a phone held upright: its buttons are where the thumb is ---- */
+
+@media (max-width: 520px) and (min-aspect-ratio: 1/3) and (max-aspect-ratio: 4/5) {
+  .overlay:has(> .bottom-sheet) {
+    place-items: end stretch;
+  }
+  .result.bottom-sheet {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+    background: rgba(18, 22, 20, 0.96);
+    animation: sheet-up 0.2s ease-out;
+  }
+  .bottom-sheet .panel-head {
+    margin: -8px -6px 6px;
+  }
+  .bottom-sheet > .prompt-buttons {
+    flex-wrap: nowrap;
+  }
+  .bottom-sheet > .prompt-buttons .btn {
+    flex: 1 1 0;
+    min-height: 48px;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result.bottom-sheet {
+    animation: none;
+  }
+}
+
+/* A result that went your way. */
+.result.tone-good h2 {
+  color: var(--accent);
+}
+
+/* ---- The Menu: every place as a row with its state beside it ---- */
+
+.menu-panel {
+  width: min(400px, 90vw);
+  text-align: left;
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  margin: 2px -6px 0;
+}
+
+.menu-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.menu-row:hover,
+.menu-row:active {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.menu-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.menu-row-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--gold);
+}
+
+.menu-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.menu-row-name {
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.menu-row-sub {
+  min-height: 16px;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-row-mark {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.menu-row-mark.waiting::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(224, 181, 82, 0.2);
+}
+
+.menu-row-mark.done {
+  color: #7fbf6a;
+}
+
+.menu-rule {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--line);
+}
+
+.menu-row.apart .menu-row-icon {
+  color: var(--muted);
+}
+
+/* ---- An empty table: what to do first ---- */
+
+.start-card {
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  /* Narrow enough on a phone to stand between West's name and East's. */
+  width: min(290px, calc(100vw - 172px));
+  padding: 14px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(18, 22, 20, 0.9);
+  pointer-events: auto;
+}
+
+.start-card[inert] {
+  visibility: hidden;
+}
+
+.start-title {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--gold);
+}
+
+.start-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn.start-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 7px 14px;
+  text-align: left;
+}
+
+.btn.start-btn.primary {
+  justify-content: center;
+  font-size: 17px;
+}
+
+.start-btn-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.start-btn-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.start-btn .wait-dot {
+  display: block;
+  box-shadow: 0 0 0 4px rgba(224, 181, 82, 0.2);
+  margin-right: 4px;
+}
+
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .start-card {
+    top: 52%;
+    width: min(500px, calc(100vw - 48px));
+    padding: 10px 12px 12px;
+    gap: 8px;
+  }
+  .start-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .btn.start-btn {
+    min-height: 50px;
+  }
+}
+
+.start-btn-name,
+.start-btn-note {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- The bid buttons: Pass first, all the same weight and width, so the prompt never leans toward an answer ---- */
+
+.prompt .prompt-buttons {
+  align-self: stretch;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+
+.prompt .prompt-buttons .btn {
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .prompt .prompt-buttons {
+    gap: 12px;
+  }
+  .hud .prompt .prompt-buttons .btn {
+    min-height: 48px;
+  }
+}
+
+/* A narrow screen: Pass and three suits make two rows of two, Pass top left. */
+@media (max-width: 520px) {
+  .prompt .prompt-buttons[data-count="4"] {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .prompt .prompt-buttons .btn {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+/* ---- The end of a match: two groups of buttons in fixed places ---- */
+
+.match-sub {
+  margin: 0 0 8px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.did-well {
+  margin: -4px 0 10px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--ink);
+}
+
+.last-hand {
+  margin-top: 10px;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.btn-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.match-over .btn-groups {
+  width: min(400px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.btn-group-title {
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--muted);
+}
+
+.result .btn-group .prompt-buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  margin-top: 0;
+  max-width: none;
+}
+
+.btn-group .btn {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .btn-group .btn {
+    min-height: 44px;
+  }
+}
+
+/* Three in a group on a narrow screen: the first across, the other two under it. */
+@media (max-width: 520px) {
+  .result .btn-group .prompt-buttons:has(> :nth-child(3)) {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .btn-group .prompt-buttons:has(> :nth-child(3)) > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The rating's notes ("Your best yet · Settling: game 9 of 10") on a line of their own under it, where
+   the strip is too narrow to hold them beside it: placed there, not left to wrap. */
+@media (max-width: 520px) {
+  .match-over .rating-row .rating-note {
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+/* A phone on its side: the result on the left, the buttons on the right, all of it under the header
+   (which stays in use), so nothing is cut off and nothing needs a scroll. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .hud.menu-live .overlay {
+    box-sizing: border-box;
+    padding-top: 54px;
+    place-items: start center;
+  }
+  .result.match-over {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 264px;
+    column-gap: 22px;
+    align-items: start;
+    width: min(760px, calc(100vw - 32px));
+    max-width: none;
+    padding: 10px 18px 12px;
+  }
+  .match-over > * {
+    grid-column: 1;
+  }
+  .match-over > .btn-groups {
+    grid-column: 2;
+    grid-row: 1 / span 12;
+    align-self: center;
+    width: auto;
+    margin: 0;
+    gap: 10px;
+  }
+  .match-over .match-sub {
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+  .match-over .did-well {
+    margin: -2px 0 6px;
+    font-size: 13px;
+  }
+  .match-over .last-hand {
+    margin-top: 6px;
+  }
+  .match-over .progress-strip {
+    width: 100%;
+  }
+  /* There is room for the day streak here after all. */
+  .match-over .streak-strip {
+    display: flex;
+  }
+  .match-over .btn-group .prompt-buttons:has(> :nth-child(3)) {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .match-over .btn-group .prompt-buttons:has(> :nth-child(3)) > :first-child {
+    grid-column: 1 / -1;
+  }
+  .match-over .btn-group .btn {
+    min-height: 40px;
+  }
+}
+
+/* ---- The welcome: one screen, one question ---- */
+
+.welcome {
+  width: min(400px, calc(90vw - 58px));
+  margin: 0 auto;
+  text-align: left;
+}
+
+.result .welcome p {
+  margin: 0;
+}
+
+.result .welcome p.welcome-intro {
+  margin-bottom: 14px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.welcome-bowers {
+  padding: 12px 12px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.welcome-bowers .help-cards {
+  justify-content: center;
+  margin: 0 0 8px;
+}
+
+.result .welcome p.welcome-note {
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.welcome-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.welcome-question {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.btn.welcome-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  text-align: left;
+}
+
+.welcome-choice-table {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  text-align: right;
+}
+
+.result .welcome p.welcome-foot {
+  margin-top: 12px;
+  font-size: 12.5px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.welcome-links {
+  margin-top: 6px;
+  text-align: center;
+}
+
+@media (max-width: 420px) {
+  .welcome {
+    width: calc(90vw - 34px);
+  }
+  .welcome-panel {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .btn.welcome-choice {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+}
+
+/* A phone on its side: the bowers beside the question. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .welcome {
+    width: min(700px, calc(100vw - 80px));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 20px;
+    align-items: center;
+  }
+  .result .welcome p.welcome-intro {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+  .welcome-ask {
+    grid-row: 2 / span 3;
+    grid-column: 2;
+    margin-top: 0;
+    gap: 6px;
+  }
+  .btn.welcome-choice {
+    min-height: 44px;
+    padding: 5px 12px;
+  }
+  .result .welcome p.welcome-foot {
+    margin-top: 4px;
+  }
+  .welcome-links {
+    margin-top: 0;
+  }
+}
+
+/* ---- The one-time offer of sound, under a hand's result ---- */
+
+.sound-offer {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.sound-offer .link-btn {
+  font-size: 12.5px;
+}
+
+.sound-offer-answers {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.sound-offer-answers span {
+  margin: 0 2px;
+}
+
+/* ---- The replay's way out: Close, at the far end of the bar ---- */
+
+.replay-controls .replay-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 14px;
+}
+
+@media (min-width: 761px) and (min-height: 501px) {
+  .replay-bar .replay-controls {
+    grid-column: 1 / -1;
+  }
+  .replay-controls .replay-close {
+    margin-left: auto;
   }
 }

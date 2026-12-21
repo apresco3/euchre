@@ -4,18 +4,46 @@ import { SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, cardText, el, playerIsYou, suitSpan
 
 /** The write-ups shown when a hand or a match ends. */
 
-/** Headline, sentence and trick-by-trick recap for a played hand. */
-export function handSummary(hand: HandState, scores: readonly number[]): { headline: string; lines: (string | Node)[] } {
+/** How a hand came out for South's side: what the result panel's colour (and any celebration) goes by. */
+export type HandTone = "good" | "bad" | "plain";
+
+/**
+ * The hand's result in a few plain words, from South's side of the table, with who it happened to in the
+ * words themselves: "You were euchred" and "You euchred them" can't be mistaken for each other. "You" is
+ * your side (you may not have been the one who called); in a shared game, or one being watched, South's
+ * side goes by its names.
+ */
+export function handHeadline(hand: HandState): { headline: string; tone: HandTone } {
   const result = hand.result!;
-  if (result.kind === "thrownIn") return { headline: "Thrown in", lines: ["Everyone passed. The deal moves on."] };
-  const euchred = result.scoringTeam !== result.makers;
-  // The headline is from your side of the table: "Made it" is your team's, "They made it" the other's; "Euchre!" is one you inflicted.
+  if (result.kind === "thrownIn") return { headline: "Thrown in", tone: "plain" };
   const ours = result.makers === 0;
+  const us = playerIsYou() ? "You" : TEAM_NAMES[0]!;
+  const euchred = result.scoringTeam !== result.makers;
   const headline = euchred
-    ? ours ? "Euchred" : "Euchre!"
-    : result.points === 4 ? (ours ? "Loner march!" : "Their loner march")
-    : result.points === 2 ? (ours ? "March!" : "They march")
+    ? ours ? `${us} were euchred` : `${us} euchred them`
+    : result.points === 4 ? (ours ? "Lone hand made: 4 points" : "Their lone hand made")
+    : result.points === 2 ? (ours ? "March: all five tricks" : "They took all five")
     : ours ? "Made it" : "They made it";
+  return { headline, tone: result.scoringTeam === 0 ? "good" : "bad" };
+}
+
+/** The last hand of a match in one line, for the match's own result (which takes that hand's place on screen). */
+export function lastHandLine(hand: HandState): string {
+  const result = hand.result;
+  if (!result || result.kind !== "played") return "";
+  return `Last hand: ${handHeadline(hand).headline.replace(/: .*$/, "")} · ${TEAM_NAMES[result.scoringTeam]} +${result.points}`;
+}
+
+/** Headline, sentence and trick-by-trick recap for a played hand. */
+export function handSummary(hand: HandState, scores: readonly number[]): { headline: string; lines: (string | Node)[]; tone: HandTone } {
+  const result = hand.result!;
+  const { headline, tone } = handHeadline(hand);
+  if (result.kind === "thrownIn") {
+    const box = el("div", "hand-summary-box");
+    box.dataset.sheet = "bottom";
+    box.append(el("p", "", "Everyone passed. The deal moves on."));
+    return { headline, lines: [box], tone };
+  }
   const maker = hand.maker!;
   const who = maker === 0 && playerIsYou() ? "You" : SEAT_NAMES[maker]!;
 
@@ -59,8 +87,11 @@ export function handSummary(hand: HandState, scores: readonly number[]): { headl
   const points = el("p", "result-points");
   points.append(el("strong", "", `${TEAM_NAMES[result.scoringTeam]} +${result.points}`), `  ·  Score ${scores[0]}–${scores[1]}`);
   const box = el("div", "hand-summary-box");
+  // Said to the dialog it is shown in (see Hud.showPanel): from the bottom edge on a phone, gold when it went your way.
+  box.dataset.sheet = "bottom";
+  box.dataset.tone = tone;
   box.append(called, el("p", "", took), recap, shown, hint, points);
-  return { headline, lines: [box] };
+  return { headline, lines: [box], tone };
 }
 
 /** How trump was made: "West ordered up the J♠ to East: ♠ Spades", "You picked up the 9♥: ♥ Hearts", "Partner called ♦ Diamonds". */
@@ -95,4 +126,34 @@ export function matchStats(match: MatchState): HTMLDivElement {
     for (const v of values) table.append(el("span", "stats-value", String(v)));
   }
   return table;
+}
+
+const TIMES = ["", "once", "twice", "three times", "four times", "five times"];
+const times = (n: number) => TIMES[n] ?? `${n} times`;
+
+/**
+ * One line about something you did well in a finished match, or null when the record has nothing of the
+ * kind. Counted from the hands as they were played, never judged: a call that made, a lone hand that took
+ * all five, a euchre. `said` is a line already on screen (the coach's): what it covers isn't said twice.
+ */
+export function didWell(match: MatchState, said = ""): string | null {
+  // "You" is the person at the screen: a shared game's player is someone else.
+  if (!playerIsYou()) return null;
+  const hands = [...match.history, match.hand].flatMap((h) => (h.result?.kind === "played" ? [{ hand: h, result: h.result }] : []));
+  const mine = hands.filter((h) => h.hand.maker === 0);
+  const made = mine.filter((h) => h.result.scoringTeam === 0);
+  const loners = mine.filter((h) => h.result.alone && h.result.points === 4).length;
+  const euchres = hands.filter((h) => h.result.makers === 1 && h.result.scoringTeam === 0);
+  const stopped = euchres.filter((h) => h.result.alone).length;
+  const marches = hands.filter((h) => h.result.makers === 0 && !h.result.alone && h.result.makerTricks === 5).length;
+  // What the line already on screen is about. Each of these is one subject; nothing below repeats a subject
+  // it has taken (a lone hand stopped is a euchre, so that line has taken euchres too).
+  const about = { loner: /\blone\b|\balone\b/i.test(said), euchre: /\beuchres?\b|stopped/i.test(said), march: /\bmarch|all five tricks/i.test(said) };
+  if (loners > 0 && !about.loner) return loners === 1 ? "Your lone hand took all five tricks." : `Your lone hands took all five tricks ${times(loners)}.`;
+  if (mine.length >= 2 && made.length === mine.length) return `You called trump ${times(mine.length)} and made it every time.`;
+  if (stopped > 0 && !about.euchre && !about.loner) return stopped === 1 ? "Your side stopped a lone hand." : `Your side stopped ${stopped} lone hands.`;
+  if (euchres.length > 0 && !about.euchre) return `Your side euchred them ${times(euchres.length)}.`;
+  if (marches > 0 && !about.march) return marches === 1 ? "Your side took all five tricks in one hand." : `Your side took all five tricks ${times(marches)}.`;
+  if (mine.length === 1 && made.length === 1) return "You called trump once and made it.";
+  return null;
 }
