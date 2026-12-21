@@ -2,7 +2,9 @@ import "./style.css";
 import { SEATS } from "./engine/hand";
 import type { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
-import { GameController, type GameSettings, HUMAN, type MatchEndChoice } from "./game/controller";
+import { GameController, type GameSettings, HUMAN, type MatchEndChoice, type SameStart } from "./game/controller";
+import { type Earlier, type Skip, loadSameCards, withoutSkipped, worstGrades } from "./game/skip";
+import { handPicker } from "./ui/skipText";
 import type { DecisionReview, GameReview, HandReview } from "./analysis/analyze";
 import type { ReplayView } from "./ui/replay";
 import type { ReviewSpot, ReviewUi } from "./ui/review";
@@ -28,7 +30,7 @@ import { setSoundEnabled } from "./ui/sound";
 import { didWell, lastHandLine, matchStats } from "./ui/summary";
 import { dailyPuzzle, dayKey, dayLabel, dayOf, loadDaily } from "./puzzles/daily";
 import { setFourColor } from "./table/cardArt";
-import { readOnlineLink, returningFromSignIn, wantsOnlineAtStart } from "./online/config";
+import { readOnlineLink, returningFromSignIn, sharingLive, wantsOnlineAtStart } from "./online/config";
 import type { Online, OnlineOverlay } from "./online/ui/index";
 
 /** Whether the online features (accounts, friend tables, watching) are built in: see vite.config.ts. */
@@ -57,12 +59,12 @@ function lazy<T>(load: () => Promise<T>): () => Promise<T> {
       throw error;
     }));
 }
-type AnalysisKit = Pick<typeof import("./analysis/client"), "MatchAnalysis"> & Pick<typeof import("./analysis/analyze"), "latestReview" | "nextReview">;
+type AnalysisKit = Pick<typeof import("./analysis/client"), "MatchAnalysis"> & Pick<typeof import("./analysis/analyze"), "latestReview" | "nextReview" | "setNextReview" | "summarize">;
 /** The analysis kit once it has arrived, for the places that can't wait for it. */
 let analysisKit: AnalysisKit | null = null;
 const loadAnalysis = lazy(async (): Promise<AnalysisKit> => {
   const [client, analyze] = await Promise.all([import("./analysis/client"), import("./analysis/analyze")]);
-  return (analysisKit = { MatchAnalysis: client.MatchAnalysis, latestReview: analyze.latestReview, nextReview: analyze.nextReview });
+  return (analysisKit = { MatchAnalysis: client.MatchAnalysis, latestReview: analyze.latestReview, nextReview: analyze.nextReview, setNextReview: analyze.setNextReview, summarize: analyze.summarize });
 });
 const loadReviewUi = lazy(async () => {
   const [review, replay, whatIf, whatIfRules] = await Promise.all([import("./ui/review"), import("./ui/replay"), import("./ui/whatIf"), import("./game/whatIf")]);
@@ -231,6 +233,49 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
     if (!todayActive()) online?.soloChanged(match);
   },
   resultNote: soundOffer,
+  sameCards(ended) {
+    const start = sameStart;
+    sameStart = null;
+    // Asked for somewhere that didn't say whose game it was: the cards again, with nothing to repeat.
+    return start && start.seed === ended.seed ? start.start : { earlier: null };
+  },
+  // A game shared live is watched as it is played: nothing of it is skipped.
+  skipAllowed: () => !(__ONLINE__ && sharingLive()),
+});
+
+/**
+ * How the next game on cards played before starts: set by the result it was picked from ("Play these
+ * cards", or a hand of the list), read when those cards are dealt (see GameEvents.sameCards).
+ */
+let sameStart: { readonly seed: number; readonly start: SameStart } | null = null;
+
+/**
+ * The hands of an earlier game, to pick the one a new game on its cards starts from; the hands before
+ * it are taken as they went then. Resolves with the hand's number, or null when none was picked.
+ */
+async function pickHand(earlier: Earlier): Promise<number | null> {
+  const picker = handPicker(earlier, (hand) => void hud.answerPanel(`hand:${hand}`));
+  const note = document.createElement("div");
+  note.className = "hand-picker-note";
+  note.textContent = "The hands before the one you pick are taken as they went last time. A game with skipped hands is practice: it isn't kept in Stats or counted.";
+  const choice = await hud.showPanel(
+    "Start from a hand",
+    [note, picker],
+    [{ id: "back", label: "Back" }],
+    { escapeId: "back", className: "hand-picker" },
+  );
+  return choice.startsWith("hand:") ? Number(choice.slice(5)) : null;
+}
+
+hud.skipButton.addEventListener("click", () => void game.skipHand());
+hud.jumpButton.addEventListener("click", async () => {
+  const earlier = game.earlier;
+  if (!earlier || !game.jumpOffer || hud.modalOpen) return;
+  const resume = game.pause();
+  const from = await pickHand(earlier);
+  resume();
+  // Still the same game on the table, with nothing of it played: it starts again from that hand.
+  if (from !== null && game.earlier === earlier && game.jumpOffer) void game.newMatch(earlier.match, { earlier, from });
 });
 
 const SOUND_OFFER_KEY = "euchre.soundOffer";
@@ -325,7 +370,7 @@ const loadOnline = __ONLINE__
           const strip = autoplay ? [] : await progressStrip(match, level, true);
           // The headline is the same plain one as after a game against the bots; `title` names the winners, which the stats below do too.
           void title;
-          const choice = await matchMenu(match, resultTitle(match), resultLines(match, "played with friends", strip), false, analysis, level, reviewed);
+          const choice = await matchMenu(match, resultTitle(match), resultLines(match, "played with friends", strip), false, analysis, level, reviewed, { mine: false });
           analysis.dispose();
           rematchNext = choice === "rematch" ? match : null;
         },
@@ -335,16 +380,22 @@ const loadOnline = __ONLINE__
 
 /** The end-of-game panel. Review and replay come back here; the choice that leaves starts the next match. */
 async function afterMatch(match: MatchState, level: BotLevel = game.level, fresh = true): Promise<MatchEndChoice> {
+  // Hands of it that were played for you (game/skip.ts). Such a game is practice: it is not put in the
+  // history (so Stats, the win count, the week's goals and the day streak never see it), it does nothing
+  // for the rating or the badges, and its review counts only the moves you made yourself.
+  const skipped = autoplay ? [] : (loadSameCards(match)?.skipped ?? []);
   if (!autoplay) {
     // Kept until you move on, so a reload at the end of a game doesn't lose its review.
     saveFinishedMatch(match, level);
-    recordMatch(match, level);
-    online?.syncSoon();
+    if (skipped.length === 0) {
+      recordMatch(match, level);
+      online?.syncSoon();
+    }
     // The match's moment has the table to itself for a beat before its result comes up over it (the
     // result of the last hand used to hold it; that tap is gone). Not on a reload: nothing is being celebrated.
     if (fresh) await new Promise((resolve) => setTimeout(resolve, 700 * Math.min(1.5, table.speed)));
   }
-  const choice = await matchEnd(match, level);
+  const choice = await matchEnd(match, level, skipped);
   clearFinishedMatch();
   // Left for something else that wants the table (Today's deal): the game loop deals nothing, so the page does.
   if (choice === "leave") setTimeout(resumeOwn, 0);
@@ -362,7 +413,7 @@ function resultTitle(match: MatchState): string {
  * about something you did well (when the record has one: see didWell), the table of calls and euchres,
  * and how the last hand went (it has no panel of its own).
  */
-function resultLines(match: MatchState, against: string, strip: HTMLDivElement[]): (string | Node)[] {
+function resultLines(match: MatchState, against: string, strip: HTMLDivElement[], skipped = 0): (string | Node)[] {
   const hands = match.history.length + 1;
   const sub = document.createElement("div");
   sub.className = "match-sub";
@@ -372,7 +423,14 @@ function resultLines(match: MatchState, against: string, strip: HTMLDivElement[]
   // What is already being said beside it: the coach's line, and any badge the game has just won ("March:
   // take all five tricks with your partner"). The line never says the same thing a second time.
   const said = [coach, ...(strip[0]?.querySelectorAll(".badge-new-name, .badge-new-how") ?? [])].map((node) => node?.textContent ?? "").join(" · ");
-  const well = didWell(match, said);
+  if (skipped > 0) {
+    const note = document.createElement("div");
+    note.className = "skipped-note";
+    note.textContent = `Practice: ${skipped === 1 ? "1 hand was" : `${skipped} hands were`} skipped, so this game isn't kept in Stats or counted for your rating, badges or goals.`;
+    lines.push(note);
+  }
+  // What a skipped hand did is not something you did.
+  const well = skipped > 0 ? null : didWell(match, said);
   if (well) {
     const line = document.createElement("div");
     line.className = "did-well";
@@ -392,16 +450,18 @@ function resultLines(match: MatchState, against: string, strip: HTMLDivElement[]
   return lines;
 }
 
-async function matchEnd(match: MatchState, level: BotLevel): Promise<MatchEndChoice> {
+async function matchEnd(match: MatchState, level: BotLevel, skipped: readonly Skip[] = []): Promise<MatchEndChoice> {
   const kit = await need(loadAnalysis);
   if (live?.match !== match) {
     live?.analysis.dispose();
     live = { match, analysis: newLiveAnalysis(kit, level) };
   }
   // What the game did for your rating and badges; an autoplayed game does nothing for either.
-  const strip = autoplay ? [] : await progressStrip(match, level, false);
-  const reviewed = autoplay ? undefined : (review: GameReview) => reviewedOwn(match, review, Date.now());
-  return matchMenu(match, resultTitle(match), resultLines(match, `${LEVEL_LABELS[level]} bots`, strip), false, live.analysis, level, reviewed);
+  const practice = skipped.length > 0;
+  const strip = autoplay || practice ? [] : await progressStrip(match, level, false);
+  // The mistakes you made yourself still become Practice puzzles; nothing else is taken from a practice game's review.
+  const reviewed = autoplay ? undefined : practice ? (review: GameReview) => keepMistakes(match, review, Date.now()) : (review: GameReview) => reviewedOwn(match, review, Date.now());
+  return matchMenu(match, resultTitle(match), resultLines(match, `${LEVEL_LABELS[level]} bots`, strip, skipped.length), false, live.analysis, level, reviewed, { skipped });
 }
 
 /**
@@ -486,6 +546,28 @@ interface Study {
   review: GameReview | null;
   /** Told when the review is ready, and again for each fuller version that follows a `pending` one. */
   readonly onReview?: (review: GameReview) => void;
+  /** Hands of the game that were played for the player: their moves there are not graded as the player's (see ownReview). */
+  readonly skipped?: readonly Skip[];
+}
+
+/** Each version of a review with the skipped hands' moves taken out, made once. */
+const ownReviews = new WeakMap<GameReview, GameReview>();
+
+/**
+ * The review as it is shown and counted for this game: the analysis's own, unless hands of the game were
+ * skipped, when the moves made for the player are left out of it (and each later version likewise).
+ */
+function ownReview(study: Study, review: GameReview): GameReview {
+  const kit = analysisKit;
+  if (!study.skipped?.length || !kit) return review;
+  let own = ownReviews.get(review);
+  if (!own) {
+    own = withoutSkipped(review, study.skipped, kit.summarize);
+    ownReviews.set(review, own);
+    const next = kit.nextReview(review);
+    if (next) kit.setNextReview(own, next.then((later) => ownReview(study, later)));
+  }
+  return own;
 }
 
 function gotReview(study: Study, review: GameReview): void {
@@ -495,9 +577,9 @@ function gotReview(study: Study, review: GameReview): void {
 
 /** Keeps the study on the fullest version of its review as the analysis settles the close decisions. */
 function followReview(study: Study, review: GameReview): void {
-  study.review = review;
+  study.review = ownReview(study, review);
   try {
-    study.onReview?.(review);
+    study.onReview?.(study.review);
   } catch (error) {
     console.error(error);
   }
@@ -629,7 +711,7 @@ async function replayFlow(study: Study): Promise<void> {
     const job = study.analysis.finish(study.match, () => {});
     job.promise.then((r) => {
       gotReview(study, r);
-      view?.setReview(r);
+      view?.setReview(ownReview(study, r));
     }, () => {});
     await open((done) => (view = new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, explain, playOut)));
     job.cancel();
@@ -651,8 +733,22 @@ async function matchMenu(
   analysis: MatchAnalysis,
   level: BotLevel,
   onReview?: (review: GameReview) => void,
+  /** `mine`: a game of the player's own against the bots, whose moves can be repeated; `skipped`: its hands that were played for them. */
+  about: { readonly mine?: boolean; readonly skipped?: readonly Skip[] } = {},
 ): Promise<MatchEndChoice> {
-  const study: Study = { match, level, analysis, review: null, onReview };
+  const study: Study = { match, level, analysis, review: null, onReview, ...(about.skipped?.length ? { skipped: about.skipped } : {}) };
+  const mine = about.mine ?? !shared;
+  /** This game as the one the next is played after, with your worst grade in each hand as far as its review has got. */
+  const earlierNow = (): Earlier => {
+    const review = study.review && analysisKit ? analysisKit.latestReview(study.review) : null;
+    const grades = worstGrades(review, match.history.length + 1);
+    // A hand taken whole from the game before this one keeps the grade it had there.
+    const before = loadSameCards(match)?.earlier?.grades;
+    for (const skip of about.skipped ?? []) if (skip.how === "same" && skip.from === 0) grades[skip.hand - 1] = before?.[skip.hand - 1] ?? null;
+    return { level, match, ...(review || before ? { grades } : {}) };
+  };
+  /** Whether hands of the next game on these cards could be skipped at all: not while the game is shared live. */
+  const canSkip = mine && !autoplay && !(__ONLINE__ && sharingLive()) && match.history.length > 0;
   /** Once the review has been opened, the gold button is the way on to the next game. */
   let reviewed = false;
   const STUDY = "Study this game";
@@ -669,7 +765,9 @@ async function matchMenu(
       ...(shared ? [] : [{ id: "share", label: "Share", group: STUDY }]),
       { id: "new", label: "New game", group: PLAY },
       { id: "rematch", label: "Play these cards", group: PLAY },
-    ].map((b) => ({ ...b, primary: b.id === gold }));
+    ].map((b): PanelButton => ({ ...b, primary: b.id === gold }));
+    // The same cards from a later hand, the ones before it as they went: a quiet line under the buttons.
+    if (canSkip) buttons.push({ id: "jump", label: "Play these cards from a later hand", minor: true });
     headerRoute = (id) => void hud.answerPanel(`header:${id}`);
     const choice = await hud.showPanel(title, lines, buttons, { className: "match-over", menuLive: true });
     headerRoute = null;
@@ -687,9 +785,21 @@ async function matchMenu(
       // Today's deal was picked in one of them: this result gives up the table for it.
       if (todayWanted) return "leave";
       if (outcome.borrowed) game.show(match);
+    } else if (choice === "jump") {
+      const earlier = earlierNow();
+      const from = await pickHand(earlier);
+      if (from !== null) {
+        sameStart = { seed: match.seed, start: { earlier, from } };
+        void loadProgress().then((progress) => progress.markUnrated(match.seed), () => {});
+        return "rematch";
+      }
     } else {
       // The same deals again: you have seen them, so that game is played unrated.
-      if (choice === "rematch") void loadProgress().then((progress) => progress.markUnrated(match.seed), () => {});
+      if (choice === "rematch") {
+        void loadProgress().then((progress) => progress.markUnrated(match.seed), () => {});
+        // Your own game against the bots can be repeated hand by hand (game/skip.ts); anyone else's is only its cards.
+        sameStart = { seed: match.seed, start: { earlier: mine ? earlierNow() : null } };
+      }
       return choice as MatchEndChoice;
     }
     game.restore();
@@ -1430,6 +1540,8 @@ window.addEventListener("keydown", (e) => {
     // The card you just played comes back, while it still can.
     if (game.takeBack()) e.preventDefault();
   } else if (e.key.toLowerCase() === "l") game.toggleLastTrick(true);
+  // In a game on cards played before: the rest of the hand as last time, or finished for you.
+  else if (e.key.toLowerCase() === "f") void game.skipHand();
   else if (e.key >= "1" && e.key <= "6" && e.key.length === 1) game.pickByIndex(Number(e.key) - 1);
   // A bid key pressed before the bidding reaches you waits for your turn (the prompt has its own keys once it is up).
   else if (e.key.length === 1 && "poshcd".includes(e.key.toLowerCase())) game.queueBidKey(e.key.toLowerCase());

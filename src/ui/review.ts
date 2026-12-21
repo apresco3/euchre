@@ -14,6 +14,7 @@ import { type LuckVoice, luckSection, luckWaiting } from "./reviewLuck";
 import { celebrate, countUp, popIn } from "./reviewFx";
 import { SpotTable, clearKitty, sameCall, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
 import { forkIcon, stepAside } from "./whatIf";
+import { skippedNote } from "./skipText";
 
 export { clearKitty };
 
@@ -172,6 +173,13 @@ const poss = (seat: Seat) => (isYou(seat) ? "your" : `${SEAT_NAMES[seat]!}'s`);
 const SEAT_ORDER: readonly Seat[] = [0, 2, 1, 3];
 
 /** One seat's decisions in a hand: the reviewed player's own, or another seat's where the analysis covered it. */
+/** The mark on a hand the player did not play to its end: the moves made for them are not graded as theirs. */
+function skippedTag(skip: NonNullable<HandReview["skipped"]>): HTMLElement {
+  const tag = el("span", "hand-skipped", "Skipped");
+  tag.title = skippedNote(skip);
+  return tag;
+}
+
 function decisionsOf(hand: HandReview, seat: Seat, own: Seat): readonly DecisionReview[] {
   return seat === own ? hand.decisions : (hand.others ?? []).filter((d) => d.seat === seat);
 }
@@ -717,13 +725,15 @@ export class ReviewView {
     for (const hand of this.review.hands) for (const decision of hand.decisions) this.own.push({ decision, hand });
     for (const hand of this.review.hands) {
       const decisions = decisionsOf(hand, this.seat, this.human);
-      if (decisions.length === 0) continue;
+      // A hand that was skipped (game/skip.ts) keeps its heading in the player's own list, saying so, with whatever they did play in it.
+      const skipped = this.seat === this.human ? hand.skipped : undefined;
+      if (decisions.length === 0 && !skipped) continue;
       const group = el("div", "hand-group");
       const title = el("div", "hand-title");
       const summary = el("span", "hand-summary", handSummary(hand));
       // One line here (the heading sticks as the list scrolls): the whole of it is there on hover when it is cut short.
       summary.title = handSummary(hand);
-      title.append(el("strong", "", `Hand ${hand.handNumber}`), summary);
+      title.append(el("strong", "", `Hand ${hand.handNumber}`), ...(skipped ? [skippedTag(skipped)] : []), summary);
       group.append(title);
       for (const decision of decisions) {
         const i = this.items.length;
@@ -869,7 +879,7 @@ export class ReviewView {
       const target = this.handTarget(hand);
       const lost = x.perHand[h] ?? 0;
       const head = el("span", "handrow-head");
-      head.append(el("strong", "", `Hand ${hand.handNumber}`), el("span", "handrow-result", handSummary(hand)));
+      head.append(el("strong", "", `Hand ${hand.handNumber}`), ...(hand.skipped ? [skippedTag(hand.skipped)] : []), el("span", "handrow-result", handSummary(hand)));
       const bar = el("span", "handrow-bar");
       const fill = el("span", "handrow-fill");
       fill.style.width = `${Math.min(100, (lost / scale) * 100)}%`;
@@ -895,7 +905,7 @@ export class ReviewView {
       }
       // Open the hand at its costliest move, or its first.
       const row = button("handrow", content, () => this.open(target));
-      row.setAttribute("aria-label", `Hand ${hand.handNumber}: ${handSummary(hand)}. Gave up ${points(lost)} points. Open in the review.`);
+      row.setAttribute("aria-label", `Hand ${hand.handNumber}${hand.skipped ? ", skipped" : ""}: ${handSummary(hand)}. Gave up ${points(lost)} points. Open in the review.`);
       hands.append(row);
     });
     view.append(hands);

@@ -2349,3 +2349,15 @@ body.replaying .note {
   padding: 4px 0;
   text-align: left;
 }
+
+/* A hand the player did not play to its end (game/skip.ts): marked beside its number, in the moves list and the summary. */
+.hand-skipped {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
