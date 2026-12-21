@@ -43,7 +43,8 @@ suite("match equity", () => {
             // A point more is never worse, a point more for them never better.
             expect(winProbability(table, us + 1, them, weDeal)).toBeGreaterThan(w);
             expect(winProbability(table, us, them + 1, weDeal)).toBeLessThan(w);
-            expect(winProbabilityError(table, us, them, weDeal)).toBeLessThan(table.name === "noStick" ? 0.04 : 0.02);
+            // A table from enough hands is good to a few tenths of a point; a stand-in says that it is one.
+            expect(winProbabilityError(table, us, them, weDeal)).toBeLessThan(table.provisional ? 0.04 : 0.006);
           }
           // Dealing is an advantage at every score.
           expect(winProbability(table, us, them, true)).toBeGreaterThan(winProbability(table, us, them, false));
@@ -55,6 +56,8 @@ suite("match equity", () => {
       expect(winAfter(table, 9, 9, -2, true)).toBe(0);
       expect(winAfter(table, 4, 4, 0, true)).toBe(winProbability(table, 4, 4, true));
     }
+    expect(equityTable("blind").provisional).toBe(false);
+    expect(equityTable("blind").hands).toBeGreaterThanOrEqual(24000);
     expect(tableFor({ stickTheDealer: true, pointsToWin: 10 }).name).toBe("blind");
     expect(tableFor({ stickTheDealer: false, pointsToWin: 10 }).name).toBe("noStick");
     expect(() => tableFor({ stickTheDealer: true, pointsToWin: 7 })).toThrow(/games to 10/);

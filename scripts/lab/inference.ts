@@ -88,3 +88,43 @@ export function b1({ out, up = "10H", truth = 6000, deals = 20000, seed = 77 }: 
   if (out) writeFileSync(out, JSON.stringify(result, null, 1) + "\n");
   console.log(JSON.stringify(result, null, 1));
 }
+
+/**
+ * The "passing is undervalued if the passer defends badly" spot: first to
+ * act holds JH KH AS QD 9D, the J♠ was turned down, and an opponent names
+ * hearts. What does the Expert lead, and does the lab know the dealer is
+ * short of spades?
+ *
+ *   node scripts/lab/run.mjs scripts/lab/inference.ts h out=<file>
+ */
+export function h({ out, seeds = 24, deals = 6000 }: { out?: string; seeds?: number; deals?: number }): void {
+  const hand = cards("JH KH AS QD 9D");
+  const result: Record<string, unknown> = {};
+  for (const [name, bids] of [
+    ["S2 names hearts", 5],
+    ["the stuck dealer names hearts", 7],
+  ] as const) {
+    const valid = requirePosition({ position: 1, upcard: parseCard("JS"), hand, bids: [...new Array(bids).fill({ type: "pass" }), { type: "callTrump", suit: "hearts", alone: false }] });
+    const leads: Record<string, number> = {};
+    for (let seed = 1; seed <= seeds; seed++) {
+      const action = chooseAction(valid.view, { ...BOT_LEVELS.expert, seed }).action;
+      const key = action.type === "play" ? action.card.rank + action.card.suit[0]!.toUpperCase() : action.type;
+      leads[key] = (leads[key] ?? 0) + 1;
+    }
+    // How many spades the dealer holds: as the lab deals (reading the bidding), and with the bidding ignored.
+    const count = (sampling: Parameters<typeof sampleDeals>[3]) => {
+      const spades = [0, 0, 0, 0, 0, 0];
+      let n = 0;
+      for (let batch = 0; n < deals; batch++) {
+        for (const deal of sampleDeals(valid.view, 200, createRng(mixSeed(99, batch)), sampling)) {
+          spades[deal.hands[3]!.filter((c) => effectiveSuit(c, "hearts") === "spades").length]!++;
+          n++;
+        }
+      }
+      return spades.map((x) => Math.round((1000 * x) / n) / 10);
+    };
+    result[name] = { expertLeadsOver: seeds, expertLeads: leads, dealerSpadeCountPercent: { readingTheBidding: count(samplingFor(valid)), ignoringTheBidding: count({ oversample: 1, trust: { floor: 1 } }) } };
+  }
+  if (out) writeFileSync(out, JSON.stringify(result, null, 1) + "\n");
+  console.log(JSON.stringify(result, null, 1));
+}

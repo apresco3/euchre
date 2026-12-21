@@ -3,6 +3,7 @@ import { type Card, cardKey } from "../engine/cards";
 import { type HandState, type LoggedAction, type Seat, type Trick, teamOf } from "../engine/hand";
 import { sortHand } from "../table/layout";
 import type { Table3D } from "../table/scene";
+import { placesSpoken, seatNumbersOn } from "./seatPlace";
 import { SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, playerIsYou, verb } from "./hud";
 
 /**
@@ -61,6 +62,7 @@ export function tableFacts(hand: HandState, viewer: Seat, options: TableTextOpti
   const played = hand.log.some((e) => e.action.type === "play");
   const bidding = hand.phase === "bid1" || hand.phase === "bid2";
   facts.push(`${who(hand.dealer, viewer)} ${does(hand.dealer, viewer, "deal", "deals")}.`);
+  if (seatNumbersOn()) facts.push(`${placesSpoken(hand.dealer, SEAT_NAMES)}.`);
 
   const orderedUp = hand.log.some((e) => e.action.type === "orderUp");
   if (hand.phase === "bid1") facts.push(`Upcard: ${lower(hand.upcard)}.`);

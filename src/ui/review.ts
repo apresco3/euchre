@@ -7,12 +7,14 @@ import { type Action, type HandState, type Seat, actionEquals, teamOf } from "..
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { placeNote, placeShown } from "./seatPlace";
 import { DEAL_PLAYOUTS, splitLuck } from "../analysis/luck";
 import { RATE_MAX, RATE_MIN } from "../analysis/scoreScale";
 import { bestStreak, coachFor } from "./reviewCoach";
 import { type LuckVoice, luckSection, luckWaiting } from "./reviewLuck";
 import { celebrate, countUp, popIn } from "./reviewFx";
 import { SpotTable, clearKitty, sameCall, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
+import { forkIcon, stepAside } from "./whatIf";
 
 export { clearKitty };
 
@@ -80,6 +82,17 @@ export interface ReviewOptions {
    */
   readonly botMove?: (hand: HandReview, decision: DecisionReview) => Promise<Action>;
   readonly botLevel?: string;
+  /**
+   * Adds "Open in the Hand lab" to a decision. Called with it just before the review closes itself, so
+   * the caller can open the lab on that position (what the player could see, and the score).
+   */
+  readonly onLab?: (hand: HandReview, decision: DecisionReview) => void;
+  /**
+   * Adds "Play it out from here" to the player's own moves (and to a move just retried, which is then
+   * the move the playout opens with). The review steps aside while the hand is played on and comes
+   * back as it was; the promise says whether it is to close instead (see ui/whatIf.ts).
+   */
+  readonly playOut?: (spot: ReviewSpot, first: Action | null) => Promise<boolean>;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -181,7 +194,7 @@ function reword(text: string, seat: Seat): string {
   return playerIsYou() && out.startsWith("You ") ? out.replace(" and hasn't ", " and haven't ") : out;
 }
 
-export function situation(d: DecisionReview): string {
+export function situation(d: DecisionReview, place = false): string {
   const s = d.before;
   switch (s.phase) {
     case "bid1":
@@ -192,7 +205,7 @@ export function situation(d: DecisionReview): string {
       return "Discard";
     default: {
       const trick = s.tricks.length + 1;
-      return s.trick!.plays.length === 0 ? `Trick ${trick}, ${subj(d.seat)} ${verb(d.seat, "lead", "leads")}` : `Trick ${trick}`;
+      return s.trick!.plays.length === 0 ? `Trick ${trick}, ${subj(d.seat)}${place ? placeNote(s.dealer, d.seat) : ""} ${verb(d.seat, "lead", "leads")}` : `Trick ${trick}`;
     }
   }
 }
@@ -424,6 +437,8 @@ export class ReviewView {
   private readonly retryView = el("section", "review-retry");
   /** A fuller version of the review that arrived during a retry; swapped in when the retry is left. */
   private deferred: { review: GameReview; failed: boolean } | null = null;
+  /** Stepped aside for a playout (see playOut): the table isn't this review's until it is back. */
+  private aside = false;
   /** Whose moves the Moves tab lists and the table is seen through. */
   private seat: Seat;
   private readonly seatButtons = new Map<Seat, HTMLButtonElement>();
@@ -448,6 +463,7 @@ export class ReviewView {
       else if (key === "b") this.showBest();
       else if (key === "n" || key === "ArrowRight") this.retryStep(1);
       else if (key === "ArrowLeft") this.retryStep(-1);
+      else if (key === "p" && this.retry.state !== "asking") this.playOutRetry();
       else if (key >= "1" && key <= "6" && key.length === 1) this.retryPickIndex(Number(key) - 1);
       else return;
       e.preventDefault();
@@ -460,6 +476,7 @@ export class ReviewView {
     else if (key === "m") this.nextProblem();
     else if (key === "h") this.toggleHands();
     else if (key === "r") this.startRetry(this.tab === "moves" ? this.items[this.index]?.decision : undefined);
+    else if (key === "p" && this.tab === "moves" && this.items[this.index]) this.playOut(this.items[this.index]!.decision, this.items[this.index]!.hand);
     else if (key === "Home") this.show(this.visible()[0] ?? 0);
     else if (key === "End") this.show(this.visible().at(-1) ?? this.items.length - 1);
     else if (key === "Escape") this.close();
@@ -532,7 +549,7 @@ export class ReviewView {
   /** Swaps in a fuller version of the same game's review. */
   private update(review: GameReview, failed = false): void {
     // A retry keeps the review it started from; the fuller one goes in when it is left.
-    if (this.retry) {
+    if (this.retry || this.aside) {
       this.deferred = { review, failed };
       return;
     }
@@ -1282,7 +1299,7 @@ export class ReviewView {
   private renderDetail(d: DecisionReview, hand: HandReview): void {
     this.detail.replaceChildren();
     const number = this.index + 1;
-    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d)}`);
+    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d, true)}`);
     where.append(el("span", "detail-count", `${number} / ${this.items.length}`));
 
     const headline = el("div", "detail-headline");
@@ -1301,6 +1318,16 @@ export class ReviewView {
       const retry = button("btn secondary detail-retry", [againIcon(), "Retry this move"], () => this.startRetry(d));
       retry.title = "Play this spot again and see how the new move rates (R)";
       this.detail.append(retry);
+    }
+    if (this.canPlayOut(d, hand)) this.detail.append(this.playOutButton("detail-retry detail-playout", "Play it out from here", () => this.playOut(d, hand)));
+    const onLab = this.options.onLab;
+    if (onLab && d.grade !== "forced") {
+      const lab = button("link-btn detail-lab", "Open in the Hand lab", () => {
+        onLab(hand, d);
+        this.close();
+      });
+      lab.title = "Run this decision on thousands of deals: points, chance of winning from this score, and every score";
+      this.detail.append(lab);
     }
     const bot = this.botLine(d, hand);
     if (bot) this.detail.append(bot);
@@ -1606,6 +1633,65 @@ export class ReviewView {
     this.ask();
   }
 
+  // "Play it out from here" (ui/whatIf.ts)
+
+  /** Whether a move's hand can be played on from it: one of the player's own, in a hand that was finished. */
+  private canPlayOut(d: DecisionReview, hand: HandReview): boolean {
+    return this.options.playOut !== undefined && d.seat === this.human && hand.end.phase === "done";
+  }
+
+  private playOutButton(className: string, label: string, run: () => void): HTMLButtonElement {
+    const b = button(`btn secondary ${className}`, [forkIcon(), label], run);
+    b.title = "The hand put back to this moment with the same cards: play on against the bots. Counts for nothing. (P)";
+    return b;
+  }
+
+  /** From a retry: the hand played on with the move just tried (or the best one, once shown). */
+  private playOutRetry(): void {
+    const r = this.retry;
+    if (!r || r.state === "asking") return;
+    const { decision: d, hand } = r.queue[r.at]!;
+    this.playOut(d, hand, r.state === "shown" ? d.best : r.picked);
+  }
+
+  /**
+   * Steps aside while the hand is played on from a move, then comes back exactly as it was: the same
+   * tab, move and scroll, or the same retry.
+   */
+  private playOut(d: DecisionReview, hand: HandReview, first: Action | null = null): void {
+    const play = this.options.playOut;
+    if (!play || this.aside || !this.canPlayOut(d, hand)) return;
+    this.aside = true;
+    window.removeEventListener("keydown", this.keyHandler);
+    const back = stepAside([this.panel], ["reviewing", "retrying"]);
+    void play({ handNumber: hand.handNumber, step: d.step }, first).then((leave) => {
+      this.aside = false;
+      back();
+      if (this.closed) return;
+      window.addEventListener("keydown", this.keyHandler);
+      this.table.resize();
+      if (leave) return this.close();
+      // The table as this review had it.
+      const r = this.retry;
+      const item = this.items[this.index];
+      if (!r) {
+        if (item) this.renderTable(item.decision, item.hand);
+      } else if (r.state === "asking") this.ask();
+      else {
+        const spot = r.queue[r.at]!;
+        const action = r.state === "shown" ? spot.decision.best : r.picked!;
+        const v = verdictOf(spot.decision, action);
+        const fine = r.state === "shown" || v.grade === "best" || v.grade === "good";
+        this.spot.lay(spot.decision, this.scoresBefore(spot.hand), action, v.grade === null ? null : fine ? 0x2f8f2f : parseInt(GRADE_COLORS[v.grade].slice(1), 16));
+      }
+      const later = this.retry ? null : this.deferred;
+      if (later) {
+        this.deferred = null;
+        this.update(later.review, later.failed);
+      }
+    });
+  }
+
   /** The number keys: the card in that place in the hand, as in the game. */
   private retryPickIndex(index: number): void {
     if (this.retry?.state === "asking") this.spot.pickIndex(index);
@@ -1633,7 +1719,7 @@ export class ReviewView {
     const back = button("link-btn retry-back", "‹ Back to review", () => this.exitRetry());
     back.title = "Back to this move in the review (Esc)";
     top.append(back, el("span", "detail-count", r.queue.length > 1 ? `Retry ${r.at + 1} of ${r.queue.length}` : "Retry"));
-    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d)}`);
+    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d, true)}`);
     const was = el("p", "retry-was");
     const loss = el("span", "retry-was-loss", `−${d.loss.toFixed(2)}`);
     loss.title = LOSS_HINT;
@@ -1688,6 +1774,9 @@ export class ReviewView {
       const why = solved ? (scoreOf(d) ?? insightOf(d, d.chosen)) : r.picked && !scored ? hintFor(d, r.picked) : null;
       if (why) box.append(el("p", "retry-why", why));
       body.append(box);
+      if (this.canPlayOut(d, hand) && (r.state === "shown" || v!.grade !== null)) {
+        body.append(this.playOutButton("detail-retry detail-playout retry-playout", r.state === "shown" ? "Play it out with the best move" : "Play it out with this move", () => this.playOutRetry()));
+      }
       const last = r.at === r.queue.length - 1;
       const tried = r.firstTry.filter((x) => x !== null).length;
       if (last && solved && tried > 1) {
@@ -1768,7 +1857,7 @@ export class ReviewView {
   /** Re-lays the current position instantly, e.g. after a resize. */
   relayout(): void {
     // Closed: the table is no longer this review's to lay out (it has been turned back to the player's chair).
-    if (this.closed) return;
+    if (this.closed || this.aside) return;
     if (this.retry) return this.spot.relayout();
     const s = this.items[this.index]?.decision.before ?? this.onTable;
     if (s) void this.table.sync(this.layout(s), { instant: true });
@@ -1959,6 +2048,7 @@ export function contextBox(d: DecisionReview): HTMLElement {
   else if (pickedUp) up.push(` picked up by ${s.dealer === 0 && playerIsYou() ? "you" : seatName(s.dealer)} (dealer)`);
   else if (orderedBy) up.push(` ordered up · ${seatName(s.dealer)} (dealer) sits out`);
   else up.push(` turned down · ${seatName(s.dealer)} ${verb(s.dealer, "deal", "deals")}`);
+  if ((s.phase === "bid1" || s.phase === "bid2") && s.log.length > 0 && placeShown(s.dealer, d.seat)) up.push(` · ${subj(d.seat)} ${verb(d.seat, "are", "is")} ${placeShown(s.dealer, d.seat)}`);
   line("Upcard", up);
 
   // Bids so far, by round.
@@ -1977,7 +2067,7 @@ export function contextBox(d: DecisionReview): HTMLElement {
   rounds.forEach((round, r) => {
     if (round.length > 0) line(`Round ${r + 1}`, round.map(chip));
   });
-  if (bids.length === 0) line("Round 1", [`${Subj(d.seat)} ${verb(d.seat, "are", "is")} first to speak`]);
+  if (bids.length === 0) line("Round 1", [`${Subj(d.seat)}${placeNote(s.dealer, d.seat)} ${verb(d.seat, "are", "is")} first to speak`]);
 
   if (s.trump && s.maker !== null && s.phase === "play") {
     line("Trump", [suitSpan(s.trump), ` ${SUIT_NAMES[s.trump]}, called by ${s.maker === 0 && playerIsYou() ? "you" : seatName(s.maker)}${s.alone ? ", alone" : ""}`]);

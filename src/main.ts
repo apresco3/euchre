@@ -16,10 +16,11 @@ import { decodeMatch } from "./engine/record";
 import { BOT_LEVELS, type BotLevel } from "./ai/search";
 import { BotClient } from "./ai/client";
 import { botSeed } from "./game/botSeed";
-import { TODAY_LEVEL } from "./today/deal";
+import { TODAY_LEVEL, todaySeed } from "./today/deal";
 import { leaveToday, onTodayActive, setTodayActive, setTodayOpener, todayActive, todayOnTable, todayStatus } from "./today/index";
 import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
+import { seatNumbersOn, setSeatNumbers } from "./ui/seatPlace";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
 import { openHelp, openWelcome } from "./ui/help";
 import { MENU_ORDER, type MenuOutcome, type MenuRow, menuChanged, menuIcon, menuRow, menuWaiting, onMenuChange, openMenu, registerMenuRow } from "./ui/menu";
@@ -64,8 +65,8 @@ const loadAnalysis = lazy(async (): Promise<AnalysisKit> => {
   return (analysisKit = { MatchAnalysis: client.MatchAnalysis, latestReview: analyze.latestReview, nextReview: analyze.nextReview });
 });
 const loadReviewUi = lazy(async () => {
-  const [review, replay] = await Promise.all([import("./ui/review"), import("./ui/replay")]);
-  return { ReviewView: review.ReviewView, ReplayView: replay.ReplayView };
+  const [review, replay, whatIf, whatIfRules] = await Promise.all([import("./ui/review"), import("./ui/replay"), import("./ui/whatIf"), import("./game/whatIf")]);
+  return { ReviewView: review.ReviewView, ReplayView: replay.ReplayView, WhatIfView: whatIf.WhatIfView, whatIfSpot: whatIfRules.whatIfSpot, playOutAllowed: whatIfRules.playOutAllowed };
 });
 const loadStats = lazy(() => import("./ui/stats"));
 const loadShareSheet = lazy(() => import("./ui/shareSheet"));
@@ -75,6 +76,8 @@ const loadPractice = lazy(() => import("./ui/practice"));
 const loadRush = lazy(() => import("./ui/rush"));
 /** Today's deal: its introduction, the chip while its four hands are played, and its result (src/today). */
 const loadToday = lazy(() => import("./today/ui"));
+/** The Hand lab: its screen and the engine behind it (src/lab), fetched when it is first opened. */
+const loadLab = lazy(() => import("./ui/lab"));
 /** Progress: the game rating, badges and the week's goals, with what shows them (the strip under a result, the toast). */
 const loadProgress = lazy(() => import("./progress/ui"));
 
@@ -141,6 +144,10 @@ function applySettings(s: Settings, redraw: boolean): void {
   gameSettings.takeBack = s.takeBack !== false;
   gameSettings.botLevel = s.botLevel;
   setSoundEnabled(s.sound);
+  if (seatNumbersOn() !== (s.seatNumbers !== false)) {
+    setSeatNumbers(s.seatNumbers !== false);
+    hud.refreshPlaces();
+  }
   const fourColor = document.body.classList.contains("four-color");
   if (fourColor !== s.fourColor) {
     setFourColor(s.fourColor);
@@ -515,6 +522,42 @@ function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) 
 }
 
 /**
+ * "Play it out from here" for a game being looked at (ui/whatIf.ts): what its review and replay call
+ * with the moment to play on from. The playout takes the table and the page's clicks and keys from
+ * whichever of them is open and gives them back when it closes; it resolves with whether Close was
+ * pressed, which leaves that screen too. Nothing of it is kept or counted anywhere, and the match in
+ * progress, Today's deal and a game shared live are not told of it (an overlay is up throughout).
+ * Undefined when this game's hands may not be played out: Today's, before the day's attempt is finished.
+ */
+function playOutFor(study: Study, ui: Awaited<ReturnType<typeof loadReviewUi>>, from: "review" | "replay"): ((spot: ReviewSpot, first?: Action | null) => Promise<boolean>) | undefined {
+  const today = todayStatus();
+  if (!ui.playOutAllowed(study.match.seed, { seed: todaySeed(today.day), done: today.state === "done" })) return undefined;
+  return (at, first = null) => {
+    const spot = ui.whatIfSpot(study.match, at.handNumber, at.step, study.level, HUMAN);
+    const under = overlay;
+    if (!spot || !under) return Promise.resolve(false);
+    reviewBot ??= new BotClient();
+    const bot = reviewBot;
+    return new Promise((resolve) => {
+      overlay = new ui.WhatIfView({
+        spot,
+        table,
+        hud,
+        from,
+        first,
+        review: () => (study.review && analysisKit ? analysisKit.latestReview(study.review) : null),
+        levelName: LEVEL_LABELS[study.level],
+        choose: async (view, options) => (await bot.choose(view, options)).action,
+        onClose: (all) => {
+          overlay = under;
+          resolve(all);
+        },
+      });
+    });
+  };
+}
+
+/**
  * Opens the review (analyzing first if need be), on the move at `start` if given. "Watch from here" goes to
  * the replay; the replay comes back to the same move, or to the one whose grade was asked about there.
  */
@@ -527,7 +570,8 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     if (!review) return;
     gotReview(study, review);
   }
-  const { ReviewView, ReplayView } = await need(loadReviewUi);
+  const kit = await need(loadReviewUi);
+  const { ReviewView, ReplayView } = kit;
   const { latestReview } = await need(loadAnalysis);
   let at = start;
   // What the reader had set (whose moves, every hand face up, the filter) comes back with them from the replay.
@@ -535,6 +579,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
   for (;;) {
     const review = latestReview(study.review!);
     let watch: ReviewSpot | null = null;
+    const toLab: { lab: LabStart | null; at: ReviewSpot | null } = { lab: null, at: null };
     await open(
       (done) =>
         new ReviewView(review, table, hud, HUMAN, done, {
@@ -543,12 +588,29 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
           onWatch: (spot) => (watch = spot),
           botMove: botMoveFor(study),
           botLevel: LEVEL_LABELS[study.level],
+          onLab: (hand, d) => {
+            // The score when that hand was dealt, from the hands before it.
+            const scores = [0, 0];
+            for (const h of review.hands) {
+              const r = h.end.result;
+              if (h.handNumber < hand.handNumber && r?.kind === "played") scores[r.scoringTeam]! += r.points;
+            }
+            toLab.at = { handNumber: hand.handNumber, step: d.step };
+            toLab.lab = { from: { before: d.before, seat: d.seat, scores, level: study.level } };
+          },
+          playOut: playOutFor(study, kit, "review"),
         }),
     );
+    if (toLab.lab) {
+      // The lab on that decision, then back to the same move of the review.
+      await labLoop(toLab.lab, "the review");
+      at = toLab.at;
+      continue;
+    }
     if (!watch) break;
     at = watch;
     let asked: ReviewSpot | null = null;
-    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, review, watch, (spot) => (asked = spot)));
+    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, review, watch, (spot) => (asked = spot), playOutFor(study, kit, "replay")));
     at = asked ?? at;
   }
 }
@@ -557,9 +619,11 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
 async function replayFlow(study: Study): Promise<void> {
   let asked: ReviewSpot | null = null;
   const explain = (spot: ReviewSpot) => (asked = spot);
-  const { ReplayView } = await need(loadReviewUi);
+  const kit = await need(loadReviewUi);
+  const { ReplayView } = kit;
+  const playOut = playOutFor(study, kit, "replay");
   if (study.review || study.analysis.disposed) {
-    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, study.analysis.disposed && !study.review ? undefined : explain));
+    await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, study.analysis.disposed && !study.review ? undefined : explain, playOut));
   } else {
     let view: ReplayView | null = null;
     const job = study.analysis.finish(study.match, () => {});
@@ -567,7 +631,7 @@ async function replayFlow(study: Study): Promise<void> {
       gotReview(study, r);
       view?.setReview(r);
     }, () => {});
-    await open((done) => (view = new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, explain)));
+    await open((done) => (view = new ReplayView(study.match, table, hud, HUMAN, done, study.review, null, explain, playOut)));
     job.cancel();
   }
   if (asked && study.review) await reviewFlow(study, asked);
@@ -729,6 +793,29 @@ async function asYou<T>(run: () => Promise<T>): Promise<T> {
       hud.refreshNames();
     }
   }
+}
+
+/** A position to open the Hand lab on: one from a link, or one brought over from a review. */
+type LabStart = import("./ui/lab").LabStart;
+
+/**
+ * The Hand lab, over the table. Resolves with how it was left: `borrowed` when sample deals were laid
+ * on the table, so the caller puts back what was there. It opens on the hand last set up there, an
+ * example or a link, never on the game in progress.
+ */
+async function labLoop(start: LabStart = {}, back = backLabel()): Promise<import("./ui/lab").LabOutcome> {
+  const lab = await need(loadLab);
+  let outcome: import("./ui/lab").LabOutcome = { borrowed: false, back: false };
+  const workers = Number(params.get("labWorkers")) || 0;
+  await asYou(() =>
+    open((done) =>
+      lab.openLab({ hud, table, takeTable: () => game.show(game.current), ...(back ? { backLabel: back } : {}), ...(workers > 0 ? { workers } : {}) }, start, (left) => {
+        outcome = left;
+        done();
+      }),
+    ),
+  );
+  return outcome;
 }
 
 /** Whether today's puzzle has been played (solved or not). */
@@ -1149,6 +1236,15 @@ registerMenuRow({
   run: async () => ({ borrowed: await rushDirect() }),
 });
 registerMenuRow({
+  id: "lab",
+  order: MENU_ORDER.lab,
+  label: "Hand lab",
+  icon: '<path d="M9.500 3h5M10.500 3v6.200L5.300 18a2 2 0 0 0 1.700 3h10a2 2 0 0 0 1.700-3l-5.200-8.800V3M8 15h8"/>',
+  status: () => "Try a hand on thousands of deals",
+  available: tableFree,
+  run: async () => labLoop(),
+});
+registerMenuRow({
   id: "stats",
   order: MENU_ORDER.stats,
   label: "Stats and past games",
@@ -1185,7 +1281,10 @@ registerMenuRow({
   status: () => "Rules, controls, the review",
   run: async () => {
     const label = backLabel();
-    return { back: (await openHelp(hud, label ? { backLabel: label } : {})) === "back" };
+    const left = await openHelp(hud, { ...(label ? { backLabel: label } : {}), lab: tableFree() });
+    // Its link to the Hand lab: the lab opens in its place, and its way back is to the table.
+    if (left === "lab") return { borrowed: (await labLoop({}, undefined)).borrowed };
+    return { back: left === "back" };
   },
 });
 registerMenuRow({
@@ -1262,6 +1361,7 @@ const headerButton = (id: string, label: string, text = "") => {
 };
 const practiceButton = headerButton("practice", "Practice", "Practice");
 const statsButton = headerButton("stats", "Stats", "Stats");
+const labButton = headerButton("lab", "Hand lab: try a hand on thousands of deals");
 const helpButton = headerButton("help", "How to play");
 const settingsButton = headerButton("settings", "Settings");
 const onlineButton = __ONLINE__ ? headerButton("online", "Online: account, play with friends, share live") : null;
@@ -1295,7 +1395,7 @@ const labelNewGame = (today: boolean) => {
 onTodayActive(labelNewGame);
 hud.menu.setAttribute("role", "toolbar");
 hud.menu.setAttribute("aria-label", "Game menu");
-hud.menu.append(...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, helpButton, settingsButton, newGame, menuButton);
+hud.menu.append(...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, labButton, helpButton, settingsButton, newGame, menuButton);
 
 /** The gold dots: on Practice while today's puzzle is unplayed, and on Menu while any of its rows has something waiting. */
 function refreshDots(): void {
@@ -1338,6 +1438,8 @@ window.addEventListener("keyup", (e) => {
   if (e.key.toLowerCase() === "l") (overlay?.toggleLastTrick ?? game.toggleLastTrick.bind(game))(false);
 });
 
+/** A Hand lab link (#lab=CODE): the lab opens on that hand and runs it; what the page would have opened on comes after. */
+const labLink = new URLSearchParams(location.hash.slice(1)).get("lab");
 const shared = readSharedLink();
 /** A link to a friend's table or to a game being shared live. */
 const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
@@ -1345,44 +1447,53 @@ const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
 const todayOpen = !shared && !autoplay && todayActive();
 const saved = shared || autoplay ? null : loadSavedMatch();
 const finished = shared || autoplay || (saved && playerMoved(saved.match)) ? null : loadFinishedMatch();
-if (onlineLink && loadOnline) {
-  // Straight to the table or the game being watched; your own game is picked back up afterwards.
-  void need(loadOnline)
-    .then((o) => o.openLink(onlineLink))
-    .then(resumeOwn);
-} else if (shared?.ok) void openShared(shared.match, shared.name, shared.level);
-else if (shared) {
-  void hud
-    .showPanel("This game link doesn't work", ["It may have been cut off when it was copied."], [{ id: "new", label: "New game", primary: true }])
-    .then(() => {
-      clearSharedLink();
-      resumeOwn();
+/** Opens the page on whatever it has to go back to: a link, a game under way, a finished one, the welcome, or the empty table. */
+function begin(): void {
+  if (onlineLink && loadOnline) {
+    // Straight to the table or the game being watched; your own game is picked back up afterwards.
+    void need(loadOnline)
+      .then((o) => o.openLink(onlineLink))
+      .then(resumeOwn);
+  } else if (shared?.ok) void openShared(shared.match, shared.name, shared.level);
+  else if (shared) {
+    void hud
+      .showPanel("This game link doesn't work", ["It may have been cut off when it was copied."], [{ id: "new", label: "New game", primary: true }])
+      .then(() => {
+        clearSharedLink();
+        resumeOwn();
+      });
+  } else if (todayOpen) {
+    labelNewGame(true);
+    startToday();
+  } else if (saved && playerMoved(saved.match)) void game.resume(saved.match, saved.level);
+  else if (finished) {
+    // The page was closed on a finished game: back to its result, review and replay.
+    game.show(finished.match);
+    void afterMatch(finished.match, finished.level, false).then((choice) => (choice === "leave" ? undefined : game.newMatch(choice === "rematch" ? finished.match : undefined)));
+  } else if (autoplay) void game.newMatch();
+  else if (firstVisit) {
+    // A new player answers one question, which picks the bots to start against, and the cards are dealt.
+    void openWelcome(hud).then((level) => {
+      settings.botLevel = level;
+      saveSettings(settings);
+      applySettings(settings, false);
+      void game.newMatch();
     });
-} else if (todayOpen) {
-  labelNewGame(true);
-  startToday();
-} else if (saved && playerMoved(saved.match)) void game.resume(saved.match, saved.level);
-else if (finished) {
-  // The page was closed on a finished game: back to its result, review and replay.
-  game.show(finished.match);
-  void afterMatch(finished.match, finished.level, false).then((choice) => (choice === "leave" ? undefined : game.newMatch(choice === "rematch" ? finished.match : undefined)));
-} else if (autoplay) void game.newMatch();
-else if (firstVisit) {
-  // A new player answers one question, which picks the bots to start against, and the cards are dealt.
-  void openWelcome(hud).then((level) => {
-    settings.botLevel = level;
-    saveSettings(settings);
-    applySettings(settings, false);
-    void game.newMatch();
-  });
-} else {
-  // Nothing to go back to (a match you haven't moved in is no game yet): the table, and what to do first.
-  home();
+  } else {
+    // Nothing to go back to (a match you haven't moved in is no game yet): the table, and what to do first.
+    home();
+  }
 }
+if (labLink !== null) {
+  // The table stays empty behind it; closing the lab opens the page as it would have opened without the link.
+  game.clearTable();
+  void sheet(() => labLoop({ code: labLink }, undefined)).then(begin);
+} else begin();
 
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {
-  if (new URLSearchParams(location.hash.slice(1)).has("g") || (loadOnline && readOnlineLink())) location.reload();
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.has("g") || hash.has("lab") || (loadOnline && readOnlineLink())) location.reload();
 });
 
 // Once the table is up and the first cards are out, fetch the parts left for later, so the analysis is there
