@@ -6,6 +6,7 @@ import { interchangeable } from "../analysis/analyze";
 import { OUTCOME_KEYS, OUTCOME_POINTS, RolloutEvaluator, type RolloutOptions } from "../ai/rollout";
 import type { SamplingOptions } from "../ai/sampler";
 import { heuristicAction } from "../ai/heuristic";
+import { EXPERT_HOLDING } from "../ai/holding";
 import { type Outcomes, TIE, preferredIndex } from "../ai/search";
 import { type EquityTable, leafValues, tableFor, winAfter } from "./equity";
 import { type LabPosition, type Place, type ValidPosition, requirePosition } from "./position";
@@ -45,6 +46,12 @@ export interface LabOptions {
    * the game's bots do, and only the final figure knows the score.
    */
   readonly scoreAware?: boolean;
+  /**
+   * How the round-1 bids so far are read when the hidden cards are dealt:
+   * "holding" also goes by what each seat holds in the turned-up suit
+   * (HoldingTable in src/ai/heuristic.ts). Off by default.
+   */
+  readonly reading?: "holding";
   /** Options to leave out (going alone on nothing, say). Everything legal is scored where left out. */
   readonly only?: readonly Action[];
 }
@@ -119,10 +126,10 @@ export function dominated(view: PlayerView, actions: readonly Action[]): number[
 const LAB_SAMPLING: SamplingOptions = { oversample: 32, spread: 24, maxOversample: 1024, trust: { floor: 0.02, bySuit: true }, plays: { floor: 0.1 } };
 
 /** How the lab deals the hidden cards for a position (for anything that wants to look at the deals themselves). */
-export function samplingFor(valid: ValidPosition, report?: SamplingOptions["report"]): SamplingOptions {
+export function samplingFor(valid: ValidPosition, report?: SamplingOptions["report"], reading?: LabOptions["reading"]): SamplingOptions {
   return {
     ...LAB_SAMPLING,
-    trust: { ...LAB_SAMPLING.trust!, styles: valid.styles },
+    trust: { ...LAB_SAMPLING.trust!, styles: valid.styles, ...(reading === "holding" ? { holding: EXPERT_HOLDING } : {}) },
     plays: { ...LAB_SAMPLING.plays!, styles: valid.styles },
     ...(valid.known.holds || valid.known.voids ? { known: valid.known } : {}),
     ...(report ? { report } : {}),
@@ -144,7 +151,7 @@ function rolloutOptions(job: LabJob, seed: number, report?: SamplingOptions["rep
     discardSamples: full ? 48 : 0,
     exactTricks: full ? 1 : 2,
     seed,
-    sampling: samplingFor(valid, report),
+    sampling: samplingFor(valid, report, options.reading),
     // After the decision the player is played by a bot like everyone else: no hindsight about their own later bids.
     ownLaterBids: "bot",
     table: valid.table,
