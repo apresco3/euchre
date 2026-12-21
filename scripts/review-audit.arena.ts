@@ -1,4 +1,19 @@
 import { it } from "vitest";
+
+/**
+ * Checks on how far the review's numbers can be trusted, each run by name:
+ *
+ *   RUN=review-audit     one bidding spot (by default hand 6 of the all-rule-bot match 777, or SPOT=...):
+ *                        PART=review the review as shown, PART=values its numbers on a fixed number of deals,
+ *                        PART=posterior where its deals put the key cards, PART=truth playouts by the table
+ *                        bots on deals where the others' bids fit MODEL=bots|rules|none
+ *   RUN=review-scan      reviews South's bids in whole matches and flags numbers that look too sure
+ *   RUN=bid-calibration  how well the bid model predicts the bots' real bids
+ *   RUN=lead-audit       an opening lead: the review against playouts
+ *   RUN=sampling-cost    time spent drawing the review's deals
+ *
+ * OVERSAMPLE, SPREAD, MAXOVER, FLOOR and BYSUIT override how the review draws its deals (see lib.ts).
+ */
 import { type Action, type HandState, type Seat, actionEquals, applyAction, dealHand, legalActions, nextSeat, teamOf } from "../src/engine/hand";
 import { handWith } from "../src/engine/testing";
 import { applyMatchAction, createMatch, deckFor, nextHand } from "../src/engine/match";
@@ -229,25 +244,6 @@ it.runIf(selected("bid-calibration"))("bid model calibration", () => {
     }
   }
   console.log(`CALIB ${env.LEVEL ?? "expert"} ${JSON.stringify(rows)}`);
-});
-
-/** Raw round-2 bids by the table bots, for fitting: position, hand, upcard, bid. RUN=bid-rows */
-it.runIf(selected("bid-rows"))("round 2 bids by the bots", () => {
-  const level = BOT_LEVELS[(env.LEVEL ?? "expert") as BotLevel];
-  const first = Number(env.FIRST_SEED ?? 1);
-  const seeds = Number(env.SEEDS ?? 300);
-  const rows: string[] = [];
-  for (let seed = first; seed < first + seeds; seed++) {
-    let s = dealHand(deckFor(seed, 191), (seed % 4) as Seat);
-    for (let k = 0; s.phase === "bid1" || s.phase === "bid2"; k++) {
-      const view = observe(s, s.turn);
-      const { action } = chooseAction(view, { ...level, seed: seed * 31 + k });
-      const stuck = s.phase === "bid2" && s.turn === s.dealer;
-      rows.push(`${s.phase === "bid1" ? 1 : 2}|${(s.turn - s.dealer + 3) % 4}|${cards(view.hand)}|${card(s.upcard)}|${stuck ? "stuck:" : ""}${actionName(action)}`);
-      s = applyAction(s, action);
-    }
-  }
-  console.log(`ROWS ${JSON.stringify(rows)}`);
 });
 
 /**

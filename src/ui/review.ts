@@ -853,7 +853,7 @@ export class ReviewView {
     }
     box.append(scale);
     item("Great move:", `the best move when every other option was at least ${GREAT_GAP} worse and it wasn't the routine play. Forced: only one legal move, not counted.`);
-    item("Accuracy", `is 100 when nothing was given up and falls with the points given up per real decision. On this scale random legal play scores about 30 and the table's Expert bots 98 to 99.`);
+    item("Accuracy", `is 100 when nothing was given up and falls with the points given up per real decision. On this scale random legal play scores about 35 and the table's Expert bots 98 to 99.`);
     item(
       "Luck isn't graded.",
       `The result of the hand and cards that only showed up later are never used, so a sound play that lost still grades well and a lucky one doesn't. "Give or take" is the sampling margin; close calls are checked on more deals before they are graded.`,

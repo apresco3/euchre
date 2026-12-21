@@ -137,7 +137,7 @@ function truth(view: PlayerView, call: Action, deals: number, seed: number): { g
  * table bot, as in the playouts, where the review assumes the best one.
  */
 function reviewed(view: PlayerView, call: Action, bidder: "bots" | "rules"): number {
-  const evaluator = new RolloutEvaluator(view, { playerSamples: Number(env.PLAYER_SAMPLES ?? 16), bidSamples: env.BID_SAMPLES ? Number(env.BID_SAMPLES) : undefined, exactTricks: Number(env.EXACT ?? 2), seed: 11, bidder, ownLaterBids: "bot", sampling: samplingFromEnv() });
+  const evaluator = new RolloutEvaluator(view, { playerSamples: Number(env.PLAYER_SAMPLES ?? 16), bidSamples: env.BID_SAMPLES ? Number(env.BID_SAMPLES) : undefined, exactTricks: Number(env.EXACT ?? 2), seed: Number(env.REVIEW_SEED ?? 11), bidder, ownLaterBids: "bot", sampling: samplingFromEnv() });
   evaluator.add(400);
   const value = (a: Action) => mean(evaluator.perDeal[evaluator.actions.findIndex((x) => actionEquals(x, a))]!);
   return value(call) - value(pass);

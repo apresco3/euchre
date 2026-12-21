@@ -68,7 +68,7 @@ export const BID_SAMPLES = 12;
  * hands, not a few likely ones repeated, and the bid model is not taken
  * as gospel; see SamplingOptions.
  */
-export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0, bySuit: true } };
+export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true } };
 
 /** Ways a hand can end, in the order of the fields of Outcomes; 8 is a hand thrown in. */
 export const OUTCOME_KEYS = ["euchred", "makerOne", "march", "loner", "oppEuchred", "oppOne", "oppMarch", "oppLoner"] as const satisfies readonly (keyof Outcomes)[];

@@ -57,7 +57,7 @@ export function gradeFor(loss: number, secondBestGap: number, options: number, r
  * 0-100 accuracy for play that gives up `meanLoss` expected points per
  * decision on average (counting only decisions with a real choice). 100 is
  * giving up nothing. The scale is set so that random legal play lands
- * around 30, the rule-based bot in the mid 80s and the table's search bots
+ * around 35, the rule-based bot in the high 80s and the table's search bots
  * at 98 to 99 (measured with `RUN=accuracy npm run arena`).
  */
 export function accuracyFor(meanLoss: number): number {
@@ -295,7 +295,12 @@ function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly numbe
   // A retired option is placed by how far it trailed the leader on the deals it did play.
   const live = evaluator.actions.map((_, i) => scored(i) && !evaluator.isRetired(i));
   const leader = live.reduce((best, on, i) => (on && (best < 0 || mean(perDeal[i]!) > mean(perDeal[best]!)) ? i : best), -1);
-  const valueOf = (i: number) => (live[i] ? mean(perDeal[i]!) : mean(perDeal[leader]!) - mean(paired(perDeal[leader]!, perDeal[i]!)));
+  // (Kept within the points it actually scored, so an option euchred every time never reads below −2.)
+  const valueOf = (i: number) => {
+    if (live[i]) return mean(perDeal[i]!);
+    const placed = mean(perDeal[leader]!) - mean(paired(perDeal[leader]!, perDeal[i]!));
+    return Math.min(Math.max(placed, Math.min(...perDeal[i]!)), Math.max(...perDeal[i]!));
+  };
   const values: ActionValue[] = evaluator.actions.map((action, i) => ({ action, value: valueOf(same[i]!), outcomes: evaluator.outcomes(same[i]!) }));
   // The recommendation may be a twin of a scored option (the cheaper of two touching cards, say).
   const recommended = recommendedIndex(values, natural, trump);
