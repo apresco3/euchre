@@ -71,14 +71,15 @@ export class LiveShare {
   private joined = false;
   /** The newest frame that has waited out the delay: what watchers have, and what a new watcher gets. */
   private sent: Frame | null = null;
-  private timers: number[] = [];
+  /** Frames still waiting out the delay, oldest first, with when each was pushed. */
+  private waiting: { frame: Frame; at: number; timer: number }[] = [];
   private stopped = false;
   watchers = 0;
   onWatchers: ((count: number) => void) | null = null;
 
   constructor(
     token: string,
-    private readonly delay: Delay,
+    private delay: Delay,
   ) {
     this.channel = supabase.channel(`watch:${token}`, { config: { broadcast: { self: false }, presence: { key: "player" } } });
     this.channel
@@ -100,12 +101,38 @@ export class LiveShare {
   /** The position as the player now sees it; watchers get it once the delay has passed. */
   push(frame: Frame): void {
     if (this.stopped) return;
-    const release = () => {
-      this.sent = frame;
-      this.send();
-    };
-    if (this.delay === 0) release();
-    else this.timers.push(window.setTimeout(release, this.delay * 1000));
+    if (this.delay === 0 && this.waiting.length === 0) this.release(frame);
+    else this.hold(frame, Date.now());
+  }
+
+  private release(frame: Frame): void {
+    this.sent = frame;
+    this.send();
+  }
+
+  private hold(frame: Frame, at: number): void {
+    const entry = { frame, at, timer: 0 };
+    entry.timer = window.setTimeout(() => {
+      // Everything up to this frame has waited long enough; only the newest of it is worth sending.
+      const index = this.waiting.indexOf(entry);
+      for (const older of this.waiting.splice(0, index + 1)) window.clearTimeout(older.timer);
+      this.release(frame);
+    }, Math.max(0, at + this.delay * 1000 - Date.now()));
+    this.waiting.push(entry);
+  }
+
+  /**
+   * A different delay, on the same link and without a break for the people watching. Frames still
+   * waiting keep their order and go out when the new delay says.
+   */
+  setDelay(delay: Delay): void {
+    if (this.stopped || delay === this.delay) return;
+    this.delay = delay;
+    const held = this.waiting.splice(0);
+    for (const entry of held) window.clearTimeout(entry.timer);
+    for (const entry of held) this.hold(entry.frame, entry.at);
+    // Tell the watchers how far behind they now are.
+    this.send();
   }
 
   private send(): void {
@@ -118,7 +145,7 @@ export class LiveShare {
     if (this.stopped) return;
     if (this.joined) void this.channel.send({ type: "broadcast", event: "bye", payload: {} });
     this.stopped = true;
-    for (const timer of this.timers) window.clearTimeout(timer);
+    for (const entry of this.waiting.splice(0)) window.clearTimeout(entry.timer);
     // Give the goodbye a moment to leave.
     window.setTimeout(() => void supabase.removeChannel(this.channel), 300);
   }
@@ -126,8 +153,11 @@ export class LiveShare {
 
 export interface WatchEvents {
   onFrame(frame: Frame, delay: number): void;
-  /** The player is there but has nothing to show yet, or has stopped sharing. */
-  onWaiting(reason: "connecting" | "no-player" | "stopped"): void;
+  /**
+   * Nothing to show yet: still connecting, the player isn't there, they have stopped sharing, or
+   * ("delayed") they are there and their first position is waiting out its delay of `delay` seconds.
+   */
+  onWaiting(reason: "connecting" | "no-player" | "stopped" | "delayed", delay?: number): void;
 }
 
 /** A watcher's side. Returns the function that stops watching. */
@@ -143,7 +173,7 @@ export function watchLive(token: string, events: WatchEvents): () => void {
       if (packet?.frame && soundFrame(packet.frame)) {
         got = true;
         events.onFrame(packet.frame, Number(packet.delay) || 0);
-      }
+      } else if (packet && packet.frame === null && !got) events.onWaiting("delayed", Number(packet.delay) || 0);
     })
     .on("broadcast", { event: "bye" }, () => {
       got = false;

@@ -82,6 +82,12 @@ export async function joinTable(code: string, name: string): Promise<TableRow> {
   return asTable(data);
 }
 
+/** Whether the signed-in player already belongs to the table with this code (its row is theirs to read only then). */
+export async function belongsTo(code: string): Promise<boolean> {
+  const { data } = await supabase.from("tables").select("id").eq("code", code.trim().toUpperCase()).maybeSingle();
+  return data !== null;
+}
+
 export async function takeSeat(table: string, seat: Seat): Promise<void> {
   const { error } = await supabase.rpc("take_seat", { p_table: table, p_seat: seat });
   if (error) fail(error);
