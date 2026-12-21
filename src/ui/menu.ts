@@ -27,7 +27,8 @@ export interface MenuRow {
   readonly id: string;
   /** Where it goes in the list, lowest first: see MENU_ORDER. */
   readonly order: number;
-  readonly label: string;
+  /** Its name; a function when the name follows what is on the table ("New game", "Leave today's deal"). */
+  readonly label: string | (() => string);
   /** The inside of a 24×24 stroked SVG. */
   readonly icon: string;
   /** The line under the name: what is true right now. A promise fills in when it arrives. */
@@ -107,7 +108,7 @@ function rowButton(row: MenuRow): HTMLButtonElement {
   icon.innerHTML = menuIcon(row.icon);
   const text = el("span", "menu-row-text");
   const sub = el("span", "menu-row-sub");
-  text.append(el("span", "menu-row-name", row.label), sub);
+  text.append(el("span", "menu-row-name", typeof row.label === "string" ? row.label : (safely(row.label) ?? "")), sub);
   const said = safely(row.status) ?? "";
   if (typeof said === "string") sub.textContent = said;
   else {

@@ -3,7 +3,6 @@ import { BOT_LEVELS, type BotLevel } from "../ai/search";
 import { cardKey, effectiveSuit } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, ledSuit, legalActions, teamOf } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
-import { mixSeed } from "../engine/rng";
 import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
@@ -12,6 +11,7 @@ import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, suitSpan } from "../ui/hud";
 import { playSound } from "../ui/sound";
 import { handSummary } from "../ui/summary";
+import { botSeed } from "./botSeed";
 import { attachTableText, describeTable } from "../ui/tableText";
 import { saveMatch } from "./save";
 
@@ -54,8 +54,25 @@ export interface GameEvents {
   readonly resultNote?: (hand: HandState) => HTMLElement | null;
 }
 
-/** What to do after a match: a fresh deal, or the same cards again. */
-export type MatchEndChoice = "new" | "rematch";
+/** What to do after a match: a fresh deal, the same cards again, or nothing (`leave`: the page puts something else on the table itself). */
+export type MatchEndChoice = "new" | "rematch" | "leave";
+
+/**
+ * A fixed number of hands played as a set (Today's deal) in place of a match to 10: the bots are the
+ * level it is started with whatever the settings say, it is saved wherever `save` puts it (never in
+ * the ordinary game's place), and after its last hand `over` is called and the table is left as it is.
+ */
+export interface SetPlay {
+  readonly hands: number;
+  /** Called after every move, with the set as it stands. */
+  readonly save: (match: MatchState) => void;
+  /** Called when a hand of the set has been dealt. */
+  readonly dealt?: (match: MatchState) => void;
+  /** Called once the last hand's result has been seen. */
+  readonly over: (match: MatchState) => void;
+  /** The button under the last hand's result. */
+  readonly lastLabel?: string;
+}
 
 export class GameController {
   private match: MatchState;
@@ -64,6 +81,12 @@ export class GameController {
   private readonly bot = new BotClient();
   /** Set while a new match is requested mid-game, to abandon the current loop. */
   private generation = 0;
+  /** Matches and sets put on the table to be played (not ones only shown): see `run`. */
+  private plays = 0;
+  /** Whether a match or set is being played; false while the table only shows one (see `show`). */
+  private playing = false;
+  /** The set being played, when it is one and not an ordinary match. */
+  private set: SetPlay | null = null;
   /** Open menu sheets holding the game (see pause), and the game loops waiting on them. */
   private holds = 0;
   private waiting: (() => void)[] = [];
@@ -82,7 +105,7 @@ export class GameController {
   private undo: { readonly before: MatchState; readonly key: string; readonly at: number } | null = null;
   /** Ends the wait for the next seat's move at once, when the card it would have answered is taken back. */
   private wake: (() => void) | null = null;
-  /** The table is empty between games: a match is at hand but nothing of it has been dealt (see idle). */
+  /** The table is empty between games: a match is at hand but nothing of it has been dealt (see clearTable). */
   private idling = false;
 
   constructor(
@@ -112,9 +135,15 @@ export class GameController {
     return this.match.winner === null && (this.match.history.length > 0 || this.match.hand.log.length > 0);
   }
 
+  /** Whether nothing is being played: the table only shows a game (see `show`), or a set has ended. */
+  get idle(): boolean {
+    return !this.playing;
+  }
+
   /** A match nobody has moved in yet takes on a change to the difficulty setting; one under way keeps its level. */
   adoptLevel(): void {
-    if (this.inProgress || this.match.winner !== null || this.matchLevel === this.settings.botLevel) return;
+    // A set's bots are the same for everyone.
+    if (this.set || this.inProgress || this.match.winner !== null || this.matchLevel === this.settings.botLevel) return;
     this.matchLevel = this.settings.botLevel;
     this.save();
   }
@@ -131,11 +160,20 @@ export class GameController {
     await this.run(gen, true);
   }
 
+  /**
+   * Plays a set of hands (see SetPlay) from where `at` stands: a set not yet started is dealt, one
+   * under way is picked up exactly. The ordinary match, if one was being played, stops where it was
+   * saved. `at` must not be a set already over.
+   */
+  playSet(at: MatchState, level: BotLevel, set: SetPlay): Promise<void> {
+    return this.resume(at, level, set);
+  }
+
   /** Picks a saved, unfinished match back up where it stopped. */
-  async resume(saved: MatchState, level: BotLevel): Promise<void> {
+  async resume(saved: MatchState, level: BotLevel, set: SetPlay | null = null): Promise<void> {
     // Saved between hands: the result was already seen, so go straight to the next deal.
     const match = saved.hand.phase === "done" && saved.winner === null ? nextHand(saved) : saved;
-    const gen = this.begin(match, level);
+    const gen = this.begin(match, level, set);
     const hand = match.hand;
     const fresh = hand.log.length === 0;
     if (!fresh) {
@@ -152,9 +190,12 @@ export class GameController {
   }
 
   /** Clears the table's state for a match that is about to be played. */
-  private begin(match: MatchState, level: BotLevel): number {
+  private begin(match: MatchState, level: BotLevel, set: SetPlay | null = null): number {
     const gen = ++this.generation;
     this.idling = false;
+    this.plays++;
+    this.playing = true;
+    this.set = set;
     endCelebration();
     this.picking = null;
     this.dropUndo();
@@ -171,7 +212,8 @@ export class GameController {
   }
 
   private save(): void {
-    if (!this.settings.autoplay) saveMatch(this.match, this.matchLevel);
+    if (this.set) this.set.save(this.match);
+    else if (!this.settings.autoplay) saveMatch(this.match, this.matchLevel);
   }
 
   /**
@@ -280,7 +322,8 @@ export class GameController {
    * (a trick's winner, a score) reaches the screen inside it.
    */
   private offersTakeBack(hand: HandState, action: Action): boolean {
-    if (!this.settings.takeBack || this.settings.autoplay || action.type !== "play" || this.table.speed < TAKE_BACK_MIN_SPEED) return false;
+    // Never in a set (Today's deal): everyone plays those hands once, as they fall.
+    if (!this.settings.takeBack || this.set || this.settings.autoplay || action.type !== "play" || this.table.speed < TAKE_BACK_MIN_SPEED) return false;
     if (legalActions(hand).length < 2) return false;
     const active = hand.sittingOut === null ? 4 : 3;
     return hand.trick!.plays.length + 1 < active;
@@ -324,6 +367,9 @@ export class GameController {
     this.generation++;
     this.dropUndo();
     if (match !== this.match) this.idling = false;
+    this.playing = false;
+    // A set that gave the table up for a moment (a menu's puzzle, say) is still the one to be saved as a set.
+    if (match !== this.match) this.set = null;
     endCelebration();
     this.match = match;
     this.picking = null;
@@ -343,8 +389,10 @@ export class GameController {
    * An empty table between games: the deck squared up in front of the dealer, nothing dealt, the score
    * at nothing. What is there while the start card asks what to do (see main.ts); a deal starts from it.
    */
-  idle(): void {
+  clearTable(): void {
     this.generation++;
+    this.playing = false;
+    this.set = null;
     this.dropUndo();
     this.match = createMatch({ seed: randomSeed() });
     this.matchLevel = this.settings.botLevel;
@@ -394,12 +442,26 @@ export class GameController {
         this.notify(this.events.onHandFinished);
         await this.finishHand(gen);
         if (!this.alive(gen)) return;
+        if (this.set && this.match.handNumber >= this.set.hands) {
+          this.hud.lastTrickButton.hidden = true;
+          this.playing = false;
+          this.set.over(this.match);
+          return;
+        }
         if (this.match.winner !== null) {
           this.hud.lastTrickButton.hidden = true;
           if (!this.settings.autoplay) celebrate("match", { table: this.table, won: this.match.winner === teamOf(HUMAN) });
-          const choice = await this.onMatchOver(this.match);
-          if (!this.alive(gen)) return;
-          void this.newMatch(choice === "rematch" ? this.match : undefined);
+          const play = this.plays;
+          const ended = this.match;
+          const choice = await this.onMatchOver(ended);
+          // The result's menu may have shown other games on the table meanwhile (Stats, a puzzle): the choice
+          // still stands unless something else has been dealt since.
+          if (this.plays !== play) return;
+          if (choice === "leave") {
+            this.playing = false;
+            return;
+          }
+          void this.newMatch(choice === "rematch" ? ended : undefined);
           return;
         }
         this.match = nextHand(this.match);
@@ -490,7 +552,7 @@ export class GameController {
     // The game is always seen from your own chair (a review may have turned the table to another's).
     this.table.setBottom(HUMAN);
     this.table.setRevealed(false);
-    // Nothing has been dealt yet (see idle): the deck stays squared up whatever asks for the table to be laid again.
+    // Nothing has been dealt yet (see clearTable): the deck stays squared up whatever asks for the table to be laid again.
     if (this.idling) return this.deck(hand);
     return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
   }
@@ -512,6 +574,7 @@ export class GameController {
   private async deal(gen: number): Promise<void> {
     const hand = this.match.hand;
     this.notify(this.events.onChange);
+    this.notify(this.set?.dealt);
     this.clearQueue();
     this.botStreak = 0;
     this.hud.clearBids();
@@ -601,7 +664,7 @@ export class GameController {
   private async botAction(hand: HandState): Promise<Action | null> {
     const started = performance.now();
     const offer = this.undo;
-    const seed = mixSeed(this.match.seed, this.match.handNumber * 1000 + hand.log.length);
+    const seed = botSeed(this.match.seed, this.match.handNumber, hand.log.length);
     const thinking = hand.phase === "play" ? 650 : 900;
     const move = (async () => {
       const { action } = await this.bot.choose(observe(hand, hand.turn), { ...BOT_LEVELS[this.matchLevel], seed });
@@ -669,14 +732,17 @@ export class GameController {
     celebrate("hand", { table: this.table, hand });
     // The hand that ends the match has no panel of its own: the match's result says how it went (one tap
     // fewer). With no panel to hold the table still, a euchre, march or loner that ended it gets its beat here.
-    const last = this.match.winner !== null;
+    const last = this.set === null && this.match.winner !== null;
     await sleep((last && handMoment(hand) ? 1100 : 500) * this.table.speed);
     if (!this.alive(gen) || last) return;
     const { headline, lines } = handSummary(hand, this.match.scores);
     // A line of the game's own under the result (the one-time offer of sound: see main.ts).
     const extra = this.events.resultNote?.(hand);
     if (extra) lines.push(extra);
-    await this.hud.showPanel(headline, lines, [{ id: "next", label: "Next hand", primary: true }], { escapeId: "next" });
+    // A set (Today's deal) names the button under its last hand itself.
+    const setOver = this.set !== null && this.match.handNumber >= this.set.hands;
+    const next = setOver ? (this.set!.lastLabel ?? "Final result") : "Next hand";
+    await this.hud.showPanel(headline, lines, [{ id: "next", label: next, primary: true }], { escapeId: "next" });
   }
 }
 

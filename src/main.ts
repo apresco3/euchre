@@ -15,7 +15,9 @@ import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReview
 import { decodeMatch } from "./engine/record";
 import { BOT_LEVELS, type BotLevel } from "./ai/search";
 import { BotClient } from "./ai/client";
-import { mixSeed } from "./engine/rng";
+import { botSeed } from "./game/botSeed";
+import { TODAY_LEVEL } from "./today/deal";
+import { leaveToday, onTodayActive, setTodayActive, setTodayOpener, todayActive, todayOnTable, todayStatus } from "./today/index";
 import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
@@ -71,6 +73,8 @@ const loadShareSheet = lazy(() => import("./ui/shareSheet"));
 const loadPractice = lazy(() => import("./ui/practice"));
 /** Puzzle Rush's own screen (it comes with Practice's files), for starting a run straight from the Menu. */
 const loadRush = lazy(() => import("./ui/rush"));
+/** Today's deal: its introduction, the chip while its four hands are played, and its result (src/today). */
+const loadToday = lazy(() => import("./today/ui"));
 /** Progress: the game rating, badges and the week's goals, with what shows them (the strip under a result, the toast). */
 const loadProgress = lazy(() => import("./progress/ui"));
 
@@ -216,7 +220,8 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
     });
   },
   onChange(match) {
-    online?.soloChanged(match);
+    // Today's deal is the same cards for everyone: it isn't sent to people watching this device's games.
+    if (!todayActive()) online?.soloChanged(match);
   },
   resultNote: soundOffer,
 });
@@ -299,7 +304,7 @@ const loadOnline = __ONLINE__
         autoplay,
         takeTable: () => game.show(game.current),
         open,
-        soloMatch: () => (overlay ? null : game.current),
+        soloMatch: () => (overlay || todayActive() ? null : game.current),
         async finished(match, level, title) {
           if (!autoplay) recordMatch(match, level);
           game.show(match);
@@ -330,6 +335,8 @@ async function afterMatch(match: MatchState, level: BotLevel = game.level, fresh
   }
   const choice = await matchEnd(match, level);
   clearFinishedMatch();
+  // Left for something else that wants the table (Today's deal): the game loop deals nothing, so the page does.
+  if (choice === "leave") setTimeout(resumeOwn, 0);
   return choice;
 }
 
@@ -446,6 +453,10 @@ async function openShared(match: MatchState, name: string | null, linked: BotLev
   setPlayerName(null);
   hud.refreshNames();
   clearSharedLink();
+  // Today's deal had the table before the link was opened (or was picked from this game's menu): back to it.
+  if (choice === "leave" || (choice === "new" && todayActive())) return resumeOwn();
+  // Playing the shared game's cards is a game of its own: Today's deal waits to be picked up from Practice.
+  setTodayActive(false);
   // Looking at someone's game doesn't cost you your own: a match you had under way picks back up.
   const mine = choice === "new" && !autoplay ? loadSavedMatch() : null;
   if (mine) void game.resume(mine.match, mine.level);
@@ -490,7 +501,7 @@ let reviewBot: BotClient | null = null;
 function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) => Promise<Action> {
   return async (hand, d) => {
     reviewBot ??= new BotClient();
-    const seed = mixSeed(study.match.seed, hand.handNumber * 1000 + d.step);
+    const seed = botSeed(study.match.seed, hand.handNumber, d.step);
     const { action } = await reviewBot.choose(observe(d.before, d.seat), { ...BOT_LEVELS[study.level], seed });
     return action;
   };
@@ -602,6 +613,8 @@ async function matchMenu(
       const outcome = id === "menu" ? await menuLoop() : await runRow(menuRow(id));
       if (outcome.newGame) return "new";
       // A past game opened from Stats (or a puzzle) borrows the table; this match goes back on it afterwards.
+      // Today's deal was picked in one of them: this result gives up the table for it.
+      if (todayWanted) return "leave";
       if (outcome.borrowed) game.show(match);
     } else {
       // The same deals again: you have seen them, so that game is played unrated.
@@ -625,6 +638,7 @@ async function statsLoop(): Promise<boolean> {
     if (choice.type === "close") break;
     if (choice.type === "practice") {
       if (await practiceLoop(choice.set)) borrowed = true;
+      if (todayWanted) break;
       continue;
     }
     if (choice.type === "clear") {
@@ -684,6 +698,8 @@ function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>, start?:
     history: loadHistory,
     // The game on the table stops there (it is saved after every move) and gives the table up.
     takeTable: () => game.show(game.current),
+    // Picked from the sheet's Today rows: it opens once the sheet is out of the way (see resumeOwn).
+    today: () => (todayWanted = true),
     open: async (make) => {
       await open(make);
       game.restore();
@@ -787,11 +803,12 @@ function playerMoved(match: MatchState): boolean {
  */
 function home(): void {
   atHome = true;
-  game.idle();
+  game.clearTable();
   const waiting = !dailyPlayed();
   void hud
     .showStart("Euchre Room", [
       { id: "deal", label: "Deal", primary: true },
+      { id: "today", label: "Today's deal", note: todayLine().replace("4 hands, the same for everyone · ", "4 hands · "), waiting: todayStatus().state !== "done" },
       { id: "daily", label: "Daily puzzle", note: dailyStatus(), waiting },
       { id: "rush", label: "Puzzle Rush", note: "3 minutes · three misses end it" },
     ])
@@ -801,11 +818,94 @@ function home(): void {
     });
 }
 
-/** After something borrowed the table (a past game from Stats, a puzzle): the match under way (it is saved after every move) is picked back up. */
+/**
+ * Today's deal was asked for from inside a menu sheet (Practice's Today rows): it opens when the sheet has
+ * closed, in place of handing the table back to the ordinary game.
+ */
+let todayWanted = false;
+
+/** Opens Today's deal (src/today): its hands take the table, and the ordinary game waits where it was saved. */
+function startToday(): void {
+  todayWanted = false;
+  void need(loadToday).then((today) =>
+    today.openToday({
+      hud,
+      autoplay,
+      hold: () => game.pause(),
+      idle: () => game.idle,
+      gameWaiting: () => !todayActive() && game.inProgress,
+      show: (match) => game.show(match),
+      play: (match, set) => {
+        // A set taking the table doesn't change what is under it: the start card, if that is where it was opened from.
+        const home = atHome;
+        void game.playSet(match, TODAY_LEVEL, set);
+        atHome = home;
+      },
+      study: todayStudy,
+      back: resumeOwn,
+      stored(first) {
+        // The day's four hands, finished for the first time, make the day count for the day streak.
+        if (first) void import("./progress/index").then((progress) => progress.recordActivity("today"), () => {});
+        online?.syncSoon();
+      },
+    }),
+  );
+}
+setTodayOpener(async () => startToday());
+
+/** A finished set of Today's deal with the review and replay of any finished game; the table is the set's while they are up. */
+function todayStudy(match: MatchState, options: { own: boolean; name?: string }): import("./today/ui").TodayStudy {
+  let study: Study | null = null;
+  const get = async (): Promise<Study> => {
+    if (study) return study;
+    const kit = await need(loadAnalysis);
+    // The hands were reviewed as they were played (the same deals and moves, whichever copy of the match this is).
+    const played = options.own && live && live.match.seed === match.seed && live.match.hand === match.hand ? live.analysis : null;
+    const analysis = played ?? new kit.MatchAnalysis(HUMAN);
+    analysis.setLevel(TODAY_LEVEL);
+    // Your mistakes in it become Practice puzzles like any game's; it is no game for the history, the rating or the badges.
+    const onReview = options.own ? (review: GameReview) => keepMistakes(match, review, Date.now()) : undefined;
+    return (study = { match, level: TODAY_LEVEL, analysis, review: null, onReview });
+  };
+  const look = async (flow: (study: Study) => Promise<void>): Promise<void> => {
+    const it = await get();
+    if (options.name) {
+      setPlayerName(options.name);
+      hud.refreshNames();
+    }
+    game.show(match);
+    try {
+      await flow(it);
+    } finally {
+      if (options.name) {
+        setPlayerName(null);
+        hud.refreshNames();
+      }
+      game.restore();
+    }
+  };
+  return {
+    review: () => look((it) => reviewFlow(it)),
+    replay: () => look(replayFlow),
+    dispose: () => {
+      if (study && study.analysis !== live?.analysis) study.analysis.dispose();
+    },
+  };
+}
+
+/**
+ * Hands the table back after something borrowed it (Stats showed a past game, a puzzle, a friends' table):
+ * to Today's deal if that was asked for or was what the table had, else to the match under way (it is
+ * saved after every move), else to the empty table and its start card.
+ */
 function resumeOwn(): void {
   const again = rematchNext;
   rematchNext = null;
-  if (again) return void game.newMatch(again);
+  if (again) {
+    setTodayActive(false);
+    return void game.newMatch(again);
+  }
+  if (todayWanted || todayActive()) return startToday();
   if (autoplay) return void game.newMatch();
   const mine = atHome ? null : loadSavedMatch();
   if (mine) void game.resume(mine.match, mine.level);
@@ -880,6 +980,24 @@ table.onCardClick = (key) => {
 async function askNewGame(): Promise<void> {
   // At a friend's table or watching a game, "New game" means leaving it, which that screen confirms.
   if (overlay?.leave) return overlay.leave();
+  // Today's deal on the table: the button leaves it, and the hands wait as they are.
+  if (todayActive()) {
+    const resume = game.pause();
+    const again = todayOnTable() === "again";
+    const choice = await hud.showPanel(
+      "Leave today's deal?",
+      [again ? "This time through isn't counted, and isn't kept. Your result for the day stays as it is." : "The hands wait as you leave them. Pick them up again from Practice any time today."],
+      [
+        { id: "keep", label: "Keep playing", primary: true },
+        { id: "leave", label: "Leave" },
+      ],
+      { escapeId: "keep" },
+    );
+    resume();
+    if (choice !== "leave" || !todayActive()) return;
+    leaveToday();
+    return resumeOwn();
+  }
   if (game.inProgress) {
     const resume = game.pause();
     const choice = await hud.showPanel(
@@ -963,6 +1081,29 @@ registerMenuRow({
   available: tableFree,
   run: async () => ({ borrowed: await dailyDirect() }),
 });
+/** "Hand 2 of 4 · pick it back up": where today's four hands stand. */
+function todayLine(): string {
+  const status = todayStatus();
+  if (status.state === "new") return "4 hands, the same for everyone · not played yet";
+  if (status.state === "playing") return `Hand ${status.hand} of 4 · pick it back up`;
+  const points = (n: number) => `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n)}`;
+  return `Played · you ${points(status.score)}${status.bot === null ? "" : `, the Expert bot ${points(status.bot)}`}`;
+}
+registerMenuRow({
+  id: "today",
+  order: MENU_ORDER.today,
+  label: "Today's deal",
+  icon: '<rect x="4.500" y="3" width="11" height="15" rx="2"/><path d="M8.500 21h9a2 2 0 0 0 2-2V7.500"/>',
+  status: todayLine,
+  waiting: () => todayStatus().state !== "done",
+  done: () => todayStatus().state === "done",
+  available: tableFree,
+  // It opens once the sheet (or the result it was picked over) has closed: see settle and matchMenu.
+  run: async () => {
+    todayWanted = true;
+    return {};
+  },
+});
 registerMenuRow({
   id: "practice",
   order: MENU_ORDER.practice,
@@ -1039,10 +1180,11 @@ registerMenuRow({
 registerMenuRow({
   id: "new",
   order: MENU_ORDER.newGame,
-  label: "New game",
+  // While Today's deal has the table this is the way out of it, as the header's button is.
+  label: () => (todayActive() ? "Leave today's deal" : "New game"),
   icon: '<path d="M12 5v14M5 12h14"/>',
   // At a friend's table or watching a game, "New game" means leaving it, which that screen confirms.
-  status: () => (overlay?.leave ? "Leaves this table" : game.inProgress ? "Ends the game in progress" : "Deals a fresh game"),
+  status: () => (todayActive() ? "The hands wait as they are" : overlay?.leave ? "Leaves this table" : game.inProgress ? "Ends the game in progress" : "Deals a fresh game"),
   apart: true,
   run: async () => ({ newGame: true }),
 });
@@ -1074,7 +1216,8 @@ async function menuLoop(): Promise<MenuOutcome> {
 
 /** What a row, or the Menu, left behind at the table: what it borrowed is put back, and a new game asked for is started. */
 async function settle(outcome: MenuOutcome): Promise<void> {
-  if (outcome.borrowed) resumeOwn();
+  // Today's deal picked in there (its row, or Practice's) opens now that the sheet is out of the way.
+  if (outcome.borrowed || todayWanted) resumeOwn();
   if (outcome.newGame) await askNewGame();
 }
 
@@ -1125,6 +1268,12 @@ const newGame = document.createElement("button");
 newGame.className = "btn ghost new-game wide-only";
 newGame.textContent = "New game";
 newGame.addEventListener("click", () => void showRow("new"));
+// While Today's deal has the table the button is the way out of it.
+const labelNewGame = (today: boolean) => {
+  newGame.textContent = today ? "Leave" : "New game";
+  newGame.title = today ? "Leave today's deal: the hands wait as they are" : "";
+};
+onTodayActive(labelNewGame);
 hud.menu.setAttribute("role", "toolbar");
 hud.menu.setAttribute("aria-label", "Game menu");
 hud.menu.append(...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, helpButton, settingsButton, newGame, menuButton);
@@ -1173,6 +1322,8 @@ window.addEventListener("keyup", (e) => {
 const shared = readSharedLink();
 /** A link to a friend's table or to a game being shared live. */
 const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
+/** Today's deal had the table when the page was closed: back to it, exactly as it was. */
+const todayOpen = !shared && !autoplay && todayActive();
 const saved = shared || autoplay ? null : loadSavedMatch();
 const finished = shared || autoplay || (saved && playerMoved(saved.match)) ? null : loadFinishedMatch();
 if (onlineLink && loadOnline) {
@@ -1186,15 +1337,16 @@ else if (shared) {
     .showPanel("This game link doesn't work", ["It may have been cut off when it was copied."], [{ id: "new", label: "New game", primary: true }])
     .then(() => {
       clearSharedLink();
-      const mine = autoplay ? null : loadSavedMatch();
-      if (mine) void game.resume(mine.match, mine.level);
-      else void game.newMatch();
+      resumeOwn();
     });
+} else if (todayOpen) {
+  labelNewGame(true);
+  startToday();
 } else if (saved && playerMoved(saved.match)) void game.resume(saved.match, saved.level);
 else if (finished) {
   // The page was closed on a finished game: back to its result, review and replay.
   game.show(finished.match);
-  void afterMatch(finished.match, finished.level, false).then((choice) => game.newMatch(choice === "rematch" ? finished.match : undefined));
+  void afterMatch(finished.match, finished.level, false).then((choice) => (choice === "leave" ? undefined : game.newMatch(choice === "rematch" ? finished.match : undefined)));
 } else if (autoplay) void game.newMatch();
 else if (firstVisit) {
   // A new player answers one question, which picks the bots to start against, and the cards are dealt.
@@ -1227,6 +1379,7 @@ function warmUp(): void {
       loadShareSheet().catch(quiet);
       loadPractice().catch(quiet);
       loadProgress().catch(quiet);
+      loadToday().catch(quiet);
       // Signed in on this device (or sharing its games live): the online part is needed to sync and to send.
       if (loadOnline && wantsOnlineAtStart()) loadOnline().catch(quiet);
     });
