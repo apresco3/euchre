@@ -1806,3 +1806,119 @@ body.replaying .note {
 .replay-grade {
   zoom: var(--ui-scale, 1);
 }
+
+/* Coach verdict on the summary */
+
+.coach {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid var(--accent);
+}
+
+.coach-good {
+  border-left-color: #6dbb4f;
+  background: linear-gradient(90deg, rgba(109, 187, 79, 0.14), rgba(255, 255, 255, 0.04));
+}
+
+.coach-rough {
+  border-left-color: #e8893a;
+}
+
+.coach-headline {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.coach-lesson {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.summary-stats.with-streak {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Grade marks: a pop as they first appear, and a burst on a Great move */
+
+.grade-glyph.pop-in {
+  animation: grade-pop calc(380ms * var(--fx, 1)) cubic-bezier(0.3, 1.5, 0.5, 1) var(--pop-delay, 0ms) backwards;
+}
+
+@keyframes grade-pop {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.grade.celebrating {
+  position: relative;
+}
+
+.grade.celebrating .grade-glyph {
+  animation: great-glow calc(1000ms * var(--fx, 1)) ease-out;
+}
+
+@keyframes great-glow {
+  0% {
+    transform: scale(0.6);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--grade) 70%, transparent);
+  }
+  30% {
+    transform: scale(1.3);
+    box-shadow: 0 0 14px 6px color-mix(in srgb, var(--grade) 55%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+.great-burst {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.great-burst span {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--grade);
+  opacity: 0;
+  animation: great-spark calc(800ms * var(--fx, 1)) ease-out 60ms;
+}
+
+@keyframes great-spark {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateX(6px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateX(30px) scale(0.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grade-glyph.pop-in,
+  .grade.celebrating .grade-glyph,
+  .great-burst span {
+    animation: none;
+  }
+}
