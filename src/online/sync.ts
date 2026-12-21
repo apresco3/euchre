@@ -176,7 +176,7 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
     practice: remotePractice ?? base?.practice ?? null,
     settings: (remoteSettings as Settings | null) ?? base?.settings ?? null,
     progress: remoteProgress ? syncedPart(remoteProgress) : (base?.progress ?? null),
-    seen: "",
+    seen: fingerprint(),
   });
 
   if (clearedAt > Number(row?.history_cleared_at ?? 0)) {
