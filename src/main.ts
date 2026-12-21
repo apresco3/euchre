@@ -20,6 +20,7 @@ import { TODAY_LEVEL } from "./today/deal";
 import { leaveToday, onTodayActive, setTodayActive, setTodayOpener, todayActive, todayOnTable, todayStatus } from "./today/index";
 import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
+import { seatNumbersOn, setSeatNumbers } from "./ui/seatPlace";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
 import { openHelp, openWelcome } from "./ui/help";
 import { MENU_ORDER, type MenuOutcome, type MenuRow, menuChanged, menuIcon, menuRow, menuWaiting, onMenuChange, openMenu, registerMenuRow } from "./ui/menu";
@@ -141,6 +142,10 @@ function applySettings(s: Settings, redraw: boolean): void {
   gameSettings.takeBack = s.takeBack !== false;
   gameSettings.botLevel = s.botLevel;
   setSoundEnabled(s.sound);
+  if (seatNumbersOn() !== (s.seatNumbers !== false)) {
+    setSeatNumbers(s.seatNumbers !== false);
+    hud.refreshPlaces();
+  }
   const fourColor = document.body.classList.contains("four-color");
   if (fourColor !== s.fourColor) {
     setFourColor(s.fourColor);

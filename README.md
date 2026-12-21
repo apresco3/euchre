@@ -2,6 +2,8 @@
 
 Classic four-player euchre on a 3D table in the browser: you and a bot partner against two bots. Standard rules with stick the dealer, played to 10.
 
+Beside each name at the table is its seat number from the dealer, as euchre players count them: **S1** sits left of the dealer and speaks first, S2 is the dealer's partner, S3 is on the dealer's right, and the dealer (S4) keeps the gold **D**. It moves with the deal, gives way where a name tag has no room, and can be turned off in Settings (**Seat numbers**).
+
 There are no hints or commentary during play. After the game, **Review game** grades each of your bids, discards and plays as Great move, Best, Good, Inaccuracy, Mistake or Blunder, much like a chess game review. Moves are judged only on what you could see at the time, never on cards revealed later, so a sound play that happened to lose still grades well.
 
 In the Moves tab, **You · Partner · West · East** switch whose moves are listed, so the bots' bids and plays can be gone through the same way, each judged on what that seat could see; the table turns so that you sit in that player's chair: their hand is the face-up one in front of you, their left-hand opponent is on your left and their partner across, and the name tags, bid bubbles, trick piles and kitty turn with it (every hand is face up with **Show all hands**; **You** turns it back). The other seats are analyzed after your own moves and fill in hand by hand, your place in the list kept as they arrive.

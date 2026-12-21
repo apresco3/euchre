@@ -266,6 +266,36 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   opacity: 0.55;
 }
 
+/* The seat number from the dealer ("S1"): a quiet fact beside the name, drawn close to it. */
+.seat-place {
+  display: none;
+  margin-left: -1px;
+  /* Centered like the chips, a smaller word rides high: this sets it back on the name's baseline,
+     by less where the name is small and the number, held at a readable size, is nearly as big. */
+  translate: 0 calc((1em - max(0.78em, 10px)) * 0.36);
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.seat-place-tag {
+  font-size: max(0.78em, 10px);
+}
+
+.seat.placed:not(.no-place) .seat-place {
+  display: inline;
+}
+
+.seat-place-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .seat-status {
   font-weight: 400;
   color: var(--muted);

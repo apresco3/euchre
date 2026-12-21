@@ -7,6 +7,7 @@ import { type Action, type HandState, type Seat, actionEquals, teamOf } from "..
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { placeNote, placeShown } from "./seatPlace";
 import { DEAL_PLAYOUTS, splitLuck } from "../analysis/luck";
 import { bestStreak, coachFor } from "./reviewCoach";
 import { type LuckVoice, luckSection, luckWaiting } from "./reviewLuck";
@@ -179,7 +180,7 @@ function reword(text: string, seat: Seat): string {
   return playerIsYou() && out.startsWith("You ") ? out.replace(" and hasn't ", " and haven't ") : out;
 }
 
-export function situation(d: DecisionReview): string {
+export function situation(d: DecisionReview, place = false): string {
   const s = d.before;
   switch (s.phase) {
     case "bid1":
@@ -190,7 +191,7 @@ export function situation(d: DecisionReview): string {
       return "Discard";
     default: {
       const trick = s.tricks.length + 1;
-      return s.trick!.plays.length === 0 ? `Trick ${trick}, ${subj(d.seat)} ${verb(d.seat, "lead", "leads")}` : `Trick ${trick}`;
+      return s.trick!.plays.length === 0 ? `Trick ${trick}, ${subj(d.seat)}${place ? placeNote(s.dealer, d.seat) : ""} ${verb(d.seat, "lead", "leads")}` : `Trick ${trick}`;
     }
   }
 }
@@ -1253,7 +1254,7 @@ export class ReviewView {
   private renderDetail(d: DecisionReview, hand: HandReview): void {
     this.detail.replaceChildren();
     const number = this.index + 1;
-    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d)}`);
+    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d, true)}`);
     where.append(el("span", "detail-count", `${number} / ${this.items.length}`));
 
     const headline = el("div", "detail-headline");
@@ -1586,7 +1587,7 @@ export class ReviewView {
     const back = button("link-btn retry-back", "‹ Back to review", () => this.exitRetry());
     back.title = "Back to this move in the review (Esc)";
     top.append(back, el("span", "detail-count", r.queue.length > 1 ? `Retry ${r.at + 1} of ${r.queue.length}` : "Retry"));
-    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d)}`);
+    const where = el("div", "detail-where", `Hand ${hand.handNumber} · ${situation(d, true)}`);
     const was = el("p", "retry-was");
     const loss = el("span", "retry-was-loss", `−${d.loss.toFixed(2)}`);
     loss.title = "Expected points given up";
@@ -1873,6 +1874,7 @@ export function contextBox(d: DecisionReview): HTMLElement {
   else if (pickedUp) up.push(` picked up by ${s.dealer === 0 && playerIsYou() ? "you" : seatName(s.dealer)} (dealer)`);
   else if (orderedBy) up.push(` ordered up · ${seatName(s.dealer)} (dealer) sits out`);
   else up.push(` turned down · ${seatName(s.dealer)} ${verb(s.dealer, "deal", "deals")}`);
+  if ((s.phase === "bid1" || s.phase === "bid2") && s.log.length > 0 && placeShown(s.dealer, d.seat)) up.push(` · ${subj(d.seat)} ${verb(d.seat, "are", "is")} ${placeShown(s.dealer, d.seat)}`);
   line("Upcard", up);
 
   // Bids so far, by round.
@@ -1891,7 +1893,7 @@ export function contextBox(d: DecisionReview): HTMLElement {
   rounds.forEach((round, r) => {
     if (round.length > 0) line(`Round ${r + 1}`, round.map(chip));
   });
-  if (bids.length === 0) line("Round 1", [`${Subj(d.seat)} ${verb(d.seat, "are", "is")} first to speak`]);
+  if (bids.length === 0) line("Round 1", [`${Subj(d.seat)}${placeNote(s.dealer, d.seat)} ${verb(d.seat, "are", "is")} first to speak`]);
 
   if (s.trump && s.maker !== null && s.phase === "play") {
     line("Trump", [suitSpan(s.trump), ` ${SUIT_NAMES[s.trump]}, called by ${s.maker === 0 && playerIsYou() ? "you" : seatName(s.maker)}${s.alone ? ", alone" : ""}`]);
