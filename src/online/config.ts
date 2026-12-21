@@ -12,6 +12,13 @@ declare const __SUPABASE_KEY__: string | undefined;
 export const SUPABASE_URL: string = typeof __SUPABASE_URL__ === "string" ? __SUPABASE_URL__ : "";
 export const SUPABASE_KEY: string = typeof __SUPABASE_KEY__ === "string" ? __SUPABASE_KEY__ : "";
 
+/**
+ * Whether the Online sheet offers sign-in by email link. Off for now: Supabase's built-in mail sender
+ * allows only a few emails an hour. The code stays; turn this on once a mail service (e.g. Resend on
+ * our own domain) is set up as Supabase's SMTP sender. Links already sent still work either way.
+ */
+export const EMAIL_SIGN_IN = false;
+
 /** A link into the online features: a friend's table (#t=CODE) or a game to watch (#w=TOKEN). */
 export type OnlineLink = { readonly kind: "table"; readonly code: string } | { readonly kind: "watch"; readonly token: string };
 

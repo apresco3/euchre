@@ -11,6 +11,7 @@ import { MAX_NAME, cleanName } from "../../ui/share";
 import { type Account, currentAccount, ensurePlayer, localName, onAccount, rememberName, setDisplayName, signInWithEmail, signInWithGoogle, signOut, startAuth } from "../auth";
 import { errorText } from "../client";
 import type { OnlineLink } from "../config";
+import { EMAIL_SIGN_IN } from "../config";
 import { DELAYS, type Delay, LiveShare, freshToken, loadLiveSettings, saveLiveSettings, watchLive, watchUrl } from "../live";
 import { type Frame, frameOfMatch } from "../protocol";
 import { TableSession } from "../session";
@@ -323,7 +324,7 @@ export function startOnline(ctx: OnlineContext): Online {
       const problem = await signInWithGoogle();
       if (problem) status.textContent = problem;
     });
-    return [head, why, form, google, status];
+    return EMAIL_SIGN_IN ? [head, why, form, google, status] : [head, why, google, status];
   }
 
   function friendsSection(body: HTMLElement): HTMLDivElement {
