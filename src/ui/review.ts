@@ -7,6 +7,8 @@ import { type Action, type HandState, type Seat, actionEquals, teamOf } from "..
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { bestStreak, coachFor } from "./reviewCoach";
+import { celebrate, countUp, popIn } from "./reviewFx";
 import { SpotTable, clearKitty, sameCall, seenLayout, showSpotHud, verdictHead, verdictOf } from "./spot";
 
 export { clearKitty };
@@ -103,6 +105,17 @@ export function gradeBadge(grade: Grade, withLabel = false): HTMLSpanElement {
   return badge;
 }
 
+/**
+ * The "again" mark at the start of a button (Try again, Retry, Play again): drawn, because the
+ * arrow character comes out of most fonts small and thin beside the button's words.
+ */
+export function againIcon(): HTMLSpanElement {
+  const icon = el("span", "again-icon");
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4v6h-6"/><path d="M19.4 15a8 8 0 1 1-1.9-8.3L21 10"/></svg>';
+  return icon;
+}
+
 /** A card as text, e.g. "A♣", with the suit in color. */
 export function cardLabel(card: Card): (string | Node)[] {
   return [card.rank, suitSpan(card.suit)];
@@ -197,16 +210,19 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 
 type Tone = "bad" | "ok" | "good";
 
-/** How a hand can end after an option, from the deciding team's side, in the order they are listed. */
+/**
+ * How a hand can end after an option, from the deciding team's side, in the order they are listed.
+ * A share follows each ("Loner 4 pts 34%"): a label that counts points says "pt", so that two figures never run together.
+ */
 const OUTCOME_LABELS: readonly { key: keyof Outcomes; label: string; tone: Tone }[] = [
   { key: "euchred", label: "Euchred", tone: "bad" },
   { key: "makerOne", label: "1 pt", tone: "ok" },
   { key: "march", label: "March", tone: "good" },
-  { key: "loner", label: "Loner 4", tone: "good" },
+  { key: "loner", label: "Loner 4 pts", tone: "good" },
   { key: "oppEuchred", label: "Euchre them", tone: "good" },
-  { key: "oppOne", label: "They make 1", tone: "ok" },
+  { key: "oppOne", label: "They make 1 pt", tone: "ok" },
   { key: "oppMarch", label: "They march", tone: "bad" },
-  { key: "oppLoner", label: "They loner 4", tone: "bad" },
+  { key: "oppLoner", label: "Their loner 4 pts", tone: "bad" },
 ];
 
 interface Odds {
@@ -370,6 +386,11 @@ export class ReviewView {
   /** Set when the analysis was dropped before the other seats were done. */
   private othersFailed = false;
   private readonly items: Item[] = [];
+  /** The accuracy figure on the summary, counted up once when the summary is first on screen. */
+  private accuracyFigure: HTMLElement | null = null;
+  private countedUp = false;
+  /** Moves whose grade mark has already had its pop (seat and place), so a fuller review never replays it. */
+  private readonly popped = new Set<string>();
   /** The reviewed player's own moves, which the summary is about whoever's moves are listed. */
   private readonly own: OwnMove[] = [];
   /** The retry under way, if any: it owns the table and the panel until it is left. */
@@ -679,7 +700,10 @@ export class ReviewView {
       if (decisions.length === 0) continue;
       const group = el("div", "hand-group");
       const title = el("div", "hand-title");
-      title.append(el("strong", "", `Hand ${hand.handNumber}`), el("span", "hand-summary", handSummary(hand)));
+      const summary = el("span", "hand-summary", handSummary(hand));
+      // One line here (the heading sticks as the list scrolls): the whole of it is there on hover when it is cut short.
+      summary.title = handSummary(hand);
+      title.append(el("strong", "", `Hand ${hand.handNumber}`), summary);
       group.append(title);
       for (const decision of decisions) {
         const i = this.items.length;
@@ -722,9 +746,18 @@ export class ReviewView {
     const whose = playerPossessive();
     const x = this.extras;
 
+    const coach = coachFor(this.review, { name: playerIsYou() ? null : SEAT_NAMES[0]! });
+    const verdict = el("div", `coach coach-${coach.tone}`);
+    verdict.append(el("div", "coach-headline", coach.headline));
+    if (coach.lesson) verdict.append(el("div", "coach-lesson", coach.lesson));
+    view.append(verdict);
+
     const top = el("div", "review-summary");
     const acc = el("div", "accuracy");
-    acc.append(el("div", "accuracy-value", `${Math.round(this.review.accuracy)}%`), el("div", "accuracy-label", "Accuracy"));
+    const figure = el("div", "accuracy-value", `${Math.round(this.review.accuracy)}%`);
+    figure.setAttribute("aria-hidden", "true");
+    this.accuracyFigure = figure;
+    acc.append(figure, el("span", "sr-only", `Accuracy ${Math.round(this.review.accuracy)}%`), el("div", "accuracy-label", "Accuracy"));
     acc.title = "100% means every move was as good as the best one available. It falls as moves give up more expected points.";
     const counts = el("dl", "grade-counts");
     for (const g of GRADE_ORDER) {
@@ -757,6 +790,11 @@ export class ReviewView {
       stat("In bidding", points(x.bidding), "Given up on passes, calls and discards."),
       stat("In card play", points(x.play), "Given up on the cards played."),
     );
+    const streak = bestStreak(this.review);
+    if (streak >= 2) {
+      stats.append(stat("Best streak", String(streak), "The longest run of Best or Great moves in a row (forced moves don't break it)."));
+      stats.classList.add("with-streak");
+    }
     view.append(stats);
 
     this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
@@ -776,7 +814,7 @@ export class ReviewView {
     const problems = this.problems().length;
     if (problems > 0) {
       const head = el("div", "moments-head");
-      const retry = button("btn primary summary-retry", `↻ Retry ${problems === 1 ? "mistake" : `mistakes (${problems})`}`, () => this.startRetry());
+      const retry = button("btn primary summary-retry", [againIcon(), `Retry ${problems === 1 ? "mistake" : `mistakes (${problems})`}`], () => this.startRetry());
       retry.title = `Play ${problems === 1 ? "that spot" : "each of those spots"} again and see how ${playerPossessive()} new move rates (R)`;
       head.append(el("h3", "", "Key moments"), retry);
       moments.append(head);
@@ -961,7 +999,25 @@ export class ReviewView {
     }
     this.summaryView.hidden = tab !== "summary";
     this.movesView.hidden = tab !== "moves";
-    if (tab === "moves") this.scrollToRow();
+    if (tab === "moves") {
+      this.scrollToRow();
+      this.popNew();
+    } else if (!this.countedUp && this.accuracyFigure?.isConnected) {
+      this.countedUp = true;
+      countUp(this.accuracyFigure, Math.round(this.review.accuracy), (n) => `${n}%`);
+    }
+  }
+
+  /** Pops the grade marks of moves that have only just appeared in the list (a few at most, so it never becomes a storm). */
+  private popNew(): void {
+    let shown = 0;
+    this.items.forEach((item, i) => {
+      const key = `${this.seat}:${item.hand.handNumber}:${item.decision.step}`;
+      if (this.popped.has(key)) return;
+      this.popped.add(key);
+      const mark = item.row.querySelector<HTMLElement>(".grade-glyph");
+      if (mark && !item.row.hidden && shown < 12 && Math.abs(i - this.index) < 14) popIn(mark, shown++ * 35);
+    });
   }
 
   private setFilter(filter: Filter): void {
@@ -1059,6 +1115,7 @@ export class ReviewView {
     this.scrollToRow();
     this.renderDetail(decision, hand);
     this.renderTable(decision, hand);
+    if (decision.grade === "great" && this.tab === "moves" && !this.checking(decision)) celebrate(this.detail.querySelector<HTMLElement>(".detail-headline .grade"));
     this.live.textContent = `Hand ${hand.handNumber}, ${situation(decision)}: ${plain(actionLabel(decision.chosen, decision.before))}. ${GRADE_LABELS[decision.grade]}.`;
   }
 
@@ -1161,7 +1218,7 @@ export class ReviewView {
     }
     this.detail.append(this.explain(d));
     if (this.canRetry(d)) {
-      const retry = button("btn secondary detail-retry", "↻ Retry this move", () => this.startRetry(d));
+      const retry = button("btn secondary detail-retry", [againIcon(), "Retry this move"], () => this.startRetry(d));
       retry.title = "Play this spot again and see how the new move rates (R)";
       this.detail.append(retry);
     }
@@ -1331,7 +1388,11 @@ export class ReviewView {
   /** A tab picked in the header; during a retry that leaves it. */
   private pickTab(tab: "summary" | "moves"): void {
     if (this.retry) this.exitRetry(tab);
-    else this.setTab(tab);
+    else {
+      // The summary is about the player's own game: the table goes back to their chair with it.
+      if (tab === "summary" && this.seat !== this.human) this.setSeat(this.human);
+      this.setTab(tab);
+    }
   }
 
   /**
@@ -1382,6 +1443,8 @@ export class ReviewView {
     const later = this.deferred;
     this.deferred = null;
     if (later) this.update(later.review, later.failed);
+    // Left for the summary from another seat's retry: the table goes back to the player's chair (see pickTab).
+    if (tab === "summary" && this.seat !== this.human) this.setSeat(this.human);
     (tab === "moves" ? (this.items[this.index]?.row ?? this.panel) : this.tabs.summary).focus({ preventScroll: true });
   }
 
@@ -1541,7 +1604,7 @@ export class ReviewView {
     const actions = el("nav", "retry-actions");
     actions.setAttribute("aria-label", "Retry");
     const hasNext = r.at < r.queue.length - 1;
-    const again = button(`btn ${r.state === "answered" && !solved ? "primary" : "secondary"}`, "↻ Try again", () => this.retryAgain());
+    const again = button(`btn ${r.state === "answered" && !solved ? "primary" : "secondary"}`, [againIcon(), "Try again"], () => this.retryAgain());
     again.title = "The same spot again (R)";
     const best = button("btn secondary", "Show best", () => this.showBest());
     best.title = "Show the best move (B)";

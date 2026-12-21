@@ -46,7 +46,7 @@ export interface Secret {
 }
 
 /** The bots that fill the empty chairs, by table seat. */
-export const BOT_NAMES = ["Wren (bot)", "Finch (bot)", "Robin (bot)", "Jay (bot)"];
+export const BOT_NAMES = ["Wren (bot)", "Finch (bot)", "Lark (bot)", "Jay (bot)"];
 
 /** The name at each table seat: the player sitting there, or its bot. */
 export function seatNames(seats: readonly SeatRow[]): string[] {
@@ -80,6 +80,12 @@ export async function joinTable(code: string, name: string): Promise<TableRow> {
   const { data, error } = await supabase.rpc("join_table", { p_code: code, p_name: name });
   if (error || !data) fail(error ?? "Couldn't join that table");
   return asTable(data);
+}
+
+/** Whether the signed-in player already belongs to the table with this code (its row is theirs to read only then). */
+export async function belongsTo(code: string): Promise<boolean> {
+  const { data } = await supabase.from("tables").select("id").eq("code", code.trim().toUpperCase()).maybeSingle();
+  return data !== null;
 }
 
 export async function takeSeat(table: string, seat: Seat): Promise<void> {

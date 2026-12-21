@@ -64,13 +64,36 @@ export class TableHost {
   }
 
   setSeats(seats: readonly SeatRow[]): void {
+    const before = this.seats.map((s) => `${s.seat}:${s.user_id}`).join();
     this.seats = seats;
+    // Someone sat down (or came back) in the middle of a hand: their cards go out now, not at the next move.
+    if (this.game && seats.map((s) => `${s.seat}:${s.user_id}`).join() !== before) void this.dealToSeated();
     this.nudge();
   }
 
+  /** Writes the cards of anyone seated whose row isn't what they now hold. The next publish repeats it if this fails. */
+  private async dealToSeated(): Promise<void> {
+    const game = this.game;
+    if (!game || this.stopped) return;
+    const hands = this.seats.flatMap((s) => {
+      const hand = game.privateHand(s.seat);
+      const text = JSON.stringify(hand);
+      return this.dealt.get(s.user_id) === text ? [] : [{ user: s.user_id, hand, text }];
+    });
+    try {
+      await writeHands(this.tableId, hands);
+      for (const h of hands) this.dealt.set(h.user, h.text);
+    } catch {
+      // Left for the next publish.
+    }
+  }
+
   setPresent(users: ReadonlySet<string>): void {
-    this.present = users;
     const now = Date.now();
+    // Whoever has just gone was here until now: their time away is counted from this moment, not from
+    // the last time the table happened to be waiting for them.
+    for (const user of this.present) this.seen.set(user, now);
+    this.present = users;
     for (const user of users) this.seen.set(user, now);
     this.nudge();
   }

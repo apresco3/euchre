@@ -143,3 +143,18 @@ export async function setDisplayName(raw: string): Promise<string | null> {
   announce();
   return null;
 }
+
+/**
+ * A signed-in player who has never picked a name takes this one (the name they have just sat down at a
+ * table under). The profile is read first, so a name picked on another device is never written over.
+ */
+export async function nameIfUnnamed(raw: string): Promise<void> {
+  const me = account;
+  if (!me || me.guest || me.name !== "Player") return;
+  try {
+    const kept = await profileName(me.id);
+    if ((kept === null || kept === "Player") && account?.id === me.id) await setDisplayName(raw);
+  } catch {
+    // Not now: the name is still used at the table, and can be saved from the Online sheet.
+  }
+}

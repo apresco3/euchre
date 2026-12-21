@@ -293,9 +293,13 @@ export class GameController {
     }
   }
 
-  private refreshHud(): void {
+  /**
+   * `counted` is what the score box shows while a trick is still on the table: the points and tricks from
+   * before it, so the box never gives the result away before the last card has landed.
+   */
+  private refreshHud(counted: Pick<MatchState, "scores"> & Pick<HandState, "tricks"> = { scores: this.match.scores, tricks: this.match.hand.tricks }): void {
     const hand = this.match.hand;
-    this.hud.setScores(this.match.scores);
+    this.hud.setScores(counted.scores);
     this.hud.setDealer(hand.dealer);
     this.hud.setTurn(hand.phase === "done" ? null : hand.turn, this.turnTag(hand));
     this.hud.setTrump(hand.trump, hand.maker, hand.alone);
@@ -305,7 +309,7 @@ export class GameController {
     this.hud.setTurnedDown(hand.phase !== "bid1" && !pickedUp ? hand.upcard : null);
     if (hand.phase === "play" || hand.phase === "done") {
       const tricks = [0, 0];
-      for (const t of hand.tricks) tricks[teamOf(t.winner!)]!++;
+      for (const t of counted.tricks) tricks[teamOf(t.winner!)]!++;
       this.hud.setTricks(tricks);
     } else this.hud.setTricks(null);
     this.hud.lastTrickButton.hidden = hand.tricks.length === 0 || this.match.winner !== null;
@@ -462,6 +466,7 @@ export class GameController {
 
   private async apply(seat: Seat, action: Action, gen: number): Promise<void> {
     const before = this.match.hand;
+    const scoresBefore = this.match.scores;
     this.match = applyMatchAction(this.match, action);
     this.save();
     this.notify(this.events.onChange);
@@ -474,10 +479,11 @@ export class GameController {
       this.hud.showBid(seat, bidLabel(action, seat === before.dealer));
     }
     if (action.type === "play" && before.tricks.length === 0 && before.trick!.plays.length === 0) this.hud.clearBids();
-    this.refreshHud();
+    const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
+    // The trick, and the points if it ends the hand, count once it has gone to its winner's pile (see `run`).
+    this.refreshHud(finishedTrick ? { scores: scoresBefore, tricks: before.tricks } : undefined);
     if (action.type === "play" || action.type === "discard") playSound("card");
 
-    const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
     if (finishedTrick) {
       // The trick stays in the middle a moment, its winner's card and name lit, before it goes to their pile.
       const trick = after.tricks.at(-1)!;

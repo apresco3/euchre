@@ -48,6 +48,8 @@ export class LiveTable {
   /** The hand whose result panel is up, and the one already seen. */
   private resultOpen = 0;
   private resultSeen = 0;
+  /** While another dialog has the screen (see `cover`): results wait for it to close. */
+  private covered = false;
 
   constructor(
     private readonly table: Table3D,
@@ -141,7 +143,7 @@ export class LiveTable {
       const one = to - from === 1 && !hurry && prevState !== null;
       if (one && before) await this.table.sync(this.layout(imaginedState(prev!, before)), { instant: true });
       this.adopt(next, state, hidden);
-      if (one) await this.step(prevState, state);
+      if (one) await this.step(prevState, state, prev!.scores);
       else {
         this.refreshHud();
         this.table.setGlow([]);
@@ -151,7 +153,7 @@ export class LiveTable {
       }
     }
     if (this.disposed) return;
-    if (next.view.phase === "done" && this.resultSeen !== next.handNumber && this.resultOpen !== next.handNumber) void this.showResult(next);
+    if (next.view.phase === "done" && this.resultSeen !== next.handNumber && this.resultOpen !== next.handNumber && !this.covered) void this.showResult(next);
   }
 
   private adopt(frame: Frame, state: HandState, hidden: Hidden): void {
@@ -168,10 +170,14 @@ export class LiveTable {
     }
   }
 
-  private refreshHud(): void {
+  /**
+   * `shown` holds the score and the tricks back at what they were: while the card that ends a trick (and
+   * perhaps the hand) is still on its way and the trick still lies on the table, the counts don't run ahead of it.
+   */
+  private refreshHud(shown?: { scores: readonly number[]; tricks: readonly Trick[] }): void {
     const frame = this.frame!;
     const hand = this.state!;
-    this.hud.setScores(frame.scores);
+    this.hud.setScores([...(shown?.scores ?? frame.scores)]);
     this.hud.setDealer(hand.dealer);
     this.hud.setTurn(hand.phase === "done" ? null : hand.turn, this.turnTag(hand));
     this.hud.setTrump(hand.trump, hand.maker, hand.alone);
@@ -180,7 +186,7 @@ export class LiveTable {
     this.hud.setTurnedDown(hand.phase !== "bid1" && !pickedUp ? hand.upcard : null);
     if (hand.phase === "play" || hand.phase === "done") {
       const tricks = [0, 0];
-      for (const t of hand.tricks) tricks[teamOf(t.winner!)]!++;
+      for (const t of shown?.tricks ?? hand.tricks) tricks[teamOf(t.winner!)]!++;
       this.hud.setTricks(tricks);
     } else this.hud.setTricks(null);
     this.hud.lastTrickButton.hidden = hand.tricks.length === 0 || frame.winner !== null;
@@ -222,15 +228,15 @@ export class LiveTable {
   }
 
   /** One move, animated the way a solo game shows it. */
-  private async step(before: HandState, after: HandState): Promise<void> {
+  private async step(before: HandState, after: HandState, scoresBefore: readonly number[]): Promise<void> {
     const entry = after.log.at(-1)!;
     const { seat, action } = entry;
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") this.hud.showBid(seat, bidLabel(action, seat === before.dealer));
     if (action.type === "play" && before.tricks.length === 0 && (before.trick?.plays.length ?? 0) === 0) this.hud.clearBids();
-    this.refreshHud();
+    const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
+    this.refreshHud(finishedTrick ? { scores: scoresBefore, tricks: before.tricks } : undefined);
     if (action.type === "play" || action.type === "discard") playSound("card");
 
-    const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
     if (finishedTrick) {
       const trick = after.tricks.at(-1)!;
       const winner = trick.winner!;
@@ -243,9 +249,10 @@ export class LiveTable {
       if (this.disposed) return;
       this.table.setGlow([]);
       playSound("collect");
-      this.refreshHud();
     }
     await this.table.sync(this.layout(after), { duration: finishedTrick ? 520 : 380 });
+    // The trick is in the winner's pile: now it counts.
+    if (finishedTrick && !this.disposed) this.refreshHud();
   }
 
   // --- The viewer's own moves ------------------------------------------------------------------
@@ -374,10 +381,21 @@ export class LiveTable {
   }
 
   /**
+   * Another dialog (leaving the table, the watch link) is about to take the screen, and with it the place
+   * of a result that may be up. From here the dialog on screen isn't this table's to take down when the
+   * next hand starts; `resume` puts back whatever is still owed.
+   */
+  cover(): void {
+    this.covered = true;
+    this.resultOpen = 0;
+  }
+
+  /**
    * Another dialog (leaving the table, the watch link) took the screen for a moment; put back what it
    * covered: an unseen result, or the question of the viewer's move.
    */
   resume(): void {
+    this.covered = false;
     if (this.disposed || !this.frame) return;
     if (this.resultOpen) {
       // Its dialog was replaced, so its answer will never come: ask again.

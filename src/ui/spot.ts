@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { type DecisionReview, GRADE_LABELS, type Grade, THRESHOLDS } from "../analysis/analyze";
-import { type Card, cardEquals, cardKey } from "../engine/cards";
+import { type Card, cardEquals, cardKey, createDeck } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
 import { bidLabel, followNote } from "../game/controller";
-import { type Placement, layoutTable, seatDir, sortHand, turnedState } from "../table/layout";
+import { type Placement, deckPlacement, layoutTable, seatDir, sortHand, turnedState } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Hud, getUiScale } from "./hud";
 
@@ -145,7 +145,7 @@ export function verdictOf(d: DecisionReview, action: Action): Verdict {
 export function verdictHead(v: Verdict): string {
   if (v.grade === null || v.gap === null) return "Not rated";
   if (v.grade === "best" || v.grade === "great") return v.isBest ? "Best move!" : "As good as the best!";
-  if (v.same) return `The same move as in the game: ${GRADE_LABELS[v.grade].toLowerCase()}`;
+  if (v.same) return `Same as in the game: ${GRADE_LABELS[v.grade].toLowerCase()}`;
   if (v.grade === "good") return `Good: ${v.gap.toFixed(2)} below the best`;
   // A move tried afresh isn't given a grade name: "blunder" would read as "that kind of move is wrong",
   // when it may be the right idea with a stronger version on offer.
@@ -319,6 +319,36 @@ export class SpotTable {
     if (!this.shown) return;
     this.placePrompt();
     void this.table.sync(this.layout(this.shown, this.center), { instant: true });
+  }
+
+  /**
+   * Clears the table before anything is asked (a Rush waiting to start): whatever game or puzzle was
+   * on it is gathered into a squared-up pack in the middle, and the score, trump, dealer and bids go.
+   */
+  clear(): void {
+    this.disarm();
+    this.decision = null;
+    this.shown = null;
+    this.center = null;
+    this.table.setBottom(this.human);
+    this.table.setRevealed(false);
+    this.table.setHighlights(new Map());
+    const pack = new Map<string, Placement>();
+    createDeck().forEach((card, i) => {
+      const at = deckPlacement(this.human, i);
+      pack.set(cardKey(card), { ...at, position: at.position.clone().setX(0).setZ(0) });
+    });
+    // sync() redraws the table (it calls invalidate()).
+    void this.table.sync(pack, { duration: 300 });
+    this.hud.setScores([0, 0]);
+    this.hud.setTricks(null);
+    this.hud.setTrump(null, null, false);
+    this.hud.setSittingOut(null);
+    this.hud.setTurn(null);
+    this.hud.setTurnedDown(null);
+    this.hud.clearBids();
+    // No hand, so nobody deals: every seat's dealer chip comes off.
+    this.hud.setDealer(null);
   }
 
   /** Gives the table and the prompt back. */

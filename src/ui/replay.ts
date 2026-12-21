@@ -199,8 +199,6 @@ export class ReplayView {
     const canvas = this.table.renderer.domElement.getBoundingClientRect();
     // The badge is zoomed with the rest of the interface, so its place is given in its own pixels.
     const z = getUiScale();
-    this.floating.style.left = `${Math.round((canvas.left + point.x) / z)}px`;
-    this.floating.style.top = `${Math.round((canvas.top + point.y) / z)}px`;
     if (this.floating.dataset.key !== key) {
       this.floating.dataset.key = key;
       this.floating.replaceChildren(gradeBadge(shown.grade, true));
@@ -209,6 +207,11 @@ export class ReplayView {
       this.floating.classList.remove("show");
       void this.floating.offsetWidth;
     }
+    // Kept whole on the screen: on a phone the player's name, which a bid's grade sits over, is at the very edge.
+    const half = this.floating.offsetWidth / 2 + 6;
+    const x = (canvas.left + point.x) / z;
+    this.floating.style.left = `${Math.round(Math.max(half, Math.min(window.innerWidth / z - half, x)))}px`;
+    this.floating.style.top = `${Math.round((canvas.top + point.y) / z)}px`;
     this.floating.classList.add("show");
   }
 
@@ -393,27 +396,29 @@ export class ReplayView {
     }
 
     this.where.textContent = `Hand ${hand.handNumber} of ${this.timeline.hands.length}`;
-    this.caption.replaceChildren();
-    if (f.step === 0) this.caption.append(`${SEAT_NAMES[state.dealer]} ${verb(state.dealer, "deal", "deals")}. Turned up: `, ...cardLabel(state.upcard));
-    else if (state.phase === "done") this.caption.append(resultLine(state));
+    // The words give way (with an ellipsis) before the grade and "Why?" do: on a phone those are what the line is for.
+    const text = el("span", "replay-caption-text");
+    this.caption.replaceChildren(text);
+    if (f.step === 0) text.append(`${SEAT_NAMES[state.dealer]} ${verb(state.dealer, "deal", "deals")}. Turned up: `, ...cardLabel(state.upcard));
+    else if (state.phase === "done") text.append(resultLine(state));
     else {
       const last = state.log.at(-1)!;
       const before = hand.states[f.step - 1]!;
-      this.caption.append(`${SEAT_NAMES[last.seat]}: `, ...actionLabel(last.action, before));
+      text.append(`${SEAT_NAMES[last.seat]}: `, ...actionLabel(last.action, before));
       if (justFinishedTrick(f)) {
         const winner = state.tricks.at(-1)!.winner!;
-        this.caption.append(` · ${SEAT_NAMES[winner]} ${verb(winner, "take", "takes")} the trick`);
+        text.append(` · ${SEAT_NAMES[winner]} ${verb(winner, "take", "takes")} the trick`);
       }
       if (last.action.type === "callTrump" || last.action.type === "orderUp") {
         const trump = state.trump ?? before.upcard.suit;
-        this.caption.append(` · ${SUIT_NAMES[trump]} are trump`);
+        text.append(` · ${SUIT_NAMES[trump]} are trump`);
       }
       const d = this.decisionAt(f);
       if (d && d.grade !== "forced") {
         const badge = gradeBadge(d.grade, true);
         badge.classList.add("replay-caption-grade");
         if (d.loss >= 0.03) badge.title = `${GRADE_LABELS[d.grade]}: gave up about ${d.loss.toFixed(2)} expected points`;
-        this.caption.append(" ", badge);
+        this.caption.append(badge);
         if (this.onExplain) {
           const spot = { handNumber: hand.handNumber, step: d.step };
           const why = el("button", "replay-why", "Why?");
@@ -424,7 +429,7 @@ export class ReplayView {
             this.onExplain?.(spot);
             this.close();
           });
-          this.caption.append(" ", why);
+          this.caption.append(why);
         }
       }
     }
