@@ -134,8 +134,13 @@ function content(): HTMLDivElement {
       ]),
     ),
     section(
+      "Rating and badges",
+      "Every game you finish against the bots moves your game rating. It starts at 1000; a Casual table is rated 1000, Strong 1300 and Expert 1600, so beating stronger bots is worth more and losing to them costs less. The first ten games move it faster. A game on cards you have already seen (Play same cards, or the cards of a game someone shared) is not rated.",
+      "Badges are earned at the table, in the review and in Practice. New ones come with the result of a game, or in a small notice after a review or a puzzle; nothing is shown during a hand. Stats has your rating, this week's goals and every badge: tap one to see what earns it.",
+    ),
+    section(
       "Practice",
-      "Practice (the target in the menu, or in Settings on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and it is not the usual one. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too. The Daily puzzle at the top of the Practice sheet is one puzzle a day, the same for everyone: solve it at the first move to keep a streak of days going, and share the result with a tap.",
+      "Practice (the target in the menu, or in Settings on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and it is not the usual one. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too. The Daily puzzle at the top of the Practice sheet is one puzzle a day, the same for everyone: solve it at the first move to keep a streak of days going, and share the result with a tap. Puzzle Rush, under it, is a run of puzzles for a score, the easy ones first: three misses end it, with a three-minute clock or, in Survival, none. A Rush doesn't change your puzzle rating.",
       "Make the move on the table as you would in the game; the box in the corner counts the tricks each side has taken (a puzzle from one of your own games shows the score it was played at). The first move is the one that counts: your rating goes up when it is the best one, by more on harder puzzles. A move that isn't the best is not called wrong: you are told how far short it falls and what to look at again. Stats shows how you are doing by kind of decision, and Reset practice progress on the Practice sheet starts the pack over.",
       rows("help-rows help-keys", [
         [keys("1", "–", "6"), "Play or discard the card in that place; the bid keys work as in the game"],
