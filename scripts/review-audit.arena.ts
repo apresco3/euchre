@@ -237,13 +237,24 @@ it.runIf(selected("bid-calibration"))("bid model calibration", () => {
       const round = s.phase === "bid1" ? 1 : 2;
       const { action } = chooseAction(view, { ...level, seed: seed * 31 + k });
       const stuck = round === 2 && s.turn === s.dealer && s.rules.stickTheDealer;
-      const ctx = { seat: s.turn, dealer: s.dealer, upcard: s.upcard, round, stuck } as const;
+      // Read as the review reads a bot of that level (plain, by style); STYLE=expert reads every level as an Expert.
+      const ctx = { seat: s.turn, dealer: s.dealer, upcard: s.upcard, round, stuck, style: (env.STYLE ?? env.LEVEL ?? "expert") as BotLevel } as const;
       const pPass = stuck ? 0 : bidLikelihood(view.hand, { seat: s.turn, action: { type: "pass" } }, ctx);
       if (!stuck) rows.push([round, +pPass.toFixed(4), action.type === "pass" ? 1 : 0]);
       s = applyAction(s, action);
     }
   }
   console.log(`CALIB ${env.LEVEL ?? "expert"} ${JSON.stringify(rows)}`);
+  // Passes predicted against passes made, in five bands of the prediction, and the log-likelihood per bid.
+  for (const round of [1, 2]) {
+    const here = rows.filter((r) => r[0] === round);
+    const bands = [0, 0.2, 0.4, 0.6, 0.8].map((lo) => {
+      const band = here.filter((r) => r[1] >= lo && (r[1] < lo + 0.2 || lo === 0.8));
+      return `${lo.toFixed(1)}+: said ${(band.reduce((a, r) => a + r[1], 0) / band.length).toFixed(2)}, was ${(band.reduce((a, r) => a + r[2], 0) / band.length).toFixed(2)} (${band.length})`;
+    });
+    const ll = here.reduce((a, r) => a + Math.log(Math.min(1 - 1e-4, Math.max(1e-4, r[2] ? r[1] : 1 - r[1]))), 0) / here.length;
+    console.log(`SUMMARY ${env.LEVEL ?? "expert"} read as ${env.STYLE ?? env.LEVEL ?? "expert"}, round ${round}: ${bands.join("; ")}; log-likelihood per bid ${ll.toFixed(3)}`);
+  }
 });
 
 /**

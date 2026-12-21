@@ -147,10 +147,10 @@ export function classifyPlay(hand: readonly Card[], card: Card, ctx: PlayContext
  * legal card at random, so that no play is ever proof (people, and the
  * weaker bots, do not play like the model).
  */
-export function playLikelihood(hand: readonly Card[], card: Card, ctx: PlayContext, floor: number, facts?: TrickFacts): number {
+export function playLikelihood(hand: readonly Card[], card: Card, ctx: PlayContext, floor: number, facts?: TrickFacts, model: PlayModel = PLAY_MODEL): number {
   const play = classifyPlay(hand, card, ctx, facts);
   if (!play) return 1;
-  const row = PLAY_MODEL[play.key];
+  const row = model[play.key];
   const uniform = 1 / play.legal;
   if (!row) return uniform;
   const modelled = (row[play.kind] ?? UNSEEN) / play.alike;
@@ -160,8 +160,10 @@ export function playLikelihood(hand: readonly Card[], card: Card, ctx: PlayConte
 /** The share given to a kind of play the bots never made in the counted games. */
 const UNSEEN = 0.002;
 
-/** Share of the table bots' plays of each kind, by situation. Fitted by `RUN=play-model npm run arena`. */
-export const PLAY_MODEL: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+export type PlayModel = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
+/** Share of the Expert bots' plays of each kind, by situation. Fitted by `RUN=play-model npm run arena`. */
+export const PLAY_MODEL: PlayModel = {
   "F-o-": { L: 0.997, h: 0.003 },
   "F-ol": { L: 0.998, h: 0.002 },
   "F-p-": { L: 1.000 },
@@ -215,3 +217,133 @@ export const PLAY_MODEL: Readonly<Record<string, Readonly<Record<string, number>
   "Vuol": { A: 0.050, u: 0.007, x: 0.943 },
   "Vupl": { A: 0.043, x: 0.957 },
 };
+
+/**
+ * The same for the Strong bots (`WHO=strong`, 8,000 hands). They play much
+ * as the Experts do, a little less to the book: an off-suit ace is led
+ * less surely, and now and then a higher card than needed is thrown.
+ */
+export const STRONG_PLAY_MODEL: PlayModel = {
+  "F-o-": { L: 0.966, h: 0.034 }, // 4626
+  "F-ol": { L: 0.962, h: 0.038 }, // 3570
+  "F-p-": { L: 0.958, h: 0.042 }, // 1823
+  "F-pl": { L: 0.967, h: 0.033 }, // 1265
+  "FBo-": { B: 0.747, b: 0.253 }, // 1944
+  "FBol": { B: 0.978, b: 0.022 }, // 338
+  "FBp-": { B: 0.640, b: 0.360 }, // 770
+  "FBpl": { B: 1.000 }, // 86
+  "Fbo-": { B: 0.892, L: 0.094, b: 0.014 }, // 1989
+  "Fbol": { B: 0.990, L: 0.010 }, // 782
+  "Fbp-": { B: 0.385, L: 0.591, b: 0.024 }, // 828
+  "Fbpl": { B: 0.212, L: 0.788 }, // 237
+  "LM--+": { x: 1.000 }, // 747
+  "LM-a+": { A: 0.887, x: 0.113 }, // 764
+  "LMt-!+": { T: 0.392, t: 0.608 }, // 1477
+  "LMt-+": { T: 0.331, t: 0.113, x: 0.556 }, // 5303
+  "LMt-0": { T: 0.391, t: 0.196, x: 0.414 }, // 952
+  "LMta+": { A: 0.441, T: 0.392, t: 0.098, x: 0.070 }, // 3437
+  "LMta0": { A: 0.298, T: 0.379, t: 0.158, x: 0.166 }, // 971
+  "Ld--+": { x: 1.000 }, // 2251
+  "Ld--0": { x: 1.000 }, // 398
+  "Ld-a+": { A: 0.856, x: 0.144 }, // 1571
+  "Ld-a0": { A: 0.610, x: 0.390 }, // 806
+  "Ldt-!+": { T: 0.197, t: 0.803 }, // 169
+  "Ldt-+": { T: 0.165, t: 0.037, x: 0.799 }, // 2575
+  "Ldt-0": { T: 0.076, t: 0.064, x: 0.860 }, // 2115
+  "Ldta+": { A: 0.644, T: 0.184, t: 0.031, x: 0.141 }, // 1096
+  "Ldta0": { A: 0.551, T: 0.091, t: 0.064, x: 0.294 }, // 2214
+  "Lp--+": { x: 1.000 }, // 1111
+  "Lp--0": { x: 1.000 }, // 43
+  "Lp-a+": { A: 0.790, x: 0.210 }, // 956
+  "Lp-a0": { A: 0.629, x: 0.371 }, // 100
+  "Lpt-!+": { T: 0.323, t: 0.677 }, // 149
+  "Lpt-+": { T: 0.219, t: 0.102, x: 0.679 }, // 1554
+  "Lpt-0": { T: 0.207, t: 0.090, x: 0.703 }, // 194
+  "Lpta+": { A: 0.496, T: 0.286, t: 0.092, x: 0.126 }, // 840
+  "Lpta0": { A: 0.405, T: 0.260, t: 0.085, x: 0.250 }, // 192
+  "V-o-": { A: 0.030, x: 0.970 }, // 8022
+  "V-ol": { A: 0.033, x: 0.967 }, // 4872
+  "V-p-": { A: 0.030, x: 0.970 }, // 2926
+  "V-pl": { A: 0.022, x: 0.978 }, // 1258
+  "Vr!o-": { R: 0.927, r: 0.071, u: 0.002 }, // 1335
+  "Vr!ol": { R: 0.984, r: 0.016 }, // 738
+  "Vr!p-": { R: 0.910, r: 0.090 }, // 525
+  "Vr!pl": { R: 0.680, r: 0.006, u: 0.314 }, // 239
+  "Vro-": { A: 0.010, R: 0.792, r: 0.046, u: 0.000, x: 0.152 }, // 7771
+  "Vrol": { A: 0.001, R: 0.934, r: 0.032, x: 0.032 }, // 4637
+  "Vrp-": { A: 0.072, R: 0.294, r: 0.024, x: 0.611 }, // 2868
+  "Vrpl": { A: 0.087, R: 0.055, r: 0.007, u: 0.013, x: 0.838 }, // 1536
+  "Vu!o-": { u: 1.000 }, // 69
+  "Vu!ol": { u: 1.000 }, // 52
+  "Vu!pl": { u: 1.000 }, // 32
+  "Vuo-": { A: 0.103, u: 0.030, x: 0.866 }, // 343
+  "Vuol": { A: 0.064, u: 0.060, x: 0.876 }, // 410
+  "Vupl": { A: 0.079, u: 0.061, x: 0.860 }, // 284
+};
+
+/**
+ * And for the Casual bots (`WHO=casual`, 8,000 hands), who play half their
+ * cards by habit: an ace is led whenever there is one, trump is seldom led
+ * by a defender, and a trick the opponents are winning is taken as cheaply
+ * as it can be.
+ */
+export const CASUAL_PLAY_MODEL: PlayModel = {
+  "F-o-": { L: 0.990, h: 0.010 }, // 5428
+  "F-ol": { L: 0.989, h: 0.011 }, // 3604
+  "F-p-": { L: 0.984, h: 0.016 }, // 2590
+  "F-pl": { L: 0.992, h: 0.008 }, // 1395
+  "FBo-": { B: 0.903, b: 0.097 }, // 1996
+  "FBol": { B: 0.992, b: 0.008 }, // 325
+  "FBp-": { B: 0.855, b: 0.145 }, // 506
+  "FBpl": { B: 1.000 }, // 91
+  "Fbo-": { B: 0.957, L: 0.039, b: 0.004 }, // 1567
+  "Fbol": { B: 0.992, L: 0.008 }, // 551
+  "Fbp-": { B: 0.201, L: 0.781, b: 0.018 }, // 478
+  "Fbpl": { B: 0.081, L: 0.912, b: 0.007 }, // 202
+  "LM--+": { x: 1.000 }, // 553
+  "LM-a+": { A: 0.954, x: 0.046 }, // 701
+  "LMt-!+": { T: 0.322, t: 0.678 }, // 1903
+  "LMt-+": { T: 0.262, t: 0.061, x: 0.678 }, // 5087
+  "LMt-0": { T: 0.536, t: 0.069, x: 0.395 }, // 987
+  "LMta+": { A: 0.592, T: 0.316, t: 0.045, x: 0.046 }, // 3729
+  "LMta0": { A: 0.435, T: 0.415, t: 0.068, x: 0.082 }, // 1436
+  "Ld--+": { x: 1.000 }, // 2328
+  "Ld--0": { x: 1.000 }, // 350
+  "Ld-a+": { A: 0.953, x: 0.047 }, // 1424
+  "Ld-a0": { A: 0.830, x: 0.170 }, // 677
+  "Ldt-!+": { T: 0.050, t: 0.950 }, // 207
+  "Ldt-+": { T: 0.067, t: 0.019, x: 0.914 }, // 2658
+  "Ldt-0": { T: 0.044, t: 0.036, x: 0.921 }, // 1835
+  "Ldta+": { A: 0.856, T: 0.071, t: 0.017, x: 0.055 }, // 1072
+  "Ldta0": { A: 0.807, T: 0.053, t: 0.012, x: 0.128 }, // 1567
+  "Lp--+": { x: 1.000 }, // 1212
+  "Lp--0": { x: 1.000 }, // 109
+  "Lp-a+": { A: 0.920, x: 0.080 }, // 917
+  "Lp-a0": { A: 0.832, x: 0.168 }, // 198
+  "Lpt-!+": { T: 0.313, t: 0.687 }, // 157
+  "Lpt-+": { T: 0.175, t: 0.036, x: 0.788 }, // 1369
+  "Lpt-0": { T: 0.122, t: 0.037, x: 0.841 }, // 445
+  "Lpta+": { A: 0.700, T: 0.193, t: 0.026, x: 0.081 }, // 683
+  "Lpta0": { A: 0.777, T: 0.101, t: 0.019, x: 0.103 }, // 390
+  "V-o-": { A: 0.014, x: 0.986 }, // 7348
+  "V-ol": { A: 0.023, x: 0.977 }, // 4023
+  "V-p-": { A: 0.013, x: 0.987 }, // 3160
+  "V-pl": { A: 0.012, x: 0.988 }, // 1067
+  "Vr!o-": { R: 0.970, r: 0.029, u: 0.001 }, // 1976
+  "Vr!ol": { R: 0.997, r: 0.002, u: 0.002 }, // 930
+  "Vr!p-": { R: 0.967, r: 0.033 }, // 722
+  "Vr!pl": { R: 0.701, u: 0.299 }, // 409
+  "Vro-": { A: 0.003, R: 0.911, r: 0.015, x: 0.071 }, // 8761
+  "Vrol": { A: 0.001, R: 0.973, r: 0.012, x: 0.015 }, // 4857
+  "Vrp-": { A: 0.096, R: 0.099, r: 0.011, x: 0.794 }, // 2908
+  "Vrpl": { A: 0.097, R: 0.019, r: 0.001, u: 0.005, x: 0.877 }, // 1824
+  "Vu!o-": { u: 1.000 }, // 111
+  "Vu!ol": { u: 1.000 }, // 68
+  "Vu!pl": { u: 1.000 }, // 61
+  "Vuo-": { A: 0.113, u: 0.012, x: 0.876 }, // 473
+  "Vuol": { A: 0.062, u: 0.011, x: 0.928 }, // 413
+  "Vupl": { A: 0.121, u: 0.007, x: 0.872 }, // 366
+};
+
+/** The play model for each kind of bot. */
+export const PLAY_MODELS = { expert: PLAY_MODEL, strong: STRONG_PLAY_MODEL, casual: CASUAL_PLAY_MODEL } as const;

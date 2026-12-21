@@ -82,9 +82,6 @@ const levelOf = (table: Table | undefined, seat: Seat): BotLevel => (!table || s
 /** Share of a person's bids and plays taken to say nothing about their cards. */
 const HUMAN_BID_FLOOR = 0.25;
 const HUMAN_PLAY_FLOOR = 0.5;
-/** The same for the plays of the bots that play less like the Experts the play model was counted from. */
-const PLAY_FLOORS: Record<BotLevel, number | undefined> = { expert: undefined, strong: 0.25, casual: 0.5 };
-
 /** How the review deals the hidden cards at a given table: REVIEW_SAMPLING, with each seat read as who it was. */
 export function reviewSampling(table?: Table): SamplingOptions {
   if (!table) return REVIEW_SAMPLING;
@@ -96,14 +93,14 @@ export function reviewSampling(table?: Table): SamplingOptions {
       styles: SEATS.map((seat) => levelOf(table, seat)),
       floors: SEATS.map((seat) => (person(seat) ? HUMAN_BID_FLOOR : undefined)),
     },
-    ...(REVIEW_SAMPLING.plays ? { plays: { ...REVIEW_SAMPLING.plays, floors: SEATS.map((seat) => (person(seat) ? HUMAN_PLAY_FLOOR : PLAY_FLOORS[table.level])) } } : {}),
+    ...(REVIEW_SAMPLING.plays ? { plays: { ...REVIEW_SAMPLING.plays, styles: SEATS.map((seat) => levelOf(table, seat)), floors: SEATS.map((seat) => (person(seat) ? HUMAN_PLAY_FLOOR : undefined)) } } : {}),
   };
 }
 
 /** A seat's own search inside a playout: its level's, on `samples` deals at most. */
 function searchOptions(table: Table | undefined, seat: Seat, samples: number, seed: number): SearchOptions {
-  const level = BOT_LEVELS[levelOf(table, seat)];
-  return { ...level, samples: Math.min(level.samples, samples), seed };
+  const level: Omit<SearchOptions, "seed"> = BOT_LEVELS[levelOf(table, seat)];
+  return { ...level, samples: Math.min(level.samples, samples), ...(level.bidSamples ? { bidSamples: Math.min(level.bidSamples, samples) } : {}), seed };
 }
 
 export const BID_SAMPLES = 12;

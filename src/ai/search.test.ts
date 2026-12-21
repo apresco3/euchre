@@ -5,6 +5,7 @@ import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
 import { parseCard } from "../engine/cards";
+import { bidStrength, casualStrength, heuristicAction } from "./heuristic";
 import { type ActionValue, BOT_LEVELS, CALL_MARGIN, chooseAction, evaluateActions, pickIndex } from "./search";
 
 const opts = { samples: 48, seed: 9 };
@@ -112,6 +113,38 @@ describe("search bot", () => {
     }
     expect(slips).toBeGreaterThan(0);
     expect(slips).toBeLessThan(20);
+  });
+
+  it("plays a share of a Casual bot's cards by habit: the rule-based card, with nothing compared", () => {
+    let habits = 0;
+    let thought = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      let s: HandState = dealHand(deckFor(seed, 3), (seed % 4) as 0 | 1 | 2 | 3);
+      while (s.phase !== "play") s = applyAction(s, heuristicAction(observe(s, s.turn)));
+      const view = observe(s, s.turn);
+      const move = chooseAction(view, { ...BOT_LEVELS.casual, seed });
+      expect(legalActions(s)).toContainEqual(move.action);
+      expect(chooseAction(view, { ...BOT_LEVELS.casual, seed })).toEqual(move);
+      if (move.values.length === 0) {
+        habits++;
+        expect(move.action).toEqual(heuristicAction(view));
+      } else thought++;
+      // Habit is for cards only, and only for the bots that have it.
+      expect(chooseAction(view, { ...BOT_LEVELS.strong, seed }).values.length).toBeGreaterThan(0);
+    }
+    expect(habits).toBeGreaterThan(8);
+    expect(thought).toBeGreaterThan(8);
+  });
+
+  it("has the Strong bots pass a hopeless hand without a search, and the Casual bots overrate side aces", () => {
+    const weak = handWith({ dealer: 3, hands: ["9S 10S 9C 10C 9D", "AS QS JH JD KD", "AC KC QC AH AD", "QH 10H KS QD KH"], upcard: "9H", kitty: "JC 10D JS" });
+    expect(chooseAction(observe(weak, 0), { ...BOT_LEVELS.strong, seed: 1 })).toEqual({ action: { type: "pass" }, values: [] });
+    // Two small trumps and two aces, first to speak: the upcard goes to the opponents, which only the sound count minds.
+    const hand = ["QH", "10H", "AS", "AC", "KD"].map(parseCard);
+    const ctx = { seat: 0, dealer: 3, upcard: parseCard("JH"), round: 1 } as const;
+    expect(casualStrength(hand, "hearts", ctx)).toBeGreaterThan(bidStrength(hand, "hearts", ctx) + 2);
+    // The dealer counts the card it picks up either way.
+    expect(casualStrength(hand, "hearts", { ...ctx, dealer: 0 })).toBeGreaterThan(casualStrength(hand, "hearts", ctx));
   });
 
   it("keeps the three levels the difficulty setting picks from", () => {

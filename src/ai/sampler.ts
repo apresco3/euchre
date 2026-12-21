@@ -2,7 +2,7 @@ import { type Card, type Suit, cardEquals, createDeck, effectiveSuit } from "../
 import { type HandState, type LoggedAction, type Seat, SEATS } from "../engine/hand";
 import { type PlayerView, bidRounds } from "../engine/view";
 import { type BidStyle, bidLikelihood } from "./heuristic";
-import { type PlayContext, type TrickFacts, playLikelihood, trickFacts } from "./playmodel";
+import { PLAY_MODELS, type PlayContext, type TrickFacts, playLikelihood, trickFacts } from "./playmodel";
 
 /**
  * Deals the cards a player can't see in a way that fits everything they know:
@@ -349,15 +349,20 @@ function seenPlays(view: PlayerView): SeenPlay[] {
 /** How well a deal fits the cards other players have played, going by how the table bots play. */
 function playWeight(deal: HandState, plays: readonly SeenPlay[], trust: PlayTrust): number {
   let weight = 1;
-  for (const p of plays) weight *= playLikelihood([...deal.hands[p.seat]!, ...p.later], p.card, p.ctx, trust.floors?.[p.seat] ?? trust.floor, p.facts);
+  for (const p of plays) {
+    const style = trust.styles?.[p.seat];
+    weight *= playLikelihood([...deal.hands[p.seat]!, ...p.later], p.card, p.ctx, trust.floors?.[p.seat] ?? trust.floor, p.facts, style ? PLAY_MODELS[style] : undefined);
+  }
   return weight;
 }
 
 /** How far the cards played are trusted when weighting deals; see SamplingOptions.plays. */
 export interface PlayTrust {
   readonly floor: number;
-  /** `floor` seat by seat, for seats that play less like the model (a person, the weaker bots). */
+  /** `floor` seat by seat, for a seat that plays less like the model (a person). */
   readonly floors?: readonly (number | undefined)[];
+  /** Whose play each seat's cards are read as (PLAY_MODELS); the Experts' where left out. */
+  readonly styles?: readonly (BidStyle | undefined)[];
 }
 
 export interface SamplingOptions {

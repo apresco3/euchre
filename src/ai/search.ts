@@ -2,7 +2,7 @@ import { type Action, type HandState, type Team, actionEquals, applyAction, lega
 import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { RANKS, type Suit } from "../engine/cards";
-import { bidPosition, botLikeAction, botLikeActionBySuit, cardValue, casualBid, heuristicAction } from "./heuristic";
+import { bidPosition, botLikeAction, botLikeActionBySuit, cardValue, casualBid, heuristicAction, quickPass } from "./heuristic";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { DoubleDummy, cardIndex, makerTricksSoFar, positionOf, teamPoints } from "./solver";
 
@@ -51,6 +51,23 @@ export interface SearchOptions {
    * never, which is how people err. Bids are not affected.
    */
   readonly slip?: number;
+  /** Deals to try for a bid, when that differs from `samples` (a player who bids more carefully than they play). */
+  readonly bidSamples?: number;
+  /**
+   * Passes without a search on a hand nowhere near a call (quickPass). A
+   * search on few deals now and then likes a hopeless hand; a person who
+   * knows the game never orders up on nothing.
+   */
+  readonly passWeak?: boolean;
+  /**
+   * Share of cards played by habit, with no thought for this hand: the
+   * rule-based player's card (lead an off-suit ace, else the lowest card;
+   * win the trick as cheaply as possible unless partner has it). These are
+   * the usual mistakes of a casual player: a low lead when trump should be
+   * drawn, an ace led into a suit someone is out of, trumping in second
+   * hand only to be overtrumped. 0 (default) thinks about every card.
+   */
+  readonly habit?: number;
   /** How the hidden cards are dealt (how the bids are read, how many candidates are drawn). Defaults to the sampler's own. */
   readonly sampling?: SamplingOptions;
 }
@@ -71,17 +88,26 @@ export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, bySuit: 
  *
  * - Expert counts cards: it reads the bidding by seat and suit and the
  *   cards played, looks at 96 deals, and never slips.
- * - Strong is a sound club player: it reads the bidding in the plain way
+ * - Strong is a sound club player: it bids with care (32 deals, and never
+ *   on a hand nowhere near a call) but reads the bidding in the plain way
  *   (a pass means a weak hand, whatever the suit) and notices who is out of
- *   what, but draws nothing more from the cards played; it looks at 16
+ *   what while drawing nothing more from the cards played; it plays on 16
  *   deals, and now and then misjudges a close card.
- * - Casual plays by feel: it bids by counting its hand against a line that
- *   moves with its mood, never asks what the passes meant, looks at 8
- *   deals, and gets close decisions wrong fairly often (clear ones rarely).
+ * - Casual plays by feel. It bids by a count of its hand that takes side
+ *   aces and kings for more than they are worth and forgets who gets the
+ *   turned-up card, against a line that moves with its mood, so it calls
+ *   on thin trump and is euchred more. It never asks what the passes
+ *   meant. Half its cards are played by habit (ace first, else a low card;
+ *   take the trick as cheaply as possible), the rest on a look at 8 deals
+ *   that gets close decisions wrong fairly often (clear ones rarely).
+ *
+ * Measured on duplicate matches (640 games each): Expert beats Strong 60%,
+ * Strong beats Casual 61%, Expert beats Casual 77%, and Casual beats the
+ * plain rule-based player 61%.
  */
 export const BOT_LEVELS = {
-  casual: { samples: 8, bidding: "rules", slip: 0.15, callMargin: 0, aloneMargin: 0, laterBids: "rules", sampling: { oversample: 1, trust: { floor: 1 } } },
-  strong: { samples: 16, slip: 0.1, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bots", sampling: { trust: { floor: 0 } } },
+  casual: { samples: 8, bidding: "rules", habit: 0.5, slip: 0.15, callMargin: 0, aloneMargin: 0, laterBids: "rules", sampling: { oversample: 1, trust: { floor: 1 } } },
+  strong: { samples: 16, bidSamples: 32, passWeak: true, slip: 0.15, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bots", sampling: { trust: { floor: 0 } } },
   expert: { samples: 96, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bySuit", sampling: EXPERT_SAMPLING },
 } as const satisfies Record<string, Omit<SearchOptions, "seed">>;
 
@@ -278,7 +304,9 @@ const isAlone = (a: Action) => (a.type === "orderUp" || a.type === "callTrump") 
 export function chooseAction(view: PlayerView, options: SearchOptions, consider?: (action: Action) => boolean): { action: Action; values: ActionValue[] } {
   const bidding = view.phase === "bid1" || view.phase === "bid2";
   if (bidding && options.bidding === "rules") return { action: casualBid(view, createRng(mixSeed(options.seed, 0xb1d))), values: [] };
-  const values = evaluateActions(view, options, consider);
+  if (bidding && options.passWeak && quickPass(view)) return { action: { type: "pass" }, values: [] };
+  if (view.phase === "play" && (options.habit ?? 0) > 0 && createRng(mixSeed(options.seed, 0x4ab1))() < options.habit!) return { action: heuristicAction(view), values: [] };
+  const values = evaluateActions(view, bidding && options.bidSamples ? { ...options, samples: options.bidSamples } : options, consider);
   const best = pickIndex(values, view, options);
   const slip = options.slip ?? 0;
   if (bidding || slip <= 0 || values.length < 2) return { action: values[best]!.action, values };
