@@ -22,6 +22,11 @@ import { openHelp } from "./ui/help";
 import { setSoundEnabled } from "./ui/sound";
 import { matchStats } from "./ui/summary";
 import { setFourColor } from "./table/cardArt";
+import { readOnlineLink, returningFromSignIn, wantsOnlineAtStart } from "./online/config";
+import type { Online, OnlineOverlay } from "./online/ui/index";
+
+/** Whether the online features (accounts, friend tables, watching) are built in: see vite.config.ts. */
+declare const __ONLINE__: boolean;
 
 // Before anything is measured: on a big monitor the interface is drawn larger.
 updateUiScale();
@@ -150,7 +155,7 @@ placeSeats();
 let overlay: Overlay | null = null;
 
 /** A review or replay: it re-lays the table on a resize, and may take clicks on cards (the review's Retry). */
-interface Overlay {
+interface Overlay extends Partial<OnlineOverlay> {
   relayout(): void;
   cardClicked?(key: string): void;
 }
@@ -198,7 +203,51 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
       live.analysis.addHand(match, match.history.length + 1);
     });
   },
+  onChange(match) {
+    online?.soloChanged(match);
+  },
 });
+
+/**
+ * The online features, once fetched: accounts and sync, friend tables, watching a game live. They are a
+ * separate download (src/online), fetched only on a site built with them and only when first needed.
+ */
+let online: Online | null = null;
+/** After a game with friends, "Play same cards" deals that match as the next solo game. */
+let rematchNext: MatchState | null = null;
+const loadOnline = __ONLINE__
+  ? lazy(async (): Promise<Online> => {
+      const { startOnline } = await import("./online/ui/index");
+      return (online ??= startOnline({
+        hud,
+        table,
+        settingsSynced() {
+          Object.assign(settings, loadSettings());
+          applySettings(settings, true);
+          game.adoptLevel();
+        },
+        autoPlayLast: () => gameSettings.autoPlayLast === true,
+        autoplay,
+        takeTable: () => game.show(game.current),
+        open,
+        soloMatch: () => (overlay ? null : game.current),
+        async finished(match, level, title) {
+          if (!autoplay) recordMatch(match, level);
+          game.show(match);
+          const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
+          analysis.setLevel(level);
+          const [us, them] = match.scores;
+          const reviewed = (review: GameReview) => {
+            recordReviewAccuracy(match, review.accuracy);
+            keepMistakes(match, review, Date.now());
+          };
+          const choice = await matchMenu(match, title, [`Final score ${us}–${them} · played with friends`, matchStats(match)], false, analysis, level, reviewed);
+          analysis.dispose();
+          rematchNext = choice === "rematch" ? match : null;
+        },
+      }));
+    })
+  : null;
 
 /** The end-of-game panel. Review and replay come back here; the choice that leaves starts the next match. */
 async function afterMatch(match: MatchState, level: BotLevel = game.level): Promise<MatchEndChoice> {
@@ -206,6 +255,7 @@ async function afterMatch(match: MatchState, level: BotLevel = game.level): Prom
     // Kept until you move on, so a reload at the end of a game doesn't lose its review.
     saveFinishedMatch(match, level);
     recordMatch(match, level);
+    online?.syncSoon();
   }
   const choice = await matchEnd(match, level);
   clearFinishedMatch();
@@ -493,6 +543,9 @@ function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>): Promis
 
 /** After Stats showed a past game on the table: the match under way (it is saved after every move) is picked back up. */
 function resumeOwn(): void {
+  const again = rematchNext;
+  rematchNext = null;
+  if (again) return void game.newMatch(again);
   const mine = autoplay ? null : loadSavedMatch();
   if (mine) void game.resume(mine.match, mine.level);
   else void game.newMatch();
@@ -567,6 +620,8 @@ table.onCardClick = (key) => {
 
 /** New game from the menu: asks first if that would abandon a match. */
 async function askNewGame(): Promise<void> {
+  // At a friend's table or watching a game, "New game" means leaving it, which that screen confirms.
+  if (overlay?.leave) return overlay.leave();
   if (game.inProgress) {
     const resume = game.pause();
     const choice = await hud.showPanel(
@@ -613,13 +668,24 @@ async function settingsSheet(matchLevel: BotLevel | null): Promise<boolean> {
       applySettings(s, true);
       game.adoptLevel();
     },
-    { matchLevel },
+    { matchLevel, online: __ONLINE__ && !overlay },
   );
   if (picked === "help") await openHelp(hud);
+  else if (picked === "online") return onlineSheet();
   else if (picked === "stats") return statsLoop();
   else if (picked === "practice") return practiceLoop();
   return false;
 }
+
+/** The Online sheet: the account, a table with friends, sharing this game live. Resolves with whether a table took over the table. */
+async function onlineSheet(): Promise<boolean> {
+  return loadOnline ? (await need(loadOnline)).openSheet() : false;
+}
+
+const showOnline = () =>
+  sheet(async () => {
+    if (await onlineSheet()) resumeOwn();
+  });
 
 const showSettings = () =>
   sheet(async () => {
@@ -650,6 +716,12 @@ const settingsButton = iconButton(
   () => void showSettings(),
 );
 
+const onlineButton = __ONLINE__
+  ? iconButton("Online: account, play with friends, share live", '<circle cx="9" cy="8.500" r="3.200"/><path d="M2.800 19.500c.600-3.300 3.100-5 6.200-5s5.600 1.700 6.200 5M16 5.600a3.200 3.200 0 0 1 0 5.800M18.300 14.900c1.600.700 2.600 2.300 2.900 4.600"/>', () => {
+      if (!overlay) void showOnline();
+    })
+  : null;
+
 const newGame = document.createElement("button");
 newGame.className = "btn secondary new-game";
 newGame.textContent = "New game";
@@ -659,27 +731,41 @@ hud.menu.setAttribute("aria-label", "Game menu");
 statsButton.classList.add("wide-only");
 helpButton.classList.add("wide-only");
 practiceButton.classList.add("wide-only");
-hud.menu.append(practiceButton, statsButton, helpButton, settingsButton, newGame);
+onlineButton?.classList.add("wide-only");
+hud.menu.append(...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, helpButton, settingsButton, newGame);
 
-hud.lastTrickButton.addEventListener("click", () => game.toggleLastTrick());
+hud.lastTrickButton.addEventListener("click", () => (overlay?.toggleLastTrick ? overlay.toggleLastTrick() : game.toggleLastTrick()));
 
 // Hold L to look at the last trick; 1 to 5 play the card in that place in your hand.
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") game.toggleLastTrick(false);
-  if (e.repeat || typingOrShortcut(e) || overlay || hud.modalOpen) return;
+  if (e.key === "Escape") (overlay?.toggleLastTrick ?? game.toggleLastTrick.bind(game))(false);
+  if (e.repeat || typingOrShortcut(e) || hud.modalOpen) return;
+  if (overlay) {
+    // A friend table has the same card keys; a review or replay has its own.
+    if (e.key.toLowerCase() === "l") overlay.toggleLastTrick?.(true);
+    else if (e.key >= "1" && e.key <= "6" && e.key.length === 1) overlay.pickByIndex?.(Number(e.key) - 1);
+    return;
+  }
   if (e.key.toLowerCase() === "l") game.toggleLastTrick(true);
   else if (e.key >= "1" && e.key <= "6" && e.key.length === 1) game.pickByIndex(Number(e.key) - 1);
   // A bid key pressed before the bidding reaches you waits for your turn (the prompt has its own keys once it is up).
   else if (e.key.length === 1 && "poshcd".includes(e.key.toLowerCase())) game.queueBidKey(e.key.toLowerCase());
 });
 window.addEventListener("keyup", (e) => {
-  if (e.key.toLowerCase() === "l") game.toggleLastTrick(false);
+  if (e.key.toLowerCase() === "l") (overlay?.toggleLastTrick ?? game.toggleLastTrick.bind(game))(false);
 });
 
 const shared = readSharedLink();
+/** A link to a friend's table or to a game being shared live. */
+const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
 const saved = shared || autoplay ? null : loadSavedMatch();
 const finished = shared || autoplay || saved ? null : loadFinishedMatch();
-if (shared?.ok) void openShared(shared.match, shared.name, shared.level);
+if (onlineLink && loadOnline) {
+  // Straight to the table or the game being watched; your own game is picked back up afterwards.
+  void need(loadOnline)
+    .then((o) => o.openLink(onlineLink))
+    .then(resumeOwn);
+} else if (shared?.ok) void openShared(shared.match, shared.name, shared.level);
 else if (shared) {
   void hud
     .showPanel("This game link doesn't work", ["It may have been cut off when it was copied."], [{ id: "new", label: "New game", primary: true }])
@@ -701,7 +787,7 @@ else if (finished) {
 
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {
-  if (new URLSearchParams(location.hash.slice(1)).has("g")) location.reload();
+  if (new URLSearchParams(location.hash.slice(1)).has("g") || (loadOnline && readOnlineLink())) location.reload();
 });
 
 // Once the table is up and the first cards are out, fetch the parts left for later, so the analysis is there
@@ -716,9 +802,13 @@ function warmUp(): void {
       loadStats().catch(quiet);
       loadShareSheet().catch(quiet);
       loadPractice().catch(quiet);
+      // Signed in on this device (or sharing its games live): the online part is needed to sync and to send.
+      if (loadOnline && wantsOnlineAtStart()) loadOnline().catch(quiet);
     });
   });
 }
+// Coming back from a sign-in (an emailed link, Google): the online part finishes it, so it can't wait.
+if (loadOnline && returningFromSignIn()) loadOnline().catch(() => {});
 if (document.readyState === "complete") setTimeout(warmUp, 1500);
 else window.addEventListener("load", () => setTimeout(warmUp, 1500));
 

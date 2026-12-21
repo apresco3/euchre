@@ -52,7 +52,8 @@ export function loadSettings(): Settings {
   return settings;
 }
 
-function store(settings: Settings): void {
+/** Keeps the settings; also how settings synced from your account are put in place. */
+export function saveSettings(settings: Settings): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(settings));
   } catch {
@@ -63,6 +64,8 @@ function store(settings: Settings): void {
 export interface SettingsContext {
   /** The level of the match under way, if there is one: it keeps that level whatever is picked here. */
   readonly matchLevel: BotLevel | null;
+  /** Whether the site has its online features (accounts, friend tables): the sheet then offers them too. */
+  readonly online?: boolean;
 }
 
 /**
@@ -70,9 +73,9 @@ export interface SettingsContext {
  * Resolves when it closes: "help", "stats" or "practice" if one of those was asked for
  * (they are also in the header, except on a phone held upright, where there is no room).
  */
-export async function openSettings(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<"done" | "help" | "stats" | "practice"> {
+export async function openSettings(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<"done" | "help" | "stats" | "practice" | "online"> {
   const changed = () => {
-    store(settings);
+    saveSettings(settings);
     apply(settings);
   };
   const body = el("div", "settings");
@@ -140,9 +143,10 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
     { id: "practice", label: "Practice" },
     { id: "stats", label: "Stats" },
     { id: "help", label: "How to play" },
+    ...(context.online ? [{ id: "online", label: "Online" }] : []),
   ];
   const picked = await hud.showPanel("Settings", [body], buttons, { escapeId: "done", className: "settings-panel" });
-  return picked === "help" || picked === "stats" || picked === "practice" ? picked : "done";
+  return picked === "help" || picked === "stats" || picked === "practice" || picked === "online" ? picked : "done";
 }
 
 /** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */

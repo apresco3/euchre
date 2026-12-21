@@ -108,6 +108,7 @@ Dev URL options: `?autoplay` lets a bot play your seat and skips hand-result pan
 - `src/ui/spot.ts`: a decision put back on the table to be made again (`SpotTable`: the position as the player saw it, the bid prompt or the playable cards, the move laid out) and how a move compares with the best (`verdictOf`). The review's Retry and Practice both use it.
 - `src/puzzles/`: the practice pack (`pack.json`), how a puzzle is stored and rebuilt (`puzzle.ts`, `types.ts`), what Practice remembers in `localStorage` (`store.ts`: rating, streak, results, your own mistakes), the daily puzzle (`daily.ts`), the look through your finished games (`mine.ts`), and the pack's generator (`generate.ts`, run by `generate.mjs`). `src/ui/practice.ts` is the sheet where a set is picked and the puzzle screen.
 - `src/ui/share.ts` reads a game link (every visit needs that); `src/ui/shareSheet.ts` is the Share dialog.
+- `src/online/` and `supabase/`: accounts and sync, friend tables, watching a game live and the daily leaderboard's calls; built in only when Supabase is connected (see Online features below). `scripts/secretGuard.ts` keeps server secrets out of the build.
 - `public/sw.js` with the `offlineManifest` plugin in `vite.config.ts`: offline play. The build writes `sw-manifest.js`, the list of built files the worker keeps. The worker is only registered in production builds.
 
 ## Loading and battery
@@ -119,4 +120,83 @@ Dev URL options: `?autoplay` lets a bot play your seat and skips hand-result pan
 
 ## Deploy
 
-`vercel.json` builds with `npm run build` and serves `dist/`. No environment variables or server functions are needed. Deploy with `vercel --prod`.
+`vercel.json` builds with `npm run build` and serves `dist/`. The game itself needs no environment variables or server functions. Deploy with `vercel --prod`.
+
+The online features below are built in only when the build's environment has the public Supabase address and key (`NEXT_PUBLIC_SUPABASE_URL` with `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_SUPABASE_ANON_KEY`; the same names with `VITE_` in place of `NEXT_PUBLIC_` also work). Without them the site is exactly the offline, single-player game: no Online button, and none of the online code or the Supabase client is in the build.
+
+## Online features
+
+With Supabase connected, the header gets an **Online** button (it is in Settings on a phone held upright):
+
+- **Accounts.** Sign in with an emailed link or with Google. Your finished games, practice progress and settings then follow you to every device you sign in on. The device's own copy stays the one the game reads and writes, so nothing changes offline; a sync folds the two sides together whenever there is a connection (when you sign in, when the tab comes back into view, and shortly after anything is stored). Stats shows the merged history.
+- **Play with friends.** **Create a table** gives a six-character code and a link. Up to four people sit down (no account needed: a friend who isn't signed in joins as a guest); bots of the level the host picks take the empty chairs, and cover for anyone who drops out. After the match everyone gets the usual result screen, with the review and replay of their own play, and the game goes into their history.
+- **Share live.** A switch in the Online sheet (and a button at a friend table) gives a link that lets people watch your game from your seat, with a delay of your choosing (none, 15 s, 30 s, 1 min). Watchers can't act.
+- **Daily puzzle leaderboard.** `src/online/api.ts` has `submitDaily(dateKey, solvedFirstTry, ms)`, `dailyBoard(dateKey)` and `mountDailyBoard(element, dateKey)` for the daily puzzle to use. They answer "not available" at once when the online features are off, and fetch the online code only when called.
+
+### Setting it up (once)
+
+1. **Connect Supabase to the Vercel project.** Vercel dashboard → the project → Storage → Supabase (Vercel Marketplace) → create or link a project, for Production, Preview and Development. That sets the environment variables; nothing has to be copied by hand.
+2. **Create the tables.** Either paste the whole of `supabase/migrations/20261221000000_online.sql` into the Supabase dashboard's SQL editor and run it once, or from this folder:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <the project ref, SUPABASE_PROJECT_REF in Vercel>
+   npx supabase db push
+   ```
+3. **Set where sign-ins come back to.** Supabase dashboard → Authentication → URL Configuration: Site URL `https://euchre-room.vercel.app`, and under Redirect URLs add `https://euchre-room.vercel.app/**` and `http://localhost:5173/**` (add `https://*-<your-vercel-team>.vercel.app/**` if sign-in should work on preview deployments).
+4. **Let friends join without an account (recommended).** Authentication → Sign In / Providers → turn on **Allow anonymous sign-ins**. With it off, everyone at a table has to sign in first. Supabase suggests turning on CAPTCHA (Authentication → Attack Protection) for sites that allow anonymous sign-ins; the built-in rate limit is 30 new guests an hour per address.
+5. **Google sign-in (optional).** In Google Cloud Console → APIs & Services → Credentials, create an OAuth client ID of type *Web application* with the authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`. Then Supabase dashboard → Authentication → Sign In / Providers → Google: turn it on and paste the client ID and secret. Until this is done the "Continue with Google" button answers that the provider isn't enabled; the emailed link works without it.
+6. **Email.** Magic links work out of the box through Supabase's built-in mail sender, which is limited to a few emails an hour and meant for trying things out. For real use, add your own SMTP sender under Authentication → Emails.
+7. **Redeploy** so a build runs with the new environment variables.
+
+Realtime needs no setup: the migration adds the tables to the `supabase_realtime` publication, and watching uses Realtime's public broadcast channels, which are on by default (Realtime → Settings → "Allow public access").
+
+There are no Edge Functions and no server code: the browser talks to Supabase with the publishable key and the signed-in user's token, and the row level security policies in the migration are the whole access model.
+
+### Which keys reach the browser
+
+Only the public address and the publishable (anon) key. Vercel's Supabase integration also puts server secrets in the build's environment (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `POSTGRES_*`), so the build (`vite.config.ts` with `scripts/secretGuard.ts`):
+
+- reads the two public values by name and nothing else (no `envPrefix` is widened; `SUPABASE_URL` and `SUPABASE_ANON_KEY` without a public prefix are ignored);
+- refuses to build if the "public" key is in fact a secret one (an `sb_secret_` key or a JWT with the `service_role` role);
+- fails the build if the value of any of those secrets appears in any built file.
+
+`src/online/secretGuard.test.ts` covers all three.
+
+### How a friend table keeps cards hidden
+
+Every deal comes from the match's seed, so whoever knows the seed can work out every hand. The seed therefore stays in one place: **the host's browser runs the game** (the real match, the bots, and the check of every move against `legalActions`), and keeps the seed and the moves in a row only the host can read (`table_secrets`), so the host can reload and carry on. Everyone else receives:
+
+- the **public state** (`tables.state`): the upcard, bids, cards played, tricks and scores, which is what a person standing at the table could see. A dealer's discard is not in it;
+- **their own five cards** (`table_hands`), in a row that row level security lets only that player read (and the host, who dealt it).
+
+A player asks for a move by adding a row to `table_intents`; the database stamps it with who asked, so nobody can move for someone else, and the host ignores anything out of turn, stale or illegal. A player's browser never holds another player's cards, so there is nothing in its memory or its network traffic to peek at. Its table draws the face-down cards with made-up identities and swaps them invisibly as cards are shown (`imagine` in `src/online/protocol.ts`). When the match ends the host publishes the seed, which is what lets everyone replay and review the game.
+
+What this does not protect against, said plainly:
+
+- **The host can cheat.** The host's browser holds every hand; a host who opens the developer tools can read them. Play with a host you trust. Removing this would need the dealing and the bots to run on a server (a Supabase Edge Function holding the seed), which this version doesn't have.
+- **The host has to stay.** If the host closes the tab the table waits for them; nobody else can take over, because nobody else may know the cards. A bot makes the moves of any other player who has been away for 20 seconds (or who runs past the host's time limit for a move), and they pick their seat back up when they return.
+- **Anyone with the table's code can sit in an empty seat**, also mid-game (they take over from the bot at its next turn). Codes are six characters from 31, drawn by the database.
+- **Share live shows your hand** to whoever has your link. If a watcher is in touch with the other players at your table, your cards are out. The delay is applied by the sharer's browser before anything is sent, so a watcher's browser doesn't hold the present position.
+- **The daily leaderboard takes the browser's word** for the result. It is a friendly board, not a tamper-proof one. A player's first result for a day stands.
+
+### How sync merges
+
+`src/online/merge.ts` (tested in `merge.test.ts`): the history is the union of both sides (a game is told apart by its record; the better review accuracy is kept; clearing the history clears it on every device). Practice progress and settings are merged three ways against the copy both sides agreed on at the last sync, so two devices' puzzle counts and rating changes add up rather than one overwriting the other, and a setting changed on one device doesn't undo a different setting changed on another. Guests aren't synced.
+
+### Developing the online part
+
+```bash
+npx supabase start                 # a local Supabase stack in Docker
+npx supabase db reset              # applies supabase/migrations
+npx supabase status -o env         # prints API_URL and ANON_KEY
+# .env.local (never committed):
+#   VITE_SUPABASE_URL=http://127.0.0.1:54321
+#   VITE_SUPABASE_ANON_KEY=<ANON_KEY from the line above>
+npm run dev
+node scripts/online-rls-check.mjs  # three guests try what they should and shouldn't be able to do
+npx supabase stop
+```
+
+Two players on one machine: open `http://localhost:5173` in one tab and `http://127.0.0.1:5173` in another (different origins, so different sign-ins). Emails from the local stack land in Mailpit at `http://127.0.0.1:54324`. `?autoplay` also plays your seat at a friend table (random legal moves) and skips the result panels.
+
+Code: `src/online/config.ts` (the on/off switch, in the first download), `protocol.ts` (the table's rules and messages, no network), `host.ts` (the host's loop), `session.ts` and `tables.ts` (a player's place at a table, and its rows), `live.ts` (watching), `auth.ts`, `sync.ts` and `merge.ts`, `daily.ts`, and the screens in `src/online/ui/` (`liveTable.ts` draws a game from what one seat may see). `src/main.ts` fetches all of it as one separate file, only when it is first needed.
