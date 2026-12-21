@@ -150,6 +150,8 @@ export class PracticeView {
   /** Today's board under the daily puzzle's result, drawn once the result is in. */
   private readonly board = el("div", "practice-board");
   private boardShown = false;
+  /** Online is built in but there is no signed-in player to show the board to. */
+  private boardHint = false;
   /** The day whose puzzle this is, when it is the daily one (it stays that day's if midnight passes meanwhile). */
   private readonly day: Day = dayOf(new Date());
   private readonly keyHandler = (e: KeyboardEvent) => {
@@ -279,7 +281,10 @@ export class PracticeView {
     if (first) await (await loadApi())?.submitDaily(key, solved, ms);
     if (this.closed) return;
     this.boardShown = await showBoard(this.board, key);
-    if (this.boardShown) this.render();
+    // Nobody signed in (or a guest): one quiet line says where the board is.
+    if (!this.boardShown) this.boardHint = !(await signedIn());
+    if (this.closed) return;
+    if (this.boardShown || this.boardHint) this.render();
   }
 
   private answer(action: Action): void {
@@ -430,6 +435,7 @@ export class PracticeView {
       }
       body.append(box);
       if (daily && c.result !== null && this.boardShown) body.append(this.board);
+      else if (daily && c.result !== null && this.boardHint) body.append(el("p", "practice-counted practice-board-hint", "Sign in under Online to see today's board."));
       if (solved) {
         const title = ["Expected points for your team this hand, judged on what you could see"];
         body.append(optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true }));
@@ -676,7 +682,7 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
           ["Your rating goes back to 1200 and your streak and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
           [
             { id: "keep", label: "Keep it", primary: true },
-            { id: "reset", label: "Reset progress" },
+            { id: "reset", label: "Reset progress", danger: true },
           ],
           { escapeId: "keep" },
         );

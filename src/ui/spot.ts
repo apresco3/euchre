@@ -348,7 +348,7 @@ export class SpotTable {
     this.hud.setTurnedDown(null);
     this.hud.clearBids();
     // No hand, so nobody deals: every seat's dealer chip comes off.
-    this.hud.setDealer(-1 as Seat);
+    this.hud.setDealer(null);
   }
 
   /** Gives the table and the prompt back. */

@@ -302,22 +302,37 @@ export class Table3D {
    */
   get nameAbove(): boolean {
     if (this.tall > 0.5) return true;
-    if (this.camera.aspect >= 1) return false;
+    // (A wide view as narrow as a phone's review pane, wider than it is tall by a little, is in the same case.)
+    if (this.camera.aspect >= 1 && this.canvas.clientWidth >= 560) return false;
     const f = this.handFrame();
     return this.project(f.center.clone().add(f.right.clone().multiplyScalar(-1.75))).x < 240;
+  }
+
+  /**
+   * Whether a label at the rim would be pushed in over the cards: the view is a phone's, or as small as a
+   * phone's review, or the rim at West's and East's seats is off the screen (or too near its edge for a tag).
+   */
+  private get cramped(): boolean {
+    if (this.tall > 0.5 || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560)) return true;
+    return this.project(new THREE.Vector3(-4.55, 0.2, 0)).x < 56;
   }
 
   /** Where a seat's name label should go. */
   seatAnchor(who: Seat): THREE.Vector3 {
     const seat = this.placeOf(who);
-    const narrow = this.tall > 0.5;
-    // Where a label at the rim would be pushed in over the cards (the rim is off screen, or the view is as
-    // small as a phone's review), West and East are named beside their cards, away from their trick piles.
-    const cramped = narrow || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560);
+    // Cramped, West and East are named beside their cards, away from their trick piles.
+    const cramped = this.cramped;
     if (seat === 0) {
       const f = this.handFrame();
       // Your label sits beside your hand rather than under it; above it where there is no room beside.
-      if (this.nameAbove) return f.center.clone().add(f.right.clone().multiplyScalar(-1.25)).add(f.up.clone().multiplyScalar(0.86));
+      if (this.nameAbove) {
+        // Wholly above the cards: the tag grows with its chips ("You", the dealer's D, the suit called,
+        // "Your discard") and is kept on the screen, which brings it in over the hand's first cards.
+        const at = f.center.clone();
+        const perUnit = Math.abs(this.project(at.clone().add(f.up)).y - this.project(at).y);
+        const lift = CARD_H / 2 + 20 / Math.max(1, perUnit);
+        return at.add(f.right.clone().multiplyScalar(-1.25)).add(f.up.clone().multiplyScalar(Math.max(0.86, lift)));
+      }
       return f.center.clone().add(f.right.clone().multiplyScalar(-2.4)).add(f.up.clone().multiplyScalar(-0.25));
     }
     if (this.revealed && seat !== 2) {
@@ -344,9 +359,9 @@ export class Table3D {
     // Face up, West's and East's bubbles hang on their name tags, past the ends of their cards (see bubbleAbove),
     // and partner's goes beside their name: just inside their cards is where the face-up row now lies.
     if (this.revealed && seat !== 0) return null;
-    const cramped = this.tall > 0.5 || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560);
-    if (!cramped || seat === 0) return null;
-    const p = seatDir(seat).clone().multiplyScalar(seat === 2 ? 2.35 : 2.2);
+    if (!this.cramped || seat === 0) return null;
+    // (Partner's a little further in than the others': their cards come nearer the middle in so small a view.)
+    const p = seatDir(seat).clone().multiplyScalar(seat === 2 ? 1.75 : 2.2);
     p.y = 0.2;
     return p;
   }

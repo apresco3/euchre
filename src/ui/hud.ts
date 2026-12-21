@@ -84,6 +84,11 @@ export interface PanelButton {
   readonly primary?: boolean;
   /** A lesser choice: set in a quieter row under the main buttons. */
   readonly minor?: boolean;
+  /**
+   * The choice that throws something away for good: drawn in red, and deaf for the first moment after
+   * the dialog opens, so a second tap meant for the button that opened it can't land here.
+   */
+  readonly danger?: boolean;
 }
 
 export interface PanelOptions {
@@ -172,6 +177,8 @@ export class Hud {
   /** The bid prompt's buttons by their key, while it is up. */
   private bidTargets: Map<string, HTMLElement> | null = null;
   private noteTimer = 0;
+  /** The chips under the score box: the card turned down, and "Last trick". */
+  private readonly chips = el("div", "chips");
   private seatPoints: readonly { x: number; y: number }[] = [];
   private bubblePoints: readonly ({ x: number; y: number } | "above" | null)[] = [];
   private bottom: Seat = 0;
@@ -207,8 +214,10 @@ export class Hud {
     this.turnedDown.hidden = true;
     this.lastTrickButton.hidden = true;
     this.lastTrickButton.title = "Show the last trick (or hold L)";
-    const chips = el("div", "chips");
+    const chips = this.chips;
     chips.append(this.turnedDown, this.lastTrickButton);
+    // The name across the table steps aside for these (see placeSeats) as they come and go.
+    new MutationObserver(() => this.placeSeats()).observe(chips, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
     corner.append(score, chips);
     this.note.setAttribute("role", "status");
     this.peek.addEventListener("click", () => this.hideLastTrick());
@@ -280,7 +289,17 @@ export class Hud {
       // West's and East's labels grow outward as chips are added, so they don't spread over the cards beside them.
       // Yours sits left of your hand and grows leftward for the same reason.
       const extra = seat !== 2 ? Math.max(0, label.offsetWidth - 96) / 2 : 0;
-      const x = inside(p.x + (seat === 3 ? extra : -extra), label);
+      let x = inside(p.x + (seat === 3 ? extra : -extra), label);
+      if (seat === 2) {
+        // On a phone the chips under the score box reach the middle of the top edge, where the name across
+        // the table is, and that name is wide once it carries the suit called: it moves over, clear of them.
+        const chips = this.chips.getBoundingClientRect();
+        const half = label.offsetWidth / 2;
+        const tall = label.offsetHeight / 2;
+        if (chips.width > 0 && y + tall > chips.top / z && y - tall < chips.bottom / z && x - half < chips.right / z + 8) {
+          x = Math.min(bounds.width - half - 6, chips.right / z + 8 + half);
+        }
+      }
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
       const at = this.bubblePoints[who];
@@ -289,7 +308,9 @@ export class Hud {
         bubble.style.left = `${inside(x, bubble)}px`;
         bubble.style.top = `${y - 56}px`;
       } else if (own) {
-        bubble.style.left = `${inside(own.x, bubble)}px`;
+        // A long bid ("Order it up alone") grows toward the middle of the table, not back over the seat's cards.
+        const grow = seat === 2 ? 0 : Math.max(0, bubble.offsetWidth / 2 - 18) * (seat === 1 ? 1 : -1);
+        bubble.style.left = `${inside(own.x + grow, bubble)}px`;
         bubble.style.top = `${own.y - 16}px`;
       } else if (seat === 2) {
         // Partner's cards are right under their name, so their bubble goes beside it.
@@ -331,7 +352,8 @@ export class Hud {
     });
   }
 
-  setDealer(dealer: Seat): void {
+  /** Puts the dealer chip on a seat's name; null takes it off every seat (a table with no hand on it). */
+  setDealer(dealer: Seat | null): void {
     this.seats.forEach((s, seat) => s.classList.toggle("dealer", seat === dealer));
     this.placeSeats();
   }
@@ -605,8 +627,12 @@ export class Hud {
       card.addEventListener("panel-choose", (e) => choose((e as CustomEvent<string>).detail));
       const minor = el("div", "panel-minor");
       for (const b of buttons) {
-        const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}`, b.label);
-        node.addEventListener("click", () => choose(b.id));
+        const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}${b.danger ? " danger" : ""}`, b.label);
+        const opened = performance.now();
+        node.addEventListener("click", () => {
+          if (b.danger && performance.now() - opened < 500) return;
+          choose(b.id);
+        });
         (b.minor ? minor : row).append(node);
       }
       card.append(row);

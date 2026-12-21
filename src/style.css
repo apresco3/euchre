@@ -484,6 +484,17 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   background: #ecc565;
 }
 
+/* The choice that can't be taken back (clear the history, reset progress): red, where the safe one is gold. */
+.btn.danger {
+  color: #ff9d8a;
+  border-color: rgba(232, 113, 95, 0.55);
+  background: rgba(232, 113, 95, 0.1);
+}
+
+.btn.danger:hover {
+  background: rgba(232, 113, 95, 0.22);
+}
+
 .btn.suit-btn .suit {
   font-size: 18px;
 }
@@ -777,10 +788,13 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   text-transform: uppercase;
   padding-bottom: 2px;
   border-bottom: 1px solid var(--line);
+  /* A long name (a shared game's player) takes a second line instead of being cut short; the three
+     headings stand on the same rule. */
   max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  align-self: end;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .stats-head:first-child,

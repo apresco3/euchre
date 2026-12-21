@@ -1388,7 +1388,11 @@ export class ReviewView {
   /** A tab picked in the header; during a retry that leaves it. */
   private pickTab(tab: "summary" | "moves"): void {
     if (this.retry) this.exitRetry(tab);
-    else this.setTab(tab);
+    else {
+      // The summary is about the player's own game: the table goes back to their chair with it.
+      if (tab === "summary" && this.seat !== this.human) this.setSeat(this.human);
+      this.setTab(tab);
+    }
   }
 
   /**
@@ -1439,6 +1443,8 @@ export class ReviewView {
     const later = this.deferred;
     this.deferred = null;
     if (later) this.update(later.review, later.failed);
+    // Left for the summary from another seat's retry: the table goes back to the player's chair (see pickTab).
+    if (tab === "summary" && this.seat !== this.human) this.setSeat(this.human);
     (tab === "moves" ? (this.items[this.index]?.row ?? this.panel) : this.tabs.summary).focus({ preventScroll: true });
   }
 

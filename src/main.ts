@@ -509,10 +509,14 @@ async function statsLoop(): Promise<boolean> {
     if (choice.type === "clear") {
       const sure = await hud.showPanel(
         "Clear your history?",
-        ["Every finished game and its stats will be forgotten; your rating and badges stay. This can't be undone."],
+        [
+          "Every finished game and its stats will be forgotten; your rating and badges stay. This can't be undone.",
+          // Clearing travels with the sync (see online/merge.ts): said wherever there is an account to be signed in to.
+          ...(__ONLINE__ ? ["If you're signed in, the games are cleared on your other devices too."] : []),
+        ],
         [
           { id: "keep", label: "Keep it", primary: true },
-          { id: "clear", label: "Clear history" },
+          { id: "clear", label: "Clear history", danger: true },
         ],
         { escapeId: "keep" },
       );

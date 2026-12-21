@@ -267,8 +267,10 @@
 
 .practice-board {
   margin: 0 0 10px;
-  max-height: 200px;
-  overflow-y: auto;
+}
+
+.practice-board-hint {
+  margin: 0 2px 10px;
 }
 
 .rush-meta {

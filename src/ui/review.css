@@ -1150,8 +1150,7 @@ body.replaying .note {
   gap: 12px;
   min-width: 0;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Not clipped here (the caption's words cut themselves short): "Why?" is pressed a little past this line. */
 }
 
 .replay-where {
@@ -1449,6 +1448,14 @@ body.replaying .note {
   border-radius: 99px;
   cursor: pointer;
   flex: none;
+  position: relative;
+}
+
+/* A finger's width to press, though the button is drawn no bigger than the grade beside it. */
+.replay-why::after {
+  content: "";
+  position: absolute;
+  inset: -10px -6px;
 }
 
 .replay-why:hover {
