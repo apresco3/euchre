@@ -8,7 +8,10 @@ import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES
 import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
 import packText from "../puzzles/pack.json?raw";
 import type { Table3D } from "../table/scene";
+import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles/rush";
+import { loadBests } from "../puzzles/rushStore";
 import { type Hud, choosePanel, el } from "./hud";
+import { RushView, shareText } from "./rush";
 import { GRADE_COLORS, actionLabel, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
 import { SpotTable, missOf, verdictOf } from "./spot";
 
@@ -29,43 +32,31 @@ export const PACK: readonly PuzzleData[] = JSON.parse(packText) as PuzzleData[];
 /** What can be practised: everything in the pack, one kind of decision, or the player's own mistakes. */
 export type PuzzleSet = "all" | Category | "mine" | "daily";
 
-const SET_LABELS: Record<PuzzleSet, string> = { all: "All puzzles", mine: "Your mistakes", daily: "Daily puzzle", ...CATEGORY_LABELS };
+declare const __ONLINE__: boolean;
+/** The online calls, fetched only where the build has the online features (with them off none of that code is in the build). */
+const loadApi = () => (__ONLINE__ ? import("../online/api") : Promise.resolve(null));
 
-/**
- * Sends a line of text on its way: the system's share sheet on a phone, the clipboard elsewhere.
- * Resolves with what to say on the button afterwards.
- */
-async function shareText(text: string): Promise<string> {
-  const touch = window.matchMedia("(pointer: coarse)").matches;
-  if (touch && navigator.share) {
-    try {
-      await navigator.share({ text });
-      return "Shared";
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return "Share result";
-    }
-  }
+/** Whether a signed-in player (not a guest) is there to post a result and see the board. Never true with online features off. */
+async function signedIn(): Promise<boolean> {
+  if (!__ONLINE__) return false;
   try {
-    await navigator.clipboard.writeText(text);
-    return "Copied";
+    const auth = await import("../online/auth");
+    await auth.startAuth();
+    const account = auth.currentAccount();
+    return account !== null && !account.guest;
   } catch {
-    // The clipboard is off limits (some embedded browsers): the old way, through a selection.
-    const box = document.createElement("textarea");
-    box.value = text;
-    box.style.position = "fixed";
-    box.style.opacity = "0";
-    document.body.append(box);
-    box.select();
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    }
-    box.remove();
-    return ok ? "Copied" : "Couldn't copy";
+    return false;
   }
 }
+
+/** Draws today's board into `box` when there is a signed-in player to show it to; says whether it did. */
+async function showBoard(box: HTMLElement, key: string): Promise<boolean> {
+  if (!(await signedIn())) return false;
+  const api = await loadApi();
+  return api !== null && (await api.mountDailyBoard(box, key)) !== null;
+}
+
+const SET_LABELS: Record<PuzzleSet, string> = { all: "All puzzles", mine: "Your mistakes", daily: "Daily puzzle", ...CATEGORY_LABELS };
 
 /** A button that shares the day's result as text (see dailyShareText) and says what became of it. */
 function shareButton(className: string, day: Day): HTMLButtonElement {
@@ -108,6 +99,8 @@ interface Current {
   result: boolean | null;
   /** The rating before and after it was counted. */
   ratingBefore: number;
+  /** When the puzzle was put up, for the time on the daily board. */
+  askedAt: number;
 }
 
 /**
@@ -151,6 +144,9 @@ export class PracticeView {
   /** Stored puzzles that didn't read back as a position, passed over from then on. */
   private readonly broken = new Set<string>();
   private closed = false;
+  /** Today's board under the daily puzzle's result, drawn once the result is in. */
+  private readonly board = el("div", "practice-board");
+  private boardShown = false;
   /** The day whose puzzle this is, when it is the daily one (it stays that day's if midnight passes meanwhile). */
   private readonly day: Day = dayOf(new Date());
   private readonly keyHandler = (e: KeyboardEvent) => {
@@ -176,6 +172,8 @@ export class PracticeView {
     private readonly table: Table3D,
     private readonly hud: Hud,
     private readonly onClose: () => void,
+    /** A puzzle missed in a Rush, looked at again: nothing is counted, and there is only the way back. */
+    private readonly review = false,
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
     this.progress = loadPractice().progress;
@@ -204,7 +202,7 @@ export class PracticeView {
   /** The next puzzle of the set. One being asked that hasn't been answered is skipped and not counted. */
   private next(): void {
     // The day has one puzzle: there is no next one to go to.
-    if (this.set === "daily" && this.current) return;
+    if ((this.set === "daily" || this.review) && this.current) return;
     const puzzles = this.puzzles();
     if (this.wentRound === "say") this.wentRound = "said";
     else if (this.wentRound === "no" && this.current && allSolved(puzzles, this.progress)) this.wentRound = "say";
@@ -214,7 +212,7 @@ export class PracticeView {
       const puzzle = nextPuzzle(puzzles.filter((p) => !this.broken.has(p.id)), this.progress, last);
       if (!puzzle) break;
       try {
-        this.current = { puzzle, decision: puzzleDecision(puzzle), state: "asking", picked: null, result: null, ratingBefore: this.progress.rating };
+        this.current = { puzzle, decision: puzzleDecision(puzzle), state: "asking", picked: null, result: null, ratingBefore: this.progress.rating, askedAt: Date.now() };
         this.ask();
         return;
       } catch {
@@ -254,12 +252,26 @@ export class PracticeView {
   /** Counts this showing of the puzzle, once: solved means the first move made was the best one. */
   private count(solved: boolean): void {
     const c = this.current;
-    if (!c || c.result !== null) return;
+    if (!c || c.result !== null || this.review) return;
     c.result = solved;
     c.ratingBefore = this.progress.rating;
     this.progress = recordResult(c.puzzle, solved);
     // The day's puzzle: the first answer of the day is the day's result.
-    if (this.set === "daily") recordDaily(this.day, c.puzzle.id, solved);
+    if (this.set === "daily") {
+      const first = !loadDaily()[dayKey(this.day)];
+      recordDaily(this.day, c.puzzle.id, solved);
+      void this.postDaily(first, solved, Date.now() - c.askedAt);
+    }
+  }
+
+  /** Posts the day's first result to the leaderboard (when signed in) and draws the board under it. */
+  private async postDaily(first: boolean, solved: boolean, ms: number): Promise<void> {
+    if (!__ONLINE__ || this.boardShown) return;
+    const key = dayKey(this.day);
+    if (first) await (await loadApi())?.submitDaily(key, solved, ms);
+    if (this.closed) return;
+    this.boardShown = await showBoard(this.board, key);
+    if (this.boardShown) this.render();
   }
 
   private answer(action: Action): void {
@@ -304,6 +316,10 @@ export class PracticeView {
   }
 
   private renderMeta(): void {
+    if (this.review) {
+      this.meta.replaceChildren(el("span", "practice-kind", "Review"));
+      return;
+    }
     const streak = this.progress.streak;
     const rating = el("span", "practice-rating", `Rating ${Math.round(this.progress.rating)}`);
     rating.title = "Goes up when the first move is the best one, by more on harder puzzles";
@@ -338,7 +354,7 @@ export class PracticeView {
     const kind = el("span", "practice-kind", `${CATEGORY_LABELS[p.cat]} · ${LEVEL_NAMES[p.level]}`);
     const all = this.puzzles();
     const daily = this.set === "daily";
-    const count = el("span", "detail-count", daily ? `Daily · ${dayLabel(this.day)}` : `${all.filter((x) => this.progress.done[x.id]?.solved).length} / ${all.length} solved`);
+    const count = el("span", "detail-count", this.review ? "Missed in your rush" : daily ? `Daily · ${dayLabel(this.day)}` : `${all.filter((x) => this.progress.done[x.id]?.solved).length} / ${all.length} solved`);
     count.title = daily ? "Today's puzzle: the same one for everybody" : `${SET_LABELS[this.set]}: puzzles solved at the first move`;
     top.append(kind, count);
     const source = mine ? ` · from your game of ${dateFormat.format(p.at)}` : "";
@@ -356,7 +372,7 @@ export class PracticeView {
       const how = s.phase === "play" ? "Play a card from your hand." : s.phase === "discard" ? "Choose the card to discard." : "Make your bid on the table.";
       ask.append(el("strong", "", "Find the best move. "), how);
       const cards = s.phase === "play" || s.phase === "discard";
-      const keys = el("p", "retry-keys", `Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · B shows the answer${this.set === "daily" ? "" : " · N skips"} · Esc leaves`);
+      const keys = el("p", "retry-keys", `Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · B shows the answer${this.set === "daily" || this.review ? "" : " · N skips"} · Esc leaves`);
       body.append(ask, keys);
     } else {
       const miss = v && !right && v.grade !== null ? missOf(d, v, c.picked!) : null;
@@ -405,6 +421,7 @@ export class PracticeView {
         }
       }
       body.append(box);
+      if (daily && c.result !== null && this.boardShown) body.append(this.board);
       if (solved) {
         const title = ["Expected points for your team this hand, judged on what you could see"];
         body.append(optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true }));
@@ -434,6 +451,8 @@ export class PracticeView {
         back.title = "Back to the Practice sheet (Esc)";
         actions.append(back);
       }
+    } else if (this.review) {
+      if (c.state !== "asking") actions.append(button(`btn ${solved ? "primary" : "secondary"} retry-next`, "Back to results", () => this.close()));
     } else if (this.puzzles().length > 1 || c.state !== "asking") actions.append(next);
 
     view.replaceChildren(body, actions);
@@ -500,6 +519,28 @@ function dailyRow(): HTMLElement {
   return wrap;
 }
 
+/** The two ways to run a Rush, with the best score of each. */
+function rushRow(): HTMLElement {
+  const bests = loadBests();
+  const wrap = el("div", "practice-rush");
+  const notes: Record<RushMode, string> = {
+    timed: `${RUSH_SECONDS / 60} minutes, three strikes. Easy puzzles first`,
+    survival: "No clock, three strikes. How far can you go?",
+  };
+  for (const mode of RUSH_MODES) {
+    const b = el("button", "practice-set practice-rush-go");
+    b.type = "button";
+    const text = el("span", "practice-set-text");
+    text.append(el("span", "practice-set-name", RUSH_LABELS[mode]), el("span", "practice-set-note", notes[mode]));
+    const best = el("span", "practice-set-count", bests[mode] > 0 ? `Best ${bests[mode]}` : "Play");
+    b.append(text, best);
+    b.setAttribute("aria-label", `${RUSH_LABELS[mode]}: ${notes[mode]}${bests[mode] > 0 ? `. Best ${bests[mode]}` : ""}`);
+    b.addEventListener("click", () => choosePanel(b, `rush:${mode}`));
+    wrap.append(b);
+  }
+  return wrap;
+}
+
 interface Home {
   readonly body: HTMLDivElement;
   /** Brings the "Your mistakes" row up to date while games are still being looked through. */
@@ -516,7 +557,17 @@ function homeSheet(progress: Progress, scan: MineScan): Home {
     tile(`${solvedInPack} of ${PACK.length}`, "Pack solved", solvedCount(progress) > solvedInPack ? `${solvedCount(progress) - solvedInPack} more of your own` : "At the first move"),
     tile(String(progress.streak), "Streak", `Best ${progress.bestStreak}`),
   );
-  if (PACK.length > 0) scroll.append(el("div", "sheet-heading", "Today"), dailyRow());
+  if (PACK.length > 0) {
+    scroll.append(el("div", "sheet-heading", "Today"), dailyRow());
+    // Once today's puzzle is answered, and with a signed-in player, the day's board sits under it.
+    if (__ONLINE__ && loadDaily()[dayKey(dayOf(new Date()))]) {
+      const box = el("div", "practice-board");
+      void showBoard(box, dayKey(dayOf(new Date()))).then((shown) => {
+        if (shown) scroll.querySelector(".practice-daily")?.after(box);
+      });
+    }
+    scroll.append(el("div", "sheet-heading", "Puzzle Rush"), rushRow());
+  }
   scroll.append(tiles, el("p", "practice-intro", "Each puzzle is one decision where the best move is not the usual one: it is worth at least 0.3 expected points more, checked on hundreds of deals of the unseen cards."));
 
   const list = el("div", "practice-sets");
@@ -619,6 +670,22 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
           { escapeId: "keep" },
         );
         if (sure === "reset") resetProgress();
+        continue;
+      }
+      if (choice.startsWith("rush:")) {
+        const mode = choice.slice(5) as RushMode;
+        if (!borrowed) host.takeTable();
+        borrowed = true;
+        await host.open((done) => {
+          let inner: { relayout(): void; cardClicked?(key: string): void } | null = null;
+          const view = new RushView(mode, PACK, host.table, host.hud, done, (puzzle, back) => {
+            inner = new PracticeView("all", () => [puzzle], host.table, host.hud, () => {
+              inner = null;
+              back();
+            }, true);
+          });
+          return { relayout: () => (inner ?? view).relayout(), cardClicked: (key) => (inner ?? view).cardClicked?.(key) };
+        });
         continue;
       }
       if (!choice.startsWith("set:")) break;
