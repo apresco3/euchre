@@ -14,6 +14,7 @@ import { DEAL_PLAYOUTS, type DealValue } from "./luck";
 import { type ScoreScale, type Scores, scoreScale, scoresBefore } from "./scoreScale";
 import { OUTCOME_POINTS } from "../ai/rollout";
 import { accuracyFor } from "./grading";
+import { dominated } from "./dominated";
 
 /**
  * Post-game review. Replays every hand and, for each decision a player made,
@@ -386,12 +387,24 @@ function paired(a: readonly number[], b: readonly number[]): number[] {
  * of winning the game (on the scale of points), and everything below,
  * the stopping rule included, works on that.
  */
-function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly number[], natural: Action, trump: Suit | null, softCap: number, scale: ScoreScale | null): Verdict {
+function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly number[], cheaper: readonly number[], natural: Action, trump: Suit | null, softCap: number, scale: ScoreScale | null): Verdict {
   const plain = evaluator.perDeal;
   const perDeal = scale ? plain.map((list) => list.map(scale.worth)) : plain;
+  // A card that can never do better than a cheaper one of its suit (dominated.ts) is not rated above that card: where
+  // the deals put it ahead, which can only be noise, it reads the cheaper card's numbers, as a twin reads its twin's.
+  const ahead0 = (i: number, j: number) => {
+    const n = Math.min(perDeal[i]!.length, perDeal[j]!.length);
+    let sum = 0;
+    for (let d = 0; d < n; d++) sum += perDeal[i]![d]! - perDeal[j]![d]!;
+    return sum > 0;
+  };
+  const same = twins.map((first, i) => {
+    const low = cheaper[i]! < 0 ? -1 : twins[cheaper[i]!]!;
+    return low >= 0 && low !== first && ahead0(first, low) ? low : first;
+  });
   // An option interchangeable with an earlier one is not played out itself: it reads that one's numbers.
   const chosenIndex = same[chosen]!;
-  const scored = (i: number) => same[i] === i;
+  const scored = (i: number) => twins[i] === i;
   // Options still in the running share every deal, so their means compare directly.
   // A retired option is placed by how far it trailed the leader on the deals it did play.
   const live = evaluator.actions.map((_, i) => scored(i) && !evaluator.isRetired(i));
@@ -407,9 +420,11 @@ function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly numbe
   // The same in plain points, for what the move would have been worth with no score to play to.
   const pointsOf = scale ? placedIn(plain) : valueOf;
   const points = scale ? evaluator.actions.map((_, i) => pointsOf(same[i]!)) : values.map((v) => v.value);
-  const pointsBest = scale ? recommendedIndex(evaluator.actions.map((action, i) => ({ action, value: points[i]! })), natural, trump) : -1;
+  // Never the dearer of two cards when the cheaper cannot be worse.
+  const sound = evaluator.actions.map((_, i) => i).filter((i) => cheaper[i]! < 0);
+  const pointsBest = scale ? recommendedIndex(evaluator.actions.map((action, i) => ({ action, value: points[i]! })), natural, trump, sound) : -1;
   // The recommendation may be a twin of a scored option (the cheaper of two touching cards, say).
-  const recommended = recommendedIndex(values, natural, trump);
+  const recommended = recommendedIndex(values, natural, trump, sound);
   const bestIndex = same[recommended]!;
   const ahead = (i: number) => paired(perDeal[i]!, perDeal[chosenIndex]!);
 
@@ -444,7 +459,7 @@ function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly numbe
   // Stop spending deals on options that are plainly out of it: not the move
   // made, not the recommendation, and behind the leader beyond any doubt.
   for (let i = 0; i < values.length; i++) {
-    if (!live[i] || i === chosenIndex || i === bestIndex || i === leader) continue;
+    if (!live[i] || i === chosenIndex || i === twins[chosen] || i === bestIndex || i === leader) continue;
     const behind = paired(perDeal[leader]!, perDeal[i]!);
     if (mean(behind) - RETIRE_CONFIDENCE * standardError(behind) > RETIRE_GAP) evaluator.retire(i);
   }
@@ -573,10 +588,11 @@ export function reviewInStages(
   // Keep dealing until the grade is clear or the budget runs out. (Work taken up again starts from the verdict it stopped at.)
   const more = () => evaluator.add(Math.min(batch, cap - evaluator.deals));
   if (evaluator.deals === 0) more();
-  let verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch, scale);
+  const cheaper = dominated(view, evaluator.actions);
+  let verdict = judge(evaluator, chosenIndex, same, cheaper, natural, before.trump, 2 * batch, scale);
   while (!verdict.settled && evaluator.deals < cap && !options.firstLook) {
     more();
-    verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch, scale);
+    verdict = judge(evaluator, chosenIndex, same, cheaper, natural, before.trump, 2 * batch, scale);
   }
   const provisional = !verdict.settled && evaluator.deals < cap;
 
@@ -592,7 +608,9 @@ export function reviewInStages(
   const others = values.filter((_, i) => same[i] !== same[chosenIndex]).map((v) => v.value);
   const secondBestGap = isBest && others.length > 0 ? chosenValue - Math.max(...others) : 0;
   // When the player's move was as good as the top one, show theirs as best.
-  const best = isBest ? chosen : values[bestIndex]!.action;
+  // (Unless theirs is the dearer of two cards that come to the same: the cheaper one is the one to name.)
+  const dearer = cheaper[chosenIndex]! >= 0 && same[cheaper[chosenIndex]!] !== same[chosenIndex];
+  const best = isBest && !dearer ? chosen : values[bestIndex]!.action;
   const grade = gradeFor(loss, secondBestGap, legal.length, actionEquals(natural, chosen));
   const match = scale ? scoreReading(scale, verdict, values, isBest ? chosenIndex : same[bestIndex]!, same, grade) : undefined;
   const review: DecisionReview = {
