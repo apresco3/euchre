@@ -2,7 +2,10 @@ import { type Card, type Suit, cardEquals, cardStrength, createDeck, effectiveSu
 import { type Action, type Seat, SEATS, actionEquals, partnerOf, teamOf, trickWinner } from "../engine/hand";
 import { type PlayerView, bidRounds } from "../engine/view";
 import { knownVoids } from "../ai/sampler";
-import type { ActionValue } from "../ai/search";
+import type { ActionValue, Outcomes } from "../ai/search";
+import { OUTCOME_KEYS, OUTCOME_POINTS } from "../ai/rollout";
+import type { DecisionReview, OptionValue } from "./analyze";
+import { scoreScale } from "./scoreScale";
 
 /**
  * Short facts behind a decision, for the review's "why". Everything here is
@@ -307,7 +310,8 @@ function bidInsight(view: PlayerView, chosen: Action, best: Action, values: read
     if (!theirs) return null;
     const alone = best.alone ? `, and takes all five alone ${pct(theirs.loner)} of the time` : "";
     // A call that loses points on average, or is euchred often, is best only because passing is worse: say what passing lets in.
-    const shaky = (scored(best)?.value ?? 0) < 0 || theirs.euchred >= SHAKY_CALL;
+    const worth = (v: OptionValue | undefined) => v?.points ?? v?.value ?? 0;
+  const shaky = worth(scored(best)) < 0 || theirs.euchred >= SHAKY_CALL;
     if (shaky && mine) {
       const theyCall = mine.oppEuchred + mine.oppOne + mine.oppMarch + mine.oppLoner;
       const theyMake = mine.oppOne + mine.oppMarch + mine.oppLoner;
@@ -523,3 +527,118 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
   }
   return null;
 }
+
+/** A share of games, as the review writes win chances: "9.4%", and "12%" from ten up. */
+export function winPercent(share: number): string {
+  const p = Math.abs(100 * share);
+  return `${p >= 9.95 ? Math.round(p) : p.toFixed(1)}%`;
+}
+
+/** The score as the deciding player has it, at the head of a clause: "ahead 9–6", "behind 6–9", "at 9–9". */
+function scoreText(us: number, them: number): string {
+  return us > them ? `ahead ${us}–${them}` : us < them ? `behind ${us}–${them}` : `at ${us}–${them}`;
+}
+
+/** A move as something done: "passing", "ordering it up", "calling hearts alone", "playing the K♠". */
+function doing(a: Action, view: PlayerView): string {
+  if (a.type === "pass") return "passing";
+  if (isCall(a)) return callText(a, view);
+  return `${a.type === "discard" ? "throwing" : "playing"} the ${cardName(a.card)}`;
+}
+
+/** Two moves told apart in as few words as it takes: going alone against taking partner along when that is all that differs. */
+function pairText(a: Action, b: Action, view: PlayerView, who: Voice): [string, string] {
+  if (isCall(a) && isCall(b) && a.type === b.type && (a.type === "orderUp" || (b.type === "callTrump" && a.suit === b.suit)) && a.alone !== b.alone) {
+    const alone = "going alone";
+    const along = `taking ${who.possessive} partner along`;
+    return a.alone ? [alone, along] : [along, alone];
+  }
+  return [doing(a, view), doing(b, view)];
+}
+
+type ScoredDecision = Pick<DecisionReview, "chosen" | "best" | "values" | "match" | "loss">;
+
+/**
+ * Why one option wins more games than another at this score though the
+ * points say otherwise: the way the hand ends that makes the most of the
+ * difference, in a few words. Null when nothing short and true can be said.
+ */
+function scoreReason(view: PlayerView, d: ScoredDecision, better: OptionValue, other: OptionValue): string | null {
+  const m = d.match!;
+  const [us, them] = m.score;
+  const target = view.rules.pointsToWin;
+  const [a, b] = [better.outcomes, other.outcomes];
+  // The score by team, to read each ending's worth off the same table the grade used.
+  const scores: [number, number] = teamOf(view.seat) === 0 ? [us, them] : [them, us];
+  const scale = scoreScale(view.rules, scores, view.dealer, view.seat);
+  if (!a || !b || !scale) return null;
+  const terms = OUTCOME_KEYS.map((key, code) => (a[key] - b[key]) * scale.worth(OUTCOME_POINTS[code]!));
+  const top = terms.indexOf(Math.max(...terms));
+  if (!(terms[top]! > 0)) return null;
+  const key: keyof Outcomes = OUTCOME_KEYS[top]!;
+  const scores1 = (o: Outcomes) => o.makerOne + o.march + o.loner + o.oppEuchred;
+  const theyScore = (o: Outcomes) => o.euchred + o.oppOne + o.oppMarch + o.oppLoner;
+  if (key === "oppLoner") {
+    const game = them + 4 >= target ? ", which would be the game" : "";
+    return pct(a.oppLoner) === "0%" ? `it stops a lone hand${game}` : `it lets a lone hand through ${pct(a.oppLoner)} of the time instead of ${pct(b.oppLoner)}${game}`;
+  }
+  if (key === "oppOne" || key === "oppMarch") {
+    if (them + 1 >= target) return `any point is the game for the other side, and this way they score ${pct(theyScore(a))} of the time instead of ${pct(theyScore(b))}`;
+    if (key === "oppMarch" && them + 2 >= target) return "a march would be the game for the other side";
+    return null;
+  }
+  if (key === "euchred") return them + 2 >= target ? "being euchred would hand the other side the game" : null;
+  if (us + 1 >= target) return `one point is the game, and this scores ${pct(scores1(a))} of the time against ${pct(scores1(b))}`;
+  if (key === "loner" && us + 4 >= target) return "a lone hand's four points would be the game";
+  if ((key === "march" || key === "oppEuchred") && us + 2 >= target) return key === "march" ? "a march would be the game" : "a euchre would be the game";
+  return null;
+}
+
+/**
+ * The one sentence that says what the match score did to a verdict, with
+ * the figures: "Passing is worth 0.10 points more on average, but ahead 9–6
+ * ordering it up wins 9.4% more games: it stops a lone hand." Null unless
+ * the score changed the verdict (ScoreReading.matters). `name` as in reasonsFor.
+ */
+export function scoreInsight(view: PlayerView, d: ScoredDecision, name: string | null = null): string | null {
+  const m = d.match;
+  if (!m?.matters) return null;
+  const who = voice(view.seat, name);
+  const [us, them] = m.score;
+  const at = scoreText(us, them);
+  const of = (a: Action) => d.values.find((v) => actionEquals(v.action, a));
+  const best = of(d.best);
+  const chosen = of(d.chosen);
+  if (!best || !chosen || best.win === undefined || best.points === undefined) return null;
+  const tail = (reason: string | null) => (reason ? `: ${reason}.` : ".");
+
+  if (m.matters === "answer") {
+    // The move the points alone would pick against the one that wins more games here.
+    const routine = of(m.pointsBest);
+    if (!routine || routine.win === undefined || routine.points === undefined) return null;
+    const [doingBest, doingRoutine] = pairText(d.best, m.pointsBest, view, who);
+    const more = routine.points - best.points;
+    const games = `${at} ${doingBest} wins ${winPercent(best.win - routine.win)} more games`;
+    const lead = more >= 0.03 ? `${capital(doingRoutine)} is worth ${more.toFixed(2)} points more on average, but ${games}` : `${capital(doingRoutine)} is worth about as many points, but ${games}`;
+    return lead + tail(scoreReason(view, d, best, routine));
+  }
+
+  // The same best move as the points give, but not the same size of loss.
+  if (actionEquals(d.best, d.chosen) || chosen.win === undefined) return null;
+  const cost = winPercent(m.winLoss);
+  const gave = m.pointsLoss.toFixed(2);
+  const reason = scoreReason(view, d, best, chosen);
+  if (d.loss < m.pointsLoss) {
+    if (m.point < m.rate) {
+      const decided = us > them ? "the game is all but won" : "the game is all but lost";
+      return `${capital(at)} ${decided}: the ${gave} points given up cost only ${cost} of win chance.`;
+    }
+    return `${capital(at)} the ${gave} points given up cost only ${cost} of win chance` + tail(reason);
+  }
+  const [doingBest, doingChosen] = pairText(d.best, d.chosen, view, who);
+  const hand = us + 1 >= target(view) && them + 1 >= target(view) ? "this hand decides the game: " : "";
+  if (m.pointsLoss < 0.03) return `${capital(at)} ${hand}${doingBest} wins ${cost} more games than ${doingChosen}, though the two are worth about as many points` + tail(reason);
+  return `${capital(at)} ${hand}the ${gave} points given up cost ${cost} of win chance` + tail(reason);
+}
+
+const target = (view: PlayerView) => view.rules.pointsToWin;

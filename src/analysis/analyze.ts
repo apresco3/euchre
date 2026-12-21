@@ -11,13 +11,24 @@ import { type Card, type Suit, cardEquals, cardStrength, createDeck, effectiveSu
 import type { PlayerView } from "../engine/view";
 import { reasonsFor } from "./reasons";
 import { DEAL_PLAYOUTS, type DealValue } from "./luck";
+import { type ScoreScale, type Scores, scoreScale, scoresBefore } from "./scoreScale";
+import { OUTCOME_POINTS } from "../ai/rollout";
+import { accuracyFor } from "./grading";
 
 /**
  * Post-game review. Replays every hand and, for each decision a player made,
  * scores all the options they had with a deeper search than the bots use.
  * Options are judged only on what that player could see at the time, never
  * on cards revealed later, so a sound play that happened to lose still grades
- * well. Values are expected hand points for the player's team.
+ * well.
+ *
+ * What an option is worth is the chance of winning the game after it, at
+ * the match score the hand was played at (the score is something the player
+ * knew), written on the scale of hand points: see scoreScale.ts. Early in a
+ * game that is the plain expected points to within a few hundredths; near
+ * the end the two part, and the grade follows the win chance. A decision
+ * reviewed with no score (a practice puzzle of the pack, Today's deal) is
+ * graded on plain expected points, as every decision used to be.
  */
 
 export type Grade = "great" | "best" | "good" | "inaccuracy" | "mistake" | "blunder" | "forced";
@@ -32,7 +43,9 @@ export const GRADE_LABELS: Record<Grade, string> = {
   forced: "Forced",
 };
 
-/** Expected points given up versus the best option, at or above which each grade starts. */
+export { ACCURACY_POWER, ACCURACY_SCALE, GRADING, accuracyFor } from "./grading";
+
+/** Points given up versus the best option (on the score's scale: see scoreScale.ts), at or above which each grade starts. */
 export const THRESHOLDS = { best: 0.03, good: 0.12, inaccuracy: 0.3, mistake: 0.6 } as const;
 /**
  * A best move is "great" when it stood alone, every other option at least
@@ -54,22 +67,48 @@ export function gradeFor(loss: number, secondBestGap: number, options: number, r
   return "blunder";
 }
 
-/**
- * 0-100 accuracy for play that gives up `meanLoss` expected points per
- * decision on average (counting only decisions with a real choice). 100 is
- * giving up nothing. The scale is set so that random legal play lands
- * around 35, the rule-based bot in the high 80s and the table's search bots
- * at 98 to 99 (measured with `RUN=accuracy npm run arena`).
- */
-export function accuracyFor(meanLoss: number): number {
-  return 100 * Math.exp(-Math.pow(Math.max(0, meanLoss) / ACCURACY_SCALE, ACCURACY_POWER));
-}
-const ACCURACY_SCALE = 0.24;
-const ACCURACY_POWER = 1.5;
-
 /** The same score for a single decision. */
 export function decisionAccuracy(loss: number): number {
   return accuracyFor(loss);
+}
+
+/**
+ * One option's figures. `value` is what the grade is made from. With a
+ * match score it is the option's chance of winning the game on the scale of
+ * points, set so that the best option reads its plain expected points and
+ * every other option that many points below it as it gave up; `points` and
+ * `win` are then the plain figures behind it. With no score, `value` is the
+ * expected hand points and the other two are left out.
+ */
+export interface OptionValue extends ActionValue {
+  /** Expected hand points for the deciding player's team, whatever the score. */
+  readonly points?: number;
+  /** The chance of winning the game after this option, 0 to 1. */
+  readonly win?: number;
+}
+
+/** How the match score bears on one decision. Only on decisions reviewed with a score. */
+export interface ScoreReading {
+  /** The deciding side's score, then the other side's, when the hand was dealt. */
+  readonly score: readonly [number, number];
+  /** What one point is worth at that score in chance of winning the game. */
+  readonly point: number;
+  /** The rate the win chance was turned into points at (see scoreScale.ts): `loss` is `winLoss / rate`. */
+  readonly rate: number;
+  /** Chance of winning the game given up versus the best option, and its standard error. */
+  readonly winLoss: number;
+  readonly winLossError: number;
+  /** The option worth the most plain expected points, and the plain points the move made gave up against it. */
+  readonly pointsBest: Action;
+  readonly pointsLoss: number;
+  /**
+   * Set when the score changes the verdict, which is when the review says so
+   * and shows the win chances: "answer" when the best move at this score is
+   * not the one worth the most points (and that one gives up a Good's worth
+   * or more), "size" when the best move is the same but the grade is not the
+   * one plain points would give.
+   */
+  readonly matters?: "answer" | "size";
 }
 
 export interface DecisionReview {
@@ -82,19 +121,26 @@ export interface DecisionReview {
   readonly chosenValue: number;
   readonly best: Action;
   readonly bestValue: number;
-  readonly values: readonly ActionValue[];
-  /** Expected points given up versus the best option; the number the grade comes from. */
+  readonly values: readonly OptionValue[];
+  /**
+   * Points given up versus the best option; the number the grade comes from.
+   * With a match score (`match`), these are points on the score's scale: the
+   * win chance given up, at what a point is worth there.
+   */
   readonly loss: number;
   readonly grade: Grade;
+  /** How the score bears on the decision; left out when it was reviewed without one. */
+  readonly match?: ScoreReading;
   /** Deals of the hidden cards the options were scored on. */
   readonly deals?: number;
   /** Standard error of `loss`: how far sampling luck could plausibly move it. */
   readonly lossError?: number;
   /**
-   * The same points given up, estimated so that sampling noise does not
-   * add to it (see evenLoss): what sums of losses over many decisions are
-   * made from where they must not lean one way ("Cards or play?", luck.ts).
-   * It can come out a little below zero. Never used for the grade.
+   * The plain expected hand points given up, whatever the score, estimated
+   * so that sampling noise does not add to it (see evenLoss): what sums over
+   * many decisions are made from where they must add up in real points and
+   * not lean one way ("Cards or play?", luck.ts). It can come out a little
+   * below zero. Never used for the grade.
    */
   readonly evenLoss?: number;
   /** Short facts the player knew that bear on the decision. */
@@ -158,7 +204,7 @@ export interface GameReview {
    */
   readonly accuracy: number;
   readonly counts: Readonly<Record<Grade, number>>;
-  /** Expected points the reviewed player gave up. */
+  /** Points the reviewed player gave up, as the grades count them. */
   readonly pointsLost: PointsLost;
   /**
    * Every seat's summary, indexed by seat. Seats that were not reviewed
@@ -244,6 +290,11 @@ export interface AnalysisOptions {
    * that person's bids and plays are trusted far less than a bot's.
    */
   readonly human?: Seat | null;
+  /**
+   * Grade on plain expected points whatever the match score, as every review
+   * did before the score counted. For measurements: the review never sets it.
+   */
+  readonly plainPoints?: boolean;
   /** Review the other three seats too (for their accuracy), not just the player's. */
   readonly allSeats?: boolean;
   /**
@@ -303,8 +354,14 @@ export function decisionSeed(matchSeed: number, handNumber: number, step: number
 export const CONFIDENCE = 2;
 
 interface Verdict {
+  /** Each option on the scale the grade is made on (with a score, not yet set against the best option's plain points). */
   readonly values: ActionValue[];
+  /** Each option's plain expected points. */
+  readonly points: number[];
   readonly bestIndex: number;
+  /** The option worth the most plain points (−1 with no score), and what the move made gave up against it. */
+  readonly pointsBest: number;
+  readonly pointsLoss: number;
   readonly loss: number;
   readonly evenLoss: number;
   readonly lossError: number;
@@ -323,9 +380,15 @@ function paired(a: readonly number[], b: readonly number[]): number[] {
   return out;
 }
 
-/** Reads the grade-deciding numbers off the deals scored so far. */
-function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly number[], natural: Action, trump: Suit | null, softCap: number): Verdict {
-  const { perDeal } = evaluator;
+/**
+ * Reads the grade-deciding numbers off the deals scored so far. With a
+ * `scale`, every deal's result is first read as what it does to the chance
+ * of winning the game (on the scale of points), and everything below,
+ * the stopping rule included, works on that.
+ */
+function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly number[], natural: Action, trump: Suit | null, softCap: number, scale: ScoreScale | null): Verdict {
+  const plain = evaluator.perDeal;
+  const perDeal = scale ? plain.map((list) => list.map(scale.worth)) : plain;
   // An option interchangeable with an earlier one is not played out itself: it reads that one's numbers.
   const chosenIndex = same[chosen]!;
   const scored = (i: number) => same[i] === i;
@@ -334,12 +397,17 @@ function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly numbe
   const live = evaluator.actions.map((_, i) => scored(i) && !evaluator.isRetired(i));
   const leader = live.reduce((best, on, i) => (on && (best < 0 || mean(perDeal[i]!) > mean(perDeal[best]!)) ? i : best), -1);
   // (Kept within the points it actually scored, so an option euchred every time never reads below −2.)
-  const valueOf = (i: number) => {
-    if (live[i]) return mean(perDeal[i]!);
-    const placed = mean(perDeal[leader]!) - mean(paired(perDeal[leader]!, perDeal[i]!));
-    return Math.min(Math.max(placed, Math.min(...perDeal[i]!)), Math.max(...perDeal[i]!));
+  const placedIn = (lists: readonly (readonly number[])[]) => (i: number) => {
+    if (live[i]) return mean(lists[i]!);
+    const placed = mean(lists[leader]!) - mean(paired(lists[leader]!, lists[i]!));
+    return Math.min(Math.max(placed, Math.min(...lists[i]!)), Math.max(...lists[i]!));
   };
+  const valueOf = placedIn(perDeal);
   const values: ActionValue[] = evaluator.actions.map((action, i) => ({ action, value: valueOf(same[i]!), outcomes: evaluator.outcomes(same[i]!) }));
+  // The same in plain points, for what the move would have been worth with no score to play to.
+  const pointsOf = scale ? placedIn(plain) : valueOf;
+  const points = scale ? evaluator.actions.map((_, i) => pointsOf(same[i]!)) : values.map((v) => v.value);
+  const pointsBest = scale ? recommendedIndex(evaluator.actions.map((action, i) => ({ action, value: points[i]! })), natural, trump) : -1;
   // The recommendation may be a twin of a scored option (the cheaper of two touching cards, say).
   const recommended = recommendedIndex(values, natural, trump);
   const bestIndex = same[recommended]!;
@@ -384,7 +452,9 @@ function judge(evaluator: RolloutEvaluator, chosen: number, same: readonly numbe
   // size of a big loss off by half a point. It gets a proper sample before it is final.
   const thin = loss >= THRESHOLDS.inaccuracy && evaluator.deals < SERIOUS_MIN_DEALS;
   const rivals = values.map((_, i) => i).filter((i) => live[i] && i !== chosenIndex);
-  return { values, bestIndex: recommended, loss, evenLoss: evenLoss(perDeal, chosenIndex, rivals), lossError, settled: !flagged && !fine && !thin };
+  const pointsLoss = pointsBest < 0 || same[pointsBest] === chosenIndex ? 0 : Math.max(0, points[pointsBest]! - points[chosenIndex]!);
+  // The even-handed figure stays in plain hand points: it is what "Cards or play?" adds up to the real result.
+  return { values, points, bestIndex: recommended, pointsBest, pointsLoss, loss, evenLoss: evenLoss(plain, chosenIndex, rivals), lossError, settled: !flagged && !fine && !thin };
 }
 
 /**
@@ -437,8 +507,9 @@ export const SERIOUS_MIN_DEALS = 160;
 const RETIRE_GAP = 0.1;
 const RETIRE_CONFIDENCE = 3;
 
-export function reviewDecision(before: HandState, chosen: Action, step: number, options: AnalysisOptions, seed: number): DecisionReview {
-  return reviewInStages(before, chosen, step, options, seed).review;
+/** `scores` is the match score when the hand was dealt, by team; left out, the decision is graded on plain points. */
+export function reviewDecision(before: HandState, chosen: Action, step: number, options: AnalysisOptions, seed: number, scores?: Scores): DecisionReview {
+  return reviewInStages(before, chosen, step, options, seed, undefined, scores).review;
 }
 
 /** A first look's deals and playouts, for the rest of the decision's review to build on. Plain data: it can be posted between workers. */
@@ -458,6 +529,7 @@ export function reviewInStages(
   options: AnalysisOptions,
   seed: number,
   progress?: ReviewProgress,
+  scores?: Scores,
 ): { readonly review: DecisionReview; readonly progress?: ReviewProgress } {
   const seat = before.turn;
   const legal = legalActions(before);
@@ -466,6 +538,8 @@ export function reviewInStages(
     return { review: { step, seat, before, chosen, chosenValue: 0, best: chosen, bestValue: 0, values, loss: 0, grade: "forced" } };
   }
   const view = observe(before, seat);
+  // The score the hand was played at is something the player knew: it decides what each way the hand can end is worth.
+  const scale = scores && !options.plainPoints ? scoreScale(before.rules, scores, before.dealer, seat) : null;
   // After each option, the rest of the hand is bid and played by players who
   // only know what they have seen, so nobody (you included) plays as if they
   // could see the hidden cards.
@@ -478,6 +552,8 @@ export function reviewInStages(
       bidder: options.bidder,
       sampling: options.sampling,
       table: options.level ? { level: options.level, human: options.human ?? null } : undefined,
+      // If the bidding comes back round, the player is taken to make the bid that wins most often at this score.
+      ...(scale ? { ownWorth: OUTCOME_POINTS.map(scale.worth) } : {}),
       seed,
     },
     progress,
@@ -497,14 +573,19 @@ export function reviewInStages(
   // Keep dealing until the grade is clear or the budget runs out. (Work taken up again starts from the verdict it stopped at.)
   const more = () => evaluator.add(Math.min(batch, cap - evaluator.deals));
   if (evaluator.deals === 0) more();
-  let verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch);
+  let verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch, scale);
   while (!verdict.settled && evaluator.deals < cap && !options.firstLook) {
     more();
-    verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch);
+    verdict = judge(evaluator, chosenIndex, same, natural, before.trump, 2 * batch, scale);
   }
   const provisional = !verdict.settled && evaluator.deals < cap;
 
-  const { values, bestIndex, loss, evenLoss, lossError } = verdict;
+  const { bestIndex, loss, evenLoss, lossError } = verdict;
+  // With a score the options are set against the best one's plain points, so that an early hand reads as it always did.
+  const lift = scale ? verdict.points[bestIndex]! - verdict.values[bestIndex]!.value : 0;
+  const values: OptionValue[] = scale
+    ? verdict.values.map((v, i) => ({ ...v, value: v.value + lift, points: verdict.points[i]!, win: Math.min(1, Math.max(0, scale.level + v.value * scale.rate)) }))
+    : verdict.values;
   const chosenValue = values[chosenIndex]!.value;
   const isBest = loss < THRESHOLDS.best;
   // A twin of the move made is the same move, not an alternative to it.
@@ -512,6 +593,8 @@ export function reviewInStages(
   const secondBestGap = isBest && others.length > 0 ? chosenValue - Math.max(...others) : 0;
   // When the player's move was as good as the top one, show theirs as best.
   const best = isBest ? chosen : values[bestIndex]!.action;
+  const grade = gradeFor(loss, secondBestGap, legal.length, actionEquals(natural, chosen));
+  const match = scale ? scoreReading(scale, verdict, values, isBest ? chosenIndex : same[bestIndex]!, same, grade) : undefined;
   const review: DecisionReview = {
     step,
     seat,
@@ -522,7 +605,8 @@ export function reviewInStages(
     bestValue: isBest ? chosenValue : values[bestIndex]!.value,
     values,
     loss,
-    grade: gradeFor(loss, secondBestGap, legal.length, actionEquals(natural, chosen)),
+    grade,
+    ...(match ? { match } : {}),
     deals: evaluator.deals,
     lossError,
     evenLoss,
@@ -530,6 +614,36 @@ export function reviewInStages(
     ...(provisional ? { provisional } : {}),
   };
   return provisional ? { review, progress: evaluator.snapshot() } : { review };
+}
+
+/** Where on the grade lines a loss falls: 0 for Best (and Great), up to 4 for a Blunder. */
+function gradeStep(loss: number): number {
+  return [THRESHOLDS.best, THRESHOLDS.good, THRESHOLDS.inaccuracy, THRESHOLDS.mistake].filter((line) => loss >= line).length;
+}
+
+/** A grade plain points would give has to be this far from the one given before the review says the score changed it. */
+const SCORE_SHIFT = 0.1;
+
+/** What the score did to one decision's verdict (see ScoreReading). `best` is the index of the best option as it was played out. */
+function scoreReading(scale: ScoreScale, verdict: Verdict, values: readonly OptionValue[], best: number, same: readonly number[], grade: Grade): ScoreReading {
+  const { loss, lossError, pointsBest, pointsLoss } = verdict;
+  const routine = same[pointsBest]!;
+  let matters: ScoreReading["matters"];
+  if (grade !== "forced") {
+    // The move worth the most points is not the best one here, by more than a Good's worth.
+    if (routine !== best && values[best]!.value - values[routine]!.value >= THRESHOLDS.good) matters = "answer";
+    else if (gradeStep(loss) !== gradeStep(pointsLoss) && Math.abs(loss - pointsLoss) >= SCORE_SHIFT) matters = "size";
+  }
+  return {
+    score: [scale.us, scale.them],
+    point: scale.point,
+    rate: scale.rate,
+    winLoss: loss * scale.rate,
+    winLossError: lossError * scale.rate,
+    pointsBest: values[pointsBest]!.action,
+    pointsLoss,
+    ...(matters ? { matters } : {}),
+  };
 }
 
 /**
@@ -580,8 +694,8 @@ const ALL_CARDS: readonly Card[] = createDeck();
  * the cheapest card to give up: never trump or an ace when a low card does
  * as well.
  */
-export function recommendedIndex(values: readonly ActionValue[], natural: Action, trump: Suit | null): number {
-  return preferredIndex(values, natural, trump, undefined, THRESHOLDS.best);
+export function recommendedIndex(values: readonly ActionValue[], natural: Action, trump: Suit | null, among?: readonly number[]): number {
+  return preferredIndex(values, natural, trump, among && among.length > 0 ? among : undefined, THRESHOLDS.best);
 }
 
 function standardError(xs: readonly number[]): number {
@@ -601,7 +715,7 @@ export function analyzeMatch(
   const total = options.allSeats ? matchHands(match).reduce((n, hand) => n + hand.log.length, 0) : countDecisions(match, seat);
   let done = 0;
   const hands = matchHands(match).map((finished, i) =>
-    analyzeHand({ seed: match.seed, rules: match.rules }, i + 1, finished, seat, options, () => onProgress?.(++done, total)),
+    analyzeHand({ seed: match.seed, rules: match.rules }, i + 1, finished, seat, options, () => onProgress?.(++done, total), scoresBefore(match, i + 1)),
   );
   return summarize(seat, hands);
 }
@@ -617,13 +731,15 @@ export function analyzeHand(
   seat: Seat,
   options: AnalysisOptions = DEFAULT_ANALYSIS,
   onDecision?: () => void,
+  /** The match score when the hand was dealt, by team; left out, the hand is graded on plain points. */
+  scores?: Scores,
 ): HandReview {
   options = withTable(options, seat);
   const states = replayHand(match, handNumber, finished);
   const reviews: DecisionReview[] = [];
   finished.log.forEach(({ seat: actor, action }, step) => {
     if (actor !== seat && !options.allSeats) return;
-    reviews.push(reviewDecision(states[step]!, action, step, optionsFor(options, actor === seat), decisionSeed(match.seed, handNumber, step)));
+    reviews.push(reviewDecision(states[step]!, action, step, optionsFor(options, actor === seat), decisionSeed(match.seed, handNumber, step), scores));
     onDecision?.();
   });
   return buildHandReview(handNumber, states, seat, reviews, options.allSeats ?? false);

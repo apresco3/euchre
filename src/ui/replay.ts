@@ -423,7 +423,7 @@ export class ReplayView {
       if (d && d.grade !== "forced") {
         const badge = gradeBadge(d.grade, true);
         badge.classList.add("replay-caption-grade");
-        if (d.loss >= 0.03) badge.title = `${GRADE_LABELS[d.grade]}: gave up about ${d.loss.toFixed(2)} expected points`;
+        if (d.loss >= 0.03) badge.title = `${GRADE_LABELS[d.grade]}: gave up about ${d.loss.toFixed(2)} points`;
         this.caption.append(badge);
         if (this.onExplain) {
           const spot = { handNumber: hand.handNumber, step: d.step };

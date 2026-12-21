@@ -1,17 +1,18 @@
-import { type DecisionReview, gradeFor } from "../analysis/analyze";
-import type { ActionValue, Outcomes } from "../ai/search";
+import { type DecisionReview, type OptionValue, type ScoreReading, gradeFor } from "../analysis/analyze";
+import type { Outcomes } from "../ai/search";
 import { type Suit, cardKey, parseCard } from "../engine/cards";
 import { type Action, type HandState, actionEquals, applyAction, dealHand, teamOf } from "../engine/hand";
 import { deckFor } from "../engine/match";
 
 /**
  * A practice puzzle: one decision of South's, with what every option is worth (expected hand points,
- * from the review's honest playouts). It is stored small: the deal comes back from its seed, the
+ * from the review's honest playouts; one of the player's own mistakes is graded as the review graded
+ * it, with the match score counted, and carries the win chances too). It is stored small: the deal comes back from its seed, the
  * moves up to the decision are replayed, and the options carry their values.
  */
 
 
-import type { Category, Level, PuzzleData, PuzzleOption } from "./types";
+import type { Category, Level, PuzzleData, PuzzleOption, PuzzleScore } from "./types";
 
 export * from "./types";
 
@@ -45,9 +46,15 @@ export function parseAction(token: string): Action {
 
 const round = (n: number, places = 3) => Math.round(n * 10 ** places) / 10 ** places;
 
-export function optionOf(value: ActionValue): PuzzleOption {
+export function optionOf(value: OptionValue): PuzzleOption {
   const o = value.outcomes;
-  return { a: actionToken(value.action), v: round(value.value), ...(o ? { o: OUTCOME_ORDER.map((k) => round(o[k])) } : {}) };
+  const scored = value.points !== undefined && value.win !== undefined ? { p: round(value.points), w: round(value.win, 4) } : {};
+  return { a: actionToken(value.action), v: round(value.value), ...scored, ...(o ? { o: OUTCOME_ORDER.map((k) => round(o[k])) } : {}) };
+}
+
+/** How the score bore on a mistake, as it is stored with the puzzle. */
+export function scoreOf(m: ScoreReading): PuzzleScore {
+  return { pt: round(m.point, 4), r: round(m.rate, 4), w: round(m.winLoss, 4), we: round(m.winLossError, 4), pb: actionToken(m.pointsBest), pl: round(m.pointsLoss), ...(m.matters ? { k: m.matters === "answer" ? "a" : "s" } : {}) };
 }
 
 /** The hand just before a puzzle's decision. Throws if its moves don't replay as a legal hand. */
@@ -82,10 +89,11 @@ export function categorize(before: HandState, best: Action, obvious: Action): Ca
 export function puzzleDecision(p: PuzzleData): DecisionReview {
   const before = puzzleState(p);
   if (before.turn !== 0 || before.phase === "done") throw new Error("Not a decision of South's");
-  const values: ActionValue[] = p.opts.map((opt) => {
+  const values: OptionValue[] = p.opts.map((opt) => {
     const o = opt.o;
     const outcomes = o && o.length === OUTCOME_ORDER.length ? (Object.fromEntries(OUTCOME_ORDER.map((k, i) => [k, o[i]!])) as unknown as Outcomes) : undefined;
-    return { action: parseAction(opt.a), value: opt.v, ...(outcomes ? { outcomes } : {}) };
+    const scored = typeof opt.p === "number" && typeof opt.w === "number" ? { points: opt.p, win: opt.w } : {};
+    return { action: parseAction(opt.a), value: opt.v, ...scored, ...(outcomes ? { outcomes } : {}) };
   });
   const find = (token: string) => {
     const action = parseAction(token);
@@ -95,6 +103,10 @@ export function puzzleDecision(p: PuzzleData): DecisionReview {
   };
   const best = find(p.best);
   const chosen = find(p.obvious);
+  // One of the player's own mistakes, graded with the match score: how the score bore on it.
+  const m = p.m;
+  const match: ScoreReading | undefined =
+    m && p.score ? { score: p.score, point: m.pt, rate: m.r, winLoss: m.w, winLossError: m.we, pointsBest: find(m.pb).action, pointsLoss: m.pl, ...(m.k ? { matters: m.k === "a" ? ("answer" as const) : ("size" as const) } : {}) } : undefined;
   return {
     step: before.log.length,
     seat: 0,
@@ -106,6 +118,7 @@ export function puzzleDecision(p: PuzzleData): DecisionReview {
     values,
     loss: p.loss,
     grade: gradeFor(p.loss, 0, values.length),
+    ...(match ? { match } : {}),
     deals: p.deals,
     lossError: p.err,
   };

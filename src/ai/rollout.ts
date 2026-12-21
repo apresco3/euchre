@@ -67,6 +67,13 @@ export interface RolloutOptions {
    * SearchOptions.leaf). Left out (the default), they play for points.
    */
   readonly leaf?: LeafValues;
+  /**
+   * What each way the hand can end (an outcome code, as OUTCOME_POINTS) is
+   * worth to the deciding player when their own later bid is chosen
+   * ("best"): the review gives the chance of winning the game at the match
+   * score. Left out, hand points. It does not change how anyone plays.
+   */
+  readonly ownWorth?: readonly number[];
   /** Handed each playout's finished hand (not called for one cut short by `exactTricks`): lets a caller keep playouts to show. */
   readonly onEnd?: (end: HandState) => void;
 }
@@ -173,13 +180,15 @@ interface BidCache {
   readonly own: Map<string, OwnBid>;
   /** Set when the rollout under way passed through one of the decider's later bids: which, and on which of its deals. */
   viaOwn: { readonly bid: OwnBid; readonly deal: number } | null;
+  /** What each outcome is worth when the decider's later bid is chosen (see RolloutOptions.ownWorth). */
+  readonly worth: readonly number[];
 }
 
-const newCache = (decider: Seat | null): BidCache => ({ known: new Map(), decider, own: new Map(), viaOwn: null });
+const newCache = (decider: Seat | null, worth: readonly number[] = OUTCOME_POINTS): BidCache => ({ known: new Map(), decider, own: new Map(), viaOwn: null, worth });
 
 /** The option of a later bid with the best record so far. */
-function ownLeader(bid: OwnBid): number {
-  const total = (i: number) => bid.codes[i]!.reduce((a, code) => a + OUTCOME_POINTS[code]!, 0);
+function ownLeader(bid: OwnBid, worth: readonly number[]): number {
+  const total = (i: number) => bid.codes[i]!.reduce((a, code) => a + worth[code]!, 0);
   return bid.live.reduce((best, i) => (total(i) > total(best) ? i : best), bid.live[0]!);
 }
 
@@ -300,10 +309,10 @@ function ownBidOutcome(s: HandState, view: PlayerView, legal: Action[], team: Te
   }
   const deal = bid.codes[bid.live[0]!]!.length;
   for (const i of bid.live) bid.codes[i]!.push(rollout(applyAction(s, bid.options[i]!), team, options, seed, solvers, bids));
-  const top = ownLeader(bid);
+  const top = ownLeader(bid, bids.worth);
   const trials = deal + 1;
   if (bid.live.length > 1 && trials >= OWN_BID_TRIALS) {
-    const points = (i: number, d: number) => OUTCOME_POINTS[bid.codes[i]![d]!]!;
+    const points = (i: number, d: number) => bids.worth[bid.codes[i]![d]!]!;
     bid.live = bid.live.filter((i) => {
       if (i === top) return true;
       let sum = 0;
@@ -382,7 +391,8 @@ export class RolloutEvaluator {
     // Legal actions depend only on what the player can see, so any deal gives them.
     this.actions = legalActions(sampleDeals(view, 1, createRng(options.seed), 1)[0]!);
     if (resume && resume.perDeal.length !== this.actions.length) throw new Error("The work to resume is for another decision");
-    this.bids = resume ? { known: resume.known, decider: view.seat, own: resume.own, viaOwn: null } : newCache(view.seat);
+    const worth = options.ownWorth ?? OUTCOME_POINTS;
+    this.bids = resume ? { known: resume.known, decider: view.seat, own: resume.own, viaOwn: null, worth } : newCache(view.seat, worth);
     this.perDeal = resume?.perDeal ?? this.actions.map(() => []);
     this.outcomeCounts = resume?.outcomeCounts ?? this.actions.map(() => new Array<number>(OUTCOME_POINTS.length).fill(0));
     this.retired = resume?.retired ?? this.actions.map(() => false);
@@ -443,7 +453,7 @@ export class RolloutEvaluator {
     const leaders = new Map<OwnBid, number>();
     for (const p of this.pending) {
       let top = leaders.get(p.bid);
-      if (top === undefined) leaders.set(p.bid, (top = ownLeader(p.bid)));
+      if (top === undefined) leaders.set(p.bid, (top = ownLeader(p.bid, this.bids.worth)));
       const code = p.bid.codes[top]![p.deal]!;
       if (code === p.code) continue;
       this.outcomeCounts[p.action]![p.code]!--;
