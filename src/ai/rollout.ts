@@ -4,7 +4,7 @@ import { type PlayerView, observe } from "../engine/view";
 import { heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { cardKey } from "../engine/cards";
 import { type SamplingOptions, sampleDeals } from "./sampler";
-import { type ActionValue, BOT_LEVELS, type BotLevel, CALL_MARGIN, type Outcomes, type SearchOptions, chooseAction } from "./search";
+import { type ActionValue, BOT_LEVELS, type BotLevel, CALL_MARGIN, type LeafValues, type Outcomes, type SearchOptions, chooseAction } from "./search";
 import { DoubleDummy, makerTricksSoFar, positionOf } from "./solver";
 
 /**
@@ -62,6 +62,13 @@ export interface RolloutOptions {
    * is read) as an Expert bot.
    */
   readonly table?: Table;
+  /**
+   * What the bots inside a playout play for, in place of hand points (see
+   * SearchOptions.leaf). Left out (the default), they play for points.
+   */
+  readonly leaf?: LeafValues;
+  /** Handed each playout's finished hand (not called for one cut short by `exactTricks`): lets a caller keep playouts to show. */
+  readonly onEnd?: (end: HandState) => void;
 }
 
 /** The players a hand was played with, so that a review reads and plays them as they are. */
@@ -74,10 +81,14 @@ export interface Table {
    * another seat's decision is scored they are played as an Expert bot.
    */
   readonly human?: Seat | null;
+  /** A level for single seats, where the table is mixed (the Hand lab); `level` where left out. */
+  readonly levels?: readonly (BotLevel | undefined)[];
+  /** Search options laid over a seat's level (a looser or tighter bidder, say), by seat. */
+  readonly tweaks?: readonly (Partial<SearchOptions> | undefined)[];
 }
 
 /** The level a seat is played and read at. */
-const levelOf = (table: Table | undefined, seat: Seat): BotLevel => (!table || seat === table.human ? "expert" : table.level);
+const levelOf = (table: Table | undefined, seat: Seat): BotLevel => (!table || seat === table.human ? "expert" : (table.levels?.[seat] ?? table.level));
 
 /** Share of a person's bids and plays taken to say nothing about their cards. */
 const HUMAN_BID_FLOOR = 0.25;
@@ -98,9 +109,9 @@ export function reviewSampling(table?: Table): SamplingOptions {
 }
 
 /** A seat's own search inside a playout: its level's, on `samples` deals at most. */
-function searchOptions(table: Table | undefined, seat: Seat, samples: number, seed: number): SearchOptions {
+function searchOptions(table: Table | undefined, seat: Seat, samples: number, seed: number, leaf?: LeafValues): SearchOptions {
   const level: Omit<SearchOptions, "seed"> = BOT_LEVELS[levelOf(table, seat)];
-  return { ...level, samples: Math.min(level.samples, samples), ...(level.bidSamples ? { bidSamples: Math.min(level.bidSamples, samples) } : {}), seed };
+  return { ...level, samples: Math.min(level.samples, samples), ...(level.bidSamples ? { bidSamples: Math.min(level.bidSamples, samples) } : {}), ...table?.tweaks?.[seat], ...(leaf ? { leaf } : {}), seed };
 }
 
 export const BID_SAMPLES = 12;
@@ -208,8 +219,8 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
       // Hands nowhere near a call pass without a search, as the bots do.
       if (options.bidder === "rules" || quickPass(view)) return heuristicAction(view);
       // The deciding player's own later bid, played as a table bot would: thought through afresh each deal.
-      if (view.seat === bids.decider) return chooseAction(view, { ...BOT_LEVELS.expert, samples: TABLE_BID_SAMPLES, seed }).action;
-      const own = searchOptions(options.table, view.seat, options.bidSamples ?? BID_SAMPLES, seed);
+      if (view.seat === bids.decider) return chooseAction(view, { ...BOT_LEVELS.expert, samples: TABLE_BID_SAMPLES, ...(options.leaf ? { leaf: options.leaf } : {}), seed }).action;
+      const own = searchOptions(options.table, view.seat, options.bidSamples ?? BID_SAMPLES, seed, options.leaf);
       // A bid made by rule is cheap, and its line moves from deal to deal: nothing to remember.
       if (own.bidding === "rules") return chooseAction(view, own).action;
       const key = bidKey(view);
@@ -220,14 +231,14 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
         action = first.action;
         // A few deals leave a close call to luck, and luck calls too often (the best of
         // several noisy options looks better than it is). Look again, harder, when close.
-        if (closeCall(first.values)) action = chooseAction(view, { ...searchOptions(options.table, view.seat, CLOSE_BID_SAMPLES, seed + 1) }, consider).action;
+        if (closeCall(first.values)) action = chooseAction(view, { ...searchOptions(options.table, view.seat, CLOSE_BID_SAMPLES, seed + 1, options.leaf) }, consider).action;
         bids.known.set(key, action);
       }
       return action;
     }
     case "play":
       // The player whose decision is being scored is taken to play the rest of the hand well.
-      return chooseAction(view, view.seat === bids.decider ? { ...BOT_LEVELS.expert, samples: options.playerSamples, seed } : searchOptions(options.table, view.seat, options.playerSamples, seed)).action;
+      return chooseAction(view, view.seat === bids.decider ? { ...BOT_LEVELS.expert, samples: options.playerSamples, ...(options.leaf ? { leaf: options.leaf } : {}), seed } : searchOptions(options.table, view.seat, options.playerSamples, seed, options.leaf)).action;
     case "discard": {
       const samples = options.discardSamples ?? DISCARD_SAMPLES;
       if (options.bidder === "rules" || samples <= 0) return heuristicAction(view);
@@ -235,7 +246,7 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
       const key = `d${view.maker}${view.alone ? "a" : ""}|${view.hand.map(cardKey).sort().join(" ")}`;
       let action = bids.known.get(key);
       if (!action) {
-        action = chooseAction(view, { ...BOT_LEVELS.expert, samples, seed }).action;
+        action = chooseAction(view, { ...BOT_LEVELS.expert, samples, ...(options.leaf ? { leaf: options.leaf } : {}), seed }).action;
         bids.known.set(key, action);
       }
       return action;
@@ -264,6 +275,7 @@ export function rollout(start: HandState, team: Team, options: Omit<RolloutOptio
     }
     s = applyAction(s, botMove(view, legal, options, mixSeed(seed, s.log.length), bids));
   }
+  options.onEnd?.(s);
   const r = s.result!;
   if (r.kind === "thrownIn") return THROWN_IN;
   return outcomeCode(r.makerTricks, r.alone, r.makers, team);

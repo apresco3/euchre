@@ -2257,3 +2257,11 @@ body.replaying .note {
     animation: none;
   }
 }
+
+/* The way to the Hand lab from a decision: a quiet link under Retry. */
+.detail-lab {
+  display: block;
+  margin: 8px 0 0;
+  padding: 4px 0;
+  text-align: left;
+}

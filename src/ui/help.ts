@@ -68,7 +68,7 @@ function bowerStrip(): HTMLDivElement {
   return order;
 }
 
-function content(): HTMLDivElement {
+function content(lab: boolean): HTMLDivElement {
   const order = bowerStrip();
 
   const scroll = el("div", "sheet-scroll");
@@ -133,7 +133,7 @@ function content(): HTMLDivElement {
     ),
     section(
       "Getting around",
-      "On a phone, Menu in the top corner lists the Daily puzzle, Practice, Puzzle Rush, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
+      "On a phone, Menu in the top corner lists the Daily puzzle, Practice, Puzzle Rush, the Hand lab, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
       "Every sheet and every puzzle is left the same way: Close in its top right corner goes back to the table, and where it was opened from somewhere else (the Menu, the Practice sheet, a Rush's results), the way back there is in its top left. The gold button at the bottom right is always the way forward. On an empty table, a card offers a deal, the Daily puzzle or a Puzzle Rush.",
     ),
     section(
@@ -168,6 +168,16 @@ function content(): HTMLDivElement {
       ]),
     ),
   );
+  const labText =
+    "The Hand lab (in the Menu, and the flask in the header on a wider screen) answers \"what should I have done with that hand?\". Tap in your five cards, the turned-up card, your seat (S1 is first to act, S4 the dealer) and the score, and it plays every option out on thousands of deals of the cards you couldn't see: the points each scores on average, how often each wins the game from that score, and a grid of every score showing where the better choice changes. A few of the deals can be stepped through on the table with every hand face up. In the review, Open in the Hand lab brings a decision of yours over, with only what you could see. It is a study tool for hands that are over: it never opens on the hand you are playing.";
+  const labSection = section("Hand lab", labText);
+  if (lab) {
+    const open = el("button", "link-btn", "Open the Hand lab");
+    open.type = "button";
+    open.addEventListener("click", () => choosePanel(open, "lab"));
+    labSection.append(open);
+  }
+  scroll.append(labSection);
   const body = el("div", "sheet help-sheet");
   body.append(scroll);
   return body;
@@ -177,16 +187,16 @@ function content(): HTMLDivElement {
  * The rules and controls; resolves when the sheet is closed: "back" when it was left by its way back to
  * the sheet it was opened from (`backLabel` names that one).
  */
-export async function openHelp(hud: Hud, from: { backLabel?: string; only?: boolean } = {}): Promise<"done" | "back"> {
+export async function openHelp(hud: Hud, from: { backLabel?: string; only?: boolean; lab?: boolean } = {}): Promise<"done" | "back" | "lab"> {
   markSeen();
   // Opened from the welcome, the only way on is back to its question.
-  const picked = await hud.showPanel("How to play", [content()], [from.only ? { id: "back", label: `Back to ${from.backLabel ?? "the game"}`, primary: true } : { id: "done", label: "Done", primary: true }], {
+  const picked = await hud.showPanel("How to play", [content(from.lab === true && !from.only)], [from.only ? { id: "back", label: `Back to ${from.backLabel ?? "the game"}`, primary: true } : { id: "done", label: "Done", primary: true }], {
     escapeId: from.only ? "back" : "done",
     ...(from.only ? {} : { closeId: "done" }),
     ...(from.backLabel && !from.only ? { backId: "back", backLabel: from.backLabel } : {}),
     className: "sheet-panel",
   });
-  return picked === "back" ? "back" : "done";
+  return picked === "back" ? "back" : picked === "lab" ? "lab" : "done";
 }
 
 /** What the welcome asks, and the table each answer sits you at. */

@@ -79,6 +79,11 @@ export interface ReviewOptions {
    */
   readonly botMove?: (hand: HandReview, decision: DecisionReview) => Promise<Action>;
   readonly botLevel?: string;
+  /**
+   * Adds "Open in the Hand lab" to a decision. Called with it just before the review closes itself, so
+   * the caller can open the lab on that position (what the player could see, and the score).
+   */
+  readonly onLab?: (hand: HandReview, decision: DecisionReview) => void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -1272,6 +1277,15 @@ export class ReviewView {
       const retry = button("btn secondary detail-retry", [againIcon(), "Retry this move"], () => this.startRetry(d));
       retry.title = "Play this spot again and see how the new move rates (R)";
       this.detail.append(retry);
+    }
+    const onLab = this.options.onLab;
+    if (onLab && d.grade !== "forced") {
+      const lab = button("link-btn detail-lab", "Open in the Hand lab", () => {
+        onLab(hand, d);
+        this.close();
+      });
+      lab.title = "Run this decision on thousands of deals: points, chance of winning from this score, and every score";
+      this.detail.append(lab);
     }
     const bot = this.botLine(d, hand);
     if (bot) this.detail.append(bot);

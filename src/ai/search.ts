@@ -70,6 +70,23 @@ export interface SearchOptions {
   readonly habit?: number;
   /** How the hidden cards are dealt (how the bids are read, how many candidates are drawn). Defaults to the sampler's own. */
   readonly sampling?: SamplingOptions;
+  /**
+   * What each way the hand can end is worth to each team, in place of hand
+   * points: leaf[team][outcome], outcomes in the order of OUTCOME_KEYS
+   * (rollout.ts) with a hand thrown in last. Left out (the default, and what
+   * the game's bots use), a hand is worth its points whatever the match
+   * score. src/lab/equity.ts builds these from the match score, in points'
+   * own units so that the margins above keep their meaning.
+   */
+  readonly leaf?: LeafValues;
+}
+
+export type LeafValues = readonly (readonly number[])[];
+
+/** What a hand that ends with the makers on `makerTricks` is worth to `team`: its points, or the leaf value given. */
+function handWorth(leaf: LeafValues | undefined, makerTricks: number, alone: boolean, makers: Team, team: Team): number {
+  if (!leaf) return teamPoints(makerTricks, alone, makers, team);
+  return leaf[team]![(makers === team ? 0 : 4) + (makerTricks < 3 ? 0 : makerTricks < 5 ? 1 : alone ? 3 : 2)]!;
 }
 
 export const CALL_MARGIN = 0.25;
@@ -157,15 +174,16 @@ function finishBidding(state: HandState, laterBids: "bots" | "bySuit" | "rules")
 }
 
 /** Expected points for `team` from a state where play is about to start or under way. */
-function playValue(state: HandState, team: Team, solvers: Map<string, DoubleDummy>): number {
+function playValue(state: HandState, team: Team, solvers: Map<string, DoubleDummy>, leaf?: LeafValues): number {
   if (state.phase === "done") {
     const r = state.result!;
-    if (r.kind === "thrownIn") return 0;
+    if (r.kind === "thrownIn") return leaf ? leaf[team]![8]! : 0;
+    if (leaf) return handWorth(leaf, r.makerTricks, r.alone, r.makers, team);
     return r.scoringTeam === team ? r.points : -r.points;
   }
   const solver = solverFor(state, solvers);
   const future = solver.solve(positionOf(state));
-  return teamPoints(makerTricksSoFar(state) + future, state.alone, teamOf(state.maker!), team);
+  return handWorth(leaf, makerTricksSoFar(state) + future, state.alone, teamOf(state.maker!), team);
 }
 
 function solverFor(state: HandState, solvers: Map<string, DoubleDummy>): DoubleDummy {
@@ -224,11 +242,11 @@ export function evaluatePerDeal(
       actions.forEach((action, i) => {
         if (action.type !== "play") throw new Error("Expected a card play");
         const future = futures.get(cardIndex(action.card))!;
-        perDeal[i]!.push(teamPoints(past + future, deal.alone, makers, team));
+        perDeal[i]!.push(handWorth(options.leaf, past + future, deal.alone, makers, team));
       });
     } else {
       actions.forEach((action, i) => {
-        perDeal[i]!.push(playValue(finishBidding(applyAction(deal, action), options.laterBids ?? "bots"), team, solvers));
+        perDeal[i]!.push(playValue(finishBidding(applyAction(deal, action), options.laterBids ?? "bots"), team, solvers, options.leaf));
       });
     }
   }
