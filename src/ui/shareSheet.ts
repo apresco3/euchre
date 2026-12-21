@@ -24,11 +24,12 @@ export async function shareMatch(hud: Hud, match: MatchState, level?: BotLevel):
   const choice = await hud.showPanel(
     "Share this game",
     ["Anyone with the link can watch the replay, see the review, and play the same cards.", field],
+    // Cancel on the left, the way forward on the right in gold; on a phone the dialog sits above the keyboard's edge.
     [
+      { id: "back", label: "Cancel" },
       { id: "share", label: "Get link", primary: true },
-      { id: "back", label: "Back" },
     ],
-    { escapeId: "back" },
+    { escapeId: "back", sheet: true },
   );
   if (choice !== "share") return;
 

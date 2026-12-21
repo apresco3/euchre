@@ -7,6 +7,7 @@ import { CARD_H, type Placement, dealOrder, deckPlacement, layoutTable } from ".
 import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, getUiScale, playerIsYou, playerPossessive, verb } from "./hud";
+import { describeTable } from "./tableText";
 import { type DecisionReview, GRADE_LABELS, type GameReview, latestReview, nextReview } from "../analysis/analyze";
 import { GRADE_COLORS, type ReviewSpot, actionLabel, cardLabel, clearKitty, gradeBadge } from "./review";
 
@@ -372,6 +373,7 @@ export class ReplayView {
   private renderHud(f: ReplayFrame): void {
     const state = f.state;
     const hand = this.timeline.hands[f.hand]!;
+    describeTable(state, this.human, { scores: f.scores, readOnly: true });
     this.hud.setScores(f.scores);
     this.hud.setDealer(state.dealer);
     this.hud.setTurn(state.phase === "done" ? null : state.turn);

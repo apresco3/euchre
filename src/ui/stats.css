@@ -1,0 +1,41 @@
+/* Stats: what the sheet adds to the shared sheet styles (style.css). */
+
+/* "100%" fits the accuracy column (on a phone the row has its own columns: see style.css). */
+@media (min-width: 481px) {
+  .stats-sheet .game-row {
+    grid-template-columns: 3.4em 4.6em 1fr 3em auto;
+  }
+}
+
+.stats-sheet .game-row[hidden] {
+  display: none;
+}
+
+/* Under the list: "All games" at the left, and the quiet way to clear the history at the far end. */
+.past-games-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.past-games-foot .link-btn {
+  font-size: 12.5px;
+  margin-left: -6px;
+}
+
+.past-games-foot .past-games-clear {
+  margin-left: auto;
+  margin-right: -6px;
+  font-weight: 500;
+}
+
+.result .stats-sheet p.sheet-empty {
+  margin: 4px 0 2px;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--muted);
+}

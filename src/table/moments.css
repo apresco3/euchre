@@ -1,0 +1,85 @@
+/*
+ * The stylesheet's part of the game's big moments (src/table/moments.ts). The table itself does most of
+ * it; here is only a faint warm glow from your edge of the screen, one ring on the score box, and the
+ * trump box settling into place. moments.ts puts `moment-good` or `moment-trump` on <body> for as long as
+ * the moment lasts (`--moment-ms`) and takes it off at a tap or key.
+ */
+
+.moment-veil {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 85% 60% at 50% 108%, rgba(224, 181, 82, 0.26), rgba(224, 181, 82, 0.08) 55%, transparent 78%);
+}
+
+.moment-good .moment-veil {
+  animation: moment-veil var(--moment-ms, 1100ms) ease-out both;
+}
+
+@keyframes moment-veil {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* One ring on the score, which has just counted the hand. */
+.moment-good .score-box {
+  animation: moment-ring min(var(--moment-ms, 1100ms), 900ms) ease-out both;
+}
+
+@keyframes moment-ring {
+  0% {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(224, 181, 82, 0);
+    border-color: var(--line);
+  }
+  25% {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(224, 181, 82, 0.9), 0 0 26px rgba(224, 181, 82, 0.5);
+    border-color: rgba(224, 181, 82, 0.9);
+  }
+  100% {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(224, 181, 82, 0), 0 0 26px rgba(224, 181, 82, 0);
+    border-color: var(--line);
+  }
+}
+
+/* Trump is named: its box comes down into place. */
+.moment-trump .trump-box {
+  animation: moment-settle min(var(--moment-ms, 800ms), 700ms) cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes moment-settle {
+  0% {
+    transform: translateY(-10px) scale(1.06);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(224, 181, 82, 0.85), 0 0 24px rgba(224, 181, 82, 0.45);
+  }
+  45% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(224, 181, 82, 0), 0 0 24px rgba(224, 181, 82, 0);
+  }
+}
+
+/* Reduced motion: the same light, nothing that moves. */
+@media (prefers-reduced-motion: reduce) {
+  .moment-trump .trump-box {
+    animation-name: moment-settle-still;
+  }
+}
+
+@keyframes moment-settle-still {
+  0% {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(224, 181, 82, 0.85), 0 0 24px rgba(224, 181, 82, 0.45);
+  }
+  100% {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(224, 181, 82, 0), 0 0 24px rgba(224, 181, 82, 0);
+  }
+}

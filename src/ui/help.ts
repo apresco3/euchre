@@ -1,7 +1,11 @@
+import type { BotLevel } from "../ai/search";
 import type { Card } from "../engine/cards";
-import { type Hud, el, miniCard } from "./hud";
+import { type Hud, choosePanel, el, miniCard } from "./hud";
 
-/** How to play: the rules this table uses and the controls, on one sheet. Shown once to a new player. */
+/**
+ * How to play: the rules this table uses and the controls, on one sheet. A new player gets a welcome
+ * first (openWelcome): one screen with the one odd rule and one question, and a link to this sheet.
+ */
 
 const SEEN_KEY = "euchre.seenHelp";
 
@@ -47,7 +51,8 @@ const TRUMP_EXAMPLE: readonly Card[] = [
   { suit: "spades", rank: "9" },
 ];
 
-function content(): HTMLDivElement {
+/** The trump suit in order, the two bowers marked: the one rule of euchre that no other card game prepares you for. */
+function bowerStrip(): HTMLDivElement {
   const order = el("div", "help-cards");
   order.setAttribute("role", "img");
   order.setAttribute("aria-label", "With spades as trump, highest first: jack of spades, jack of clubs, then ace, king, queen, ten and nine of spades");
@@ -60,6 +65,11 @@ function content(): HTMLDivElement {
       order.append(slot);
     } else order.append(mini);
   });
+  return order;
+}
+
+function content(): HTMLDivElement {
+  const order = bowerStrip();
 
   const scroll = el("div", "sheet-scroll");
   scroll.tabIndex = 0;
@@ -117,8 +127,14 @@ function content(): HTMLDivElement {
         [keys("A"), "Go alone (press before you bid)"],
         [keys("L"), "Hold to see the last trick, or tap Last trick or a pile of won cards"],
         ["Ahead of your turn", "A card or key picked early waits and is played when your turn comes, if it is legal then. Pick the card again to take it back"],
+        ["Take back", "For about a second after you play a card, and only until the next player has played: tap the card again, or press Backspace. In games against the bots; Settings turns it off"],
         [keys("Esc"), "Close a dialog"],
       ]),
+    ),
+    section(
+      "Getting around",
+      "On a phone, Menu in the top corner lists the Daily puzzle, Practice, Puzzle Rush, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
+      "Every sheet is left the same way: Close in its top right corner, and where it was opened from another sheet, the way back in its top left. On an empty table, a card offers a deal, the Daily puzzle or a Puzzle Rush.",
     ),
     section(
       "After the game",
@@ -136,13 +152,13 @@ function content(): HTMLDivElement {
     ),
     section(
       "Rating and badges",
-      "Every game you finish against the bots moves your game rating. It starts at 1000; a Casual table is rated 1000, Strong 1300 and Expert 1600, so beating stronger bots is worth more and losing to them costs less. The first ten games move it faster. A game on cards you have already seen (Play same cards, or the cards of a game someone shared) is not rated.",
-      "Badges are earned at the table, in the review and in Practice. New ones come with the result of a game, or in a small notice after a review or a puzzle; nothing is shown during a hand. Stats has your rating, this week's goals and every badge: tap one to see what earns it.",
+      "Every game you finish against the bots moves your game rating. It starts at 1000; a Casual table is rated 1000, Strong 1300 and Expert 1600, so beating stronger bots is worth more and losing to them costs less. The first ten games move it faster. A game on cards you have already seen (Play these cards, after your own game or one someone shared) is not rated.",
+      "Badges are earned at the table, in the review and in Practice. New ones come with the result of a game, or in a small notice after a review or a puzzle; nothing is shown during a hand. Stats has your game rating, this week's goals and every badge: tap one to see what earns it.",
     ),
     section(
       "Practice",
-      "Practice (the target in the menu, or in Settings on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and it is not the usual one. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too. The Daily puzzle at the top of the Practice sheet is one puzzle a day, the same for everyone: solve it at the first move to keep a streak of days going, and share the result with a tap. Puzzle Rush, under it, is a run of puzzles for a score, the easy ones first: three misses end it, with a three-minute clock or, in Survival, none. A Rush doesn't change your puzzle rating.",
-      "Make the move on the table as you would in the game; the box in the corner counts the tricks each side has taken (a puzzle from one of your own games shows the score it was played at). The first move is the one that counts: your rating goes up when it is the best one, by more on harder puzzles. A move that isn't the best is not called wrong: you are told how far short it falls and what to look at again. Stats shows how you are doing by kind of decision, and Reset practice progress on the Practice sheet starts the pack over.",
+      "Practice (in the header, or in the Menu on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and it is not the usual one. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too. The Daily puzzle (in the Menu, and at the top of the Practice sheet) is one puzzle a day, the same for everyone: it counts for your day streak whether you solve it or not, and the result is shared with a tap. Puzzle Rush, under it, is a run of puzzles for a score, the easy ones first: three misses end it, with a three-minute clock or, in Survival, none. A Rush doesn't change your puzzle rating.",
+      "Make the move on the table as you would in the game; the box in the corner counts the tricks each side has taken (a puzzle from one of your own games shows the score it was played at). The first move is the one that counts: your puzzle rating goes up when it is the best one, by more on harder puzzles. A move that isn't the best is not called wrong: you are told how far short it falls and what to look at again. Stats shows how you are doing by kind of decision, and Reset practice progress on the Practice sheet starts the pack over.",
       rows("help-rows help-keys", [
         [keys("1", "–", "6"), "Play or discard the card in that place; the bid keys work as in the game"],
         [keys("R"), "Try the puzzle again"],
@@ -157,10 +173,62 @@ function content(): HTMLDivElement {
   return body;
 }
 
-/** The rules and controls; resolves when the sheet is closed. */
-export async function openHelp(hud: Hud, welcome = false): Promise<void> {
+/**
+ * The rules and controls; resolves when the sheet is closed: "back" when it was left by its way back to
+ * the sheet it was opened from (`backLabel` names that one).
+ */
+export async function openHelp(hud: Hud, from: { backLabel?: string; only?: boolean } = {}): Promise<"done" | "back"> {
   markSeen();
-  const title = welcome ? "Welcome to Euchre Room" : "How to play";
-  const button = { id: "done", label: welcome ? "Deal me in" : "Done", primary: true };
-  await hud.showPanel(title, [content()], [button], { escapeId: "done", className: "sheet-panel" });
+  // Opened from the welcome, the only way on is back to its question.
+  const picked = await hud.showPanel("How to play", [content()], [from.only ? { id: "back", label: `Back to ${from.backLabel ?? "the game"}`, primary: true } : { id: "done", label: "Done", primary: true }], {
+    escapeId: from.only ? "back" : "done",
+    ...(from.only ? {} : { closeId: "done" }),
+    ...(from.backLabel && !from.only ? { backId: "back", backLabel: from.backLabel } : {}),
+    className: "sheet-panel",
+  });
+  return picked === "back" ? "back" : "done";
+}
+
+/** What the welcome asks, and the table each answer sits you at. */
+const WELCOME_LEVELS: readonly (readonly [BotLevel, string, string])[] = [
+  ["casual", "New to it", "Casual bots: they play by feel"],
+  ["strong", "I play", "Strong bots: sound club players"],
+  ["expert", "I play a lot", "Expert bots: they count every card"],
+];
+
+/**
+ * The first screen a new player sees: what this is, the bowers, and one question that picks the bots to
+ * start against. Resolves with the level chosen; the cards are dealt when it does. The full rules are a
+ * link away, in How to play, and come back here.
+ */
+export async function openWelcome(hud: Hud): Promise<BotLevel> {
+  markSeen();
+  for (;;) {
+    const body = el("div", "welcome");
+    const strip = el("div", "welcome-bowers");
+    strip.append(bowerStrip(), el("p", "welcome-note", "Spades are trump here. The jack of trump is the highest card; the other jack of its color is next, and counts as a trump."));
+    const ask = el("div", "welcome-ask");
+    ask.setAttribute("role", "group");
+    const question = el("h3", "welcome-question", "How well do you know euchre?");
+    question.id = "welcome-question";
+    ask.setAttribute("aria-labelledby", question.id);
+    ask.append(question);
+    for (const [level, name, table] of WELCOME_LEVELS) {
+      const b = el("button", "btn secondary welcome-choice");
+      b.type = "button";
+      b.append(el("span", "welcome-choice-name", name), el("span", "welcome-choice-table", table));
+      b.addEventListener("click", () => choosePanel(b, level));
+      ask.append(b);
+    }
+    const foot = el("p", "welcome-foot", "Your answer picks the bots, and deals. Settings changes them at any time. ");
+    const rules = el("button", "link-btn", "Read the rules first");
+    rules.type = "button";
+    rules.addEventListener("click", () => choosePanel(rules, "rules"));
+    const links = el("div", "welcome-links");
+    links.append(rules);
+    body.append(el("p", "welcome-intro", "Four-player euchre against bots. No hints while you play; a full review after."), strip, ask, foot, links);
+    const picked = await hud.showPanel("Welcome to Euchre Room", [body], [], { className: "welcome-panel" });
+    if (picked === "casual" || picked === "strong" || picked === "expert") return picked;
+    await openHelp(hud, { backLabel: "the welcome", only: true });
+  }
 }

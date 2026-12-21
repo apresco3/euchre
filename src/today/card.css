@@ -1,0 +1,40 @@
+/*
+ * Today's deal's row in the Practice sheet, under the daily puzzle's, and the squares that mark each
+ * hand against the bot's there and in the result (the rest of the result is in today.css).
+ */
+
+.practice-today .today-squares {
+  display: flex;
+  gap: 3px;
+}
+
+.practice-today .today-squares .today-square {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+/* One square a hand, the colours the shared row of squares has. */
+.today-square {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.today-square.better {
+  background: #5fb34a;
+}
+
+.today-square.level {
+  background: #4f8fd6;
+}
+
+.today-square.worse {
+  background: #ef8f3a;
+}
+
+.today-square.pending {
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+}
