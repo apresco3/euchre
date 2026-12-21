@@ -1,7 +1,7 @@
 import { type Card, type Suit, cardEquals, createDeck, effectiveSuit } from "../engine/cards";
 import { type HandState, type LoggedAction, type Seat, SEATS } from "../engine/hand";
 import { type PlayerView, bidRounds } from "../engine/view";
-import { type BidStyle, bidLikelihood } from "./heuristic";
+import { type BidStyle, type HoldingTable, bidLikelihood } from "./heuristic";
 import { PLAY_MODELS, type PlayContext, type TrickFacts, playLikelihood, trickFacts } from "./playmodel";
 
 /**
@@ -279,6 +279,8 @@ export interface BidTrust {
   readonly styles?: readonly (BidStyle | undefined)[];
   /** `floor` seat by seat, for a seat whose bids deserve less trust (a person's, say). */
   readonly floors?: readonly (number | undefined)[];
+  /** Read round-1 bids by what a hand holds in the turned-up suit as well (HoldingTable); left out, by strength alone. */
+  readonly holding?: HoldingTable;
 }
 
 /** The plain bid model taken at its word: the sampler's default, and how the Strong bots read the bidding. */
@@ -304,7 +306,7 @@ function planBids(view: PlayerView, trust: BidTrust): BidPlan {
     if (entry.seat === view.seat) return;
     const round = rounds[i]!;
     const stuck = round === 2 && view.rules.stickTheDealer && entry.seat === view.dealer;
-    const ctx = { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck, bySuit: trust.bySuit, style: trust.styles?.[entry.seat] };
+    const ctx = { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck, bySuit: trust.bySuit, style: trust.styles?.[entry.seat], ...(trust.holding ? { holding: trust.holding } : {}) };
     bids.push({ entry, ctx, floor: trust.floors?.[entry.seat] ?? trust.floor });
   });
   return { bids, played: playedBySeat(view), pickedUp: view.pickedUp };
