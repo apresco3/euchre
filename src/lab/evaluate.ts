@@ -81,8 +81,12 @@ export interface LabJob {
    * For each option, a cheaper card that is at least as good whatever the
    * hidden cards are, or −1. Taking a trick last to play with the king of
    * trump when the nine takes it too, or following with the ten when the
-   * nine loses just the same, can never gain; such cards are not played
-   * out and are never named as best.
+   * nine loses just the same, gains nothing in any ordinary hand; such cards
+   * are not played out and are never named as best. (The one thing the
+   * dearer card can buy is keeping a low card to give the lead away with
+   * later. It is rare: the Expert bots chose a dearer winner on about one
+   * trick in a thousand in the scan in README.md. Ask for the card by name
+   * with `only` to have it scored.)
    */
   readonly dominatedBy: readonly number[];
   readonly equity: EquityTable;

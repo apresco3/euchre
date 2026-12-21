@@ -86,7 +86,7 @@ export function scan({ hands = 300, first = 1, out, lab = 40, review = 40 }: { h
     for (let seed = first; seed < first + hands; seed++) {
       let s = dealHand(deckFor(seed, SALT), LAB_DEALER as Seat);
       for (let k = 0; s.phase !== "done"; k++) {
-        const action = chooseAction(observe(s, s.turn), { ...BOT_LEVELS[level], seed: mixSeed(mixSeed(seed, SALT), k) }).action;
+        const { action, values } = chooseAction(observe(s, s.turn), { ...BOT_LEVELS[level], seed: mixSeed(mixSeed(seed, SALT), k) });
         const spot = spotOf(s);
         if (spot && action.type === "play") {
           counts.decisions!++;
@@ -94,7 +94,9 @@ export function scan({ hands = 300, first = 1, out, lab = 40, review = 40 }: { h
           const rule = broken(spot, action.card);
           if (rule) {
             counts[rule]!++;
-            if ((examples[rule] ??= []).length < 12) examples[rule]!.push(`hand ${seed}: ${show(spot, action.card)}`);
+            // With the bot's own figures for each card (expected points over its sampled deals), where it searched: a card it rated strictly higher was a choice, not a slip.
+            const rated = values.map((v) => `${v.action.type === "play" ? cardKey(v.action.card) : "?"} ${v.value.toFixed(2)}`).join(", ");
+            if ((examples[rule] ??= []).length < 12) examples[rule]!.push(`hand ${seed}: ${show(spot, action.card)}${rated ? ` [its figures: ${rated}]` : " [played by habit, no search]"}`);
           }
         }
         s = applyAction(s, action);

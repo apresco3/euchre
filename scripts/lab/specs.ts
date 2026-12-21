@@ -1,5 +1,6 @@
 import { type BatchItem, ORDER, ORDER_ALONE, PASS, call, cards, passes, play } from "./batch";
 import { parseCard } from "../../src/engine/cards";
+import type { Action } from "../../src/engine/hand";
 import type { BotLevel } from "../../src/ai/search";
 import type { BidLooseness, SeatModel } from "../../src/lab/position";
 
@@ -61,7 +62,7 @@ export const benchmarks: BatchItem[] = [
     title: `S1 named diamonds after the K♥ was turned down and leads from ${hand}`,
     position: { position: 1 as const, upcard: parseCard("KH"), hand: cards(hand!), bids: [...passes(4), call("diamonds")] },
     options: { only: leads(hand!) },
-    deals: 2000,
+    deals: 1200,
   })),
   // B1: first to act in round 2 at 4–4 after the 10♥ was turned down.
   ...(["stick", "nostick"] as const).map((rule) => ({
@@ -70,14 +71,14 @@ export const benchmarks: BatchItem[] = [
     position: { position: 1 as const, round: 2 as const, upcard: parseCard("10H"), hand: cards("JD 9D 9H KC 9C"), score: [4, 4] as const, stickTheDealer: rule === "stick" },
     options: { only: [PASS, call("diamonds"), call("clubs")] },
     grid: [call("diamonds"), PASS] as const,
-    deals: 2000,
+    deals: 1500,
   })),
   {
     id: "b1-lead",
     title: "The same hand after naming diamonds: the opening lead",
     position: { position: 1 as const, upcard: parseCard("10H"), hand: cards("JD 9D 9H KC 9C"), bids: [...passes(4), call("diamonds")], score: [4, 4] as const },
     options: { only: leads("JD 9D 9H KC 9C") },
-    deals: 2000,
+    deals: 1200,
   },
   // B2: the same hand with the J♥ turned down. Their dealer always picks up holding the right and one more trump,
   // so a dealer who turned the J♥ down holds no other heart: the third and fifth runs say so.
@@ -87,14 +88,14 @@ export const benchmarks: BatchItem[] = [
     position: { position: 1 as const, round: 2 as const, upcard: parseCard("JH"), hand: cards("JD 9D 9H KC 9C"), score: [4, 4] as const, stickTheDealer: rule === "stick", ...(rule.endsWith("heart") ? { voids: [null, null, null, ["hearts" as const]] } : {}) },
     options: { only: [PASS, call("diamonds"), call("clubs")] },
     grid: [call("diamonds"), PASS] as const,
-    deals: 2000,
+    deals: 1500,
   })),
   ...(["", "-dealer-has-no-heart"] as const).map((rule) => ({
     id: `b2-lead${rule}`,
     title: `The same hand after naming diamonds with the J♥ turned down: the opening lead${rule ? " (the dealer holds no heart)" : ""}`,
     position: { position: 1 as const, upcard: parseCard("JH"), hand: cards("JD 9D 9H KC 9C"), bids: [...passes(4), call("diamonds")], score: [4, 4] as const, ...(rule ? { voids: [null, null, null, ["hearts" as const]] } : {}) },
     options: { only: leads("JD 9D 9H KC 9C") },
-    deals: 2000,
+    deals: 1200,
   })),
   // C1: the dealer's partner with the 9♥ up.
   ...(["stick", "nostick"] as const).map((rule) => ({
@@ -103,7 +104,7 @@ export const benchmarks: BatchItem[] = [
     position: { position: 2 as const, upcard: parseCard("9H"), hand: cards("10H AS AD KD JD"), stickTheDealer: rule === "stick" },
     options: { only: [PASS, ORDER, ORDER_ALONE] },
     grid: [ORDER, PASS] as const,
-    deals: 2000,
+    deals: 1500,
   })),
 ];
 
@@ -122,7 +123,7 @@ export const worked: BatchItem[] = [
     position: { position: 2 as const, upcard: parseCard("AS"), hand: cards("JC 9S JH JD AD"), score: [4, 7] as const, stickTheDealer: rule === "stick" },
     options: { only: [PASS, ORDER] },
     grid: [ORDER, PASS] as const,
-    deals: 3000,
+    deals: 2400,
   })),
   ...(["AH", "AC"] as const).map((ace) => ({
     id: `g-${ace.toLowerCase()}-nostick`,
@@ -130,7 +131,7 @@ export const worked: BatchItem[] = [
     position: { position: 2 as const, upcard: parseCard("AS"), hand: cards(`JC 9S JH JD ${ace}`), score: [4, 7] as const, stickTheDealer: false },
     options: { only: [PASS, ORDER] },
     grid: [ORDER, PASS] as const,
-    deals: 1600,
+    deals: 1000,
   })),
 ];
 
@@ -146,14 +147,14 @@ export const defence: BatchItem[] = [
     title: "S1 holds JH KH AS QD 9D; J♠ turned down; S1 passes and S2 names hearts: the opening lead",
     position: { position: 1, upcard: parseCard("JS"), hand: cards("JH KH AS QD 9D"), bids: [...passes(5), call("hearts")] },
     options: { only: leads("JH KH AS QD 9D") },
-    deals: 2000,
+    deals: 1200,
   },
   {
     id: "h-s4-calls-hearts",
     title: "The same hand when everyone passes and the stuck dealer names hearts: the opening lead",
     position: { position: 1, upcard: parseCard("JS"), hand: cards("JH KH AS QD 9D"), bids: [...passes(7), call("hearts")] },
     options: { only: leads("JH KH AS QD 9D") },
-    deals: 2000,
+    deals: 1200,
   },
   {
     id: "h-bid",
@@ -161,7 +162,7 @@ export const defence: BatchItem[] = [
     position: { position: 1, round: 2, upcard: parseCard("JS"), hand: cards("JH KH AS QD 9D") },
     options: { only: [PASS, call("diamonds"), call("hearts")] },
     grid: [call("diamonds"), PASS],
-    deals: 2000,
+    deals: 1200,
   },
 ];
 
@@ -183,7 +184,7 @@ export const donors: BatchItem[] = (["stick", "nostick"] as const).flatMap((rule
       position: { position: 1 as const, upcard: parseCard(up), hand: cards(hand), score: [9, 6] as const, stickTheDealer: rule === "stick" },
       options: { only: [PASS, ORDER] },
       grid: [ORDER, PASS] as const,
-      deals: rule === "stick" ? 3000 : 2000,
+      deals: rule === "stick" ? 2400 : 1600,
     })),
   ),
 );
@@ -205,7 +206,7 @@ export const donorTables: BatchItem[] = DONORS.flatMap(({ id, hand }) =>
       position: { position: 1 as const, upcard: parseCard(up), hand: cards(hand), score: [9, 6] as const, table },
       options: { only: [PASS, ORDER], strength: "fast" as const },
       grid: [ORDER, PASS] as const,
-      deals: 1600,
+      deals: 1000,
     })),
   ),
 );
@@ -228,6 +229,166 @@ export const loners: BatchItem[] = [
     title: `S1 holds ${hand} and passes the ${up}: how the hand ends`,
     position: { position: 1 as const, upcard: parseCard(up), hand: cards(hand as string) },
     options: { only: [PASS] },
-    deals: 1600,
+    deals: 1200,
   })),
+);
+
+/** One debated question: a position and the options argued over. */
+interface Question {
+  readonly id: string;
+  readonly title: string;
+  readonly position: BatchItem["position"];
+  readonly only: readonly Action[];
+  /** The pair whose gap is the question (first minus second). */
+  readonly pair: readonly [Action, Action];
+  readonly note?: string;
+}
+
+const QUESTIONS: Question[] = [
+  {
+    id: "q01-thin-first-seat-order",
+    title: "First to act, J♠ A♠ 9♥ 9♦ 10♣, 9♠ up: order it to the dealer or pass",
+    position: { position: 1, upcard: parseCard("9S"), hand: cards("JS AS 9H 9D 10C") },
+    only: [PASS, ORDER],
+    pair: [ORDER, PASS],
+    note: "An open-source calculator's worked example: ordering −0.668 ± 0.030, euchred 57.2%, over 10,000 deals (face-up play after the call, no stick the dealer).",
+  },
+  {
+    id: "q02-order-bower-to-opponent",
+    title: "First to act, K♠ Q♠ 10♠ A♥ 9♦, J♠ up: order the right bower into the dealer's hand or pass",
+    position: { position: 1, upcard: parseCard("JS"), hand: cards("KS QS 10S AH 9D") },
+    only: [PASS, ORDER],
+    pair: [ORDER, PASS],
+  },
+  {
+    id: "q03-order-bower-to-partner",
+    title: "Dealer's partner, 9♠ 10♠ A♥ 9♦ 10♣, J♠ up: order the right bower to partner or pass",
+    position: { position: 2, upcard: parseCard("JS"), hand: cards("9S 10S AH 9D 10C") },
+    only: [PASS, ORDER],
+    pair: [ORDER, PASS],
+  },
+  {
+    id: "q04-next-or-cross-first-seat",
+    title: "First to act in round 2, 9♥ turned down, J♦ 10♦ A♣ 9♠ 10♠: name diamonds (next), a black suit, or pass",
+    position: { position: 1, round: 2, upcard: parseCard("9H"), hand: cards("JD 10D AC 9S 10S") },
+    only: [PASS, call("diamonds"), call("spades"), call("clubs")],
+    pair: [call("diamonds"), call("spades")],
+  },
+  {
+    id: "q05-thin-next",
+    title: "First to act in round 2, J♥ turned down, 9♦ 10♦ K♣ Q♠ 9♠: name diamonds on two small trump, or pass",
+    position: { position: 1, round: 2, upcard: parseCard("JH"), hand: cards("9D 10D KC QS 9S") },
+    only: [PASS, call("diamonds")],
+    pair: [call("diamonds"), PASS],
+  },
+  {
+    id: "q06-bag-a-next-hand",
+    title: "First to act in round 2, 9♥ turned down, J♦ J♥ A♦ K♣ 9♠: name diamonds, or pass hoping to euchre a stuck dealer",
+    position: { position: 1, round: 2, upcard: parseCard("9H"), hand: cards("JD JH AD KC 9S") },
+    only: [PASS, call("diamonds"), call("diamonds", true)],
+    pair: [call("diamonds"), PASS],
+  },
+  {
+    id: "q07-reverse-next",
+    title: "Dealer's partner in round 2, 9♥ turned down, K♠ 10♠ K♦ 10♦ A♣: spades (cross), diamonds (next), or pass",
+    position: { position: 2, round: 2, upcard: parseCard("9H"), hand: cards("KS 10S KD 10D AC") },
+    only: [PASS, call("spades"), call("diamonds")],
+    pair: [call("spades"), call("diamonds")],
+  },
+  {
+    id: "q08-second-seat-alone",
+    title: "Dealer's partner, J♠ A♠ 9♠ A♥ 10♦, Q♠ up: order partner up, or order and go alone",
+    position: { position: 2, upcard: parseCard("QS"), hand: cards("JS AS 9S AH 10D") },
+    only: [PASS, ORDER, ORDER_ALONE],
+    pair: [ORDER_ALONE, ORDER],
+  },
+  {
+    id: "q09-alone-both-bowers-first-seat",
+    title: "First to act, J♠ J♣ K♠ A♥ 9♦, 9♠ up: order with partner or go alone",
+    position: { position: 1, upcard: parseCard("9S"), hand: cards("JS JC KS AH 9D") },
+    only: [PASS, ORDER, ORDER_ALONE],
+    pair: [ORDER_ALONE, ORDER],
+  },
+  {
+    id: "q10-alone-both-bowers-dealer",
+    title: "Dealer, J♠ J♣ K♠ A♥ 9♦, 9♠ up after three passes: pick up with partner or go alone",
+    position: { position: 4, upcard: parseCard("9S"), hand: cards("JS JC KS AH 9D") },
+    only: [PASS, ORDER, ORDER_ALONE],
+    pair: [ORDER_ALONE, ORDER],
+  },
+  {
+    id: "q11-third-seat-three-small-trump",
+    title: "Third to act, 10♠ Q♠ K♠ A♥ 9♦, 9♠ up after two passes: order it to the dealer or pass",
+    position: { position: 3, upcard: parseCard("9S"), hand: cards("10S QS KS AH 9D") },
+    only: [PASS, ORDER],
+    pair: [ORDER, PASS],
+  },
+  {
+    id: "q12-dealer-pick-up-floor",
+    title: "Dealer, 10♠ Q♠ 9♥ 10♦ 9♣, 9♠ up after three passes: pick up on three small trump and nothing else, or turn it down",
+    position: { position: 4, upcard: parseCard("9S"), hand: cards("10S QS 9H 10D 9C") },
+    only: [PASS, ORDER],
+    pair: [ORDER, PASS],
+  },
+  {
+    id: "q13-lead-trump-to-third-seat-call",
+    title: "First to act after partner (third seat) ordered the 9♠ to the dealer, holding Q♠ A♥ K♥ 10♦ 9♣: lead the trump, the ace, or low",
+    position: { position: 1, upcard: parseCard("9S"), bids: [PASS, PASS, ORDER], hand: cards("QS AH KH 10D 9C") },
+    only: [play("QS"), play("AH"), play("10D"), play("9C")],
+    pair: [play("QS"), play("AH")],
+  },
+];
+
+const TABLES = [
+  ["strong", tableOf("strong")],
+  ["casual", tableOf("casual")],
+  ["loose", tableOf("expert", "loose")],
+  ["tight", tableOf("expert", "tight")],
+] as const;
+
+/** The questions against Expert tables. */
+export const questions: BatchItem[] = QUESTIONS.map((q) => ({ id: q.id, title: q.title, note: q.note, position: q.position, options: { only: q.only, strength: "fast" }, grid: q.pair, deals: 2000 }));
+
+/** The same against other tables on fewer deals: does the answer hold, or does it depend on who you play? */
+export const questionTables: BatchItem[] = QUESTIONS.flatMap((q) =>
+  TABLES.map(([name, table]) => ({ id: `${q.id}--${name}`, title: `${q.title} (${name} table)`, position: { ...q.position, table }, options: { only: q.only, strength: "fast" as const }, grid: q.pair, deals: 600 })),
+);
+
+/** A few of them with the table's bots at full strength, to see what the lighter playouts cost. */
+export const questionsFull: BatchItem[] = QUESTIONS.filter((q) => ["q01", "q04", "q08", "q12"].includes(q.id.slice(0, 3))).map((q) => ({ id: `${q.id}--full`, title: `${q.title} (full-strength playouts)`, position: q.position, options: { only: q.only }, grid: q.pair, deals: 800 }));
+
+/** The published 10,000-deal spot, at 10,000 deals, with and without stick the dealer. */
+export const spot: BatchItem[] = (["nostick", "stick"] as const).map((rule) => ({
+  id: `j-${rule}`,
+  title: `First to act, J♠ A♠ 9♥ 9♦ 10♣, 9♠ up: order or pass (${rule === "stick" ? "stick the dealer" : "no stick the dealer"}), 10,000 deals`,
+  position: { position: 1 as const, upcard: parseCard("9S"), hand: cards("JS AS 9H 9D 10C"), stickTheDealer: rule === "stick" },
+  options: { only: [PASS, ORDER], strength: "fast" as const },
+  grid: [ORDER, PASS] as const,
+  deals: 10000,
+}));
+
+/**
+ * Donations again with everyone in the playouts playing to the score, each
+ * at one score (such a run is for that score only), beside the same run
+ * with plain play: what does a dealer who knows a lone sweep wins the game
+ * do to the value of stopping it?
+ */
+export const toTheScore: BatchItem[] = (
+  [
+    ["danger-jd", "9C 10C 9H 9S 9D", "JD", [[9, 6], [9, 7], [8, 6], [7, 7]]],
+    ["danger-qd", "9C 10C 9H 9S 9D", "QD", [[9, 6]]],
+    ["safer-jd", "9C 9H 9S 9D AD", "JD", [[9, 6]]],
+    ["d2", "AH KH JH 10S QD", "JC", [[9, 6], [3, 1]]],
+  ] as const
+).flatMap(([name, hand, up, scores]) =>
+  scores.flatMap(([us, them]) =>
+    ([true, false] as const).map((scoreAware) => ({
+      id: `aware-${name}-${us}-${them}-${scoreAware ? "to-the-score" : "for-points"}`,
+      title: `S1 holds ${hand}, ${up} up, ${us}-${them}: order it up or pass (playouts ${scoreAware ? "played to the score" : "played for points"})`,
+      position: { position: 1 as const, upcard: parseCard(up), hand: cards(hand), score: [us, them] as const },
+      options: { only: [PASS, ORDER], strength: "fast" as const, scoreAware },
+      grid: [ORDER, PASS] as const,
+      deals: 1600,
+    })),
+  ),
 );

@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseCard } from "../../src/engine/cards";
 import { type Action, actionEquals } from "../../src/engine/hand";
 import { encodePosition } from "../../src/lab/code";
-import { CHUNK_DEALS, type GridCell, type LabChunk, type LabOptions, compare, prepare, runChunk, scoreGrid, summarize } from "../../src/lab/evaluate";
+import type { LabOptions } from "../../src/lab/evaluate";
+import { CHUNK_DEALS, type GridCell, type LabChunk, compare, prepare, runChunk, scoreGrid, summarize } from "../../src/lab/evaluate";
 import type { LabPosition } from "../../src/lab/position";
 
 /**
@@ -83,10 +84,22 @@ export function readItem(item: BatchItem, stored: StoredRun): Record<string, unk
   const chunks = stored.chunks.map(restore);
   const result = summarize(job, chunks);
   const index = (a: Action) => job.actions.findIndex((x) => actionEquals(x, a));
-  let grid: { first: Action; second: Action; gap: GridCell[][]; firstWin: GridCell[][]; secondWin: GridCell[][]; points: unknown } | undefined;
+  let grid: Record<string, unknown> | undefined;
   if (item.grid) {
     const [first, second] = [index(item.grid[0]), index(item.grid[1])];
-    grid = { first: item.grid[0], second: item.grid[1], gap: scoreGrid(job, chunks, first, second), firstWin: scoreGrid(job, chunks, first), secondWin: scoreGrid(job, chunks, second), points: compare(job, chunks, first, second).points };
+    const gap = scoreGrid(job, chunks, first, second);
+    const pct = (cells: GridCell[][], field: "mean" | "error") => cells.map((row) => row.map((c) => Math.round(c[field] * 1e4) / 100));
+    grid = {
+      about: "Chance of winning the game in percent, by score: rows are your side's points 0 to 9, columns the other side's. gap is the first option minus the second; verdict has one letter per score: F the first is better, S the second, a dot too close to call.",
+      first: item.grid[0],
+      second: item.grid[1],
+      points: compare(job, chunks, first, second).points,
+      gap: pct(gap, "mean"),
+      gapError: pct(gap, "error"),
+      verdict: gap.map((row) => row.map((c) => (c.verdict === "first" ? "F" : c.verdict === "second" ? "S" : ".")).join("")),
+      firstWin: pct(scoreGrid(job, chunks, first), "mean"),
+      secondWin: pct(scoreGrid(job, chunks, second), "mean"),
+    };
   }
   return trim({ id: item.id, title: item.title, note: item.note, position: job.valid.position, code: encodePosition(item.position, stored.seed), cpuSeconds: stored.seconds, result, grid });
 }
