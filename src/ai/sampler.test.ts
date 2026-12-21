@@ -5,7 +5,7 @@ import { deckFor } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
-import { knownVoids, sampleDeal, sampleDeals } from "./sampler";
+import { bidWeight, knownVoids, sampleDeal, sampleDeals } from "./sampler";
 
 /** A random hand played forward a random number of steps. */
 function randomState(seed: number): HandState {
@@ -87,5 +87,51 @@ describe("bid weighting", () => {
     const plain = trumps(Array.from({ length: 400 }, () => sampleDeal(view, rng)));
     const weighted = trumps(sampleDeals(view, 400, createRng(3), 8));
     expect(weighted).toBeGreaterThan(plain + 0.5);
+  });
+
+  /** West deals and turns down the J♠; everyone passes twice round to South, third to speak in round 2. */
+  function passedOut(): HandState {
+    let s = handWith({
+      dealer: 1,
+      hands: ["10C 9C KH QH KC", "9H QD 10D AD AH", "QS JD 10H AS KS", "JH KD 9S JC AC"],
+      upcard: "JS",
+      kitty: "QC 10S 9D",
+    });
+    for (let i = 0; i < 6; i++) s = applyAction(s, { type: "pass" });
+    return s;
+  }
+  const distinct = (deals: HandState[]) => new Set(deals.map((d) => d.hands.map((h) => h.map(cardKey).sort().join(" ")).join("|"))).size;
+
+  it("returns many different deals after a long auction when asked to spread them", () => {
+    // Six passes leave few of the first candidates fitting: without more, the same few deals come back again and again.
+    const view = observe(passedOut(), 0);
+    let plain = 0;
+    let spread = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      plain += distinct(sampleDeals(view, 40, createRng(seed)));
+      spread += distinct(sampleDeals(view, 40, createRng(seed), { oversample: 8, spread: 6, maxOversample: 256 }));
+    }
+    expect(plain / 10).toBeLessThan(30);
+    expect(spread / 10).toBeGreaterThan(36);
+  });
+
+  it("reads a round-2 pass by seat and suit when asked to", () => {
+    // Clubs is "next" (the J♠ was turned down). The table bots sitting across from the dealer (East here) pass
+    // with good clubs far more often than those sitting against the dealer (North), who name next on little.
+    const view = observe(passedOut(), 0);
+    const holder = (deals: HandState[], seat: Seat) => deals.filter((d) => d.hands[seat]!.some((c) => cardKey(c) === "JC")).length / deals.length;
+    const plain = sampleDeals(view, 600, createRng(2), { oversample: 16 });
+    const bySuit = sampleDeals(view, 600, createRng(2), { oversample: 16, trust: { floor: 0, bySuit: true } });
+    expect(holder(bySuit, 3)).toBeGreaterThan(holder(plain, 3) + 0.04);
+    expect(holder(bySuit, 2)).toBeLessThan(holder(plain, 2) - 0.04);
+  });
+
+  it("never rules a deal out when the bidding is given a floor", () => {
+    const state = passedOut();
+    const view = observe(state, 0);
+    // The deal as it really was: East passed twice holding J♣ A♣.
+    expect(bidWeight(view, state, { floor: 0.1 })).toBeGreaterThan(bidWeight(view, state));
+    expect(bidWeight(view, state, { floor: 0.1 })).toBeGreaterThanOrEqual(0.1 ** 5);
+    expect(bidWeight(view, state, { floor: 1 })).toBeCloseTo(1);
   });
 });

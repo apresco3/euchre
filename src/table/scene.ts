@@ -11,6 +11,8 @@ interface Tween {
   readonly fromQ: THREE.Quaternion;
   readonly toP: THREE.Vector3;
   readonly toQ: THREE.Quaternion;
+  readonly fromS: number;
+  readonly toS: number;
   readonly start: number;
   readonly duration: number;
   readonly arc: number;
@@ -22,11 +24,19 @@ class CardObject {
   readonly frontMat: THREE.MeshStandardMaterial;
   readonly basePos = new THREE.Vector3();
   readonly baseQuat = new THREE.Quaternion();
+  baseScale = 1;
   tween: Tween | null = null;
   lift = 0;
   liftTarget = 0;
+  /** Extra size while the card is called out (the trick's winner). */
+  pop = 0;
+  popTarget = 0;
+  /** A refused click shakes the card until this time. */
+  shakeUntil = 0;
+  readonly card: Card;
 
   constructor(card: Card, geometry: THREE.PlaneGeometry, backMat: THREE.Material, anisotropy: number) {
+    this.card = card;
     const texture = new THREE.CanvasTexture(drawCardFace(card));
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = anisotropy;
@@ -52,6 +62,17 @@ export interface SyncOptions {
   readonly instant?: boolean;
 }
 
+/** What a tall phone changes about the view, at full strength (see resize). */
+const TALL_ZOOM = 1.6;
+const TALL_TILT = 0.13;
+const TALL_LIFT = 1.3;
+
+/** A lift or swell this close to its target (in table units; a card is 0.72 wide) is drawn as there. */
+const AT_REST = 1e-4;
+
+/** How far a card picked ahead of your turn stands out of the hand. */
+const QUEUED_LIFT = 0.3;
+
 export class Table3D {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -60,17 +81,33 @@ export class Table3D {
   private readonly raycaster = new THREE.Raycaster();
   private interactive: ReadonlySet<string> = new Set();
   private onPick: ((key: string) => void) | null = null;
+  private benched: ReadonlySet<string> = new Set();
   private hovered: string | null = null;
+  private queued: string | null = null;
+  /** Cards that do something when clicked without being playable (the won tricks); they get a pointer cursor. */
+  private peekable: ReadonlySet<string> = new Set();
   /** Speeds animations up (or to zero with reduced motion). */
   speed = 1;
+  /** How much the view is a tall phone's: 0 on desktop and landscape, up to 1 (see resize). */
+  private tall = 0;
+  /** How much the view is a short, wide phone's: 0 on desktop, up to 1. */
+  private short = 0;
   /** Called after every resize so overlays can reposition. */
   onResize: (() => void) | null = null;
+  /** Called with the card under a click that didn't pick a playable card. */
+  onCardClick: ((key: string) => void) | null = null;
+  /** Called when the table is turned to another seat's chair, so the name tags can follow. */
+  onTurn: (() => void) | null = null;
+  /** The seat drawn at the bottom of the table: yours, except while another seat's moves are reviewed. */
+  private bottomSeat: Seat = 0;
+  /** Whether a frame is already on its way (see invalidate). */
+  private frameQueued = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
     this.buildRoom();
@@ -82,7 +119,8 @@ export class Table3D {
     const backMat = new THREE.MeshStandardMaterial({ map: backTexture, alphaTest: 0.5, roughness: 0.6 });
     for (const card of createDeck()) {
       const obj = new CardObject(card, geometry, backMat, anisotropy);
-      obj.group.position.set(0, -5, 0); // hidden below the table until placed
+      obj.group.position.set(0, -5, 0);
+      obj.group.visible = false; // until first placed
       this.cards.set(cardKey(card), obj);
       this.scene.add(obj.group);
     }
@@ -91,8 +129,24 @@ export class Table3D {
     canvas.addEventListener("pointermove", (e) => this.pointerMove(e));
     canvas.addEventListener("pointerleave", () => this.setHover(null));
     canvas.addEventListener("click", (e) => this.click(e));
+    // A restored WebGL context comes back blank, and a tab brought back may have dropped its picture.
+    canvas.addEventListener("webglcontextrestored", () => this.invalidate());
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) this.invalidate();
+    });
     this.resize();
-    this.renderer.setAnimationLoop((t) => this.frame(t));
+  }
+
+  /**
+   * Asks for a frame. The table is only drawn when something on it has changed: while cards move,
+   * lift or shake a frame follows each frame, and once everything is at rest nothing runs at all
+   * (a table sitting idle through your turn costs no GPU time, which is most of a phone's battery).
+   * Everything that changes what is on screen ends up here.
+   */
+  invalidate(): void {
+    if (this.frameQueued) return;
+    this.frameQueued = true;
+    requestAnimationFrame((t) => this.frame(t));
   }
 
   private buildRoom(): void {
@@ -144,12 +198,20 @@ export class Table3D {
     this.camera.fov = 40;
     // Fit the table's width; look down more steeply on tall, narrow screens.
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const dist = Math.max(10.9, 5.9 / (tan * aspect));
-    const elevation = aspect < 1 ? 1.12 : 0.88;
-    this.camera.position.set(0, dist * Math.sin(elevation), dist * Math.cos(elevation) + 0.75);
-    this.camera.lookAt(0, 0, 0.75);
+    // On a phone held upright (0 at 3:4 and wider, 1 at 1:2 and narrower) come in closer, so the
+    // rim runs off the sides and the cards get the width, and look from higher up, which uses the height.
+    const tall = THREE.MathUtils.clamp((0.75 - aspect) / 0.25, 0, 1);
+    this.tall = tall;
+    this.short = aspect > 1.5 ? THREE.MathUtils.clamp((540 - h) / 150, 0, 1) : 0;
+    const dist = Math.max(10.9, (5.9 - TALL_ZOOM * tall) / (tan * aspect));
+    const elevation = aspect < 1 ? 1.12 + TALL_TILT * tall : 0.88;
+    // Aiming nearer than the center lifts the table toward the top of the screen, clear of your hand.
+    const aim = 0.75 + TALL_LIFT * tall;
+    this.camera.position.set(0, dist * Math.sin(elevation), dist * Math.cos(elevation) + aim);
+    this.camera.lookAt(0, 0, aim);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+    this.invalidate();
     this.onResize?.();
   }
 
@@ -161,7 +223,8 @@ export class Table3D {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     // Close enough for big cards, far enough that five cards fit across...
-    let dist = Math.max(8.8, 3.8 / (2 * tan * cam.aspect));
+    // (closer still on a phone held sideways, where the screen is short and the cards would be tiny)
+    let dist = Math.max(8.8 - 2.4 * this.short, 3.8 / (2 * tan * cam.aspect));
     // ...but never so far that the hand sinks into the table (wide, short screens).
     // The frame's height falls linearly with distance: y(d) = base + d * slope.
     const base = cam.position.y + 0.62 * up.y;
@@ -170,7 +233,15 @@ export class Table3D {
     const halfHeight = dist * tan;
     const center = cam.position.clone().add(forward.clone().multiplyScalar(dist)).add(up.clone().multiplyScalar(-(halfHeight - 0.62)));
     const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.22);
-    return { center, quaternion: cam.quaternion.clone().multiply(tilt), right, up, toward: forward.negate() };
+    // Small screens get bigger cards in the middle of the table.
+    const tableScale = 1.3 + 0.4 * Math.max(this.tall, this.short);
+    return { center, quaternion: cam.quaternion.clone().multiply(tilt), right, up, toward: forward.negate(), tableScale };
+  }
+
+  /** Screen y (CSS pixels) of the top edge of your hand. */
+  handTop(): number {
+    const f = this.handFrame();
+    return this.project(f.center.clone().add(f.up.clone().multiplyScalar(CARD_H / 2))).y;
   }
 
   /** Screen position (CSS pixels) of a point on the table. */
@@ -180,14 +251,55 @@ export class Table3D {
     return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight };
   }
 
+  get bottom(): Seat {
+    return this.bottomSeat;
+  }
+
+  /**
+   * Turns the table so that `seat` sits at the bottom (the review looking at another seat's moves).
+   * The cards go where the layout puts them (see turnedState); this is where the name tags and bid bubbles go.
+   */
+  setBottom(seat: Seat): void {
+    if (seat === this.bottomSeat) return;
+    this.bottomSeat = seat;
+    this.onTurn?.();
+    this.invalidate();
+  }
+
+  /** A seat's place at the table as drawn: 0 at the bottom, 1 on the left, 2 across, 3 on the right. */
+  placeOf(seat: Seat): Seat {
+    return ((seat - this.bottomSeat + 4) % 4) as Seat;
+  }
+
   /** Where a seat's name label should go. */
-  seatAnchor(seat: Seat): THREE.Vector3 {
-    // Your label sits beside your hand rather than under it.
+  seatAnchor(who: Seat): THREE.Vector3 {
+    const seat = this.placeOf(who);
+    const narrow = this.tall > 0.5;
+    // Where a label at the rim would be pushed in over the cards (the rim is off screen, or the view is as
+    // small as a phone's review), West and East are named beside their cards, away from their trick piles.
+    const cramped = narrow || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560);
     if (seat === 0) {
       const f = this.handFrame();
+      // Your label sits beside your hand rather than under it; above it where there is no room beside.
+      if (narrow) return f.center.clone().add(f.right.clone().multiplyScalar(-1.25)).add(f.up.clone().multiplyScalar(0.86));
       return f.center.clone().add(f.right.clone().multiplyScalar(-2.4)).add(f.up.clone().multiplyScalar(-0.25));
     }
-    const p = seatDir(seat).clone().multiplyScalar(4.55);
+    if (cramped && seat !== 2) return new THREE.Vector3(seat === 1 ? -3.5 : 3.5, 0.2, seat === 1 ? -1.7 : 1.7);
+    // Partner's label moves out to the rim there, clear of their cards.
+    const p = seatDir(seat).clone().multiplyScalar(cramped ? 4.8 : 4.55);
+    p.y = 0.2;
+    return p;
+  }
+
+  /**
+   * Where a seat's bid bubble should go when the view is too tight for it to hang under the name
+   * (it would cover the seat's cards): just inside their cards, toward the middle. Null where there is room.
+   */
+  bubbleAnchor(who: Seat): THREE.Vector3 | null {
+    const seat = this.placeOf(who);
+    const cramped = this.tall > 0.5 || (this.camera.aspect < 1.2 && this.canvas.clientWidth < 560);
+    if (!cramped || seat === 0) return null;
+    const p = seatDir(seat).clone().multiplyScalar(seat === 2 ? 2.35 : 2.2);
     p.y = 0.2;
     return p;
   }
@@ -200,25 +312,32 @@ export class Table3D {
     for (const [key, target] of placements) {
       const obj = this.cards.get(key)!;
       const delay = (options.delays?.get(key) ?? 0) * this.speed;
-      if (options.instant || duration === 0) {
+      const scale = target.scale ?? 1;
+      if (options.instant || duration === 0 || !obj.group.visible) {
+        obj.group.visible = true;
         obj.tween = null;
         obj.basePos.copy(target.position);
         obj.baseQuat.copy(target.quaternion);
+        obj.baseScale = scale;
         continue;
       }
-      const moved = obj.basePos.distanceTo(target.position) > 1e-3 || obj.baseQuat.angleTo(target.quaternion) > 1e-3;
+      const moved =
+        obj.basePos.distanceTo(target.position) > 1e-3 || obj.baseQuat.angleTo(target.quaternion) > 1e-3 || Math.abs(obj.baseScale - scale) > 1e-3;
       if (!moved) continue;
       obj.tween = {
         fromP: obj.basePos.clone(),
         fromQ: obj.baseQuat.clone(),
         toP: target.position.clone(),
         toQ: target.quaternion.clone(),
+        fromS: obj.baseScale,
+        toS: scale,
         start: now + delay,
         duration,
         arc: Math.min(0.5, obj.basePos.distanceTo(target.position) * 0.08),
       };
       end = Math.max(end, now + delay + duration);
     }
+    this.invalidate();
     return new Promise((resolve) => setTimeout(resolve, end - now));
   }
 
@@ -228,9 +347,10 @@ export class Table3D {
     this.onPick = onPick;
     for (const [key, obj] of this.cards) {
       const dim = dimOthersIn.includes(key) && !keys.has(key);
-      obj.frontMat.color.setHex(dim ? 0x8a8a8a : 0xffffff);
+      obj.frontMat.color.setHex(this.benched.has(key) ? 0x5c5c5c : dim ? 0x8a8a8a : 0xffffff);
     }
     if (this.hovered && !keys.has(this.hovered)) this.setHover(null);
+    this.invalidate();
   }
 
   /**
@@ -245,13 +365,84 @@ export class Table3D {
       obj.frontMat.emissiveIntensity = color === undefined ? 0 : 0.45;
       obj.liftTarget = color === undefined ? 0 : 0.2;
     }
+    this.invalidate();
+  }
+
+  /** Calls out cards (the trick's winner) with a warm glow and a slight swell; an empty list clears it. */
+  setGlow(keys: readonly string[]): void {
+    for (const [key, obj] of this.cards) {
+      const on = keys.includes(key);
+      obj.frontMat.emissive.setHex(on ? 0xe0b552 : 0x000000);
+      obj.frontMat.emissiveIntensity = on ? 0.22 : 0;
+      obj.popTarget = on ? 0.1 : 0;
+    }
+    this.invalidate();
+  }
+
+  /** Cards out of the hand being played (yours while your partner goes alone): darkened until an empty set clears them. */
+  setBenched(keys: ReadonlySet<string>): void {
+    for (const [key, obj] of this.cards) {
+      if (keys.has(key)) obj.frontMat.color.setHex(0x5c5c5c);
+      else if (this.benched.has(key)) obj.frontMat.color.setHex(0xffffff);
+    }
+    this.benched = keys;
+    this.invalidate();
+  }
+
+  /** The card picked ahead of your turn stays lifted until it is played or taken back; null clears it. */
+  setQueued(key: string | null): void {
+    if (this.queued === key) return;
+    const old = this.queued ? this.cards.get(this.queued) : null;
+    if (old && this.hovered !== this.queued) old.liftTarget = 0;
+    this.queued = key;
+    const now = key ? this.cards.get(key) : null;
+    if (now) now.liftTarget = QUEUED_LIFT;
+    this.invalidate();
+  }
+
+  setPeekable(keys: ReadonlySet<string>): void {
+    this.peekable = keys;
+  }
+
+  /** A quick side-to-side shake: "you can't play that". */
+  shake(key: string): void {
+    const obj = this.cards.get(key);
+    if (obj) obj.shakeUntil = performance.now() + 380;
+    this.invalidate();
+  }
+
+  /** Redraws the card faces, after the deck's colors change. */
+  redrawFaces(): void {
+    for (const obj of this.cards.values()) {
+      const old = obj.frontMat.map!;
+      const texture = new THREE.CanvasTexture(drawCardFace(obj.card));
+      texture.colorSpace = old.colorSpace;
+      texture.anisotropy = old.anisotropy;
+      obj.frontMat.map = texture;
+      old.dispose();
+    }
+    this.invalidate();
+  }
+
+  private ray(e: MouseEvent): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+  }
+
+  /** The card of any kind under the pointer, nearest first. */
+  private cardAt(e: MouseEvent): string | null {
+    this.ray(e);
+    const groups = [...this.cards.values()].filter((o) => o.group.visible).map((o) => o.group);
+    const hit = this.raycaster.intersectObjects(groups, true)[0];
+    if (!hit) return null;
+    for (const [key, obj] of this.cards) if (obj.group === hit.object.parent) return key;
+    return null;
   }
 
   private pickAt(e: MouseEvent): string | null {
     if (this.interactive.size === 0) return null;
-    const rect = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
+    this.ray(e);
     const fronts = [...this.interactive].map((k) => this.cards.get(k)!.front);
     const hit = this.raycaster.intersectObjects(fronts, false)[0];
     return hit ? (hit.object.userData.key as string) : null;
@@ -259,25 +450,42 @@ export class Table3D {
 
   private pointerMove(e: PointerEvent): void {
     if (e.pointerType === "touch") return;
-    this.setHover(this.pickAt(e));
+    const key = this.pickAt(e);
+    this.setHover(key);
+    if (!key && this.peekable.size > 0) {
+      const under = this.cardAt(e);
+      this.canvas.style.cursor = under !== null && this.peekable.has(under) ? "pointer" : "default";
+    }
   }
 
   private click(e: MouseEvent): void {
     const key = this.pickAt(e);
-    if (key && this.onPick) this.onPick(key);
+    if (key && this.onPick) {
+      this.onPick(key);
+      return;
+    }
+    const other = this.onCardClick ? this.cardAt(e) : null;
+    if (other) this.onCardClick!(other);
   }
 
   private setHover(key: string | null): void {
-    if (this.hovered === key) return;
-    if (this.hovered) this.cards.get(this.hovered)!.liftTarget = 0;
+    if (this.hovered === key) {
+      if (!key) this.canvas.style.cursor = "default";
+      return;
+    }
+    if (this.hovered) this.cards.get(this.hovered)!.liftTarget = this.hovered === this.queued ? QUEUED_LIFT : 0;
     this.hovered = key;
     if (key) this.cards.get(key)!.liftTarget = 0.22;
     this.canvas.style.cursor = key ? "pointer" : "default";
+    this.invalidate();
   }
 
   private readonly up = new THREE.Vector3();
 
   private frame(now: number): void {
+    this.frameQueued = false;
+    /** Whether anything is still on its way somewhere, so another frame has to follow this one. */
+    let moving = false;
     for (const obj of this.cards.values()) {
       const tw = obj.tween;
       if (tw && now >= tw.start) {
@@ -286,20 +494,29 @@ export class Table3D {
         obj.basePos.lerpVectors(tw.fromP, tw.toP, e);
         obj.basePos.y += Math.sin(Math.PI * t) * tw.arc;
         obj.baseQuat.slerpQuaternions(tw.fromQ, tw.toQ, e);
+        obj.baseScale = tw.fromS + (tw.toS - tw.fromS) * e;
         if (t >= 1) {
           obj.basePos.copy(tw.toP);
           obj.baseQuat.copy(tw.toQ);
+          obj.baseScale = tw.toS;
           obj.tween = null;
         }
       }
-      obj.lift += (obj.liftTarget - obj.lift) * 0.25;
-      this.up.set(0, obj.lift, 0).applyQuaternion(obj.baseQuat);
+      // The lift and the swell ease toward their targets and are set there once the rest is too small to see.
+      obj.lift = Math.abs(obj.liftTarget - obj.lift) < AT_REST ? obj.liftTarget : obj.lift + (obj.liftTarget - obj.lift) * 0.25;
+      obj.pop = Math.abs(obj.popTarget - obj.pop) < AT_REST ? obj.popTarget : obj.pop + (obj.popTarget - obj.pop) * 0.2;
+      // A tween that has not started yet (a card later in the deal) still needs the frames up to its start.
+      if (obj.tween || obj.lift !== obj.liftTarget || obj.pop !== obj.popTarget || now < obj.shakeUntil) moving = true;
+      const shake = now < obj.shakeUntil ? Math.sin((obj.shakeUntil - now) / 22) * 0.05 * ((obj.shakeUntil - now) / 380) : 0;
+      this.up.set(shake, obj.lift, 0).applyQuaternion(obj.baseQuat);
+      obj.group.scale.setScalar(obj.baseScale * (1 + obj.pop));
       obj.group.position.copy(obj.basePos).add(this.up);
       const onTable = obj.basePos.y < 0.6;
       if (obj.front.castShadow !== onTable) obj.group.traverse((m) => (m.castShadow = onTable));
       obj.group.quaternion.copy(obj.baseQuat);
     }
     this.renderer.render(this.scene, this.camera);
+    if (moving) this.invalidate();
   }
 }
 

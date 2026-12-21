@@ -1,31 +1,29 @@
-import type { Seat } from "../engine/hand";
-import type { MatchState } from "../engine/match";
-import { type AnalysisOptions, type GameReview, analyzeMatch } from "./analyze";
+import type { Action, HandState } from "../engine/hand";
+import type { AnalysisOptions, DecisionReview, ReviewProgress } from "./analyze";
+import { answer } from "./respond";
 
+/** One decision to review: the hand just before it and what was done. */
 export interface AnalysisRequest {
-  readonly match: MatchState;
-  readonly seat: Seat;
+  readonly type: "decision";
+  readonly id: number;
+  readonly before: HandState;
+  readonly chosen: Action;
+  /** Index of the action in the hand's log. */
+  readonly step: number;
   readonly options: AnalysisOptions;
+  readonly seed: number;
+  /** What a first look at this decision already worked out (see reviewInStages), to carry on from. */
+  readonly progress?: ReviewProgress;
 }
 
 export type AnalysisMessage =
-  | { readonly type: "progress"; readonly done: number; readonly total: number }
-  | { readonly type: "done"; readonly review: GameReview }
-  | { readonly type: "error"; readonly error: string };
+  | { readonly type: "decision"; readonly id: number; readonly review: DecisionReview; /** With a provisional review: what to send back to have it finished. */ readonly progress?: ReviewProgress }
+  | { readonly type: "error"; readonly id: number; readonly error: string };
 
-/** Runs the post-game review off the main thread, reporting progress. */
+/** Reviews decisions off the main thread. The page runs several of these side by side. */
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<AnalysisRequest>) => void) | null;
   postMessage(message: AnalysisMessage): void;
 };
 
-scope.onmessage = ({ data }) => {
-  try {
-    const review = analyzeMatch(data.match, data.seat, data.options, (done, total) =>
-      scope.postMessage({ type: "progress", done, total }),
-    );
-    scope.postMessage({ type: "done", review });
-  } catch (error) {
-    scope.postMessage({ type: "error", error: error instanceof Error ? error.message : String(error) });
-  }
-};
+scope.onmessage = ({ data }) => scope.postMessage(answer(data));

@@ -1,0 +1,1808 @@
+/* Post-game review and replay. Loaded by review.ts (replay.ts imports review.ts). */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Grade marks (shared by the review and the replay) */
+
+.grade {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.grade-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--grade);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.grade-label {
+  color: var(--grade);
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Review: the table makes room for the panel */
+
+body.reviewing {
+  --review-w: min(400px, 46vw);
+}
+
+body.reviewing #table {
+  width: calc(100vw - var(--review-w) * var(--ui-scale, 1));
+}
+
+body.reviewing .menu,
+body.reviewing:not(.retrying) .prompt,
+body.reviewing:not(.retrying) .note {
+  display: none !important;
+}
+
+/* A retry is played with the game's own bid buttons and notes, centered over the table beside the panel. */
+body.retrying .prompt,
+body.retrying .note {
+  left: var(--retry-mid, 50%);
+  max-width: var(--retry-max, calc(100vw - 24px));
+}
+
+body.reviewing .trump-box {
+  right: calc(var(--review-w) + 16px);
+  top: 16px;
+}
+
+.review-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--review-w);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: #171a18;
+  border-left: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.review-panel .suit.black {
+  color: #e9e9e9;
+}
+
+.review-panel button {
+  font-family: inherit;
+}
+
+.review-panel button:focus-visible,
+.review-panel summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.review-panel .short {
+  display: none;
+}
+
+.review-panel:focus {
+  outline: none;
+}
+
+/* Header and tabs */
+
+.review-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-header h2 {
+  margin: 0;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.review-tabs {
+  display: flex;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.review-tab {
+  border: 0;
+  border-radius: 99px;
+  padding: 5px 14px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review-tab.selected {
+  background: rgba(224, 181, 82, 0.24);
+  color: var(--ink);
+}
+
+.review-close {
+  padding: 6px 14px;
+  font-size: 14px;
+}
+
+/* Summary tab */
+
+.review-summary-view {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 20px;
+}
+
+.review-summary-view h3 {
+  margin: 18px 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.review-summary {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.accuracy {
+  text-align: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  min-width: 92px;
+}
+
+.accuracy-value {
+  font-size: 34px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.accuracy-label {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.grade-counts {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.grade-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.grade-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.grade-number {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.stat {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.summary-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.summary-how {
+  margin-top: 16px;
+}
+
+.other-row {
+  display: grid;
+  grid-template-columns: 76px 1fr 42px 46px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.other-bar,
+.handrow-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.other-fill,
+.handrow-fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #6dbb4f;
+}
+
+.other-value {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.other-lost {
+  text-align: right;
+  color: #f0a08a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A seat whose moves are still being analyzed. */
+.other-row.waiting .other-name,
+.other-row.waiting .other-value {
+  color: var(--muted);
+}
+
+.other-row.waiting .other-bar {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 25%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.06) 75%);
+  background-size: 200% 100%;
+  animation: other-waiting 1.4s linear infinite;
+}
+
+@keyframes other-waiting {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .other-row.waiting .other-bar {
+    animation: none;
+  }
+}
+
+.options-note {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.moment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.moment,
+.handrow {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+button.moment,
+button.handrow {
+  cursor: pointer;
+}
+
+button.moment:hover,
+button.handrow:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.moment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+}
+
+.moment-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.moment-move {
+  font-weight: 700;
+}
+
+.moment-where {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.moment-loss,
+.move-loss {
+  color: #f0a08a;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.moment-gain {
+  color: #4fa6e3;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.handrow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+  padding: 7px 10px;
+  margin-bottom: 4px;
+}
+
+.handrow-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.handrow-head strong {
+  flex-shrink: 0;
+}
+
+.handrow-result {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handrow-meter {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+  gap: 8px;
+}
+
+.handrow-value {
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.handrow-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* Moves tab */
+
+.review-moves-view {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.review-detail {
+  flex: 0 1 auto;
+  max-height: 68%;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.detail-where {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.detail-count {
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.detail-headline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 0;
+}
+
+.detail-move {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.detail-explain {
+  margin: 4px 0 8px;
+  color: #d6d0c3;
+  line-height: 1.45;
+}
+
+/* A grade from a first look that the analysis is still going back to. */
+.grade.checking {
+  opacity: 0.6;
+  animation: grade-checking 1.4s ease-in-out infinite;
+}
+
+.grade.checking .grade-glyph {
+  outline: 1.5px dashed var(--grade);
+  outline-offset: 1.5px;
+}
+
+@keyframes grade-checking {
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grade.checking {
+    animation: none;
+  }
+}
+
+.detail-checking,
+.summary-checking {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #e3c97a;
+}
+
+.detail-insight {
+  color: #f1ead9;
+  font-weight: 600;
+}
+
+.detail-reasons {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: #d6d0c3;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.detail-context {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ctx-row,
+.played-trick {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 8px;
+}
+
+.ctx-label {
+  color: var(--muted);
+  font-size: 12px;
+  padding-top: 1px;
+}
+
+.bid-chip {
+  display: inline-block;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+
+.bid-chip.pass {
+  color: var(--muted);
+}
+
+.bid-chip.call {
+  font-weight: 700;
+}
+
+.bid-chip + .bid-chip::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.ctx-played summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+  border-radius: 4px;
+}
+
+.played {
+  white-space: nowrap;
+}
+
+.played.won {
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.options {
+  margin-bottom: 10px;
+}
+
+.options-title {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+
+.option-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.option-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(40px, 1fr) 46px;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.option-row.chosen {
+  background: rgba(255, 255, 255, 0.08);
+  font-weight: 700;
+}
+
+/* A long bid with its tags ("Call ♦ Diamonds alone" · you · best) goes onto a second line rather than under the bar. */
+.option-name {
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.option-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  display: inline-block;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.option-tag.yours {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.option-tag.best {
+  background: rgba(109, 187, 79, 0.28);
+  color: #b9e6a3;
+}
+
+.option-tag.level {
+  background: rgba(109, 187, 79, 0.12);
+  color: #a9c79b;
+}
+
+.option-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.option-bar::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.option-fill {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-radius: 99px;
+  background: #6dbb4f;
+}
+
+.option-fill.negative {
+  left: auto;
+  right: 50%;
+  background: #dc4148;
+}
+
+.option-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.option-odds {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  padding-bottom: 2px;
+}
+
+.odds-bad {
+  color: #f0a08a;
+}
+
+.odds-good {
+  color: #b9e6a3;
+}
+
+.review-filters {
+  flex-shrink: 0;
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px 6px;
+}
+
+.review-filter {
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.review-filter.selected {
+  background: rgba(224, 181, 82, 0.2);
+  border-color: rgba(224, 181, 82, 0.5);
+  color: var(--ink);
+}
+
+.filter-count {
+  margin-left: 5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.review-list {
+  flex: 1 1 0;
+  min-height: 84px;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+}
+
+.review-empty {
+  margin: 12px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hand-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #171a18;
+  font-size: 13px;
+}
+
+.hand-title strong {
+  flex-shrink: 0;
+}
+
+.hand-summary {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.move-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.move-row.selected {
+  background: rgba(224, 181, 82, 0.18);
+}
+
+.move-situation {
+  color: var(--muted);
+  font-size: 12px;
+  width: 112px;
+  flex-shrink: 0;
+}
+
+.move-label {
+  flex: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.move-loss {
+  font-size: 12px;
+}
+
+/* Pinned at the bottom of the panel, so the buttons never move as the move changes. */
+
+.review-nav {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+  background: #141715;
+}
+
+.review-tools,
+.review-steps {
+  display: flex;
+  gap: 8px;
+}
+
+.review-nav .btn {
+  padding: 7px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.review-tools .btn {
+  flex: 1;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+.review-hands[aria-pressed="true"] {
+  border-color: rgba(224, 181, 82, 0.6);
+  background: rgba(224, 181, 82, 0.2);
+}
+
+.review-next-mistake {
+  margin-left: auto;
+}
+
+.review-nav .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A bottom sheet under the table on an upright phone or tablet. */
+@media (max-width: 900px) and (max-aspect-ratio: 1/1) {
+  body.reviewing #table {
+    width: 100vw;
+    height: 42vh;
+  }
+  body.reviewing .trump-box {
+    right: 8px;
+    top: 8px;
+  }
+  body.reviewing .score-box {
+    display: none;
+  }
+  /* A move being made again (Retry, a puzzle) needs the tricks taken so far, as in play: a small box in the corner. */
+  body.retrying .score-box {
+    display: block;
+    padding: 4px 8px;
+  }
+  body.retrying .score-box .panel-title {
+    display: none;
+  }
+  body.retrying .score-row {
+    font-size: 11px;
+    padding: 0;
+  }
+  /* The table is small here: smaller name tags and bid bubbles cover less of the cards. */
+  body.reviewing .seat {
+    padding: 2px 8px;
+    gap: 4px;
+    font-size: 11px;
+    background: rgba(18, 22, 20, 0.62);
+  }
+  body.reviewing .bubble {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  /* West and East are named at the end of their cards here; a tag made wider by its dealer or
+     caller chip is held on screen and would slide in over the first card, so they sit a little further out. */
+  body.reviewing .seat[data-place="1"] {
+    translate: 0 -8px;
+  }
+  body.reviewing .seat[data-place="3"] {
+    translate: 0 8px;
+  }
+  /* Your name has no room to grow beside your hand here, and a "called" chip would lie over your first card:
+     the trump box and the move's details say who called. */
+  body.reviewing .seat[data-place="0"] .caller-chip {
+    display: none;
+  }
+  .review-panel {
+    top: 42vh;
+    width: 100vw;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .review-header {
+    padding: 6px 10px 6px 12px;
+  }
+  .review-summary-view {
+    padding: 10px 12px 16px;
+  }
+  .review-detail {
+    padding: 8px 12px;
+    max-height: 60%;
+  }
+  .detail-move {
+    font-size: 17px;
+  }
+  .review-list {
+    min-height: 72px;
+  }
+  .review-nav {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .review-tools,
+  .review-steps {
+    gap: 6px;
+  }
+  .review-nav .btn,
+  .review-tools .btn {
+    flex: 0 1 auto;
+    padding: 7px 9px;
+    font-size: 13px;
+  }
+  .review-panel .long {
+    display: none;
+  }
+  .review-panel .short {
+    display: inline;
+  }
+  .review-steps {
+    order: -1;
+  }
+  .review-next-mistake {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .review-header h2 {
+    font-size: 15px;
+  }
+  .review-tab {
+    padding: 5px 11px;
+  }
+  .accuracy {
+    min-width: 76px;
+    padding: 8px 10px;
+  }
+  .accuracy-value {
+    font-size: 28px;
+  }
+  .review-summary {
+    gap: 12px;
+  }
+}
+
+/* A short, wide screen (a phone on its side): the panel stays beside the table, with everything tighter. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  body.reviewing {
+    --review-w: clamp(300px, 46vw, 400px);
+  }
+  body.reviewing .trump-box {
+    top: 8px;
+    right: calc(var(--review-w) + 8px);
+    padding: 6px;
+  }
+  /* Just the suit: the caller's name tag says who called. */
+  body.reviewing .trump-text {
+    display: none;
+  }
+  /* As on an upright phone: West's and East's name tags sit clear of the ends of their cards. */
+  body.reviewing .seat[data-place="1"] {
+    translate: 0 -8px;
+  }
+  body.reviewing .seat[data-place="3"] {
+    translate: 0 8px;
+  }
+  .review-header {
+    padding: 5px 8px 5px 12px;
+  }
+  .review-header h2 {
+    font-size: 15px;
+  }
+  .review-tab {
+    padding: 4px 11px;
+  }
+  .review-close {
+    padding: 5px 12px;
+  }
+  .review-summary-view {
+    padding: 8px 12px 14px;
+  }
+  /* Too short for a pinned list under the details: the tab scrolls as one, details first, moves below. */
+  .review-moves-view {
+    display: block;
+    overflow-y: auto;
+  }
+  .review-detail {
+    padding: 6px 12px;
+    max-height: none;
+    overflow: visible;
+  }
+  .review-list {
+    overflow: visible;
+  }
+  .review-filters {
+    position: sticky;
+    top: -1px;
+    z-index: 2;
+    background: #171a18;
+  }
+  .hand-title {
+    top: 29px;
+  }
+  .detail-move {
+    font-size: 16px;
+  }
+  .detail-headline {
+    margin: 2px 0;
+  }
+  .detail-explain {
+    margin: 2px 0 6px;
+    font-size: 13px;
+  }
+  .review-filters {
+    padding: 5px 8px 3px;
+  }
+  .review-filter {
+    padding: 3px 9px;
+  }
+  .review-list {
+    min-height: 64px;
+  }
+  .move-row {
+    padding: 4px 8px;
+  }
+  .review-nav {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+  }
+  .review-tools,
+  .review-steps {
+    gap: 6px;
+  }
+  .review-nav .btn,
+  .review-tools .btn {
+    flex: 0 1 auto;
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .review-panel .long {
+    display: none;
+  }
+  .review-panel .short {
+    display: inline;
+  }
+  .review-steps {
+    order: -1;
+  }
+  .review-next-mistake {
+    margin-left: 0;
+  }
+}
+
+/* Replay */
+
+body.replaying #table {
+  height: calc(100vh - 96px * var(--ui-scale, 1));
+}
+
+body.replaying .menu,
+body.replaying .prompt,
+body.replaying .note {
+  display: none !important;
+}
+
+.replay-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 96px;
+  box-sizing: border-box;
+  padding: 10px 16px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  background: #171a18;
+  border-top: 1px solid var(--line);
+}
+
+.replay-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replay-where {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.replay-caption {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replay-caption .suit.black {
+  color: #e9e9e9;
+}
+
+.replay-caption-grade {
+  margin-left: 6px;
+  vertical-align: middle;
+  margin-top: -3px;
+}
+
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-controls .btn {
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+.replay-controls .btn.icon {
+  min-width: 40px;
+  padding: 6px 8px;
+}
+
+.replay-speed {
+  min-width: 48px;
+}
+
+.replay-reveal {
+  min-width: 96px;
+}
+
+.replay-close {
+  margin-left: 6px;
+}
+
+.replay-track {
+  grid-column: 1 / -1;
+  position: relative;
+  display: flex;
+}
+
+.replay-scrub {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Ticks where the player's graded moves are. The inset matches the slider thumb's travel. */
+.replay-marks {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: -5px;
+  height: 5px;
+  pointer-events: none;
+}
+
+.replay-mark {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  top: 0;
+  width: 3px;
+  height: 5px;
+  margin-left: -1.5px;
+  border-radius: 1px;
+}
+
+/* The grade of the player's move, on the table beside the card or their name. */
+.replay-grade {
+  position: fixed;
+  z-index: 5;
+  transform: translate(-50%, -50%) scale(0.6);
+  padding: 3px 9px 3px 4px;
+  border-radius: 99px;
+  border: 1px solid var(--grade, var(--line));
+  background: rgba(18, 22, 20, 0.92);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.replay-grade.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+  transition:
+    opacity 0.18s ease-out 0.22s,
+    transform 0.22s cubic-bezier(0.2, 1.5, 0.4, 1) 0.22s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replay-grade.show {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  body.replaying #table {
+    height: calc(100vh - 132px);
+  }
+  .replay-bar {
+    height: 132px;
+    padding: 8px 10px 10px;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 8px;
+  }
+  .replay-info {
+    gap: 8px;
+  }
+  .replay-track {
+    grid-row: 2;
+  }
+  .replay-controls {
+    grid-row: 3;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .replay-controls .btn.icon {
+    min-width: 0;
+    flex: 1;
+    padding: 6px 4px;
+  }
+  .replay-reveal {
+    min-width: 0;
+  }
+  .replay-controls .btn {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+  .replay-grade .grade-label {
+    font-size: 12px;
+  }
+}
+
+/* A phone on its side: one slim bar, so the table keeps its height. */
+@media (max-height: 500px) and (min-width: 761px) {
+  body.replaying #table {
+    height: calc(100vh - 64px);
+  }
+  .replay-bar {
+    height: 64px;
+    padding: 6px 12px 8px;
+    gap: 4px 14px;
+  }
+  .replay-info {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .replay-track {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .replay-controls {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* Odds split by which side names trump (after a pass). */
+.odds-lead {
+  color: var(--ink);
+  opacity: 0.85;
+}
+
+/* What the table's bot would have done, and how the hand really went. */
+.detail-bot,
+.detail-actual {
+  margin: 6px 0 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.detail-bot strong {
+  color: var(--ink);
+}
+
+.detail-bot-lead,
+.detail-actual-lead {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.detail-actual {
+  margin: 8px 0 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.detail-actual-note {
+  opacity: 0.8;
+}
+
+/* "How to read this review" */
+.summary-explainer {
+  margin: 0 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.summary-explainer summary {
+  padding: 8px 12px;
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.summary-explainer summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.summary-explainer p {
+  margin: 0;
+  padding: 0 12px 9px;
+}
+
+.summary-explainer strong {
+  color: var(--ink);
+}
+
+.explainer-grades {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 12px;
+  padding: 0 12px 10px;
+}
+
+.explainer-grade {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Why?" beside a grade in the replay: opens that move in the review. */
+.replay-why {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 99px;
+  cursor: pointer;
+  vertical-align: 1px;
+}
+
+.replay-why:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.replay-why:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.key-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  vertical-align: 0;
+}
+
+/* Whose moves: You, Partner, West, East */
+
+.review-seats {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+
+.review-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review-seat:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.review-seat.selected {
+  background: rgba(224, 181, 82, 0.2);
+  border-color: rgba(224, 181, 82, 0.5);
+  color: var(--ink);
+}
+
+.seat-who {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seat-accuracy {
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.review-seat.waiting .seat-accuracy {
+  animation: seat-waiting 1.2s ease-in-out infinite;
+}
+
+@keyframes seat-waiting {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.detail-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 12px;
+  text-align: center;
+  color: var(--ink);
+}
+
+.detail-waiting p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.detail-waiting p.detail-waiting-note {
+  font-weight: 400;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  max-width: 30em;
+}
+
+.detail-waiting .btn {
+  margin-top: 8px;
+  font-size: 13px;
+  padding: 6px 12px;
+}
+
+.waiting-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--accent);
+  animation: waiting-spin 0.9s linear infinite;
+}
+
+@keyframes waiting-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-seat.waiting .seat-accuracy,
+  .waiting-spinner {
+    animation: none;
+  }
+}
+
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .review-seats {
+    padding: 5px 8px 0;
+  }
+  .review-seat {
+    flex-direction: row;
+    justify-content: center;
+    gap: 5px;
+    padding: 3px 4px;
+  }
+}
+
+/* Retry: a mistake put back on the table to be played again */
+
+.review-panel[data-mode="retry"] > :is(.review-summary-view, .review-moves-view, .review-nav) {
+  display: none;
+}
+
+.review-panel[data-mode="retry"] .review-tab.selected {
+  background: transparent;
+  color: var(--muted);
+}
+
+.review-retry {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.review-retry:focus {
+  outline: none;
+}
+
+.retry-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 16px 12px;
+}
+
+.retry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px -6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.retry-back {
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.retry-was {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0 10px;
+  color: #d6d0c3;
+}
+
+.retry-was strong {
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.retry-was-loss {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.retry-ask {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(224, 181, 82, 0.4);
+  background: rgba(224, 181, 82, 0.12);
+  line-height: 1.4;
+}
+
+.retry-keys {
+  margin: 6px 2px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (pointer: coarse) {
+  .retry-keys {
+    visibility: hidden;
+    height: 0;
+  }
+}
+
+.retry-feedback {
+  --tone: #8b8b8b;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-left: 4px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+}
+
+.retry-feedback.tone-good,
+.retry-feedback.tone-shown {
+  --tone: #6dbb4f;
+}
+
+.retry-feedback.tone-ok {
+  --tone: #98b97f;
+}
+
+.retry-feedback.tone-near {
+  --tone: #e3bd3d;
+}
+
+.retry-feedback.tone-bad {
+  --tone: #e8893a;
+}
+
+.retry-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.retry-text,
+.retry-why {
+  margin: 6px 0 0;
+  line-height: 1.45;
+  color: #d6d0c3;
+}
+
+.retry-why {
+  color: #f1ead9;
+  font-weight: 600;
+}
+
+.retry-tally {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+
+.retry-actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+  background: #141715;
+}
+
+.retry-actions .btn {
+  padding: 8px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.retry-actions .btn:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.moments-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 18px 0 6px;
+}
+
+.moments-head h3 {
+  margin: 0 0 2px;
+}
+
+.summary-retry {
+  padding: 6px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.detail-retry {
+  display: block;
+  margin: 0 0 8px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+/* An upright phone: the table gets more of the screen while a move is being made on it. */
+@media (max-width: 900px) and (max-aspect-ratio: 1/1) {
+  body.reviewing.retrying #table {
+    height: 56vh;
+  }
+  body.retrying .review-panel {
+    top: 56vh;
+  }
+  /* The table is shorter than in play and your name sits beside your hand: the bid buttons and notes go right above the cards. */
+  body.retrying .prompt {
+    bottom: calc(100% - var(--hand-edge, 78%) + 6px);
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  body.retrying .note {
+    bottom: calc(100% - var(--hand-edge, 78%) + 6px);
+  }
+  /* No room beside the hand for "Your bid": the panel below says what is asked. */
+  body.retrying .turn-tag {
+    display: none;
+  }
+  .retry-body {
+    padding: 8px 12px 10px;
+  }
+  .retry-actions {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .retry-actions .btn {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+}
+
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .retry-body {
+    padding: 6px 10px 8px;
+  }
+  .retry-top {
+    margin-bottom: 4px;
+  }
+  .retry-was {
+    margin: 2px 0 6px;
+  }
+  .retry-actions {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  .retry-actions .btn {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+}
+
+/* Big screens: the review and the replay bar are zoomed with the rest of the interface (see style.css) */
+
+.review-panel,
+.replay-bar,
+.replay-grade {
+  zoom: var(--ui-scale, 1);
+}

@@ -48,6 +48,37 @@ describe("DoubleDummy", () => {
     }
   });
 
+  it("answers the same whatever it solved before: other deals, other solvers, the same deal further on", () => {
+    // One solver per trump, maker and lone hand, fed position after position, as a playout does when options change the deal.
+    const shared = new Map<string, DoubleDummy>();
+    const used = (s: HandState) => {
+      const key = `${s.trump}/${s.maker}/${s.sittingOut}`;
+      if (!shared.has(key)) shared.set(key, solverFor(s));
+      return shared.get(key)!;
+    };
+    for (let seed = 1; seed <= 400; seed++) {
+      let s = randomPosition(seed, 3 + (seed % 3));
+      // The same deal a card or two later, then on to another deal.
+      for (let step = 0; step < 3 && s.phase === "play"; step++) {
+        const fresh = solverFor(s);
+        expect(used(s).solve(positionOf(s)), `seed ${seed}`).toBe(fresh.solve(positionOf(s)));
+        expect([...used(s).evaluateMoves(positionOf(s))], `seed ${seed}`).toEqual([...solverFor(s).evaluateMoves(positionOf(s))]);
+        s = applyAction(s, legalActions(s)[seed % legalActions(s).length]!);
+      }
+    }
+    expect(shared.size).toBeGreaterThan(8);
+  });
+
+  it("matches brute force from the fourth trick back, lone hands included", () => {
+    let alone = 0;
+    for (let seed = 301; seed <= 420; seed++) {
+      const s = randomPosition(seed, 2 + (seed % 2));
+      if (s.alone) alone++;
+      expect(makerTricksSoFar(s) + solverFor(s).solve(positionOf(s)), `seed ${seed}`).toBe(bruteForce(s));
+    }
+    expect(alone).toBeGreaterThan(5);
+  });
+
   it("gives all five tricks to a hand holding the top five trumps", () => {
     let s = handWith({
       dealer: 3,

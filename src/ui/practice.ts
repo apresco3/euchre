@@ -1,0 +1,517 @@
+import "./practice.css";
+import type { DecisionReview } from "../analysis/analyze";
+import type { Action, Seat } from "../engine/hand";
+import type { HistoryEntry } from "../game/history";
+import { type MineScan, harvest, scanHistory } from "../puzzles/mine";
+import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
+import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
+import packText from "../puzzles/pack.json?raw";
+import type { Table3D } from "../table/scene";
+import { type Hud, choosePanel, el } from "./hud";
+import { GRADE_COLORS, actionLabel, contextBox, factsOf, gradeBadge, hintFor, insightOf, optionsBox, signed, situation } from "./review";
+import { SpotTable, missOf, verdictOf } from "./spot";
+
+/**
+ * Practice: puzzles in the manner of chess puzzles. Each is one decision (a bid, a discard, a lead,
+ * a card to follow with) put on the table as South saw it; the move is made with the game's own
+ * buttons and cards and judged at once from the values worked out for every option beforehand.
+ * The puzzles are a pack found in bot games (see puzzles/generate.ts) and the player's own mistakes.
+ */
+
+export { harvest };
+
+const HUMAN: Seat = 0;
+
+/** The pack that ships with the game, easiest first. */
+export const PACK: readonly PuzzleData[] = JSON.parse(packText) as PuzzleData[];
+
+/** What can be practised: everything in the pack, one kind of decision, or the player's own mistakes. */
+export type PuzzleSet = "all" | Category | "mine";
+
+const SET_LABELS: Record<PuzzleSet, string> = { all: "All puzzles", mine: "Your mistakes", ...CATEGORY_LABELS };
+
+function button(className: string, content: string | (string | Node)[], onClick: () => void): HTMLButtonElement {
+  const b = el("button", className);
+  b.type = "button";
+  b.append(...(typeof content === "string" ? [content] : content));
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+const plain = (parts: (string | Node)[]) => parts.map((p) => (typeof p === "string" ? p : (p.textContent ?? "").replace("\uFE0E", ""))).join("");
+
+/** Whether every puzzle of a set has been solved at the first move. */
+const allSolved = (puzzles: readonly PuzzleData[], progress: Progress) => puzzles.length > 0 && puzzles.every((p) => progress.done[p.id]?.solved);
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+interface Current {
+  readonly puzzle: PuzzleData;
+  readonly decision: DecisionReview;
+  /** Waiting for a move, a move just judged, or the answer laid out. */
+  state: "asking" | "answered" | "shown";
+  picked: Action | null;
+  /** Whether this showing of the puzzle has been counted yet, and how. */
+  result: boolean | null;
+  /** The rating before and after it was counted. */
+  ratingBefore: number;
+}
+
+/**
+ * A pointer after a wrong answer that doesn't give the best move away: what kind of thing to look at
+ * again, from the kind of puzzle and how the answer differs from the best move.
+ */
+function nudge(cat: Category, d: DecisionReview, picked: Action): string {
+  const best = d.best;
+  const call = (a: Action) => a.type === "orderUp" || a.type === "callTrump";
+  const alone = (a: Action) => (a.type === "orderUp" || a.type === "callTrump") && a.alone;
+  if (call(best) && call(picked)) {
+    if (alone(best) && !alone(picked)) return "This hand may be strong enough to play without your partner.";
+    if (!alone(best) && alone(picked)) return "Think about what your partner's cards could add here.";
+    return "Naming trump is right; look again at which suit this hand is best in.";
+  }
+  if (call(best) && picked.type === "pass") return "Count the tricks this hand should take with the right trump, and what happens if you let the bidding go on.";
+  if (best.type === "pass") return "Count the tricks you can really expect: is this hand strong enough to name trump from this seat?";
+  if (cat === "discards" || best.type === "discard") return "Think about which suit you would like to be out of.";
+  if (cat === "loners") return "In a lone hand every trick matters: which card keeps the most tricks in reach?";
+  if (cat === "leads") return "Think about what your lead does to the trump still out, and what it does for your partner.";
+  if (cat === "defence") return "Look at who is winning the trick, and what it takes to stop them getting three.";
+  return "Look at who is winning the trick, and whether your high cards and trump are better kept.";
+}
+
+/** The puzzle screen: the table beside (or above) a panel that asks, judges and explains. */
+export class PracticeView {
+  private readonly panel = el("aside", "review-panel practice-panel");
+  private readonly view = el("section", "review-retry");
+  private readonly meta = el("div", "practice-meta");
+  private readonly live = el("div", "sr-only");
+  private readonly spot: SpotTable;
+  private progress: Progress;
+  private current: Current | null = null;
+  /** Every puzzle of the set has been solved: said once, when the next one comes up. */
+  private wentRound: "no" | "say" | "said" = "no";
+  /** Stored puzzles that didn't read back as a position, passed over from then on. */
+  private readonly broken = new Set<string>();
+  private closed = false;
+  private readonly keyHandler = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    const target = e.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // The bid prompt has the bid keys (P, O, the suits, A); these are the rest, as in the review's Retry.
+    if (key === "Escape") this.close();
+    else if (key === "r") this.again();
+    else if (key === "b") this.showAnswer();
+    else if (key === "n" || key === "ArrowRight") this.next();
+    else if (key >= "1" && key <= "6" && key.length === 1) {
+      if (this.current?.state === "asking") this.spot.pickIndex(Number(key) - 1);
+    } else return;
+    e.preventDefault();
+  };
+
+  constructor(
+    private readonly set: PuzzleSet,
+    /** The puzzles of the set as they stand: the player's own mistakes can still be coming in. */
+    private readonly puzzles: () => readonly PuzzleData[],
+    private readonly table: Table3D,
+    private readonly hud: Hud,
+    private readonly onClose: () => void,
+  ) {
+    this.spot = new SpotTable(table, hud, HUMAN);
+    this.progress = loadPractice().progress;
+    this.panel.setAttribute("aria-label", "Practice");
+    this.panel.dataset.mode = "retry";
+    this.live.setAttribute("aria-live", "polite");
+    const header = el("header", "review-header");
+    const done = button("btn secondary review-close", "Done", () => this.close());
+    done.setAttribute("aria-label", "Leave practice");
+    done.title = "Leave practice (Esc)";
+    header.append(el("h2", "", "Practice"), this.meta, done);
+    this.view.setAttribute("aria-label", "Puzzle");
+    this.view.tabIndex = -1;
+    this.panel.append(header, this.view, this.live);
+    // The game's own turned-down card has no place beside a puzzle (the game puts it back when it resumes).
+    this.hud.setTurnedDown(null);
+    document.body.classList.add("reviewing", "retrying", "practicing");
+    document.body.append(this.panel);
+    // The table makes room for the panel: measure again, then deal the first position.
+    this.table.resize();
+    window.addEventListener("keydown", this.keyHandler);
+    this.next();
+    this.view.focus({ preventScroll: true });
+  }
+
+  /** The next puzzle of the set. One being asked that hasn't been answered is skipped and not counted. */
+  private next(): void {
+    const puzzles = this.puzzles();
+    if (this.wentRound === "say") this.wentRound = "said";
+    else if (this.wentRound === "no" && this.current && allSolved(puzzles, this.progress)) this.wentRound = "say";
+    let last = this.current?.puzzle.id ?? null;
+    // A stored puzzle that doesn't read back (it shouldn't happen) is passed over.
+    for (let tries = 0; tries < puzzles.length + 1; tries++) {
+      const puzzle = nextPuzzle(puzzles.filter((p) => !this.broken.has(p.id)), this.progress, last);
+      if (!puzzle) break;
+      try {
+        this.current = { puzzle, decision: puzzleDecision(puzzle), state: "asking", picked: null, result: null, ratingBefore: this.progress.rating };
+        this.ask();
+        return;
+      } catch {
+        this.broken.add(puzzle.id);
+        last = puzzle.id;
+      }
+    }
+    this.current = null;
+    this.spot.disarm();
+    this.render();
+  }
+
+  private ask(): void {
+    const c = this.current;
+    if (!c) return;
+    c.state = "asking";
+    c.picked = null;
+    this.spot.ask(c.decision, [0, 0], (action) => {
+      if (this.current === c && c.state === "asking") this.answer(action);
+    });
+    this.showTricks(c.decision);
+    this.render();
+    this.live.textContent = `Puzzle: ${CATEGORY_LABELS[c.puzzle.cat]}, ${situation(c.decision)}. Find the best move.`;
+  }
+
+  /** The score box counts the tricks all through a puzzle: none yet while the bidding is on (in play the table shows them). */
+  private showTricks(d: DecisionReview): void {
+    if (d.before.phase !== "play") this.hud.setTricks([0, 0]);
+  }
+
+  /** Counts this showing of the puzzle, once: solved means the first move made was the best one. */
+  private count(solved: boolean): void {
+    const c = this.current;
+    if (!c || c.result !== null) return;
+    c.result = solved;
+    c.ratingBefore = this.progress.rating;
+    this.progress = recordResult(c.puzzle, solved);
+  }
+
+  private answer(action: Action): void {
+    const c = this.current;
+    if (!c) return;
+    const d = c.decision;
+    const v = verdictOf(d, action);
+    const right = v.grade === "best" || v.grade === "great";
+    this.count(right);
+    c.picked = action;
+    c.state = "answered";
+    const tint = v.grade === null ? null : right || v.grade === "good" ? 0x2f8f2f : parseInt(GRADE_COLORS[v.grade].slice(1), 16);
+    this.spot.lay(d, [0, 0], action, tint);
+    this.showTricks(d);
+    this.render();
+    this.live.textContent = `${plain(actionLabel(action, d.before))}: ${right ? "correct" : "not the best move"}.`;
+  }
+
+  /** "Try again": the same position, asked afresh (the first answer is the one that counted). */
+  private again(): void {
+    if (!this.current || this.current.state === "asking") return;
+    this.ask();
+  }
+
+  /** "Show answer": the best move laid out on the table with every option's value. Counts as not solved. */
+  private showAnswer(): void {
+    const c = this.current;
+    if (!c || c.state === "shown") return;
+    const d = c.decision;
+    if (c.state === "answered" && c.picked && verdictOf(d, c.picked).grade === "best") return;
+    this.count(false);
+    c.state = "shown";
+    this.spot.lay(d, [0, 0], d.best, 0x2f8f2f);
+    this.showTricks(d);
+    this.render();
+    this.live.textContent = `The answer: ${plain(actionLabel(d.best, d.before))}.`;
+  }
+
+  /** A click on a card that isn't a playable one, passed on by the page: a card that may not be played says why. */
+  cardClicked(key: string): void {
+    if (this.current?.state === "asking") this.spot.cardClicked(key);
+  }
+
+  private renderMeta(): void {
+    const streak = this.progress.streak;
+    const rating = el("span", "practice-rating", `Rating ${Math.round(this.progress.rating)}`);
+    rating.title = "Goes up when the first move is the best one, by more on harder puzzles";
+    this.meta.replaceChildren(rating, el("span", "practice-streak", streak > 0 ? `Streak ${streak}` : ""));
+  }
+
+  private render(): void {
+    this.renderMeta();
+    const c = this.current;
+    const view = this.view;
+    const hadFocus = view.contains(document.activeElement);
+    const body = el("div", "retry-body");
+    const actions = el("nav", "retry-actions");
+    actions.setAttribute("aria-label", "Puzzle");
+    if (!c) {
+      const note = this.set === "mine" ? "No mistakes of yours to practise yet. Finished games are looked through for them when Practice opens." : "No puzzles here.";
+      body.append(el("p", "practice-empty", note));
+      actions.append(button("btn primary", "Back", () => this.close()));
+      view.replaceChildren(body, actions);
+      return;
+    }
+    const { puzzle: p, decision: d } = c;
+    const s = d.before;
+    const mine = p.at !== undefined;
+    const strong = (action: Action) => {
+      const node = el("strong");
+      node.append(...actionLabel(action, s));
+      return node;
+    };
+
+    const top = el("div", "retry-top practice-top");
+    const kind = el("span", "practice-kind", `${CATEGORY_LABELS[p.cat]} · ${LEVEL_NAMES[p.level]}`);
+    const all = this.puzzles();
+    const count = el("span", "detail-count", `${all.filter((x) => this.progress.done[x.id]?.solved).length} / ${all.length} solved`);
+    count.title = `${SET_LABELS[this.set]}: puzzles solved at the first move`;
+    top.append(kind, count);
+    const source = mine ? ` · from your game of ${dateFormat.format(p.at)}` : "";
+    body.append(top, el("div", "detail-where", `${situation(d)}${source}`));
+
+    const v = c.picked ? verdictOf(d, c.picked) : null;
+    const right = v !== null && (v.grade === "best" || v.grade === "great");
+    const solved = c.state === "shown" || (c.state === "answered" && right);
+    const other = mine ? "your move in the game" : "the usual move";
+    const lead = `${d.loss.toFixed(2)} more than ${other}, `;
+
+    if (c.state === "asking") {
+      if (this.wentRound === "say") body.append(el("p", "retry-tally", "Every puzzle here is solved at the first move. They come round again, the least practised first."));
+      const ask = el("div", "retry-ask");
+      const how = s.phase === "play" ? "Play a card from your hand." : s.phase === "discard" ? "Choose the card to discard." : "Make your bid on the table.";
+      ask.append(el("strong", "", "Find the best move. "), how);
+      const cards = s.phase === "play" || s.phase === "discard";
+      const keys = el("p", "retry-keys", `Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · B shows the answer · N skips · Esc leaves`);
+      body.append(ask, keys);
+    } else {
+      const miss = v && !right && v.grade !== null ? missOf(d, v, c.picked!) : null;
+      const tone = c.state === "shown" ? "shown" : v!.grade === null ? "none" : right ? "good" : miss!.near ? "near" : "bad";
+      const box = el("div", `retry-feedback tone-${tone}`);
+      box.setAttribute("role", "status");
+      const head = el("div", "retry-head");
+      const text = el("p", "retry-text");
+      if (c.state === "shown") {
+        const label = el("span", "", "The answer: ");
+        label.append(strong(d.best));
+        head.append(gradeBadge("best"), label);
+        text.append(`Worth about ${signed(d.bestValue)} expected points, ${lead}`, strong(d.chosen), ".");
+      } else if (v!.grade === null || v!.gap === null) {
+        head.append(el("span", "", "Not rated"));
+        text.append(strong(c.picked!), " isn't among the options scored for this puzzle.");
+      } else if (right) {
+        head.append(gradeBadge("best"), el("span", "", c.result ? "Correct!" : v!.isBest ? "That's it." : "As good as the best."));
+        text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points, ${lead}`, strong(d.chosen), ".");
+      } else {
+        // No grade here: a puzzle answer is right or it is short of the best, and "Blunder" on a sound
+        // bid that had a stronger version reads as "that bid was wrong".
+        head.append(el("span", "", miss!.head));
+        text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points; the best move is worth ${v!.gap.toFixed(2)} more.`);
+        if (v!.same) text.append(mine ? " It is the move you made in the game." : " That is the move this puzzle is built around: the usual one, but not the best here.");
+      }
+      box.append(head, text);
+      const why = solved ? insightOf(d, d.chosen) : c.picked ? (hintFor(d, c.picked) ?? nudge(p.cat, d, c.picked)) : null;
+      if (why) box.append(el("p", "retry-why", why));
+      // The first answer is the one that counts: say what it did to the rating.
+      if (c.result !== null) {
+        const change = Math.round(this.progress.rating) - Math.round(c.ratingBefore);
+        const counted = el("p", `practice-counted ${c.result ? "up" : "down"}`);
+        counted.append(c.result ? "Solved at the first move" : "Not solved at the first move", ` · rating ${change >= 0 ? "+" : "−"}${Math.abs(change)}`);
+        box.append(counted);
+      }
+      body.append(box);
+      if (solved) {
+        const title = ["Expected points for your team this hand, judged on what you could see"];
+        body.append(optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true }));
+        const facts = factsOf(d, HUMAN);
+        if (facts.length > 0) {
+          const ul = el("ul", "detail-reasons");
+          for (const t of facts) ul.append(el("li", "", t));
+          body.append(ul);
+        }
+      }
+    }
+    body.append(contextBox(d));
+
+    const again = button(`btn ${c.state === "answered" && !solved ? "primary" : "secondary"}`, "↻ Try again", () => this.again());
+    again.title = "The same puzzle again (R)";
+    const answer = button("btn secondary", "Show answer", () => this.showAnswer());
+    answer.title = "Show the best move (B)";
+    const next = button(`btn ${solved ? "primary" : "secondary"} retry-next`, [c.state === "asking" ? "Skip " : "Next puzzle ", el("span", "", "▶")], () => this.next());
+    next.title = c.state === "asking" ? "Another puzzle; this one isn't counted (N or →)" : "The next puzzle (N or →)";
+    if (c.state !== "asking") actions.append(again);
+    if (!solved) actions.append(answer);
+    if (this.puzzles().length > 1 || c.state !== "asking") actions.append(next);
+
+    view.replaceChildren(body, actions);
+    if (hadFocus) view.focus({ preventScroll: true });
+  }
+
+  /** Re-lays the position instantly, e.g. after a resize. */
+  relayout(): void {
+    this.spot.relayout();
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.spot.release();
+    window.removeEventListener("keydown", this.keyHandler);
+    this.panel.remove();
+    document.body.classList.remove("reviewing", "retrying", "practicing");
+    this.table.setHighlights(new Map());
+    this.hud.clearBids();
+    this.table.resize();
+    this.onClose();
+  }
+}
+
+// The Practice sheet: where a set is picked
+
+function tile(value: string, name: string, detail = ""): HTMLDivElement {
+  const node = el("div", "stat-tile");
+  node.append(el("div", "stat-value", value), el("div", "stat-name", name));
+  if (detail) node.append(el("div", "stat-detail", detail));
+  return node;
+}
+
+/** The puzzles of a set from the pack and the player's own. */
+function puzzlesOf(set: PuzzleSet, mine: readonly PuzzleData[]): readonly PuzzleData[] {
+  return set === "mine" ? mine : set === "all" ? PACK : PACK.filter((p) => p.cat === set);
+}
+
+interface Home {
+  readonly body: HTMLDivElement;
+  /** Brings the "Your mistakes" row up to date while games are still being looked through. */
+  update(scan: MineScan): void;
+}
+
+function homeSheet(progress: Progress, scan: MineScan): Home {
+  const body = el("div", "sheet practice-sheet");
+  const scroll = el("div", "sheet-scroll");
+  const tiles = el("div", "stat-tiles practice-tiles");
+  const solvedInPack = PACK.filter((p) => progress.done[p.id]?.solved).length;
+  tiles.append(
+    tile(String(Math.round(progress.rating)), "Rating", "Up for a first-move solve"),
+    tile(`${solvedInPack} of ${PACK.length}`, "Pack solved", solvedCount(progress) > solvedInPack ? `${solvedCount(progress) - solvedInPack} more of your own` : "At the first move"),
+    tile(String(progress.streak), "Streak", `Best ${progress.bestStreak}`),
+  );
+  scroll.append(tiles, el("p", "practice-intro", "Each puzzle is one decision where the best move is not the usual one: it is worth at least 0.3 expected points more, checked on hundreds of deals of the unseen cards."));
+
+  const list = el("div", "practice-sets");
+  const row = (set: PuzzleSet, note: string) => {
+    const puzzles = puzzlesOf(set, scan.mine);
+    const solved = puzzles.filter((p) => progress.done[p.id]?.solved).length;
+    const b = el("button", "practice-set");
+    b.type = "button";
+    const text = el("span", "practice-set-text");
+    const noteNode = el("span", "practice-set-note", note);
+    text.append(el("span", "practice-set-name", SET_LABELS[set]), noteNode);
+    const countNode = el("span", "practice-set-count", `${solved} / ${puzzles.length}`);
+    const bar = el("span", "practice-set-bar");
+    const fill = el("span", "practice-set-fill");
+    fill.style.width = puzzles.length ? `${(100 * solved) / puzzles.length}%` : "0";
+    bar.append(fill);
+    bar.setAttribute("aria-hidden", "true");
+    b.append(text, countNode, bar);
+    b.disabled = puzzles.length === 0;
+    b.setAttribute("aria-label", `${SET_LABELS[set]}: ${solved} of ${puzzles.length} solved`);
+    b.addEventListener("click", () => choosePanel(b, `set:${set}`));
+    list.append(b);
+    return { button: b, note: noteNode, count: countNode, fill };
+  };
+  row("all", "The whole pack, easiest first");
+  // A kind the pack has nothing of is left out (the player's own mistakes can still be of that kind).
+  for (const c of CATEGORIES) if (PACK.some((p) => p.cat === c)) row(c, CATEGORY_NOTES[c]);
+  scroll.append(el("div", "sheet-heading", "Puzzle pack"), list);
+
+  const own = el("div", "practice-sets");
+  list.after(el("div", "sheet-heading", "From your games"), own);
+  const mineRow = (() => {
+    // Built into its own list, under its own heading.
+    const made = row("mine", "");
+    own.append(made.button);
+    return made;
+  })();
+  const update = (now: MineScan) => {
+    const solved = now.mine.filter((p) => progress.done[p.id]?.solved).length;
+    mineRow.count.textContent = `${solved} / ${now.mine.length}`;
+    mineRow.fill.style.width = now.mine.length ? `${(100 * solved) / now.mine.length}%` : "0";
+    mineRow.button.disabled = now.mine.length === 0;
+    mineRow.button.setAttribute("aria-label", `Your mistakes: ${solved} of ${now.mine.length} solved`);
+    const checking = now.left > 0 ? `Looking through your games: ${now.total - now.left} of ${now.total} done` : "";
+    mineRow.note.textContent = checking || (now.mine.length ? "Mistakes and blunders from your finished games" : "None yet: mistakes and blunders from your finished games turn up here");
+  };
+  update(scan);
+  body.append(scroll);
+  return { body, update };
+}
+
+export interface PracticeHost {
+  readonly hud: Hud;
+  readonly table: Table3D;
+  /** The finished games, newest first. */
+  readonly history: () => readonly HistoryEntry[];
+  /** Shows a screen that owns the table and resolves when it closes. */
+  readonly open: (make: (done: () => void) => { relayout(): void; cardClicked?(key: string): void }) => Promise<void>;
+  /** Called before the first puzzle goes on the table, which the game had until then. */
+  readonly takeTable: () => void;
+}
+
+/**
+ * Practice from start to finish: the sheet where a set is picked, the puzzles, and back to the sheet.
+ * Resolves with whether a puzzle was put on the table, so the caller can put back what was there.
+ */
+export async function practiceLoop(host: PracticeHost): Promise<boolean> {
+  let borrowed = false;
+  let scan: MineScan = { left: 0, total: 0, mine: loadPractice().mine };
+  let home: Home | null = null;
+  // Finished games not yet looked through are reviewed in the background while Practice is open.
+  const stop = scanHistory(host.history(), (now) => {
+    scan = now;
+    home?.update(now);
+  });
+  try {
+    for (;;) {
+      const progress = loadPractice().progress;
+      home = homeSheet(progress, scan);
+      const started = overall(progress).tried > 0;
+      const choice = await host.hud.showPanel(
+        "Practice",
+        [home.body],
+        [
+          { id: "set:all", label: started ? "Continue" : "Start", primary: true },
+          { id: "close", label: "Done" },
+          ...(started ? [{ id: "reset", label: "Reset practice progress", minor: true }] : []),
+        ],
+        { escapeId: "close", className: "sheet-panel" },
+      );
+      home = null;
+      if (choice === "reset") {
+        const sure = await host.hud.showPanel(
+          "Reset practice progress?",
+          ["Your rating goes back to 1200 and your streak and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
+          [
+            { id: "keep", label: "Keep it", primary: true },
+            { id: "reset", label: "Reset progress" },
+          ],
+          { escapeId: "keep" },
+        );
+        if (sure === "reset") resetProgress();
+        continue;
+      }
+      if (!choice.startsWith("set:")) break;
+      const set = choice.slice(4) as PuzzleSet;
+      if (puzzlesOf(set, scan.mine).length === 0) continue;
+      if (!borrowed) host.takeTable();
+      borrowed = true;
+      await host.open((done) => new PracticeView(set, () => puzzlesOf(set, scan.mine), host.table, host.hud, done));
+    }
+  } finally {
+    stop();
+  }
+  return borrowed;
+}

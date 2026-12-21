@@ -1,6 +1,5 @@
 import type { MatchState } from "../engine/match";
 import { decodeMatch, encodeMatch } from "../engine/record";
-import type { Hud } from "./hud";
 
 /**
  * Game links. The whole match travels in the URL's #fragment, which browsers
@@ -8,8 +7,8 @@ import type { Hud } from "./hud";
  * Format: #g=<record>&n=<player name>
  */
 
-const NAME_KEY = "euchre.playerName";
-const MAX_NAME = 20;
+export const NAME_KEY = "euchre.playerName";
+export const MAX_NAME = 20;
 
 export function cleanName(raw: string | null | undefined): string | null {
   const name = (raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
@@ -39,62 +38,4 @@ export function readSharedLink(): SharedLink | null {
 /** Drops the shared game from the address bar once you move on to your own game. */
 export function clearSharedLink(): void {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
-}
-
-/** Asks for an optional name, then copies (or, on phones, shares) the link. */
-export async function shareMatch(hud: Hud, match: MatchState): Promise<void> {
-  const field = document.createElement("label");
-  field.className = "share-field";
-  const input = document.createElement("input");
-  input.type = "text";
-  input.maxLength = MAX_NAME;
-  input.placeholder = "Your name (optional)";
-  input.setAttribute("autocomplete", "nickname");
-  input.value = localStorage.getItem(NAME_KEY) ?? "";
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") (input.closest(".panel")?.querySelector(".btn.primary") as HTMLButtonElement | null)?.click();
-  });
-  field.append(input);
-  setTimeout(() => input.focus(), 0);
-
-  const choice = await hud.showPanel(
-    "Share this game",
-    ["Anyone with the link can watch the replay, see the review, and play the same cards.", field],
-    [
-      { id: "share", label: "Get link", primary: true },
-      { id: "back", label: "Back" },
-    ],
-  );
-  if (choice !== "share") return;
-
-  const name = cleanName(input.value);
-  if (name) localStorage.setItem(NAME_KEY, name);
-  else localStorage.removeItem(NAME_KEY);
-  const url = shareUrl(match, name);
-
-  // Phones get the system share sheet; elsewhere, copy to the clipboard.
-  const touch = window.matchMedia("(pointer: coarse)").matches;
-  if (touch && navigator.share) {
-    try {
-      await navigator.share({ title: "Euchre game", url });
-      return;
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return;
-    }
-  }
-  let copied = false;
-  try {
-    await navigator.clipboard.writeText(url);
-    copied = true;
-  } catch {
-    // Fall through: show the link to copy by hand.
-  }
-  const box = document.createElement("input");
-  box.className = "share-link";
-  box.readOnly = true;
-  box.value = url;
-  box.addEventListener("focus", () => box.select());
-  await hud.showPanel(copied ? "Link copied" : "Copy this link", copied ? ["Paste it anywhere to send it.", box] : [box], [
-    { id: "ok", label: "Done", primary: true },
-  ]);
 }

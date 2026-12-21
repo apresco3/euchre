@@ -4,7 +4,8 @@ import { deckFor } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
-import { chooseAction, evaluateActions } from "./search";
+import { parseCard } from "../engine/cards";
+import { type ActionValue, BOT_LEVELS, CALL_MARGIN, chooseAction, evaluateActions, pickIndex } from "./search";
 
 const opts = { samples: 48, seed: 9 };
 
@@ -42,5 +43,81 @@ describe("search bot", () => {
       expect(values.map((v) => v.action)).toEqual(legalActions(s));
       for (const v of values) expect(Math.abs(v.value)).toBeLessThanOrEqual(4);
     }
+  });
+
+  it("passes unless calling beats it by the call margin", () => {
+    const s = dealHand(deckFor(4, 1), 2);
+    const view = observe(s, s.turn);
+    const bids = (edge: number): ActionValue[] => [
+      { action: { type: "pass" }, value: 0 },
+      { action: { type: "orderUp", alone: false }, value: edge },
+      { action: { type: "orderUp", alone: true }, value: edge - 1 },
+    ];
+    expect(pickIndex(bids(CALL_MARGIN - 0.05), view)).toBe(0);
+    expect(pickIndex(bids(CALL_MARGIN + 0.05), view)).toBe(1);
+    expect(pickIndex(bids(0.05), view, BOT_LEVELS.casual)).toBe(1);
+  });
+
+  it("gives up the cheapest card when several are worth the same", () => {
+    let s = handWith({
+      dealer: 0,
+      hands: ["AS 9C KC 9D AD", "JH JD AH KH QH", "KS QS JS 10S 9S", "AC QC JC 10C 10D"],
+      upcard: "9H",
+      kitty: "10H KD QD",
+    });
+    s = applyAction(s, { type: "orderUp", alone: false });
+    s = applyAction(s, { type: "discard", card: parseCard("9H") });
+    // West leads the right bower; South, last to play, has no trump and can throw anything.
+    s = applyAction(s, { type: "play", card: parseCard("JH") });
+    s = applyAction(s, { type: "play", card: parseCard("9S") });
+    s = applyAction(s, { type: "play", card: parseCard("10D") });
+    const view = observe(s, 0);
+    const values: ActionValue[] = legalActions(s).map((action) => ({ action, value: -1 }));
+    const picked = values[pickIndex(values, view)]!.action;
+    expect(picked.type === "play" && picked.card.rank).toBe("9");
+  });
+
+  it("has the Casual bots bid by a count of the hand, the same way from the same seed", () => {
+    // South holds both bowers, the ace and the king of the upcard's suit: any counting player orders up.
+    const strong = handWith({ dealer: 3, hands: ["JH JD AH KH 9C", "AS QS 10S 9S KD", "AC KC QC 10C AD", "QH 10H KS QD 9D"], upcard: "9H", kitty: "JC 10D JS" });
+    // Here South has nothing.
+    const weak = handWith({ dealer: 3, hands: ["9S 10S 9C 10C 9D", "AS QS JH JD KD", "AC KC QC AH AD", "QH 10H KS QD KH"], upcard: "9H", kitty: "JC 10D JS" });
+    for (let seed = 1; seed <= 20; seed++) {
+      const call = chooseAction(observe(strong, 0), { ...BOT_LEVELS.casual, seed });
+      expect(call.action.type).toBe("orderUp");
+      expect(call.values).toEqual([]);
+      expect(chooseAction(observe(weak, 0), { ...BOT_LEVELS.casual, seed }).action).toEqual({ type: "pass" });
+      expect(chooseAction(observe(strong, 0), { ...BOT_LEVELS.casual, seed })).toEqual(call);
+    }
+  });
+
+  it("slips only onto legal cards, never when one card is clearly best, and the same way from the same seed", () => {
+    let slips = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      let s: HandState = dealHand(deckFor(seed, 3), (seed % 4) as 0 | 1 | 2 | 3);
+      while (s.phase !== "play") s = applyAction(s, chooseAction(observe(s, s.turn), { samples: 4, seed }).action);
+      for (let i = 0; i < seed % 9; i++) s = applyAction(s, chooseAction(observe(s, s.turn), { samples: 4, seed }).action);
+      if (s.phase !== "play") continue;
+      const view = observe(s, s.turn);
+      const sure = chooseAction(view, { samples: 24, seed });
+      const loose = chooseAction(view, { samples: 24, seed, slip: 0.4 });
+      expect(legalActions(s)).toContainEqual(loose.action);
+      expect(chooseAction(view, { samples: 24, seed, slip: 0.4 })).toEqual(loose);
+      const value = (a: typeof loose.action) => loose.values.find((v) => JSON.stringify(v.action) === JSON.stringify(a))!.value;
+      // A slip gives up something, but not the earth.
+      if (JSON.stringify(loose.action) !== JSON.stringify(sure.action)) {
+        slips++;
+        expect(value(sure.action) - value(loose.action)).toBeLessThan(2.5);
+      }
+    }
+    expect(slips).toBeGreaterThan(0);
+    expect(slips).toBeLessThan(20);
+  });
+
+  it("keeps the three levels the difficulty setting picks from", () => {
+    expect(Object.keys(BOT_LEVELS)).toEqual(["casual", "strong", "expert"]);
+    for (const level of Object.values(BOT_LEVELS)) expect(level.samples).toBeGreaterThan(0);
+    expect(BOT_LEVELS.casual.samples).toBeLessThan(BOT_LEVELS.strong.samples);
+    expect(BOT_LEVELS.strong.samples).toBeLessThan(BOT_LEVELS.expert.samples);
   });
 });

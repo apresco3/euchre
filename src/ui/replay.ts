@@ -2,15 +2,19 @@ import { cardKey } from "../engine/cards";
 import { type HandState, type Seat, teamOf } from "../engine/hand";
 import type { MatchState } from "../engine/match";
 import { type ReplayFrame, type Timeline, buildTimeline, handStart } from "../engine/timeline";
-import { type Placement, dealOrder, deckPlacement, layoutTable } from "../table/layout";
+import * as THREE from "three";
+import { CARD_H, type Placement, dealOrder, deckPlacement, layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, playerIsYou, playerPossessive, verb } from "./hud";
-import { actionLabel, cardLabel } from "./review";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, getUiScale, playerIsYou, playerPossessive, verb } from "./hud";
+import { type DecisionReview, GRADE_LABELS, type GameReview, latestReview, nextReview } from "../analysis/analyze";
+import { GRADE_COLORS, type ReviewSpot, actionLabel, cardLabel, clearKitty, gradeBadge } from "./review";
 
 /** Watch a finished match again, move by move, on the table. */
 
 const SPEEDS = [1, 2, 4, 0.5] as const;
+/** Grades worth a tick on the scrubber and a longer look. */
+const MARKED = new Set<string>(["great", "inaccuracy", "mistake", "blunder"]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -51,6 +55,14 @@ export class ReplayView {
   private readonly playButton: HTMLButtonElement;
   private readonly speedButton: HTMLButtonElement;
   private readonly revealButton: HTMLButtonElement;
+  private readonly marks = el("div", "replay-marks");
+  /** The grade shown on the table beside the player's latest move. */
+  private readonly floating = el("div", "replay-grade");
+  /** The player's reviewed decisions by "hand number:step". */
+  private readonly grades = new Map<string, DecisionReview>();
+  /** The review whose grades are shown, if any. */
+  private review: GameReview | null = null;
+  private closed = false;
   private index = 0;
   private playing = false;
   private speedIndex = 0;
@@ -75,21 +87,129 @@ export class ReplayView {
     private readonly hud: Hud,
     private readonly human: Seat,
     private readonly onClose: () => void,
+    /** The finished review, if there is one: the player's moves then show their grades. */
+    review: GameReview | null = null,
+    /** Start here (the moment before that move) instead of at the first deal. */
+    startAt: ReviewSpot | null = null,
+    /**
+     * Adds "Why?" beside the grade of the player's move. Called with that move
+     * just before the replay closes itself, so the caller can open the review on it.
+     */
+    private readonly onExplain?: (spot: ReviewSpot) => void,
   ) {
     this.timeline = buildTimeline(match);
     this.playButton = iconButton("▶", "Play", () => this.togglePlay());
     this.speedButton = el("button", "btn secondary replay-speed", "1×");
     this.speedButton.title = "Playback speed";
+    this.speedButton.setAttribute("aria-label", "Playback speed: 1×");
     this.speedButton.addEventListener("click", () => this.cycleSpeed());
     this.revealButton = el("button", "btn secondary replay-reveal");
     this.revealButton.addEventListener("click", () => this.toggleReveal());
     this.build();
     document.body.classList.add("replaying");
-    document.body.append(this.bar);
+    document.body.append(this.bar, this.floating);
     this.table.resize();
     window.addEventListener("keydown", this.keyHandler);
-    void this.show(0, false);
+    if (review) this.setReview(review);
+    let start = 0;
+    if (startAt) {
+      const at = this.timeline.frames.findIndex((f) => this.timeline.hands[f.hand]!.handNumber === startAt.handNumber && f.step === startAt.step);
+      if (at >= 0) start = at;
+    }
+    void this.show(start, false);
     this.togglePlay();
+  }
+
+  /** Adds grades for the player's moves; can be called once the review is ready, while the replay is open. */
+  setReview(given: GameReview): void {
+    // A review handed over early is followed by fuller versions: show the latest, and take the next when it comes.
+    const review = latestReview(given);
+    this.review = review;
+    void nextReview(review)?.then(
+      (next) => {
+        if (!this.closed && this.review === review) this.setReview(next);
+      },
+      () => {},
+    );
+    this.grades.clear();
+    for (const hand of review.hands) for (const d of hand.decisions) this.grades.set(`${hand.handNumber}:${d.step}`, d);
+    // Ticks over the scrubber where a move gave points away, or was a great one.
+    this.marks.replaceChildren();
+    const frames = this.timeline.frames;
+    frames.forEach((f, i) => {
+      const d = f.step > 0 ? this.grades.get(`${this.timeline.hands[f.hand]!.handNumber}:${f.step - 1}`) : undefined;
+      if (!d || !MARKED.has(d.grade)) return;
+      const mark = el("span", "replay-mark");
+      mark.style.setProperty("--at", String(frames.length > 1 ? i / (frames.length - 1) : 0));
+      mark.style.background = GRADE_COLORS[d.grade];
+      this.marks.append(mark);
+    });
+    this.bar.classList.toggle("graded", this.grades.size > 0);
+    const f = frames[this.index];
+    if (f) this.renderGrade(f);
+  }
+
+  /** The player's decision that led to this frame, if it was reviewed. */
+  private decisionAt(f: ReplayFrame): DecisionReview | null {
+    if (f.step === 0) return null;
+    return this.grades.get(`${this.timeline.hands[f.hand]!.handNumber}:${f.step - 1}`) ?? null;
+  }
+
+  /**
+   * Shows the grade of the player's latest move on the table: on the card
+   * while it lies in the middle, or by their name after a bid or discard
+   * until the first card is led.
+   */
+  private renderGrade(f: ReplayFrame): void {
+    const state = f.state;
+    const hand = this.timeline.hands[f.hand]!;
+    let shown: DecisionReview | null = null;
+    let point: { x: number; y: number } | null = null;
+    for (let k = state.log.length - 1; k >= 0 && this.grades.size > 0; k--) {
+      const e = state.log[k]!;
+      if (e.seat !== this.human) continue;
+      const d = this.grades.get(`${hand.handNumber}:${k}`);
+      if (!d || d.grade === "forced") break;
+      if (e.action.type === "play") {
+        const card = e.action.card;
+        const center = justFinishedTrick(f) ? state.tricks.at(-1)! : state.trick;
+        if (!center?.plays.some((p) => p.seat === this.human && cardKey(p.card) === cardKey(card))) break;
+        const at = this.layout(state, justFinishedTrick(f) ? center : null).get(cardKey(card));
+        if (!at) break;
+        // Just under the card's near edge: the player's card is the nearest of the trick, so the felt there is
+        // clear, and the badge covers none of the cards being looked at.
+        const edge = at.position.clone().add(new THREE.Vector3(0, 0.02, CARD_H * 0.5).multiplyScalar(at.scale ?? 1));
+        const under = this.table.project(edge);
+        point = { x: under.x, y: under.y + 16 };
+      } else {
+        if (state.log.some((x) => x.action.type === "play") || state.phase === "done") break;
+        const at = this.table.project(this.table.seatAnchor(this.human));
+        // Above the player's bid bubble, which sits over their name.
+        point = { x: at.x, y: at.y - 76 * getUiScale() };
+      }
+      shown = d;
+      break;
+    }
+    const key = shown ? `${hand.handNumber}:${shown.step}` : "";
+    if (!shown || !point) {
+      this.floating.classList.remove("show");
+      this.floating.dataset.key = "";
+      return;
+    }
+    const canvas = this.table.renderer.domElement.getBoundingClientRect();
+    // The badge is zoomed with the rest of the interface, so its place is given in its own pixels.
+    const z = getUiScale();
+    this.floating.style.left = `${Math.round((canvas.left + point.x) / z)}px`;
+    this.floating.style.top = `${Math.round((canvas.top + point.y) / z)}px`;
+    if (this.floating.dataset.key !== key) {
+      this.floating.dataset.key = key;
+      this.floating.replaceChildren(gradeBadge(shown.grade, true));
+      this.floating.style.setProperty("--grade", GRADE_COLORS[shown.grade]);
+      // Restart the pop-in for a new move.
+      this.floating.classList.remove("show");
+      void this.floating.offsetWidth;
+    }
+    this.floating.classList.add("show");
   }
 
   private build(): void {
@@ -120,7 +240,14 @@ export class ReplayView {
     controls.append(close);
 
     this.updateReveal();
-    this.bar.append(info, this.scrub, controls);
+    this.bar.setAttribute("role", "region");
+    this.bar.setAttribute("aria-label", "Replay");
+    this.caption.setAttribute("aria-live", "off");
+    this.marks.setAttribute("aria-hidden", "true");
+    this.floating.setAttribute("aria-hidden", "true");
+    const track = el("div", "replay-track");
+    track.append(this.marks, this.scrub);
+    this.bar.append(info, track, controls);
   }
 
   private get speed(): number {
@@ -152,6 +279,7 @@ export class ReplayView {
     this.playing = true;
     this.playButton.textContent = "❚❚";
     this.playButton.title = "Pause";
+    this.playButton.setAttribute("aria-label", "Pause");
     const atEnd = this.index >= this.timeline.frames.length - 1;
     void this.show(atEnd ? 0 : this.index, atEnd);
   }
@@ -160,11 +288,13 @@ export class ReplayView {
     this.playing = false;
     this.playButton.textContent = "▶";
     this.playButton.title = "Play";
+    this.playButton.setAttribute("aria-label", "Play");
   }
 
   private cycleSpeed(): void {
     this.speedIndex = (this.speedIndex + 1) % SPEEDS.length;
     this.speedButton.textContent = `${this.speed}×`;
+    this.speedButton.setAttribute("aria-label", `Playback speed: ${this.speed}×`);
   }
 
   private toggleReveal(): void {
@@ -176,6 +306,7 @@ export class ReplayView {
   private updateReveal(): void {
     const whose = playerPossessive();
     this.revealButton.textContent = this.reveal ? "All cards" : playerIsYou() ? "Your view" : `${SEAT_NAMES[0]}'s view`;
+    this.revealButton.setAttribute("aria-pressed", String(this.reveal));
     this.revealButton.title = this.reveal ? `Showing every hand. Click to see only ${whose} cards.` : `Showing only ${whose} cards. Click to see every hand.`;
   }
 
@@ -209,12 +340,19 @@ export class ReplayView {
   private pauseAfter(f: ReplayFrame): number {
     if (f.state.phase === "done") return 2200;
     if (f.step === 0) return 700;
-    if (justFinishedTrick(f)) return 1100;
-    return f.state.phase === "play" ? 450 : 750;
+    // Leave time to take in the grade of one of the player's own moves.
+    const d = this.decisionAt(f);
+    const extra = d && d.grade !== "forced" ? (MARKED.has(d.grade) ? 900 : 350) : 0;
+    if (justFinishedTrick(f)) return 1100 + extra;
+    return (f.state.phase === "play" ? 450 : 750) + extra;
   }
 
   private layout(state: HandState, centerTrick: HandState["tricks"][number] | null = null): Map<string, Placement> {
-    return layoutTable(state, this.human, { hand: this.table.handFrame(), centerTrick, revealAll: this.reveal });
+    // The replay is watched from the player's own chair (a review may have turned the table to another's).
+    this.table.setBottom(this.human);
+    const layout = layoutTable(state, this.human, { hand: this.table.handFrame(), centerTrick, revealAll: this.reveal });
+    // Face up, the fans and piles crowd the kitty's usual place.
+    return this.reveal ? clearKitty(layout, state, true) : layout;
   }
 
   private async deal(state: HandState, gen: number): Promise<void> {
@@ -269,20 +407,43 @@ export class ReplayView {
         const trump = state.trump ?? before.upcard.suit;
         this.caption.append(` · ${SUIT_NAMES[trump]} are trump`);
       }
+      const d = this.decisionAt(f);
+      if (d && d.grade !== "forced") {
+        const badge = gradeBadge(d.grade, true);
+        badge.classList.add("replay-caption-grade");
+        if (d.loss >= 0.03) badge.title = `${GRADE_LABELS[d.grade]}: gave up about ${d.loss.toFixed(2)} expected points`;
+        this.caption.append(" ", badge);
+        if (this.onExplain) {
+          const spot = { handNumber: hand.handNumber, step: d.step };
+          const why = el("button", "replay-why", "Why?");
+          why.type = "button";
+          why.title = "Open this move in the review";
+          why.setAttribute("aria-label", `Why ${GRADE_LABELS[d.grade]}? Open this move in the review`);
+          why.addEventListener("click", () => {
+            this.onExplain?.(spot);
+            this.close();
+          });
+          this.caption.append(" ", why);
+        }
+      }
     }
+    this.renderGrade(f);
   }
 
   /** Re-lays the current frame instantly, e.g. after a resize. */
   relayout(): void {
     const f = this.timeline.frames[this.index]!;
     void this.table.sync(this.layout(f.state, justFinishedTrick(f) ? f.state.tricks.at(-1)! : null), { instant: true });
+    this.renderGrade(f);
   }
 
   close(): void {
+    this.closed = true;
     this.playing = false;
     this.gen++;
     window.removeEventListener("keydown", this.keyHandler);
     this.bar.remove();
+    this.floating.remove();
     document.body.classList.remove("replaying");
     this.hud.clearBids();
     this.table.resize();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardKey, createDeck } from "./cards";
 import { type Action, type HandState, legalActions } from "./hand";
-import { type MatchState, applyMatchAction, createMatch, deckFor, nextHand } from "./match";
+import { type MatchState, applyMatchAction, createMatch, deckFor, firstDealerFor, nextHand } from "./match";
 import { createRng } from "./rng";
 
 /** Plays a whole match choosing uniformly random legal actions. */
@@ -86,5 +86,18 @@ describe("random full matches", () => {
       expect(Math.max(...match.scores)).toBeGreaterThanOrEqual(10);
       expect(match.scores[match.winner!]).toBe(Math.max(...match.scores));
     }
+  });
+});
+
+describe("first dealer", () => {
+  it("comes from the seed, so every seat deals first in some matches", () => {
+    const dealers = new Set(Array.from({ length: 40 }, (_, seed) => createMatch({ seed }).hand.dealer));
+    expect([...dealers].sort()).toEqual([0, 1, 2, 3]);
+    expect(createMatch({ seed: 12 }).hand.dealer).toBe(firstDealerFor(12));
+    expect(createMatch({ seed: 12 }).hand.dealer).toBe(createMatch({ seed: 12 }).hand.dealer);
+  });
+
+  it("can still be named", () => {
+    for (const firstDealer of [0, 1, 2, 3] as const) expect(createMatch({ seed: 12, firstDealer }).hand.dealer).toBe(firstDealer);
   });
 });

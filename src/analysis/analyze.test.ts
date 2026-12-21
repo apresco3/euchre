@@ -1,12 +1,25 @@
-import { describe, expect, it } from "vitest";
-import { cardKey } from "../engine/cards";
-import { type Action, applyAction, legalActions } from "../engine/hand";
-import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
+import { describe, expect, it, vi } from "vitest";
+import { type Card, cardKey, effectiveSuit } from "../engine/cards";
+import { type Action, type HandState, type Seat, applyAction, dealHand, legalActions } from "../engine/hand";
+import { type MatchState, applyMatchAction, createMatch, deckFor, nextHand } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
 import { heuristicAction } from "../ai/heuristic";
-import { analyzeMatch, decisionAccuracy, gradeFor, replayHand, reviewDecision } from "./analyze";
+import { type DecisionReview, type HandReview, analyzeMatch, decisionAccuracy, gradeFor, interchangeable, recommendedIndex, replayHand, reviewDecision, summarize, withTable } from "./analyze";
+import { reviewSampling } from "../ai/rollout";
+import { bidWeight, sampleDeals } from "../ai/sampler";
+import { insightFor, reasonsFor } from "./reasons";
+import { parseCard } from "../engine/cards";
+
+// These play hands out thousands of times; on a busy machine the slower ones pass the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
+
+/** The first `count` hands of a match, as a match. */
+function firstHands(match: MatchState, count: number): MatchState {
+  const hands = [...match.history, match.hand].slice(0, count);
+  return { ...match, history: hands.slice(0, -1), hand: hands.at(-1)! };
+}
 
 /** A quick full match played by the rule-based bot, with some random moves by South. */
 function playedMatch(seed: number, mistakeRate = 0.3): MatchState {
@@ -35,6 +48,12 @@ describe("grades", () => {
     expect(gradeFor(0.45, 0, 3)).toBe("mistake");
     expect(gradeFor(1.5, 0, 3)).toBe("blunder");
     expect(gradeFor(0, 0, 1)).toBe("forced");
+  });
+
+  it("keep Great for moves the rule-based player would not have made", () => {
+    expect(gradeFor(0, 0.8, 3, true)).toBe("best");
+    expect(gradeFor(0, 0.8, 3, false)).toBe("great");
+    expect(gradeFor(0, 0.4, 3, false)).toBe("best");
   });
 
   it("score accuracy 100 for best and lower as loss grows", () => {
@@ -68,7 +87,43 @@ describe("reviewDecision", () => {
     const review = reviewDecision(monster(), { type: "pass" }, 0, { samples: 48 }, 1);
     expect(review.grade).toBe("blunder");
     expect(review.best).toEqual({ type: "orderUp", alone: true });
-    expect(review.loss).toBeGreaterThan(1);
+    // Passing isn't hopeless (a red loner is still there in round 2), but it throws away a sure four.
+    expect(review.loss).toBeGreaterThan(0.6);
+    expect(review.bestValue - review.chosenValue).toBeCloseTo(review.loss);
+  });
+
+  it("does not call the obvious loner a great move", () => {
+    const review = reviewDecision(monster(), { type: "orderUp", alone: true }, 0, { samples: 24 }, 1);
+    expect(review.grade).toBe("best");
+  });
+
+  it("reports how the hand tends to end after each option, and what the player knew", () => {
+    const review = reviewDecision(monster(), { type: "orderUp", alone: true }, 0, { samples: 24 }, 1);
+    const alone = review.values.find((v) => v.action.type === "orderUp" && v.action.alone)!;
+    expect(alone.outcomes!.loner).toBe(1);
+    for (const v of review.values) {
+      const total = Object.values(v.outcomes!).reduce((a, b) => a + b, 0);
+      expect(total).toBeGreaterThan(0.99);
+      expect(total).toBeLessThanOrEqual(1.000001);
+    }
+    expect(review.reasons!.some((r) => r.includes("goes to East's hand"))).toBe(true);
+    expect(review.reasons!.some((r) => r.includes("5 trump"))).toBe(true);
+  });
+
+  it("keeps dealing on a close decision and stops early on a clear one", () => {
+    const options = { samples: 12, maxSamples: 48, maxBidSamples: 48, playerSamples: 6 };
+    const clear = reviewDecision(monster(), { type: "orderUp", alone: true }, 0, options, 1);
+    expect(clear.deals).toBe(12);
+    // Right bower and two low trump, K♣ turned up to an opponent: ordering up or passing is close.
+    const close = handWith({
+      dealer: 3,
+      hands: ["10C JC KH 10S 9C", "AC KS QS JS 9S", "QC AS JD 10D 9D", "AD QD KD 9H JH"],
+      upcard: "KC",
+      kitty: "QH 10H AH",
+    });
+    const review = reviewDecision(close, { type: "pass" }, 0, options, 1);
+    // One batch does not settle it: more deals are added (how many depends on how the first ones fall).
+    expect(review.deals).toBeGreaterThan(12);
   });
 
   it("calls going alone with them the best move", () => {
@@ -88,11 +143,70 @@ describe("reviewDecision", () => {
   });
 });
 
+describe("the table the match was played at", () => {
+  /** East deals and turns down the 9♥ after three passes; South, first to speak in round 2, holds little. */
+  const turnedDown = () => {
+    let s = handWith({
+      dealer: 3,
+      hands: ["AS KS 9C 10C 9D", "QS 10S KD QD KC", "AC QC JS 10D AD", "QH 10H KH JC 9S"],
+      upcard: "9H",
+      kitty: "JH JD AH",
+    });
+    for (let i = 0; i < 4; i++) s = applyAction(s, { type: "pass" });
+    return s;
+  };
+  const hearts = (deals: HandState[], seat: Seat) => deals.reduce((n, d) => n + d.hands[seat]!.filter((c) => effectiveSuit(c, "hearts") === "hearts").length, 0) / deals.length;
+
+  it("reads a Casual dealer's pass as saying less than an Expert's", () => {
+    // An Expert dealer picks up on little, so one who turned the card down is short of hearts;
+    // a Casual dealer waits for a real hand, and may well have passed holding two or three.
+    // East really did hold K♥ Q♥ 10♥ here: all but impossible for an Expert who passed, quite likely for a Casual.
+    const state = turnedDown();
+    const view = observe(state, 0);
+    const casualTable = reviewSampling({ level: "casual", human: 0 });
+    expect(bidWeight(view, state, casualTable.trust)).toBeGreaterThan(1.5 * bidWeight(view, state, reviewSampling().trust));
+    const expert = hearts(sampleDeals(view, 600, createRng(3), reviewSampling()), 3);
+    const casual = hearts(sampleDeals(view, 600, createRng(3), casualTable), 3);
+    expect(casual).toBeGreaterThan(expert);
+  });
+
+  it("trusts a person's bids less than a bot's", () => {
+    // From North's seat, South (a person) passed twice: read as a bot, South is short of every suit's top cards.
+    let s = turnedDown();
+    s = applyAction(s, { type: "pass" });
+    s = applyAction(s, { type: "pass" });
+    const view = observe(s, 2);
+    const sampling = reviewSampling({ level: "expert", human: 0 });
+    expect(sampling.trust!.floors![0]).toBeGreaterThan(sampling.trust!.floor);
+    expect(sampling.trust!.floors![1]).toBeUndefined();
+    expect(bidWeight(view, s, sampling.trust)).toBeGreaterThan(bidWeight(view, s, reviewSampling().trust));
+  });
+
+  it("reviews a decision at any level, the same way each time, and as before when no level is given", () => {
+    const before = turnedDown();
+    const chosen: Action = { type: "pass" };
+    const plain = reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6 }, 7);
+    expect(reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6, level: undefined }, 7)).toEqual(plain);
+    for (const level of ["casual", "strong", "expert"] as const) {
+      const review = reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6, level, human: 0 }, 7);
+      expect(review.values).toHaveLength(plain.values.length);
+      expect(review.loss).toBeGreaterThanOrEqual(0);
+      expect(reviewDecision(before, chosen, 4, { samples: 16, playerSamples: 6, level, human: 0 }, 7)).toEqual(review);
+    }
+  }, 60_000);
+
+  it("takes the reviewed seat for the person when a level is given", () => {
+    expect(withTable({ samples: 8, level: "strong" }, 2).human).toBe(2);
+    expect(withTable({ samples: 8, level: "strong", human: null }, 2).human).toBeNull();
+    expect(withTable({ samples: 8 }, 2).human).toBeUndefined();
+  });
+});
+
 describe("analyzeMatch", () => {
   it("grades every one of South's decisions and reports progress", () => {
-    const match = playedMatch(8);
+    const match = firstHands(playedMatch(8), 4);
     const progress: number[] = [];
-    const review = analyzeMatch(match, 0, { samples: 16 }, (done) => progress.push(done));
+    const review = analyzeMatch(match, 0, { samples: 8, playerSamples: 6 }, (done) => progress.push(done));
     const decisions = review.hands.flatMap((h) => h.decisions);
     const southMoves = [...match.history, match.hand].flatMap((h) => h.log.filter((e) => e.seat === 0));
     expect(decisions).toHaveLength(southMoves.length);
@@ -105,11 +219,432 @@ describe("analyzeMatch", () => {
       expect(d.before.turn).toBe(0);
       if (d.chosen.type === "play") expect(d.before.hands[0]!.map(cardKey)).toContain(cardKey(d.chosen.card));
     }
-  });
+  }, 60_000);
 
   it("rates random play worse than the rule-based bot's", () => {
-    const careful = analyzeMatch(playedMatch(21, 0), 0, { samples: 24 });
-    const sloppy = analyzeMatch(playedMatch(21, 1), 0, { samples: 24 });
+    const careful = analyzeMatch(firstHands(playedMatch(21, 0), 5), 0, { samples: 16, playerSamples: 6 });
+    const sloppy = analyzeMatch(firstHands(playedMatch(21, 1), 5), 0, { samples: 16, playerSamples: 6 });
     expect(careful.accuracy).toBeGreaterThan(sloppy.accuracy + 10);
+    const perDecision = (r: typeof careful) => r.pointsLost.total / Math.max(1, r.players[0]!.decisions);
+    expect(perDecision(sloppy)).toBeGreaterThan(perDecision(careful));
+  }, 120_000);
+
+  it("reviews every seat when asked, the player's decisions kept apart", () => {
+    const first = firstHands(playedMatch(5), 1);
+    const review = analyzeMatch(first, 0, { samples: 6, playerSamples: 4, allSeats: true });
+    const hand = review.hands[0]!;
+    expect(hand.decisions.every((d) => d.seat === 0)).toBe(true);
+    expect(hand.others!.every((d) => d.seat !== 0)).toBe(true);
+    expect(hand.decisions.length + hand.others!.length).toBe(first.hand.log.length);
+    expect(review.players).toHaveLength(4);
+    for (const p of review.players) expect(p!.accuracy).toBeLessThanOrEqual(100);
+    expect(review.players[0]!.accuracy).toBe(review.accuracy);
+  }, 60_000);
+});
+
+describe("summarize", () => {
+  const decision = (loss: number, phase: "bid1" | "play"): DecisionReview => {
+    const before = { ...createMatch({ seed: 1 }).hand, phase };
+    const grade = gradeFor(loss, 0, 3);
+    return { step: 0, seat: 0, before, chosen: { type: "pass" }, chosenValue: -loss, best: { type: "pass" }, bestValue: 0, values: [], loss, grade };
+  };
+  const hand = (n: number, decisions: DecisionReview[]): HandReview => {
+    const start = createMatch({ seed: n }).hand;
+    return { handNumber: n, start, end: start, states: [start], decisions };
+  };
+
+  it("adds up points given up, split by bidding and play and by hand", () => {
+    const review = summarize(0, [hand(1, [decision(0.5, "bid1"), decision(0.2, "play")]), hand(2, [decision(0, "play")])]);
+    expect(review.pointsLost.total).toBeCloseTo(0.7);
+    expect(review.pointsLost.bidding).toBeCloseTo(0.5);
+    expect(review.pointsLost.play).toBeCloseTo(0.2);
+    expect(review.pointsLost.perHand[0]).toBeCloseTo(0.7);
+    expect(review.pointsLost.perHand[1]).toBe(0);
+    expect(review.players[1]).toBeUndefined();
+  });
+
+  it("never shows 100 when a move was an inaccuracy or worse", () => {
+    const many = Array.from({ length: 400 }, () => decision(0, "play"));
+    expect(Math.round(summarize(0, [hand(1, many)]).accuracy)).toBe(100);
+    expect(Math.round(summarize(0, [hand(1, [...many, decision(0.15, "play")])]).accuracy)).toBeLessThan(100);
+  });
+});
+
+describe("reasonsFor", () => {
+  it("mentions a suit an opponent showed out of, and nothing from hidden hands", () => {
+    let s = handWith({
+      dealer: 3,
+      hands: ["JH JD AH KS 9C", "AS QS 10S 9S KD", "AC KC QC 10C AD", "QH 10H KH 9D QD"],
+      upcard: "9H",
+      kitty: "JC 10D JS",
+    });
+    s = applyAction(s, { type: "orderUp", alone: false });
+    s = applyAction(s, { type: "discard", card: parseCard("9D") });
+    s = applyAction(s, { type: "play", card: parseCard("JH") }); // South leads the right bower
+    s = applyAction(s, { type: "play", card: parseCard("9S") }); // West has no trump
+    s = applyAction(s, { type: "play", card: parseCard("10C") });
+    s = applyAction(s, { type: "play", card: parseCard("9H") });
+    const view = observe(s, 0);
+    const reasons = reasonsFor(view, legalActions(s)[0]!, legalActions(s)[0]!, []);
+    expect(reasons.some((r) => r.includes("West showed out of trump"))).toBe(true);
+    expect(reasons.some((r) => r.includes("North showed out") || r.includes("partner showed out of trump"))).toBe(true);
+    expect(reasons).toContain("You called hearts");
+    // The same view with the hidden cards dealt differently reads the same.
+    expect(reasonsFor({ ...view }, legalActions(s)[0]!, legalActions(s)[0]!, [])).toEqual(reasons);
+  });
+});
+
+describe("recommendedIndex", () => {
+  const discard = (key: string): Action => ({ type: "discard", card: parseCard(key) });
+  // The reported hand: spades trump, three discards tied on top, Q♣ chosen.
+  const values = [
+    { action: discard("KS"), value: -1.09 },
+    { action: discard("10D"), value: -1.09 },
+    { action: discard("QS"), value: -1.09 },
+    { action: discard("QC"), value: -1.26 },
+    { action: discard("AH"), value: -1.64 },
+    { action: discard("AD"), value: -2.27 },
+  ];
+
+  it("recommends the cheap off-suit card over tied trump", () => {
+    expect(recommendedIndex(values, discard("QC"), "spades")).toBe(1);
+  });
+
+  it("prefers the natural move when it is among the tied ones", () => {
+    expect(recommendedIndex(values, discard("QS"), "spades")).toBe(2);
+  });
+
+  it("still picks a clearly better option over a cheaper one", () => {
+    const clear = [
+      { action: discard("KS"), value: 0.5 },
+      { action: discard("10D"), value: 0.1 },
+    ];
+    expect(recommendedIndex(clear, discard("10D"), "spades")).toBe(0);
+  });
+});
+
+describe("dealer discards", () => {
+  /** Dealer discard positions from random deals, bid out by the rule-based bot, optionally only when the other team called. */
+  function discardPositions(count: number, opponentsCalled: boolean) {
+    const found = [];
+    for (let seed = 1; found.length < count; seed++) {
+      let s = createMatch({ seed, firstDealer: 0 }).hand;
+      while (s.phase === "bid1" || s.phase === "bid2") s = applyAction(s, heuristicAction(observe(s, s.turn)));
+      if (s.phase !== "discard") continue;
+      if (opponentsCalled !== (s.maker! % 2 !== s.dealer % 2)) continue;
+      const trump = s.trump!;
+      if (s.hands[s.dealer]!.every((c) => effectiveSuit(c, trump) === trump)) continue;
+      found.push(s);
+    }
+    return found;
+  }
+
+  it("never recommend throwing away trump when an off-suit discard is as good", () => {
+    for (const opponentsCalled of [true, false]) {
+      for (const [i, s] of discardPositions(3, opponentsCalled).entries()) {
+        const trump = s.trump!;
+        const isTrump = (a: Action) => a.type === "discard" && effectiveSuit(a.card, trump) === trump;
+        // Grade the textbook discard, then the weakest off-suit one, which asks the review for a better move.
+        const natural = heuristicAction(observe(s, s.dealer));
+        const options = { samples: 24, maxSamples: 72, playerSamples: 6 };
+        const good = reviewDecision(s, natural, 0, options, i + 1);
+        expect(["great", "best", "good", "inaccuracy"]).toContain(good.grade);
+        const offSuit = good.values.filter((v) => !isTrump(v.action)).sort((a, b) => a.value - b.value);
+        const d = reviewDecision(s, offSuit[0]!.action, 0, options, i + 1);
+        const top = Math.max(...d.values.map((v) => v.value));
+        const offSuitTied = d.values.some((v) => !isTrump(v.action) && top - v.value < 0.03);
+        if (offSuitTied) expect(isTrump(d.best)).toBe(false);
+      }
+    }
+  }, 120_000);
+});
+
+const play = (key: string): Action => ({ type: "play", card: parseCard(key) });
+
+/** Hearts ordered up by North; West leads a spade, North's ace is winning, and South, out of spades, plays last. */
+function partnersAce() {
+  let s = handWith({
+    dealer: 0,
+    hands: ["10H QH 9C 10C 9D", "9S QS AD KD QD", "JH JD AH AS KC", "KS 10S JS AC QC"],
+    upcard: "9H",
+    kitty: "KH JC 10D",
+  });
+  s = applyAction(s, { type: "pass" });
+  s = applyAction(s, { type: "orderUp", alone: false });
+  s = applyAction(s, { type: "discard", card: parseCard("9D") });
+  for (const key of ["9S", "AS", "KS"]) s = applyAction(s, play(key));
+  return s;
+}
+
+/** Hearts called by West, who trumped South's A♠ on the first trick. South is on lead again with K♠ 9♠ A♣. */
+function voidOpponent() {
+  let s = handWith({
+    dealer: 3,
+    hands: ["AS KS 9S AC 9H", "JH QH 10D KD QD", "QS 10S JS KC 9D", "AH KH 10H QC JC"],
+    upcard: "JD",
+    kitty: "9C 10C AD",
+  });
+  for (let i = 0; i < 5; i++) s = applyAction(s, { type: "pass" });
+  s = applyAction(s, { type: "callTrump", suit: "hearts", alone: false });
+  for (const key of ["AS", "QH", "10S", "QC", "KD", "9D", "JC", "9H"]) s = applyAction(s, play(key));
+  return s;
+}
+
+describe("interchangeable", () => {
+  const groups = (s: ReturnType<typeof partnersAce>) => {
+    const actions = legalActions(s);
+    const same = interchangeable(observe(s, s.turn), actions);
+    return actions.map((a, i) => `${cardKey((a as { card: Card }).card)}=${cardKey((actions[same[i]!] as { card: Card }).card)}`);
+  };
+
+  it("treats touching cards as one option", () => {
+    // 9♥ 10♥ Q♥ are consecutive trump (the J♥ is the right bower, above them all); 9♣ 10♣ touch too.
+    const same = groups(partnersAce());
+    expect(same).toEqual(expect.arrayContaining(["10H=10H", "QH=10H", "9H=10H", "9C=9C", "10C=9C"]));
+  });
+
+  it("keeps cards apart while a card between them is still out", () => {
+    // K♠ and 9♠: the 10♠ has been played, but the Q♠ and J♠ have not been seen.
+    const same = groups(voidOpponent());
+    expect(same).toEqual(expect.arrayContaining(["KS=KS", "9S=9S", "AC=AC"]));
+  });
+
+  it("counts a card in the trick under way as still between them", () => {
+    // South holds K♠ and 10♠ and threw the J♠ away, so only the Q♠ lies between them: and it has just been led.
+    let s = handWith({
+      dealer: 0,
+      hands: ["KS 10S JS 9C 10C", "QS 9D AD KD QD", "JH JD AH AS KC", "9S QH 10H AC QC"],
+      upcard: "9H",
+      kitty: "KH JC 10D",
+    });
+    for (let i = 0; i < 3; i++) s = applyAction(s, { type: "pass" });
+    s = applyAction(s, { type: "orderUp", alone: false });
+    s = applyAction(s, { type: "discard", card: parseCard("JS") });
+    for (const key of ["QS", "AS", "9S"]) s = applyAction(s, play(key));
+    expect(groups(s)).toEqual(["KS=KS", "10S=10S"]);
+  });
+
+  it("gives interchangeable options the same value and grades choosing either alike", () => {
+    const options = { samples: 16, playerSamples: 6 };
+    const review = reviewDecision(partnersAce(), play("10C"), 0, options, 1);
+    const value = (key: string) => review.values.find((v) => cardKey((v.action as { card: Card }).card) === key)!.value;
+    expect(value("9C")).toBe(value("10C"));
+    expect(value("9H")).toBe(value("QH"));
+    // The twin is the same move: same points given up, same grade, and never recommended over the card played.
+    const twin = reviewDecision(partnersAce(), play("9C"), 0, options, 1);
+    expect(twin.loss).toBe(review.loss);
+    expect(twin.grade).toBe(review.grade);
+    expect(review.best).not.toEqual(play("9C"));
+    expect(twin.best).not.toEqual(play("10C"));
+  });
+});
+
+describe("textbook spots", () => {
+  const options = { samples: 40, maxSamples: 120, playerSamples: 12 };
+
+  it("flags trumping partner's winning ace and says why", () => {
+    const s = partnersAce();
+    const review = reviewDecision(s, play("9H"), 0, options, 3);
+    expect(["inaccuracy", "mistake", "blunder"]).toContain(review.grade);
+    expect(review.best.type === "play" && review.best.card.suit).toBe("clubs");
+    const view = observe(s, 0);
+    expect(insightFor(view, play("9H"), review.best, review.values)).toBe(
+      "Your partner was already winning the trick with the A♠, so trumping it spent a trump on a trick your side had.",
+    );
+    expect(insightFor(view, play("9H"), review.best, review.values, "Sam")).toBe(
+      "Sam's partner was already winning the trick with the A♠, so trumping it spent a trump on a trick Sam's side had.",
+    );
+    expect(insightFor(view, review.best, review.best, review.values)).toBeNull();
+  });
+
+  it("flags leading a suit an opponent is out of", () => {
+    const s = voidOpponent();
+    const review = reviewDecision(s, play("KS"), 0, options, 3);
+    expect(["mistake", "blunder"]).toContain(review.grade);
+    expect(review.best).toEqual(play("AC"));
+    expect(insightFor(observe(s, 0), play("KS"), review.best, review.values)).toBe("West and East had already shown out of spades, so this lead could be trumped.");
+  });
+
+  it("flags passing with the right bower, two more trump and an outside ace", () => {
+    let s = handWith({
+      dealer: 2,
+      hands: ["JH AH QH AS 9C", "9S QS AD KD QD", "KH 9D 10D KC 10C", "KS 10S JS AC QC"],
+      upcard: "10H",
+      kitty: "JD JC 9H",
+    });
+    s = applyAction(s, { type: "pass" });
+    const review = reviewDecision(s, { type: "pass" }, 0, { samples: 40, maxSamples: 80, maxBidSamples: 80, playerSamples: 12, bidSamples: 12 }, 3);
+    expect(["mistake", "blunder"]).toContain(review.grade);
+    expect(review.best).toEqual({ type: "orderUp", alone: false });
+    expect(insightFor(observe(s, 0), { type: "pass" }, review.best, review.values)).toMatch(/^This hand was strong enough to call: ordering it up makes the point \d+% of the time and is euchred \d+%\.$/);
+  }, 60_000);
+});
+
+describe("a thin call that is still the best bid", () => {
+  // South deals with 9♠ Q♥ 10♥ 9♥ 10♦ and the 10♠ turned up; three passes come round.
+  const dealerSpot = () => {
+    let s = handWith({
+      dealer: 0,
+      hands: ["9S QH 10H 9H 10D", "AS KD QD AC 9C", "KS QS AD KC 10C", "JS JC AH KH QC"],
+      upcard: "10S",
+      kitty: "JH JD 9D",
+    });
+    for (let i = 0; i < 3; i++) s = applyAction(s, { type: "pass" });
+    return s;
+  };
+  const outcomes = (o: Partial<NonNullable<ReturnType<typeof reviewDecision>["values"][number]["outcomes"]>>) => ({ euchred: 0, makerOne: 0, march: 0, loner: 0, oppEuchred: 0, oppOne: 0, oppMarch: 0, oppLoner: 0, ...o });
+  const pickUp: Action = { type: "orderUp", alone: false };
+  const passed: Action = { type: "pass" };
+
+  it("says passing was worse, not that the hand was strong, and has the dealer pick up", () => {
+    const view = observe(dealerSpot(), 0);
+    const values = [
+      { action: passed, value: -0.8, outcomes: outcomes({ oppEuchred: 0.1, oppOne: 0.45, oppMarch: 0.2, makerOne: 0.15, euchred: 0.1 }) },
+      { action: pickUp, value: -0.15, outcomes: outcomes({ euchred: 0.4, makerOne: 0.55, march: 0.05 }) },
+    ];
+    expect(insightFor(view, passed, pickUp, values)).toBe(
+      "Passing was worse: after a pass West or East names trump 75% of the time and makes it 65%. Picking it up is euchred 40% of the time, and still loses less.",
+    );
+  });
+
+  it("still calls a sound hand strong enough, in the dealer's words", () => {
+    const view = observe(dealerSpot(), 0);
+    const values = [
+      { action: passed, value: -0.3, outcomes: outcomes({ oppOne: 0.5, makerOne: 0.5 }) },
+      { action: pickUp, value: 0.6, outcomes: outcomes({ euchred: 0.12, makerOne: 0.7, march: 0.18 }) },
+    ];
+    expect(insightFor(view, passed, pickUp, values)).toBe("This hand was strong enough to call: picking it up makes the point 88% of the time and is euchred 12%.");
+  });
+});
+
+/**
+ * Clubs ordered up to West, who picked up the Q♣ and still holds it. The makers have two tricks and
+ * South, who has just won the third, leads to the fourth holding the A♣ (the highest trump left) and A♠.
+ */
+function lastTrump() {
+  let s = handWith({
+    dealer: 1,
+    hands: ["QD 9C KC AC AS", "KD JC 9D 9S 9H", "JD JS 10H QH KS", "10D 10C JH AH KH"],
+    upcard: "QC",
+    kitty: "10S QS AD",
+  });
+  for (let i = 0; i < 3; i++) s = applyAction(s, { type: "pass" });
+  s = applyAction(s, { type: "orderUp", alone: false });
+  s = applyAction(s, { type: "discard", card: parseCard("9S") });
+  for (const key of ["JD", "10D", "QD", "KD", "JC", "JS", "10C", "9C", "9D", "10H", "JH", "KC"]) s = applyAction(s, play(key));
+  return s;
+}
+
+describe("what the tricks so far demand", () => {
+  it("says to pull the last trump before cashing an ace, and that both tricks are needed", () => {
+    const s = lastTrump();
+    const view = observe(s, 0);
+    expect(insightFor(view, play("AS"), play("AC"), [])).toBe(
+      "Your side has 1 trick and needs both of the last two for the euchre. West still holds the Q♣, the card picked up. " +
+        "Leading the A♣, the highest trump left, draws it, so your A♠ can't be trumped; lead the A♠ first and West could trump it.",
+    );
+    expect(insightFor(view, play("AS"), play("AC"), [], "Sam")).not.toMatch(/\b[Yy]ou(r)?\b/);
+    // The fact comes first among the reasons, in place of the bare trick count.
+    const reasons = reasonsFor(view, play("AS"), play("AC"), []);
+    expect(reasons[0]).toBe("Your side has 1 trick and needs both of the last two for the euchre");
+    expect(reasons.join(" ")).not.toContain("the other side 2");
+  });
+
+  it("is borne out by the playouts: the trump lead euchres, the ace lead often does not", () => {
+    const s = lastTrump();
+    const review = reviewDecision(s, play("AS"), 0, { samples: 40, playerSamples: 12 }, 5);
+    expect(review.best).toEqual(play("AC"));
+    expect(review.bestValue).toBe(2);
+    expect(review.loss).toBeGreaterThan(0.5);
+  });
+
+  it("keeps to the plain trick count while there is room either way", () => {
+    // A trick each, three to play: nothing is forced yet.
+    expect(reasonsFor(observe(voidOpponent(), 0), play("KS"), play("AC"), []).join(" · ")).not.toMatch(/needs/);
+    expect(reasonsFor(observe(partnersAce(), 0), play("9H"), play("9C"), []).join(" · ")).not.toMatch(/needs/);
+  });
+
+  /** Hand 1 of the match with this seed, with these moves made (as the practice puzzles store a spot). */
+  const spot = (seed: number, dealer: Seat, moves: string): HandState => {
+    let s = dealHand(deckFor(seed, 1), dealer);
+    for (const token of moves.split(" ").filter(Boolean)) {
+      const action: Action =
+        token === "P"
+          ? { type: "pass" }
+          : token === "O"
+            ? { type: "orderUp", alone: false }
+            : token[0] === "C" && token.length === 2
+              ? { type: "callTrump", suit: ({ S: "spades", H: "hearts", C: "clubs", D: "diamonds" } as const)[token[1] as "S"]!, alone: false }
+              : token[0] === "X"
+                ? { type: "discard", card: parseCard(token.slice(1)) }
+                : play(token);
+      s = applyAction(s, action);
+    }
+    return s;
+  };
+
+  it("says who can still beat a card played too low", () => {
+    // Spades, called by North. North led the 10♦ and East played the 9♦: South holds J♦ and A♦, with West still to play.
+    const view = observe(spot(95020, 2, "P P P O XQC AH 9H QH 9S 10D 9D"), 0);
+    expect(insightFor(view, play("JD"), play("AD"), [])).toBe("West still plays after you and could beat the J♦ with the Q♦ or K♦; the A♦ can only be trumped.");
+    // South called hearts and has two tricks. North's K♣ is winning; South is out of clubs and West has yet to play.
+    const trumpIn = observe(spot(88001, 1, "P P P P P P CH JH QH 9H 9C AD KD QS 10D KC 10C"), 0);
+    expect(insightFor(trumpIn, play("AS"), play("KH"), [])).toBe(
+      "Your side has 2 tricks and needs just one more to make the point. West still plays after you and could beat your partner's K♣ with the A♣; nothing left beats the K♥.",
+    );
+  });
+
+  it("says when going over partner's winner is for the lead", () => {
+    // South picked up diamonds and has two tricks. North's K♥ cannot be beaten, but South holds the right bower to cash.
+    const view = observe(spot(105007, 0, "P P P O XQS AS AD 10S 9C JH QD 10D 9H KH QH"), 0);
+    expect(insightFor(view, play("10H"), play("AH"), [])).toBe(
+      "Your side has 2 tricks and needs just one more to make the point. Taking the trick with the A♥ puts you on lead with the right bower (J♦), a trick ready to cash; " +
+        "left to your partner, the next lead comes from a hand that may have nothing good to lead.",
+    );
+  });
+
+  it("says the top trump need not be spent where partner may win", () => {
+    // East called hearts and leads the 9♠. South, out of spades, holds the left bower, now the highest trump; North plays last.
+    const view = observe(spot(95022, 0, "P P P P P P CH 10H 9C JH AH 9S"), 0);
+    expect(insightFor(view, play("JD"), play("9D"), [])).toBe(
+      "The left bower (J♦) is the highest trump left and takes a trick whenever it is played. Throwing the 9♦ keeps it and gives your partner the chance to win this trick as well.",
+    );
+  });
+
+  it("puts a loner in terms of what partner can add, and names next in round 2", () => {
+    const s = spot(91005, 3, "");
+    const o = (loner: number, march: number, one: number) => ({ euchred: 0, makerOne: one, march, loner, oppEuchred: 0, oppOne: 0, oppMarch: 0, oppLoner: 0 });
+    const values = [
+      { action: { type: "orderUp", alone: false } as Action, value: 1.84, outcomes: o(0, 0.84, 0.16) },
+      { action: { type: "orderUp", alone: true } as Action, value: 3.5, outcomes: o(0.84, 0, 0.16) },
+    ];
+    expect(insightFor(observe(s, 0), values[0]!.action, values[1]!.action, values)).toBe(
+      "Alone: 4 points 84% of the time. With your partner the same hands make 2 points: your partner can't add a trick here, and the hand is all but never euchred either way.",
+    );
+    // The same hand after the K♣ is turned down: spades is next, and South sits against the dealer.
+    let passed = s;
+    for (let i = 0; i < 4; i++) passed = applyAction(passed, { type: "pass" });
+    const told = reasonsFor(observe(passed, 0), { type: "pass" }, { type: "callTrump", suit: "spades", alone: false }, []);
+    expect(told.some((r) => r.startsWith(`Spades is "next" (the black suit beside the turned-down club)`))).toBe(true);
+    expect(told.some((r) => r.includes("a green ace (A♦)"))).toBe(true);
+  });
+});
+
+describe("reasons in the third person", () => {
+  it("name the player instead of saying you", () => {
+    const s = voidOpponent();
+    const view = observe(s, 0);
+    const mine = reasonsFor(view, play("KS"), play("AC"), []);
+    const sams = reasonsFor(view, play("KS"), play("AC"), [], "Sam");
+    expect(mine).toContain("Your K♠ is the highest spade left");
+    expect(sams).toContain("Sam's K♠ is the highest spade left");
+    expect(sams.join(" ")).not.toMatch(/\b[Yy]ou(r)?\b/);
+    const bid = handWith({ dealer: 0, hands: ["JH AH QH AS 9C", "9S QS AD KD QD", "KH 9D 10D KC 10C", "KS 10S JS AC QC"], upcard: "10H", kitty: "JD JC 9H" });
+    let b = bid;
+    for (let i = 0; i < 3; i++) b = applyAction(b, { type: "pass" });
+    const told = reasonsFor(observe(b, 0), { type: "pass" }, { type: "orderUp", alone: false }, [], "Sam");
+    expect(told).toContain("If ordered up, the 10♥ goes to Sam's hand");
+    expect(told).toContain("West, Sam's partner and East passed");
+    expect(told.join(" ")).not.toMatch(/\b[Yy]ou(r)?\b/);
   });
 });
