@@ -316,9 +316,9 @@ export class WhatIfView {
       this.table.setGlow([]);
       playSound("collect");
       this.center = null;
-      this.refresh();
     }
     await this.table.sync(this.layout(after), { duration: (finishedTrick ? 520 : 380) * pace });
+    if (finishedTrick && this.alive(gen)) this.refresh();
   }
 
   /** The hand is over: it is kept among this spot's tries (in memory) and set beside the game's. */
