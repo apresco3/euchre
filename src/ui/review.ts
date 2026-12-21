@@ -799,6 +799,11 @@ export class ReviewView {
     this.accuracyFigure = figure;
     acc.append(figure, el("span", "sr-only", `Accuracy ${Math.round(this.review.accuracy)}%`), el("div", "accuracy-label", "Accuracy"));
     acc.title = "100% means every move was as good as the best one available. It falls as moves give up more expected points.";
+    // "How to read this review" is at the foot of the summary: this is the way to it from the grades.
+    const help = button("accuracy-help", "?", () => {});
+    help.setAttribute("aria-label", "How to read this review");
+    help.title = "How to read this review";
+    acc.append(help);
     const counts = el("dl", "grade-counts");
     for (const g of GRADE_ORDER) {
       const row = el("div", "grade-count");
@@ -837,11 +842,6 @@ export class ReviewView {
     }
     view.append(stats);
 
-    this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
-    view.append(this.othersBox);
-    const luck = this.luck();
-    if (luck) view.append(luck);
-
     // Key moments: the costliest moves, then the great ones.
     const worst = this.own
       .map((item, i) => ({ item, i }))
@@ -862,7 +862,8 @@ export class ReviewView {
       moments.append(head);
     } else moments.append(el("h3", "", "Key moments"));
     if (worst.length + greats.length === 0) {
-      moments.append(el("p", "summary-note", `Nothing stands out: none of ${whose} moves gave up much.`));
+      // A clean game: one line in place of the section, and the next one moves up.
+      moments.replaceChildren(el("p", "summary-note summary-clean", `A clean game: none of ${whose} moves gave up enough to look at again.`));
     } else {
       if (worst.length === 0) moments.append(el("p", "summary-note", `No inaccuracies, mistakes or blunders in ${whose} game.`));
       const listEl = el("div", "moment-list");
@@ -920,10 +921,23 @@ export class ReviewView {
     });
     view.append(hands);
 
+    // What the player did and can work on comes first; the wider game (which arrives later, so nothing above it moves when it does)
+    // and the explanation follow.
+    this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
+    view.append(this.othersBox);
+    const luck = this.luck();
+    if (luck) view.append(luck);
+    const explainer = this.explainer() as HTMLDetailsElement;
+    view.append(explainer);
+    help.addEventListener("click", () => {
+      explainer.open = true;
+      explainer.scrollIntoView({ block: "start", behavior: "smooth" });
+      explainer.querySelector("summary")?.focus({ preventScroll: true });
+    });
+
     const how = el("p", "summary-note summary-how");
     how.textContent = `Every move is judged only on what ${you()} could see at the time, plus what could be worked out from the bidding and the cards already played. Numbers are expected points for ${whose} team in that hand, weighed by what they did to the chance of winning at the score.`;
     view.append(how);
-    stats.after(this.explainer());
   }
 
   /** Whether the hands of "Cards or play?" are showing, across rebuilds and reviews. */

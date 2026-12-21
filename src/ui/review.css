@@ -184,6 +184,46 @@ body.reviewing .trump-box {
   min-width: 92px;
 }
 
+/* The way from the grades to "How to read this review" at the foot of the summary. */
+.accuracy {
+  position: relative;
+}
+
+.accuracy-help {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: #23261f;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* A finger gets the full 44px without the mark growing. */
+.accuracy-help::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.accuracy-help:hover,
+.accuracy-help:focus-visible {
+  color: var(--text, #fff);
+  border-color: var(--accent);
+}
+
+.summary-clean {
+  margin: 4px 0 12px;
+}
+
 .accuracy-value {
   font-size: 34px;
   font-weight: 800;
