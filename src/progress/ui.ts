@@ -231,22 +231,27 @@ export function profileImage(p: Profile): HTMLCanvasElement {
   c.fillStyle = "#b9b2a2";
   c.font = font(600, 24);
   c.fillText(`BADGES ${held.length} / ${BADGES.length}`, 640, 205);
-  held.slice(0, 24).forEach((b, i) => {
-    const x = 672 + (i % 6) * 78;
-    const y = 262 + Math.floor(i / 6) * 78;
+  // Up to three rows of six at full size; more than that and every badge still fits, eight to a row and smaller.
+  const many = held.length > 18;
+  const perRow = many ? 8 : 6;
+  const pitch = many ? 56 : 78;
+  const radius = many ? 23 : 31;
+  held.forEach((b, i) => {
+    const x = 640 + radius + (i % perRow) * pitch;
+    const y = 231 + radius + Math.floor(i / perRow) * pitch;
     c.fillStyle = GROUP_COLORS[b.group];
     c.beginPath();
-    c.arc(x, y, 31, 0, Math.PI * 2);
+    c.arc(x, y, radius, 0, Math.PI * 2);
     c.fill();
     c.strokeStyle = "rgba(255, 255, 255, 0.75)";
-    c.lineWidth = 3;
-    c.setLineDash([7, 7]);
+    c.lineWidth = many ? 2 : 3;
+    c.setLineDash(many ? [5, 5] : [7, 7]);
     c.beginPath();
-    c.arc(x, y, 25, 0, Math.PI * 2);
+    c.arc(x, y, radius - (many ? 5 : 6), 0, Math.PI * 2);
     c.stroke();
     c.setLineDash([]);
     c.fillStyle = "#16201a";
-    c.font = font(800, b.glyph.length > 1 ? 22 : 28);
+    c.font = font(800, (b.glyph.length > 1 ? 22 : 28) * (many ? 0.74 : 1));
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillText(b.glyph, x, y + 1);

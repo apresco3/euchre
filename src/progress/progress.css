@@ -232,6 +232,8 @@
   pointer-events: none;
   width: max-content;
   max-width: calc(100vw - 24px);
+  /* Drawn larger on a big monitor, like the rest of the interface (it sits outside the HUD). */
+  zoom: var(--ui-scale, 1);
 }
 
 .badge-toast {
@@ -414,10 +416,35 @@
   }
 }
 
+/* A small phone held upright: four new badges at once still leave the buttons under them on screen. */
+@media (max-width: 520px) and (max-height: 700px) {
+  .badge-row {
+    gap: 5px;
+  }
+  .badge-row-title {
+    margin: 9px 0 5px;
+  }
+  .badge-new .badge-chip {
+    width: 30px;
+    height: 30px;
+  }
+  .badge-new .badge-glyph {
+    font-size: 14px;
+  }
+  .badge-new .badge-glyph.small {
+    font-size: 10.5px;
+  }
+}
+
 /* A phone held sideways has little height: the strip's badges go side by side and lose their second line. */
 @media (max-height: 500px) {
   .progress-strip {
+    /* Wider, so the notes beside the rating and four badges each keep to one line. */
+    width: min(620px, 100%);
     margin-bottom: 6px;
+  }
+  .result p.badge-more {
+    margin-top: 3px;
   }
   .result .progress-strip p.coach-line {
     margin-bottom: 6px;

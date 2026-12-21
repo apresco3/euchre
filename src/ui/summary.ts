@@ -83,7 +83,8 @@ export function matchStats(match: MatchState): HTMLDivElement {
   const rows: [string, number[]][] = [
     ["Hands called", count((h, t) => played(h).makers === t)],
     ["Euchres", count((h, t) => played(h).scoringTeam === t && played(h).makers !== t)],
-    ["Marches", count((h, t) => played(h).scoringTeam === t && played(h).makers === t && played(h).makerTricks === 5)],
+    // A lone hand that takes all five is counted in the row under this one, not in both.
+    ["Marches", count((h, t) => played(h).scoringTeam === t && played(h).makers === t && played(h).makerTricks === 5 && !played(h).alone)],
     ["Loners made", count((h, t) => played(h).makers === t && played(h).alone && played(h).points === 4)],
   ];
   const table = el("div", "stats");
