@@ -118,7 +118,8 @@ export function coachFor(review: CoachReview, voice: Voice): Coach {
   const lessonFor = (item: typeof worst): string | null => {
     if (!item) return null;
     const what = describe(item.d.chosen, item.d.before);
-    const gave = item.d.loss >= 0.995 ? `${item.d.loss.toFixed(1)} points` : `${item.d.loss.toFixed(2)} points`;
+    // To two places, as the same move is listed under Key moments just below.
+    const gave = `${item.d.loss.toFixed(2)} points`;
     return `Biggest lesson: ${whose} ${what} in hand ${item.hand.handNumber} gave up ${gave}. Open it to see the better move.`;
   };
 

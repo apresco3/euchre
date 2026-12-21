@@ -75,7 +75,7 @@ describe("coachFor", () => {
     expect(c.headline).toMatch(/^A rough one: 3 blunders/);
     expect(c.tone).toBe("rough");
     expect(c.lesson).toContain("your order-up in hand 2");
-    expect(c.lesson).toContain("1.4 points");
+    expect(c.lesson).toContain("1.40 points");
   });
 
   it("celebrates defence", () => {

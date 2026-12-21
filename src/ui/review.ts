@@ -686,7 +686,10 @@ export class ReviewView {
       if (decisions.length === 0) continue;
       const group = el("div", "hand-group");
       const title = el("div", "hand-title");
-      title.append(el("strong", "", `Hand ${hand.handNumber}`), el("span", "hand-summary", handSummary(hand)));
+      const summary = el("span", "hand-summary", handSummary(hand));
+      // One line here (the heading sticks as the list scrolls): the whole of it is there on hover when it is cut short.
+      summary.title = handSummary(hand);
+      title.append(el("strong", "", `Hand ${hand.handNumber}`), summary);
       group.append(title);
       for (const decision of decisions) {
         const i = this.items.length;

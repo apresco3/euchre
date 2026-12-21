@@ -413,12 +413,13 @@ button.handrow:hover {
   flex-shrink: 0;
 }
 
+/* How the hand came out. It runs to a second line before it loses its end, which is the part that says who scored. */
 .handrow-result {
   font-size: 12px;
+  line-height: 1.3;
   color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  text-align: left;
 }
 
 .handrow-meter {
@@ -1147,6 +1148,7 @@ body.replaying .note {
 }
 
 .replay-where {
+  flex: none;
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1154,9 +1156,18 @@ body.replaying .note {
 }
 
 .replay-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   font-weight: 600;
+}
+
+.replay-caption-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .replay-caption .suit.black {
@@ -1164,9 +1175,7 @@ body.replaying .note {
 }
 
 .replay-caption-grade {
-  margin-left: 6px;
-  vertical-align: middle;
-  margin-top: -3px;
+  margin-left: 4px;
 }
 
 .replay-controls {
@@ -1296,6 +1305,13 @@ body.replaying .note {
   .replay-grade .grade-label {
     font-size: 12px;
   }
+  /* The grade's name is on the table beside the move: here its mark is enough, and the words keep their room. */
+  .replay-caption-grade {
+    margin-left: 0;
+  }
+  .replay-caption-grade .grade-label {
+    display: none;
+  }
 }
 
 /* A phone on its side: one slim bar, so the table keeps its height. */
@@ -1319,6 +1335,12 @@ body.replaying .note {
   .replay-controls {
     grid-column: 2;
     grid-row: 1 / span 2;
+  }
+  .replay-caption-grade {
+    margin-left: 0;
+  }
+  .replay-caption-grade .grade-label {
+    display: none;
   }
 }
 
@@ -1418,7 +1440,7 @@ body.replaying .note {
   padding: 2px 9px;
   border-radius: 99px;
   cursor: pointer;
-  vertical-align: 1px;
+  flex: none;
 }
 
 .replay-why:hover {
