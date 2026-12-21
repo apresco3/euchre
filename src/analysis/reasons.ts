@@ -263,6 +263,12 @@ function playReasons(view: PlayerView, chosen: Action, best: Action, who: Voice)
     add(1, `${capital(who.seat(seat))} showed out of ${list(shown)}`);
   }
 
+  // On lead with a card of the suit the dealer turned down: a dealer who let it go probably holds few of it or none, and may trump it.
+  const down = turnedDown(view);
+  if (down && trick.plays.length === 0 && [best, chosen].some((a) => a.type === "play" && effectiveSuit(a.card, trump) === down)) {
+    add(1, `${capital(who.seat(view.dealer))} turned ${down} down, so probably holds few or none`);
+  }
+
   // On lead: a card that has become the best left in its suit.
   for (const action of new Set([best, chosen])) {
     if (action.type !== "play" || trick.plays.length > 0) continue;
@@ -278,6 +284,14 @@ function playReasons(view: PlayerView, chosen: Action, best: Action, who: Voice)
     .map((f, i) => ({ ...f, i }))
     .sort((a, b) => a.rank - b.rank || a.i - b.i)
     .map((f) => f.text);
+}
+
+/** The suit the dealer turned down (not the trump suit's own cards), when someone other than this player dealt; null otherwise. */
+function turnedDown(view: PlayerView): Suit | null {
+  if (view.pickedUp || view.trump === null || view.dealer === view.seat || view.upcard.suit === view.trump) return null;
+  if (view.bids.some((e) => e.action.type === "orderUp")) return null;
+  // The jack of trump's colour is a trump, and says nothing about its own suit.
+  return effectiveSuit(view.upcard, view.trump) === view.upcard.suit ? view.upcard.suit : null;
 }
 
 /**
@@ -433,7 +447,17 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
         `Kept back, it stops the other side's good cards and wins the lead back; led now, it leaves ${who.subject} with nothing to trump with.`
       );
     }
-    if (!isTrump(best) && boss(best) && !boss(chosen)) return `The ${cardName(best)} was the highest ${singular(best.suit)} left, a trick ready to be cashed.`;
+    if (!isTrump(best) && boss(best) && !boss(chosen)) {
+      const top = `The ${cardName(best)} was the highest ${singular(best.suit)} left`;
+      // "A trick ready to be cashed" only when nobody on the other side can trump it. Otherwise it is the best card of its
+      // suit and no more: least of all in the suit an opposing dealer turned down, who is probably out of it.
+      const canTrump = opponents.filter((s) => !voids[s]!.has(trump));
+      if (trumpOut.length === 0 || canTrump.length === 0) return `${top}, a trick ready to be cashed.`;
+      if (turnedDown(view) === best.suit && opponents.includes(view.dealer)) {
+        return `${top}. It takes the trick unless it is trumped, which is a real risk here: ${who.seat(view.dealer)} turned ${best.suit} down and probably holds few or none.`;
+      }
+      return `${top}: it takes the trick unless it is trumped.`;
+    }
     return null;
   }
 

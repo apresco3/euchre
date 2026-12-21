@@ -630,6 +630,25 @@ describe("what the tricks so far demand", () => {
   });
 });
 
+describe("a high card in the suit the dealer turned down", () => {
+  it("is not called a trick ready to be cashed, and the facts say who turned the suit down", () => {
+    // East turns down the ace of hearts; South names diamonds and is on lead with the king of hearts, now the highest heart left.
+    let s = handWith({ dealer: 3, hands: ["JD AD QD KH 9C", "9S 10S QS KS 9H", "10D KD AC KC QC", "JH AS JS 10H QH"], upcard: "AH", kitty: "9D JC 10C" });
+    for (let i = 0; i < 4; i++) s = applyAction(s, { type: "pass" });
+    s = applyAction(s, { type: "callTrump", suit: "diamonds", alone: false });
+    expect(s.turn).toBe(0);
+    const view = observe(s, 0);
+    const [king, club] = [play("KH"), play("9C")];
+    const text = insightFor(view, club, king, [])!;
+    expect(text).toContain("The K♥ was the highest heart left");
+    expect(text).not.toContain("ready to be cashed");
+    expect(text).toContain("East turned hearts down and probably holds few or none");
+    expect(reasonsFor(view, club, king, []).some((r) => r === "East turned hearts down, so probably holds few or none")).toBe(true);
+    // Leading something else, with no heart in question: nothing about the turned-down suit.
+    expect(reasonsFor(view, club, play("JD"), []).some((r) => r.includes("turned hearts down"))).toBe(false);
+  });
+});
+
 describe("reasons in the third person", () => {
   it("name the player instead of saying you", () => {
     const s = voidOpponent();
