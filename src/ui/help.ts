@@ -105,13 +105,14 @@ function content(): HTMLDivElement {
     ),
     section(
       "After the game",
-      "Nothing is hinted while you play. When the game ends, Review game grades every bid, discard and play you made, and Watch replay shows the whole game again with all hands face up. In the review's Moves tab, You, Partner, West and East switch whose moves are listed: the bots are graded the same way, on what each could see.",
+      "Nothing is hinted while you play. When the game ends, Review game grades every bid, discard and play you made, and Watch replay shows the whole game again with all hands face up. In the review's Moves tab, You, Partner, West and East switch whose moves are listed: the bots are graded the same way, on what each could see. Retry mistakes puts each of your inaccuracies, mistakes and blunders back on the table to play again, and tells you at once how the new move rates.",
       "The review deals the cards you couldn't see many different ways and plays every option you had to the end on each, with the same bots you sat with. The number beside an option is your team's average score for the hand over those deals; the grade is how far your move fell short of the best one. The result of the hand is never used, so a sound play that lost still grades well.",
       rows("help-rows help-keys", [
         [keys("←", "→"), "Review: previous or next move. Replay: one move back or forward"],
         [keys("↑", "↓"), "Previous or next hand"],
         [keys("M"), "Review: next inaccuracy, mistake or blunder"],
         [keys("H"), "Review: turn every hand face up, or back"],
+        [keys("R"), "Review: retry your mistakes (in a retry: try again; B shows the best move, N goes to the next)"],
         [keys("Space"), "Replay: play or pause"],
         [keys("Esc"), "Close the review or the replay"],
       ]),

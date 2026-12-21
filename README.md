@@ -8,6 +8,8 @@ In the Moves tab, **You · Partner · West · East** switch whose moves are list
 
 Beside each move the review also shows what one of the table's bots would have done in your seat (the bots' own search, run again on that position), how the hand really went (which the grade never uses), and, after a pass, the odds split by which side ends up naming trump. **How to read this review** on the summary spells out what expected points are and where the grade lines fall.
 
+**Retry mistakes** on the review's summary (or **Retry this move** beside any Inaccuracy, Mistake or Blunder of yours) puts that spot back on the table as you saw it: your hand, the bids and the cards played so far. You bid or play again with the game's own buttons and cards and are told at once how the new move rates ("Best move!", "Good: 0.05 below the best", "Still a mistake: 0.34 below the best"), from the values the review already has for every option, so nothing is analyzed again. **Try again**, **Show best** and **Next mistake** go from there; the best move and every option's numbers are only shown once you have found it or asked for it.
+
 **Watch replay** plays the whole game back on the table, with every hand face up (or just yours), and lets you step, scrub, skip between hands and change speed. Face-up hands are laid out upright and overlapped so every card's corner reads. **Why?** beside the grade of one of your moves opens that move in the review. **Play same cards** starts a new match with the same deals.
 
 **Share** makes a link to the finished game (about 300 characters; the whole match is in the link's `#` fragment, so nothing is stored on a server). Whoever opens it can watch the replay, run the review, or play the same cards themselves.
@@ -16,7 +18,7 @@ Beside each move the review also shows what one of the table's bots would have d
 
 A card clicked (or a number or bid key pressed) while the bots are still playing waits, lifted out of your hand, and is played when your turn comes if it is legal then; clicking it again takes it back. The result panel after each hand has a box per trick: click one to see the cards played to it. While you sit out your partner's lone hand the bots play at about twice the usual speed. On a large monitor the scores, dialogs, review and replay bar are drawn larger (`--ui-scale`, set from the window's size; 1 up to about 1536×864).
 
-Keyboard: `1`–`5` play the card in that place in your hand (`6` too when discarding), `P` passes, `O` orders up or picks up, `S` `H` `C` `D` name a suit, `A` ticks Go alone, hold `L` for the last trick, `Esc` closes dialogs. In the review `←` `→` step through moves, `↑` `↓` through hands, `M` goes to the next mistake and `H` turns every hand face up; in the replay `Space` plays or pauses.
+Keyboard: `1`–`5` play the card in that place in your hand (`6` too when discarding), `P` passes, `O` orders up or picks up, `S` `H` `C` `D` name a suit, `A` ticks Go alone, hold `L` for the last trick, `Esc` closes dialogs. In the review `←` `→` step through moves, `↑` `↓` through hands, `M` goes to the next mistake, `H` turns every hand face up and `R` retries your mistakes (in a retry the card and bid keys work as in the game, `R` tries again, `B` shows the best move, `N` or `→` goes to the next mistake and `Esc` goes back to the review); in the replay `Space` plays or pauses.
 
 Everything, bots and analysis included, runs in the browser, so the site is static. After the first visit it also opens offline: a small service worker (`public/sw.js`) keeps the built files, fetching the page itself from the network first so new releases show up on the next visit.
 
@@ -72,6 +74,7 @@ Dev URL options: `?autoplay` lets a bot play your seat and skips hand-result pan
 - `src/engine/record.ts`: packs a finished match into a short URL-safe string (one character per move) and checks every move when unpacking.
 - `src/engine/timeline.ts`: rebuilds every moment of a match from its seed and actions, for replay and review.
 - `src/game/`: the game loop (`controller.ts`), the saved match in progress (`save.ts`) and the history of finished games behind Stats (`history.ts`).
+- The review's Retry lives in `src/ui/review.ts` (`startRetry` and what follows): it borrows the table and the HUD's bid prompt, and `src/main.ts` passes clicks on cards to the screen that is open (`Overlay.cardClicked`).
 - `src/ui/share.ts` reads a game link (every visit needs that); `src/ui/shareSheet.ts` is the Share dialog.
 - `public/sw.js` with the `offlineManifest` plugin in `vite.config.ts`: offline play. The build writes `sw-manifest.js`, the list of built files the worker keeps. The worker is only registered in production builds.
 

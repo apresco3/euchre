@@ -434,6 +434,11 @@ export class Hud {
     this.bidTargets = null;
   }
 
+  /** Takes the bid prompt down unanswered (its promise never resolves), e.g. when a retry in the review is left. */
+  cancelBid(): void {
+    this.closePrompt();
+  }
+
   /** Presses the bid prompt's button for a key, as the key itself would; false when there is no prompt or no such button. */
   pressBidKey(key: string): boolean {
     const target = this.bidTargets?.get(key.toLowerCase());

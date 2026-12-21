@@ -139,7 +139,13 @@ const placeSeats = () => {
 placeSeats();
 
 /** The review or replay on screen, if any; it owns the table layout while open. */
-let overlay: { relayout(): void } | null = null;
+let overlay: Overlay | null = null;
+
+/** A review or replay: it re-lays the table on a resize, and may take clicks on cards (the review's Retry). */
+interface Overlay {
+  relayout(): void;
+  cardClicked?(key: string): void;
+}
 
 /** Reviews the match being played, hand by hand as each one ends, so little is left to analyze afterwards. */
 let live: { match: MatchState; analysis: MatchAnalysis } | null = null;
@@ -430,7 +436,7 @@ function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
 }
 
 /** Shows a review or replay and resolves when it closes. */
-function open(make: (done: () => void) => { relayout(): void }): Promise<void> {
+function open(make: (done: () => void) => Overlay): Promise<void> {
   return new Promise((resolve) => {
     overlay = make(() => {
       overlay = null;
@@ -475,7 +481,8 @@ table.onResize = () => {
 };
 
 table.onCardClick = (key) => {
-  if (!overlay) game.cardClicked(key);
+  if (overlay) overlay.cardClicked?.(key);
+  else game.cardClicked(key);
 };
 
 /** New game from the menu: asks first if that would abandon a match. */

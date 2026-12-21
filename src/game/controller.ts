@@ -505,7 +505,7 @@ export class GameController {
 const SITTING_OUT_NOTE = "Partner is going alone. You sit this hand out.";
 
 /** Why a card can't be played: the rule, not advice. */
-function followNote(hand: HandState): (string | Node)[] {
+export function followNote(hand: HandState): (string | Node)[] {
   if (hand.phase !== "play" || hand.trump === null || !hand.trick) return [];
   const led = ledSuit(hand.trick, hand.trump);
   if (led === null) return [];
