@@ -2,10 +2,12 @@ import { cardKey } from "../../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, legalActions, teamOf } from "../../engine/hand";
 import { bidLabel, followNote } from "../../game/controller";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../../table/layout";
+import { celebrate, endCelebration } from "../../table/moments";
 import type { Table3D } from "../../table/scene";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, setPlayerName } from "../../ui/hud";
 import { playSound } from "../../ui/sound";
 import { handSummary } from "../../ui/summary";
+import { describeTable } from "../../ui/tableText";
 import { type Frame, type Hidden, afterOwnMove, imagine, imaginedState, stepsIn } from "../protocol";
 
 /**
@@ -196,6 +198,7 @@ export class LiveTable {
     this.table.setBenched(new Set(benched ? hand.hands[0]!.map(cardKey) : []));
     if (benched && hand.phase !== "done" && !this.options.watching) this.hud.setNote(SITTING_OUT_NOTE);
     else this.hud.clearNote(SITTING_OUT_NOTE);
+    describeTable(hand, 0, { scores: shown?.scores ?? frame.scores, counted: (shown?.tricks ?? hand.tricks).length, readOnly: !this.options.onAction });
   }
 
   private turnTag(hand: HandState): string {
@@ -232,6 +235,8 @@ export class LiveTable {
     const entry = after.log.at(-1)!;
     const { seat, action } = entry;
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") this.hud.showBid(seat, bidLabel(action, seat === before.dealer));
+    if (action.type === "pass") playSound("knock");
+    else if (action.type === "orderUp" || action.type === "callTrump") celebrate("trump", { table: this.table, hand: after });
     if (action.type === "play" && before.tricks.length === 0 && (before.trick?.plays.length ?? 0) === 0) this.hud.clearBids();
     const finishedTrick = action.type === "play" && after.tricks.length > before.tricks.length;
     this.refreshHud(finishedTrick ? { scores: scoresBefore, tricks: before.tricks } : undefined);
@@ -253,6 +258,8 @@ export class LiveTable {
     await this.table.sync(this.layout(after), { duration: finishedTrick ? 520 : 380 });
     // The trick is in the winner's pile: now it counts.
     if (finishedTrick && !this.disposed) this.refreshHud();
+    // From this viewer's side: their seat is the one at the bottom, whoever they are at the real table.
+    if (finishedTrick && !this.disposed && after.phase === "done" && !this.options.autoplay) celebrate("hand", { table: this.table, hand: after });
   }
 
   // --- The viewer's own moves ------------------------------------------------------------------
@@ -370,6 +377,7 @@ export class LiveTable {
     if (this.disposed || this.resultOpen !== frame.handNumber) return;
     this.resultOpen = 0;
     this.resultSeen = frame.handNumber;
+    if (frame.winner !== null) celebrate("match", { table: this.table, won: frame.winner === 0 });
     this.options.onResultSeen?.(frame);
   }
 
@@ -413,6 +421,7 @@ export class LiveTable {
   dispose(): void {
     this.disposed = true;
     this.queue = [];
+    endCelebration();
     this.stopAsking();
     this.hud.dismiss();
     this.hud.clearBids();

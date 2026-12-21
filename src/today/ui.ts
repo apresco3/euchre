@@ -6,6 +6,7 @@ import type { MatchState } from "../engine/match";
 import type { SetPlay } from "../game/controller";
 import { type Day, dayKey, dayLabel, dayOf } from "../puzzles/daily";
 import { type Hud, SUIT_NAMES, el, suitSpan } from "../ui/hud";
+import { playSound } from "../ui/sound";
 import { TODAY_HANDS, type Versus, botSet, handInPlay, handPoints, rebuildSet, sealed, setMoves, setOver, shareLines, signed, todayMatch, todaySeed, total, verdict, versus } from "./deal";
 import { onTodayActive, setTodayActive, todayActive } from "./index";
 import { type TodayPlay, clearPlay, loadPlay, loadToday, recordBot, recordToday, savePlay } from "./store";
@@ -193,6 +194,8 @@ async function finished(host: TodayHost, day: Day, match: MatchState, counted: b
     if (first) host.stored(true);
     else kind = "elsewhere";
   }
+  // The set closes quietly: one soft note as the result comes up, whichever way it went (the hands had their own moments).
+  if (!host.autoplay) playSound("up");
   await showResult(host, { day, you, match, kind });
 }
 
