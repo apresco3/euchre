@@ -53,8 +53,20 @@ interface SlotPlan {
   readonly voids: ReadonlySet<Suit>;
   /** The same suits as bits (SUIT_BIT). */
   readonly voidBits: number;
-  /** A card known to be there: the picked-up upcard. */
-  readonly holds: Card | null;
+  /** Cards known to be there: the picked-up upcard, and any the caller says are held (KnownCards). */
+  readonly holds: readonly Card[];
+}
+
+/**
+ * More that is known about the hidden cards than the view itself shows, for
+ * a position set up by hand ("say partner holds the right bower"). Both are
+ * by seat. Left out, the sampler goes by the view alone.
+ */
+export interface KnownCards {
+  /** Cards a seat is holding now. */
+  readonly holds?: readonly (readonly Card[] | undefined)[];
+  /** Suits a seat holds none of (counting the left bower as trump once trump is named). */
+  readonly voids?: readonly (readonly Suit[] | undefined)[];
 }
 
 /** What every deal for one view has in common, worked out once. */
@@ -69,34 +81,37 @@ interface DealPlan {
   readonly fitCounts: Map<Card, number>;
 }
 
-function planDeal(view: PlayerView): DealPlan {
+function planDeal(view: PlayerView, known?: KnownCards): DealPlan {
   const trump = view.trump;
   const played = playedCards(view);
   const voids = knownVoids(view);
   const me = view.seat;
-  const known = [...view.hand, ...played, view.upcard, ...(view.discarded ? [view.discarded] : [])];
-  const pool = createDeck().filter((c) => !has(known, c));
+  const pinned = SEATS.flatMap((seat) => (seat === me ? [] : (known?.holds?.[seat] ?? [])));
+  const seen = [...view.hand, ...played, view.upcard, ...(view.discarded ? [view.discarded] : []), ...pinned];
+  const pool = createDeck().filter((c) => !has(seen, c));
 
-  const slots: { owner: Slot["owner"]; capacity: number; voids: ReadonlySet<Suit>; holds: Card | null }[] = [];
+  const slots: { owner: Slot["owner"]; capacity: number; voids: ReadonlySet<Suit>; holds: Card[] }[] = [];
   for (const seat of SEATS) {
     if (seat === me) continue;
-    slots.push({ owner: seat, capacity: view.handSizes[seat]!, voids: voids[seat]!, holds: null });
+    const holds = [...(known?.holds?.[seat] ?? [])];
+    for (const suit of known?.voids?.[seat] ?? []) voids[seat]!.add(suit);
+    slots.push({ owner: seat, capacity: view.handSizes[seat]! - holds.length, voids: voids[seat]!, holds });
   }
-  slots.push({ owner: "kitty", capacity: 3, voids: new Set(), holds: null });
+  slots.push({ owner: "kitty", capacity: 3, voids: new Set(), holds: [] });
 
   // After the dealer picks up and discards, someone else can't see the discard.
   const discardDone = view.pickedUp && view.phase !== "discard";
   const discardHidden = discardDone && view.dealer !== me;
-  const discardSlot = discardHidden ? { owner: "discard" as const, capacity: 1, voids: new Set<Suit>(), holds: null as Card | null } : null;
+  const discardSlot = discardHidden ? { owner: "discard" as const, capacity: 1, voids: new Set<Suit>(), holds: [] as Card[] } : null;
   if (discardSlot) slots.push(discardSlot);
 
   // A picked-up upcard that hasn't been played is in the dealer's hand (or was discarded).
-  if (view.pickedUp && view.dealer !== me && !has(played, view.upcard)) {
+  if (view.pickedUp && view.dealer !== me && !has(played, view.upcard) && !has(pinned, view.upcard)) {
     const dealerSlot = slots.find((s) => s.owner === view.dealer)!;
     const dealerVoid = trump !== null && dealerSlot.voids.has(effectiveSuit(view.upcard, trump));
     // It went to the discard only if the dealer has shown they can't be holding it.
     const target = discardSlot && (dealerVoid || dealerSlot.capacity === 0) ? discardSlot : dealerSlot;
-    target.holds = view.upcard;
+    target.holds.push(view.upcard);
     target.capacity--;
   }
 
@@ -110,14 +125,14 @@ function planDeal(view: PlayerView): DealPlan {
 }
 
 /** One random deal of the hidden cards consistent with the view's hard facts. */
-export function sampleDeal(view: PlayerView, rng: () => number): HandState {
-  return dealFrom(planDeal(view), rng);
+export function sampleDeal(view: PlayerView, rng: () => number, known?: KnownCards): HandState {
+  return dealFrom(planDeal(view, known), rng);
 }
 
 function dealFrom(plan: DealPlan, rng: () => number): HandState {
   const { view } = plan;
   const me = view.seat;
-  const slots: Slot[] = plan.slots.map((s) => ({ owner: s.owner, capacity: s.capacity, voids: s.voids, voidBits: s.voidBits, cards: s.holds ? [s.holds] : [] }));
+  const slots: Slot[] = plan.slots.map((s) => ({ owner: s.owner, capacity: s.capacity, voids: s.voids, voidBits: s.voidBits, cards: [...s.holds] }));
 
   assign(plan, slots, rng);
 
@@ -386,6 +401,10 @@ export interface SamplingOptions {
    * Left out, plays count only for the suits they show a player is out of.
    */
   readonly plays?: PlayTrust;
+  /** Cards and voids known beyond what the view shows (a position set up by hand). */
+  readonly known?: KnownCards;
+  /** Told, once per call, how many candidate deals were drawn and how many evenly weighted ones they were worth. */
+  readonly report?: (drawn: { readonly candidates: number; readonly effective: number }) => void;
 }
 
 /** How many evenly weighted deals a weighted set is worth (Kish's effective sample size). */
@@ -404,11 +423,11 @@ export function effectiveSize(weights: readonly number[]): number {
  * are drawn per returned deal and resampled by weight.
  */
 export function sampleDeals(view: PlayerView, count: number, rng: () => number, options: number | SamplingOptions = 4): HandState[] {
-  const { oversample = 4, spread = 0, maxOversample = 64, trust = FULL_TRUST, plays } = typeof options === "number" ? ({ oversample: options } as SamplingOptions) : options;
+  const { oversample = 4, spread = 0, maxOversample = 64, trust = FULL_TRUST, plays, known, report } = typeof options === "number" ? ({ oversample: options } as SamplingOptions) : options;
   const candidates: HandState[] = [];
   const weights: number[] = [];
   const seen = plays ? seenPlays(view) : [];
-  const plan = planDeal(view);
+  const plan = planDeal(view, known);
   const bids = planBids(view, trust);
   const draw = (n: number) => {
     for (let i = 0; i < n; i++) {
@@ -421,6 +440,7 @@ export function sampleDeals(view: PlayerView, count: number, rng: () => number, 
   draw(count * oversample);
   while (spread > 0 && candidates.length < count * maxOversample && effectiveSize(weights) < spread * count) draw(count * oversample);
   const total = weights.reduce((a, b) => a + b, 0);
+  report?.({ candidates: candidates.length, effective: effectiveSize(weights) });
   if (!(total > 0)) return candidates.slice(0, count);
 
   // Systematic resampling.
