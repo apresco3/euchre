@@ -796,7 +796,33 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   gap: 4px;
   margin-top: 12px;
   text-align: left;
-  width: min(360px, 78vw);
+  width: min(440px, 84vw);
+}
+
+/* Done on a row of its own, the other sheets side by side under it, all as wide as the settings. */
+.settings-panel .prompt-buttons {
+  width: min(440px, 84vw);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.settings-panel .prompt-buttons .btn.primary {
+  flex: 1 1 100%;
+}
+
+.settings-panel .prompt-buttons .btn:not(.primary) {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+
+/* Four of them (Online too) don't fit in one row on a phone: two by two. */
+@media (max-width: 600px) {
+  .settings-panel .prompt-buttons:has(.btn:nth-child(5)) .btn:not(.primary) {
+    flex: 1 1 calc(50% - 4px);
+  }
 }
 
 .setting {
@@ -1121,6 +1147,12 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 18px;
+  }
+  .settings-panel .prompt-buttons {
+    width: min(560px, 84vw);
+  }
+  .settings-panel .prompt-buttons .btn.primary {
+    flex: 1 1 0;
   }
   .setting {
     padding: 6px 0;
