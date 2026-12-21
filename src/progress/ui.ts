@@ -337,6 +337,7 @@ export function profileCard(p: Profile): HTMLDivElement {
   const tiles = el("div", "stat-tiles profile-tiles");
   const rating = tile(String(g.rating), "Game rating", g.games === 0 ? "Finish a game to start it" : g.games < PROVISIONAL_GAMES ? `Settling · best ${g.peak}` : `Best ${g.peak}`);
   rating.classList.add("rating-tile");
+  if (g.games > 0 && g.games < PROVISIONAL_GAMES) rating.querySelector(".stat-detail")!.replaceChildren(el("span", "keep", "Settling ·"), " ", el("span", "keep", `best ${g.peak}`));
   rating.title = `Moves with every game finished against the bots. Casual tables are rated ${BOT_RATINGS.casual}, Strong ${BOT_RATINGS.strong}, Expert ${BOT_RATINGS.expert}: beating stronger bots is worth more.`;
   tiles.append(
     rating,

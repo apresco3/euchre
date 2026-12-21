@@ -281,6 +281,17 @@
   margin-top: 2px;
 }
 
+/* Three across on a phone: the names keep to one line. */
+@media (max-width: 480px) {
+  .profile-tiles .stat-tile {
+    padding: 10px 8px 9px;
+  }
+  .profile-tiles .stat-name {
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+}
+
 .rating-tile {
   border-color: rgba(217, 189, 122, 0.4);
   background: rgba(217, 189, 122, 0.08);
@@ -357,10 +368,12 @@
   color: var(--muted);
 }
 
+/* Even columns across the sheet's width, the same in every group. */
 .badge-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  justify-items: center;
+  gap: 2px;
 }
 
 .badge-cell {
@@ -473,4 +486,9 @@
   .badge-new .badge-glyph.small {
     font-size: 9px;
   }
+}
+
+/* "Settling · best 1070" breaks at the dot, never inside either half. */
+.stat-detail .keep {
+  white-space: nowrap;
 }
