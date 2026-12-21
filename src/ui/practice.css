@@ -478,7 +478,7 @@
 }
 
 /* With the way up beside it the title is said twice on a narrow panel: the way up is enough there. */
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .exit-header.has-up h2 {
     display: none;
   }

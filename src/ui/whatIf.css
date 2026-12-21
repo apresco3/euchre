@@ -322,13 +322,13 @@ body.whatif .peek {
 /* A phone, either way up: the chips' short row runs into your partner's name and cards, so the chip
    gives way and the panel's header, right against the table, carries the sign: its title stays (in
    gold) where a puzzle's would be dropped, and the bots' level leaves it (the line below says it). */
-@media (max-width: 520px), (max-height: 500px) and (min-aspect-ratio: 1/1) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8), (max-height: 500px) and (min-aspect-ratio: 1/1) {
   .whatif-chip {
     display: none;
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .whatif-panel .exit-header.has-up h2 {
     display: block;
   }
