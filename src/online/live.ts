@@ -165,6 +165,8 @@ export function watchLive(token: string, events: WatchEvents): () => void {
   const key = `viewer-${newToken().slice(0, 8)}`;
   const channel = supabase.channel(`watch:${token}`, { config: { broadcast: { self: false }, presence: { key } } });
   let got = false;
+  /** The player said they were stopping, which says more than their not being there. */
+  let said = false;
   events.onWaiting("connecting");
   channel
     .on("broadcast", { event: "frame" }, ({ payload }) => {
@@ -177,11 +179,14 @@ export function watchLive(token: string, events: WatchEvents): () => void {
     })
     .on("broadcast", { event: "bye" }, () => {
       got = false;
+      said = true;
       events.onWaiting("stopped");
     })
     .on("presence", { event: "sync" }, () => {
       const here = Object.keys(channel.presenceState()).includes("player");
-      if (!here && !got) events.onWaiting("no-player");
+      // They said goodbye (sharing switched off, or a new link made): that stands until they are back.
+      if (here) said = false;
+      if (!here && !got && !said) events.onWaiting("no-player");
       // The player has (re)appeared: ask for the position.
       if (here && !got) void channel.send({ type: "broadcast", event: "hello", payload: {} });
     })

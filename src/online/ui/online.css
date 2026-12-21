@@ -282,7 +282,7 @@ body.replaying .online-chip-under {
 }
 
 .daily-gap {
-  padding: 0 2px 2px 34px;
+  padding: 0 2px 2px 38px;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 14px;
@@ -397,4 +397,22 @@ body.replaying .online-chip-under {
 .online-panel .setting-hint,
 .online-chip-under {
   text-wrap: pretty;
+}
+
+/* A section's heading sits as close to its own line of explanation as "Share live" does to its. */
+.online-section > .setting-name + .setting-hint {
+  margin-top: -5px;
+}
+
+/* A field with a long button beside it (the emailed link): on a narrow phone the button goes under it. */
+.online-section .online-email {
+  flex-wrap: wrap;
+}
+
+.online-section .online-email > input {
+  flex: 1 1 160px;
+}
+
+.online-section .online-email > .btn {
+  flex: 1 0 auto;
 }

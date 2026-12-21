@@ -283,7 +283,10 @@ export function startOnline(ctx: OnlineContext): Online {
       if (!box.isConnected) return stop();
       if (who(account) !== shown) {
         shown = who(account);
+        // Signing out replaces the button that was pressed: the focus stays in the section, not lost to the page.
+        const held = box.contains(document.activeElement);
         box.replaceChildren(...accountRows(account));
+        if (held) box.querySelector<HTMLElement>("input, button")?.focus();
         return;
       }
       // The same player under a new name (just saved, or their profile has arrived): the rows stay as they
@@ -338,7 +341,7 @@ export function startOnline(ctx: OnlineContext): Online {
     }
     const head = el("div", "setting-name", account?.guest ? "Playing as a guest" : "Sign in");
     const why = el("div", "setting-hint", "Keep your games, practice and settings on every device. Playing alone never needs an account.");
-    const form = el("form", "share-row");
+    const form = el("form", "share-row online-email");
     const email = textField("you@example.com", "", 254, "email");
     email.setAttribute("aria-label", "Email address");
     email.autocomplete = "email";
@@ -678,6 +681,7 @@ export function startOnline(ctx: OnlineContext): Online {
             autoplay: ctx.autoplay,
           });
           const confirmLeave = async () => {
+            view.cover();
             const choice = await hud.showPanel(
               "Leave the table?",
               [session.isHost ? "You are the host: the game ends for everyone at the table." : "A bot takes your seat. You can come back with the same link while the game is on."],
@@ -695,7 +699,8 @@ export function startOnline(ctx: OnlineContext): Online {
           const shareSheet = async () => {
             const body = el("div", "settings online-sheet");
             body.append(liveControls());
-            await hud.showPanel("Share live", [body], [{ id: "done", label: "Done", primary: true }], { escapeId: "done", className: "settings-panel online-panel" });
+            view.cover();
+            await hud.showPanel("Share this game", [body], [{ id: "done", label: "Done", primary: true }], { escapeId: "done", className: "settings-panel online-panel" });
             onWatchers = null;
             view.resume();
           };
