@@ -32,7 +32,7 @@ let overlay: { relayout(): void } | null = null;
 /** Reviews the match being played, hand by hand as each one ends, so little is left to analyze afterwards. */
 let live: { match: MatchState; analysis: MatchAnalysis } | null = null;
 
-const game = new GameController(table, hud, { botSamples: 32, autoplay }, afterMatch, {
+const game = new GameController(table, hud, { botSamples: 96, autoplay }, afterMatch, {
   onMatchStart() {
     live?.analysis.dispose();
     live = null;
