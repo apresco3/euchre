@@ -210,7 +210,7 @@ export class ReviewView {
     else if (d.loss < 0.03) {
       explain.textContent = d.grade === "great" ? "The best move by a clear margin. Every other option was much worse." : "As good as any other option.";
     } else {
-      explain.append(`Cost about ${d.loss.toFixed(2)} points on average. Better: `);
+      explain.append(`Cost about ${Math.max(0, d.bestValue - d.chosenValue).toFixed(2)} points on average. Better: `);
       const better = el("strong");
       better.append(...actionLabel(d.best, d.before));
       explain.append(better, ".");
@@ -221,7 +221,9 @@ export class ReviewView {
     if (d.grade !== "forced") {
       const options = el("div", "options");
       options.append(el("div", "options-title", `Expected points for ${playerPossessive()} team, from what ${playerIsYou() ? "you" : SEAT_NAMES[0]} could see`));
-      const sorted = [...d.values].sort((a, b) => b.value - a.value);
+      // Highest first; among equal values, the recommended move leads.
+      const rank = (v: (typeof d.values)[number]) => (actionEquals(v.action, d.best) ? 1 : 0);
+      const sorted = [...d.values].sort((a, b) => b.value - a.value || rank(b) - rank(a));
       const max = Math.max(...sorted.map((v) => Math.abs(v.value)), 0.5);
       for (const v of sorted) {
         const row = el("div", "option-row");

@@ -3,7 +3,9 @@ import type { MatchState } from "../engine/match";
 import { matchHands, replayHand } from "../engine/timeline";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
-import { type ActionValue, evaluateActions } from "../ai/search";
+import { type ActionValue, evaluatePerDeal, mean } from "../ai/search";
+import { cardValue, heuristicAction } from "../ai/heuristic";
+import { RANKS, type Suit } from "../engine/cards";
 
 /**
  * Post-game review. Replays every hand and, for each decision a player made,
@@ -92,31 +94,75 @@ export function countDecisions(match: MatchState, seat: Seat): number {
   return matchHands(match).reduce((n, hand) => n + hand.log.filter((e) => e.seat === seat).length, 0);
 }
 
+/**
+ * How much of a measured loss to forgive as sampling noise, in standard errors.
+ * Each option is scored on the same sampled deals, so the noise is that of
+ * the deal-by-deal difference between the chosen and the best option.
+ */
+export const NOISE_ALLOWANCE = 1;
+
 export function reviewDecision(before: HandState, chosen: Action, step: number, options: AnalysisOptions, seed: number): DecisionReview {
   const seat = before.turn;
   const legal = legalActions(before);
-  const values =
-    legal.length === 1 ? [{ action: legal[0]!, value: 0 }] : evaluateActions(observe(before, seat), { samples: options.samples, seed });
-  const chosenEntry = values.find((v) => actionEquals(v.action, chosen));
-  if (!chosenEntry) throw new Error("The chosen action wasn't legal");
-  const sorted = [...values].sort((a, b) => b.value - a.value);
-  const best = sorted[0]!;
-  const loss = Math.max(0, best.value - chosenEntry.value);
-  const secondBestGap = sorted.length > 1 ? best.value - sorted[1]!.value : 0;
+  if (legal.length === 1) {
+    const values = [{ action: legal[0]!, value: 0 }];
+    return { step, seat, before, chosen, chosenValue: 0, best: chosen, bestValue: 0, values, loss: 0, grade: "forced" };
+  }
+  const view = observe(before, seat);
+  const { actions, perDeal } = evaluatePerDeal(view, { samples: options.samples, seed });
+  const values = actions.map((action, i) => ({ action, value: mean(perDeal[i]!) }));
+  const chosenIndex = actions.findIndex((a) => actionEquals(a, chosen));
+  if (chosenIndex < 0) throw new Error("The chosen action wasn't legal");
+
+  const bestIndex = recommendedIndex(values, heuristicAction(view), before.trump);
+  const bestValue = values[bestIndex]!.value;
+
+  const diffs = perDeal[bestIndex]!.map((b, d) => b - perDeal[chosenIndex]![d]!);
+  const measured = Math.max(0, mean(diffs));
+  const loss = Math.max(0, measured - NOISE_ALLOWANCE * standardError(diffs));
+  const others = values.filter((_, i) => i !== chosenIndex).map((v) => v.value);
   const isBest = loss < THRESHOLDS.best;
+  const secondBestGap = isBest ? values[chosenIndex]!.value - Math.max(...others) : 0;
   return {
     step,
     seat,
     before,
     chosen,
-    chosenValue: chosenEntry.value,
+    chosenValue: values[chosenIndex]!.value,
     // When the player's move was as good as the top one, show theirs as best.
-    best: isBest ? chosen : best.action,
-    bestValue: best.value,
+    best: isBest ? chosen : actions[bestIndex]!,
+    bestValue,
     values,
     loss,
-    grade: gradeFor(loss, isBest ? secondBestGap : 0, legal.length),
+    grade: gradeFor(loss, secondBestGap, legal.length),
   };
+}
+
+/**
+ * The option to recommend. Several options are often worth the same (in
+ * your hand, K♠, Q♠ and 10♦ might all be −1.09), so among those as good as
+ * the top one, prefer the move a sound player would naturally make, then
+ * the cheapest card to give up: never trump or an ace when a low card does
+ * as well.
+ */
+export function recommendedIndex(values: readonly ActionValue[], natural: Action, trump: Suit | null): number {
+  const top = Math.max(...values.map((v) => v.value));
+  const tied = values.map((_, i) => i).filter((i) => top - values[i]!.value < THRESHOLDS.best);
+  const naturalIndex = tied.find((i) => actionEquals(values[i]!.action, natural));
+  if (naturalIndex !== undefined) return naturalIndex;
+  const cost = (a: Action) =>
+    (a.type === "play" || a.type === "discard") && trump ? cardValue(a.card, trump) + RANKS.indexOf(a.card.rank) / 100 : 0;
+  return tied.reduce((best, i) => {
+    const [ci, cb] = [cost(values[i]!.action), cost(values[best]!.action)];
+    return ci < cb || (ci === cb && values[i]!.value > values[best]!.value) ? i : best;
+  });
+}
+
+function standardError(xs: readonly number[]): number {
+  if (xs.length < 2) return 0;
+  const m = mean(xs);
+  const variance = xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1);
+  return Math.sqrt(variance / xs.length);
 }
 
 /** Reviews every decision `seat` made in a match. */

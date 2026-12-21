@@ -58,12 +58,26 @@ function solverFor(state: HandState, solvers: Map<string, DoubleDummy>): DoubleD
 
 /** Estimated value of every legal action for the player to move. */
 export function evaluateActions(view: PlayerView, options: SearchOptions): ActionValue[] {
+  const { actions, perDeal } = evaluatePerDeal(view, options);
+  return actions.map((action, i) => ({ action, value: mean(perDeal[i]!) }));
+}
+
+export function mean(xs: readonly number[]): number {
+  return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+
+/**
+ * Every legal action's value on each sampled deal: perDeal[action][deal].
+ * All actions are scored on the same deals, so differences between two
+ * actions can be compared deal by deal.
+ */
+export function evaluatePerDeal(view: PlayerView, options: SearchOptions): { actions: Action[]; perDeal: number[][] } {
   if (view.turn !== view.seat) throw new Error("It isn't this player's turn");
   const rng = createRng(options.seed);
   const deals = sampleDeals(view, options.samples, rng);
   const actions = legalActions(deals[0]!);
   const team = teamOf(view.seat);
-  const totals = new Array<number>(actions.length).fill(0);
+  const perDeal = actions.map(() => [] as number[]);
 
   for (const deal of deals) {
     const solvers = new Map<string, DoubleDummy>();
@@ -75,15 +89,15 @@ export function evaluateActions(view: PlayerView, options: SearchOptions): Actio
       actions.forEach((action, i) => {
         if (action.type !== "play") throw new Error("Expected a card play");
         const future = futures.get(cardIndex(action.card))!;
-        totals[i]! += teamPoints(past + future, deal.alone, makers, team);
+        perDeal[i]!.push(teamPoints(past + future, deal.alone, makers, team));
       });
     } else {
       actions.forEach((action, i) => {
-        totals[i]! += playValue(finishBidding(applyAction(deal, action)), team, solvers);
+        perDeal[i]!.push(playValue(finishBidding(applyAction(deal, action)), team, solvers));
       });
     }
   }
-  return actions.map((action, i) => ({ action, value: totals[i]! / deals.length }));
+  return { actions, perDeal };
 }
 
 /** The search bot's move, with the values it compared. */
