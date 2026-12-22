@@ -22,9 +22,17 @@ export interface Rules {
   /** If everyone passes twice, the dealer must call trump. */
   readonly stickTheDealer: boolean;
   readonly pointsToWin: number;
+  /**
+   * The bots at the table play to the match score (see game/botSeed.ts). No rule of play, but kept with
+   * them because a game's bots can only be asked again what they did if it is known how they played:
+   * missing from every game started before the bots knew the score.
+   */
+  readonly toScore?: true;
 }
 
 export const DEFAULT_RULES: Rules = { stickTheDealer: true, pointsToWin: 10 };
+/** What a new game against the bots is started with. */
+export const NEW_GAME_RULES: Rules = { ...DEFAULT_RULES, toScore: true };
 
 export type Phase = "bid1" | "discard" | "bid2" | "play" | "done";
 

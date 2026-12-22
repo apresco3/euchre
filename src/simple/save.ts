@@ -1,4 +1,4 @@
-import { actionEquals, legalActions } from "../engine/hand";
+import { DEFAULT_RULES, NEW_GAME_RULES, actionEquals, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { actionChar, charAction } from "../engine/record";
 
@@ -27,17 +27,17 @@ const VERSION = 1;
 /** The game as its seed, first dealer and moves. It is rebuilt by playing them again. */
 export function packGame(match: MatchState): string {
   const hands = [...match.history, match.hand];
-  return JSON.stringify({ v: VERSION, seed: match.seed, dealer: hands[0]!.dealer, moves: hands.flatMap((h) => h.log.map((e) => actionChar(e.action))).join("") });
+  return JSON.stringify({ v: VERSION, seed: match.seed, dealer: hands[0]!.dealer, ...(match.rules.toScore ? { toScore: true } : {}), moves: hands.flatMap((h) => h.log.map((e) => actionChar(e.action))).join("") });
 }
 
 /** The game back again, finished or not; null unless every move in it is a legal one. */
 export function unpackGame(text: string | null): MatchState | null {
   try {
-    const saved = JSON.parse(text ?? "null") as { v?: unknown; seed?: unknown; dealer?: unknown; moves?: unknown } | null;
+    const saved = JSON.parse(text ?? "null") as { v?: unknown; seed?: unknown; dealer?: unknown; toScore?: unknown; moves?: unknown } | null;
     if (!saved || saved.v !== VERSION || !Number.isInteger(saved.seed) || typeof saved.moves !== "string") return null;
     const dealer = ([0, 1, 2, 3] as const).find((s) => s === saved.dealer);
     if (dealer === undefined || saved.moves.length > 5000) return null;
-    let match = createMatch({ seed: saved.seed as number, firstDealer: dealer });
+    let match = createMatch({ seed: saved.seed as number, firstDealer: dealer, rules: saved.toScore === true ? NEW_GAME_RULES : DEFAULT_RULES });
     for (const char of saved.moves) {
       if (match.hand.phase === "done") match = nextHand(match);
       const action = charAction(char);

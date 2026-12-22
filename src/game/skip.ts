@@ -3,7 +3,8 @@ import type { BotLevel } from "../ai/search";
 import { type Action, type HandState, type Seat, actionEquals, dealHand, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, deckFor, nextHand } from "../engine/match";
 import { decodeMatch, encodeMatch } from "../engine/record";
-import { matchHands } from "../engine/timeline";
+import { matchHands, scoresBefore } from "../engine/timeline";
+import { playsToScore } from "./botSeed";
 import { isBotLevel } from "./save";
 
 /**
@@ -12,11 +13,12 @@ import { isBotLevel } from "./save";
  * The cards of a hand come from the match's seed and the hand's number, and the deal passes to the
  * left whatever happens, so hand 4 of the same cards is the same hand whatever the score has become.
  * The table's bots choose from what their seat can see and a seed made of the match's seed, the
- * hand's number and the number of moves so far (see botSeed.ts): never from the score. So while your
- * own moves in a hand are the ones you made last time, against bots of the same level, the rest of
- * the hand can only go the way it went: it is taken from the earlier game's record ("same").
- * Anywhere else (you have played differently, the bots are another level, the earlier game never got
- * this far) an Expert bot plays your seat to the end of the hand ("bot").
+ * hand's number and the number of moves so far (see botSeed.ts), and, where they play to it, the match
+ * score. So while your own moves in a hand are the ones you made last time, against bots of the same
+ * level (and at the same score, for bots that play to it), the rest of the hand can only go the way it
+ * went: it is taken from the earlier game's record ("same"). Anywhere else (you have played
+ * differently, the bots are another level, the earlier game never got this far) an Expert bot plays
+ * your seat to the end of the hand ("bot").
  *
  * Nothing here is offered in a rated game, in Today's deal, at a friends' table or while the game is
  * shared live. A game with a skipped hand is practice: see main.ts for what it is kept out of.
@@ -69,8 +71,8 @@ export function sameMatch(same: SameCards | null, match: MatchState): same is Sa
 
 /**
  * The rest of the hand on the table as the earlier game played it, when that is how it must go again:
- * the earlier game finished this hand, against bots of this level, and every move so far is the one
- * made then. Null otherwise.
+ * the earlier game finished this hand, against bots of this level, every move so far is the one made
+ * then, and the score is what it was if the bots play to it. Null otherwise.
  */
 export function restAsBefore(same: SameCards | null, match: MatchState, level: BotLevel): Action[] | null {
   if (!sameMatch(same, match) || !same.earlier || same.earlier.level !== level) return null;
@@ -79,6 +81,10 @@ export function restAsBefore(same: SameCards | null, match: MatchState, level: B
   const before = matchHands(same.earlier.match)[match.handNumber - 1];
   if (!before || before.phase !== "done" || before.dealer !== hand.dealer || before.log.length <= hand.log.length) return null;
   if (!hand.log.every((e, i) => actionEquals(e.action, before.log[i]!.action))) return null;
+  if (playsToScore(level, match.rules)) {
+    const then = scoresBefore(same.earlier.match, match.handNumber);
+    if (then[0] !== match.scores[0] || then[1] !== match.scores[1]) return null;
+  }
   return before.log.slice(hand.log.length).map((e) => e.action);
 }
 

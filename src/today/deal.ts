@@ -1,10 +1,11 @@
-import { BOT_LEVELS, type BotLevel, type SearchOptions } from "../ai/search";
+import type { BotOptions } from "../ai/botMove";
+import type { BotLevel } from "../ai/search";
 import { type Action, type Rules, type Seat, actionEquals, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { actionChar, charAction } from "../engine/record";
 import { mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
-import { botSeed } from "../game/botSeed";
+import { botSearch } from "../game/botSeed";
 import { type Day, dayLabel, dayNumber } from "../puzzles/daily";
 
 /**
@@ -106,11 +107,11 @@ export function sealed(match: MatchState): MatchState {
 export type Mover = (match: MatchState, seat: Seat) => Action | Promise<Action>;
 
 /** Asks a bot for a move: the worker in the app, the search itself in a test. */
-export type Chooser = (view: PlayerView, options: SearchOptions) => Action | Promise<Action>;
+export type Chooser = (view: PlayerView, options: BotOptions) => Action | Promise<Action>;
 
 /** The table's bot in any seat: what it sees from there, searched with the seed that move has (game/botSeed.ts). */
 export function botMover(choose: Chooser, level: BotLevel = TODAY_LEVEL): Mover {
-  return (match, seat) => choose(observe(match.hand, seat), { ...BOT_LEVELS[level], seed: botSeed(match.seed, match.handNumber, match.hand.log.length) });
+  return (match, seat) => choose(observe(match.hand, seat), botSearch(level, match, match.handNumber, match.hand.log.length, match.scores));
 }
 
 /** Plays a set from where it stands to the end of its fourth hand. `alive` returning false abandons it (null). */

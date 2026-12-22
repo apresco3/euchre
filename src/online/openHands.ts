@@ -87,7 +87,7 @@ export function packHand(match: MatchState, n: number, id: string, names: readon
     match: id,
     n,
     dealer: toLocal(hand.dealer, me),
-    rules: { stickTheDealer: hand.rules.stickTheDealer, pointsToWin: hand.rules.pointsToWin },
+    rules: hand.rules,
     scores: me % 2 === 0 ? scores : [scores[1], scores[0]],
     names: turned.map((seat) => names[seat] ?? ""),
     deal: [...turned.flatMap((seat) => dealt[seat]!.map(cardChar).sort()), cardChar(hand.upcard)].join(""),
@@ -126,7 +126,7 @@ export function unpackHand(raw: unknown): OpenHand | null {
     const cards = [...p.deal].map((c) => createDeck()[CARD_CHARS.indexOf(c)]!);
     const dealer = p.dealer as Seat;
     let state: HandState = {
-      rules: { stickTheDealer: rules.stickTheDealer, pointsToWin: rules.pointsToWin },
+      rules: { stickTheDealer: rules.stickTheDealer, pointsToWin: rules.pointsToWin, ...(rules.toScore === true ? { toScore: true } : {}) },
       dealer,
       hands: SEATS.map((seat) => cards.slice(seat * 5, seat * 5 + 5)),
       upcard: cards[20]!,

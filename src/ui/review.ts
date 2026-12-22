@@ -86,6 +86,8 @@ export interface ReviewOptions {
    */
   readonly botMove?: (hand: HandReview, decision: DecisionReview) => Promise<Action>;
   readonly botLevel?: string;
+  /** Whether the bots of this game played to the match score, or every hand for its points. */
+  readonly botsToScore?: boolean;
   /**
    * Adds "Open in the Hand lab" to a decision. Called with it just before the review closes itself, so
    * the caller can open the lab on that position (what the player could see, and the score).
@@ -1052,7 +1054,7 @@ export class ReviewView {
     item("Great move:", `the best move when every other option was at least ${GREAT_GAP} worse and it wasn't the routine play. Forced: only one legal move, not counted.`);
     item(
       "When the score decides.",
-      `Where the score changes which move is best, or how much a move cost, the review says so in a sentence and lists each option's chance of winning the game ("wins") beside its expected points. The bots play every hand for its points and take no account of the score, so "Expert bot in ${whose} seat" can show a move the review marks down there.`,
+      `Where the score changes which move is best, or how much a move cost, the review says so in a sentence and lists each option's chance of winning the game ("wins") beside its expected points. ${this.options.botsToScore ? "The bots of this game played to the score too, on fewer deals than the review looks at" : "The bots of this game played every hand for its points and took no account of the score"}, so "${this.options.botLevel ?? "Expert"} bot in ${whose} seat" can show a move the review marks down there.`,
     );
     item("Accuracy", `is 100 when nothing was given up and falls with the points given up per real decision. On this scale random legal play scores about 35 and the table's Expert bots 98 to 99.`);
     item(
@@ -1412,7 +1414,7 @@ export class ReviewView {
     if (!ask || d.grade === "forced" || d.seat !== this.human) return null;
     const level = this.options.botLevel ?? "table";
     const line = el("p", "detail-bot");
-    line.title = `The ${level} bot's own search, run on what ${you()} could see. The review checks every option more thoroughly than the bots do, and unlike them it counts the match score, so it can disagree with them.`;
+    line.title = `The ${level} bot's own search, run on what ${you()} could see. The review checks every option more thoroughly than the bots do${this.options.botsToScore ? "" : ", and unlike them it counts the match score"}, so it can disagree with them.`;
     const lead = el("span", "detail-bot-lead", `${level} bot in ${playerPossessive()} seat: `);
     const body = el("span", "detail-bot-move", "…");
     line.append(lead, body);
@@ -1433,8 +1435,8 @@ export class ReviewView {
         const [top, its] = [winOf(d, d.best), winOf(d, action)];
         body.append(byScore(d) && top !== null && its !== null ? `, which the review rates ${winGap(top, its)} of win chance below the best.` : `, which the review rates ${gap.toFixed(2)} below the best.`);
       } else body.append(".");
-      // The bots play each hand for its points. Where the score is what makes another move best, say so, or the two lines contradict each other.
-      if (d.match?.matters === "answer" && gap !== null && gap >= THRESHOLDS.good) body.append(" The bots play every hand for its points and don't look at the score, which is what changes the answer here.");
+      // These bots play each hand for its points. Where the score is what makes another move best, say so, or the two lines contradict each other.
+      if (!this.options.botsToScore && d.match?.matters === "answer" && gap !== null && gap >= THRESHOLDS.good) body.append(" This game's bots played every hand for its points and didn't look at the score, which is what changes the answer here.");
     };
     const known = this.botMoves.get(d);
     if (known) void known.then(fill);

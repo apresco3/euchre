@@ -1,0 +1,265 @@
+{
+ "decisions": 15240,
+ "hands": 1076,
+ "dealer's trumps": {
+  "was": 1.2654,
+  "unread": {
+   "said": 1.1066,
+   "leansBy": {
+    "mean": -0.1589,
+    "error": 0.0117
+   },
+   "squaredGap": {
+    "mean": 0.273,
+    "error": 0.0101
+   }
+  },
+  "read": {
+   "said": 1.2647,
+   "leansBy": {
+    "mean": -0.0007,
+    "error": 0.0112
+   },
+   "squaredGap": {
+    "mean": 0.2206,
+    "error": 0.0078
+   }
+  },
+  "betterBy": {
+   "mean": 0.0524,
+   "error": 0.0056
+  }
+ },
+ "dealer holds the right": {
+  "was": 0.1707,
+  "unread": {
+   "said": 0.1542,
+   "leansBy": {
+    "mean": -0.0165,
+    "error": 0.0052
+   },
+   "squaredGap": {
+    "mean": 0.0532,
+    "error": 0.0027
+   }
+  },
+  "read": {
+   "said": 0.1781,
+   "leansBy": {
+    "mean": 0.0074,
+    "error": 0.0051
+   },
+   "squaredGap": {
+    "mean": 0.0514,
+    "error": 0.0024
+   }
+  },
+  "betterBy": {
+   "mean": 0.0018,
+   "error": 0.0011
+  }
+ },
+ "dealer holds the left": {
+  "was": 0.1527,
+  "unread": {
+   "said": 0.1169,
+   "leansBy": {
+    "mean": -0.0358,
+    "error": 0.0077
+   },
+   "squaredGap": {
+    "mean": 0.0978,
+    "error": 0.0046
+   }
+  },
+  "read": {
+   "said": 0.1461,
+   "leansBy": {
+    "mean": -0.0066,
+    "error": 0.0076
+   },
+   "squaredGap": {
+    "mean": 0.096,
+    "error": 0.0039
+   }
+  },
+  "betterBy": {
+   "mean": 0.0018,
+   "error": 0.0013
+  }
+ },
+ "dealer holds the ace of trump": {
+  "was": 0.215,
+  "unread": {
+   "said": 0.1946,
+   "leansBy": {
+    "mean": -0.0203,
+    "error": 0.0069
+   },
+   "squaredGap": {
+    "mean": 0.0782,
+    "error": 0.0039
+   }
+  },
+  "read": {
+   "said": 0.2202,
+   "leansBy": {
+    "mean": 0.0053,
+    "error": 0.0066
+   },
+   "squaredGap": {
+    "mean": 0.0751,
+    "error": 0.0031
+   }
+  },
+  "betterBy": {
+   "mean": 0.0031,
+   "error": 0.0012
+  }
+ },
+ "dealer's off aces": {
+  "was": 0.2986,
+  "unread": {
+   "said": 0.2546,
+   "leansBy": {
+    "mean": -0.044,
+    "error": 0.0099
+   },
+   "squaredGap": {
+    "mean": 0.1821,
+    "error": 0.0076
+   }
+  },
+  "read": {
+   "said": 0.3057,
+   "leansBy": {
+    "mean": 0.0071,
+    "error": 0.0095
+   },
+   "squaredGap": {
+    "mean": 0.1737,
+    "error": 0.0062
+   }
+  },
+  "betterBy": {
+   "mean": 0.0084,
+   "error": 0.0023
+  }
+ },
+ "dealer's partner's trumps": {
+  "was": 0.7056,
+  "unread": {
+   "said": 0.6767,
+   "leansBy": {
+    "mean": -0.0289,
+    "error": 0.0081
+   },
+   "squaredGap": {
+    "mean": 0.15,
+    "error": 0.006
+   }
+  },
+  "read": {
+   "said": 0.6872,
+   "leansBy": {
+    "mean": -0.0184,
+    "error": 0.008
+   },
+   "squaredGap": {
+    "mean": 0.1486,
+    "error": 0.0058
+   }
+  },
+  "betterBy": {
+   "mean": 0.0014,
+   "error": 0.0008
+  }
+ },
+ "discard is trump": {
+  "was": 0.0007,
+  "unread": {
+   "said": 0.2444,
+   "leansBy": {
+    "mean": 0.2437,
+    "error": 0.0033
+   },
+   "squaredGap": {
+    "mean": 0.0849,
+    "error": 0.002
+   }
+  },
+  "read": {
+   "said": 0.0074,
+   "leansBy": {
+    "mean": 0.0067,
+    "error": 0.0003
+   },
+   "squaredGap": {
+    "mean": 0.0003,
+    "error": 0.0001
+   }
+  },
+  "betterBy": {
+   "mean": 0.0845,
+   "error": 0.002
+  }
+ },
+ "discard is an off ace": {
+  "was": 0.0072,
+  "unread": {
+   "said": 0.1163,
+   "leansBy": {
+    "mean": 0.1091,
+    "error": 0.0029
+   },
+   "squaredGap": {
+    "mean": 0.0264,
+    "error": 0.0016
+   }
+  },
+  "read": {
+   "said": 0.0085,
+   "leansBy": {
+    "mean": 0.0013,
+    "error": 0.0023
+   },
+   "squaredGap": {
+    "mean": 0.0072,
+    "error": 0.0022
+   }
+  },
+  "betterBy": {
+   "mean": 0.0192,
+   "error": 0.001
+  }
+ },
+ "discard is a 9 or 10 off trump": {
+  "was": 0.5171,
+  "unread": {
+   "said": 0.2656,
+   "leansBy": {
+    "mean": -0.2515,
+    "error": 0.0145
+   },
+   "squaredGap": {
+    "mean": 0.2951,
+    "error": 0.0073
+   }
+  },
+  "read": {
+   "said": 0.4678,
+   "leansBy": {
+    "mean": -0.0493,
+    "error": 0.0134
+   },
+   "squaredGap": {
+    "mean": 0.2147,
+    "error": 0.0032
+   }
+  },
+  "betterBy": {
+   "mean": 0.0804,
+   "error": 0.0063
+  }
+ }
+}

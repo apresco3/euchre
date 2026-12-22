@@ -1,7 +1,8 @@
 import type { Action } from "../engine/hand";
 import type { PlayerView } from "../engine/view";
 import type { BotRequest, BotResponse } from "./protocol";
-import type { ActionValue, SearchOptions } from "./search";
+import type { BotOptions } from "./botMove";
+import type { ActionValue } from "./search";
 
 /** Asks the bot worker for moves. One worker handles requests in order. */
 export class BotClient {
@@ -19,7 +20,7 @@ export class BotClient {
     };
   }
 
-  choose(view: PlayerView, options: SearchOptions): Promise<{ action: Action; values: ActionValue[] }> {
+  choose(view: PlayerView, options: BotOptions): Promise<{ action: Action; values: ActionValue[] }> {
     const id = this.nextId++;
     const request: BotRequest = { id, view, options };
     return new Promise((resolve, reject) => {

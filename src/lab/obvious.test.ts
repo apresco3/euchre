@@ -2,7 +2,7 @@ import { describe as suite, expect, it, vi } from "vitest";
 import { cardKey, parseCard } from "../engine/cards";
 import type { Action } from "../engine/hand";
 import { heuristicAction } from "../ai/heuristic";
-import { BOT_LEVELS, chooseAction } from "../ai/search";
+import { BOT_LEVELS, chooseAction, evaluateActions } from "../ai/search";
 import { evaluatePosition, prepare } from "./evaluate";
 import { type LabPosition, requirePosition } from "./position";
 
@@ -94,7 +94,15 @@ suite("plays nobody should get wrong", () => {
     // The dealer picked up the A♠; first to act holds one small trump and nothing else.
     const spot: LabPosition = { position: 1, upcard: parseCard("AS"), bids: [pass, pass, pass, order], hand: cards("9S 9H 10H 9D 10D") };
     const who = picks(spot);
-    for (const card of [...who.expert, ...who.strong, who.rules]) expect(card).not.toBe("9S");
+    for (const card of [...who.expert, who.rules]) expect(card).not.toBe("9S");
+    // Strong looks at 16 deals, and all five cards are worth nearly the same: about one time in ten the trump
+    // comes out ahead by luck. What it must not do is think it the better lead, which more deals settle.
+    const { view } = requirePosition(spot);
+    for (const level of ["expert", "strong"] as const) {
+      const values = evaluateActions(view, { ...BOT_LEVELS[level], samples: 1500, seed: 1 });
+      const trump = values.find((v) => played(v.action) === "9S")!.value;
+      for (const v of values) if (played(v.action) !== "9S") expect(v.value).toBeGreaterThan(trump);
+    }
   });
 });
 
