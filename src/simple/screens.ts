@@ -32,6 +32,8 @@ export interface Table {
   /** Top right: the score, or what this is instead of a game. */
   readonly top: string;
   readonly called: { readonly suit: Suit; readonly text: string } | string;
+  /** Trump has just been named: who called it is said large in the middle, before it goes to their name. */
+  readonly announce?: boolean | undefined;
   readonly tricks: string;
   /** The one thing to do, or what just happened. */
   readonly line: string;
@@ -51,6 +53,10 @@ export interface Table {
   /** Set when a card is wanted. */
   readonly tap?: ((card: Card) => void) | undefined;
   readonly buttons?: readonly Button[] | undefined;
+  /** Shows the cards that led up to the question once more. */
+  readonly again?: Button | undefined;
+  /** The answer will take a few lines: their room is kept from the start, so that the table stays where it is. */
+  readonly long?: boolean | undefined;
   /** A small screen's cards are sized for a table with room for cards, or for a question with buttons. */
   readonly asking: boolean;
 }
@@ -96,6 +102,9 @@ export function showStart(buttons: readonly Button[], setting: Button): void {
   show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "setting")]));
 }
 
+/** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
+export const verdictClass = (good: boolean | undefined): string => (good === undefined ? "" : good ? "good" : "better-one");
+
 /** The reason for a move, or the button that asks for it. */
 export const whyNode = (why: string | Button): HTMLElement => el("p", "why", typeof why === "string" ? why : [button(why, "ask")]);
 
@@ -115,6 +124,7 @@ function newTable(back: () => void): NonNullable<typeof table> {
     tricks: el("p", "tricks"),
     line: el("p", "line"),
     middle: el("div", "middle"),
+    announce: el("div", "announce"),
     buttons: el("div", "buttons"),
     hand: el("div", "hand"),
   };
@@ -123,7 +133,7 @@ function newTable(back: () => void): NonNullable<typeof table> {
   const seats = PLACES.map((place) => el("div", `seat ${place}`));
   const root = el("main", "table", [
     el("div", "facts", [parts.header, parts.called, parts.tricks, parts.line]),
-    el("div", "felt", [...seats, parts.middle]),
+    el("div", "felt", [...seats, parts.middle, parts.announce]),
     parts.buttons,
     parts.hand,
   ]);
@@ -142,6 +152,8 @@ function showTable(t: Table, back: () => void): void {
     parts.called!.append(t.called.text);
   }
   parts.tricks!.textContent = t.tricks;
+  parts.announce!.replaceChildren(...(t.announce ? announcement(t.state) : []));
+  parts.announce!.hidden = !t.announce;
   if (parts.line!.textContent !== t.line) parts.line!.textContent = t.line;
   parts.line!.classList.toggle("yours", t.turn === YOU);
   parts.line!.classList.toggle("good", t.good === true);
@@ -166,9 +178,10 @@ function showTable(t: Table, back: () => void): void {
     parts.middle!.replaceChildren(...(t.upcard ? [cardPicture(t.upcard)] : []));
   }
 
-  parts.buttons!.replaceChildren(...(t.buttons ?? []).map((b) => button(b)));
-  parts.buttons!.hidden = !t.buttons?.length;
-  parts.buttons!.classList.toggle("many", (t.buttons?.length ?? 0) > 2);
+  const buttons = [...(t.buttons ?? []), ...(t.again ? [{ ...t.again, quiet: true }] : [])];
+  parts.buttons!.replaceChildren(...buttons.map((b) => button(b)));
+  parts.buttons!.hidden = buttons.length === 0;
+  parts.buttons!.classList.toggle("many", buttons.length > 2);
 
   parts.hand!.classList.toggle("yours", !!t.tap);
   root.style.setProperty("--n", String(Math.max(5, t.hand.length)));
@@ -203,10 +216,15 @@ function side(label: string, action: Action, state: HandState, better: boolean):
   return el("figure", `side${better ? " better" : ""}`, [el("figcaption", "", label), what]);
 }
 
-function icon(suit: Suit): Node {
+export function icon(suit: Suit): Element {
   const holder = el("span");
   holder.innerHTML = suitIcon(suit);
-  return holder.firstChild!;
+  return holder.firstElementChild!;
+}
+
+/** "Left called", and under it the suit; for the eye, as the page says it in words of its own. */
+export function announcement({ maker, trump, alone }: HandState): HTMLElement[] {
+  return [el("span", "", `${seatName(maker!)} called`), el("b", "", [icon(trump!), trump!]), ...(alone ? [el("span", "", "alone")] : [])];
 }
 
 /** What was on the table: the cards of the trick with whose they were, or the turned-up card. */
@@ -224,7 +242,11 @@ export interface LookBack {
   /** The hand as it is now, for when there is no moment to show. */
   readonly state: HandState;
   readonly top: string;
+  /** What there is to say first, right under the cards; `good` for a right answer, false for one that could be better. */
   readonly title: string;
+  readonly good?: boolean | undefined;
+  /** As for a table. */
+  readonly long?: boolean | undefined;
   /** A line under the title when there is no moment to show. */
   readonly text?: string | undefined;
   readonly moment?:
@@ -241,8 +263,9 @@ export interface LookBack {
 }
 
 /** After a hand, and after a puzzle: what happened, one moment to look at again, and where to go next. */
-function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () => void): void {
+function showLookBack({ top, title, good, text, moment, buttons }: LookBack, back: () => void): void {
   const body: HTMLElement[] = [];
+  const said = el("h1", verdictClass(good), title);
   if (moment) {
     const { mistake: m, right } = moment;
     const hand = m.before.hands[m.before.turn]!;
@@ -250,13 +273,11 @@ function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () 
     const row = el("div", "row", sortHand(hand, m.before.trump).map(cardPicture));
     const verb = m.better.type === "play" ? "You played" : m.better.type === "discard" ? "You threw" : "You said";
     const pair = right ? [side(verb, m.better, m.before, true)] : [side(verb, m.chosen, m.before, false), side("Better", m.better, m.before, true)];
-    if (moment.heading) body.push(el("h2", "", moment.heading));
     const called = m.before.trump ? [el("p", "called", [icon(m.before.trump), calledText(m.before)])] : [];
-    body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [el("div", "pair", pair), whyNode(moment.why)]));
-  } else body.push(el("p", "text", text ?? ""));
+    body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [said, ...(moment.heading ? [el("h2", verdictClass(false), moment.heading)] : []), el("div", "pair", pair), whyNode(moment.why)]));
+  } else body.push(said, el("p", "text", text ?? ""));
   const root = el("main", `lookback${moment ? "" : " short"}`, [
     header(top, back),
-    el("h1", "", title),
     el("div", "body", body),
     el("div", "buttons", buttons.map((b) => button(b))),
   ]);

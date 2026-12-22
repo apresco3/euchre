@@ -37,8 +37,18 @@ export const dealsText = (dealer: Seat): string => (dealer === YOU ? "You deal" 
 
 /** "Partner called hearts". */
 export function calledText(state: Pick<HandState, "maker" | "trump" | "alone">): string {
-  return `${seatName(state.maker!)} called ${state.trump}`;
+  return `${seatName(state.maker!)} called ${state.trump}${state.alone ? ", alone" : ""}`;
 }
+
+/** The tricks each side has in the hand so far; nothing until trump is named. */
+export function tricksText({ trump, tricks }: Pick<HandState, "trump" | "tricks">): string {
+  if (!trump) return "";
+  const ours = tricks.filter((t) => t.winner !== null && teamOf(t.winner) === teamOf(YOU)).length;
+  return `Tricks: You ${ours}, Them ${tricks.length - ours}`;
+}
+
+/** Who takes the turned-up card, once it has been ordered up. */
+export const pickUpText = (dealer: Seat): string => `${seatName(dealer)} ${dealer === YOU ? "pick" : "picks"} it up.`;
 
 /** What a bot just did in the bidding. */
 export function bidText(seat: Seat, action: Action, state: Pick<HandState, "dealer" | "upcard">): string {
@@ -51,7 +61,7 @@ export function bidText(seat: Seat, action: Action, state: Pick<HandState, "deal
   const { suit } = state.upcard;
   if (action.alone) return `${who} call${s} ${suit} and go${seat === YOU ? "" : "es"} alone.`;
   if (seat === state.dealer) return `${who} call${s} ${suit} and pick${s} it up.`;
-  return `${who} call${s} ${suit}. ${seatName(state.dealer)} ${state.dealer === YOU ? "pick" : "picks"} it up.`;
+  return `${who} call${s} ${suit}. ${pickUpText(state.dealer)}`;
 }
 
 /** The question put to the player when it is their bid, and when they have a card to throw away. */

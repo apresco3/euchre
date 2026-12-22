@@ -279,21 +279,34 @@ div.facts .called {
 .line.yours {
   font-weight: 700;
 }
-/* Praise for a move: a tick and the words, in green. */
-.line.good {
+/* What there is to say of a move, right under the cards: a tick and green for a good one, another mark and colour for one that could be better. */
+.good,
+.better-one {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  color: #17753c;
+  gap: 8px;
   font-weight: 800;
 }
-.line.good::before {
+.line.good,
+h1.good {
+  color: #17753c;
+  font-size: calc(var(--large) * 1.25);
+}
+.good::before,
+.better-one::before {
   content: "";
   flex: none;
-  width: 1.25em;
-  height: 1.25em;
+  width: 1.15em;
+  height: 1.15em;
   border-radius: 50%;
+}
+.better-one::before {
+  background: #f08a24
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 5.5v8M12 18v.1' fill='none' stroke='%23141a16' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / 88% no-repeat;
+}
+.good::before {
   background: #1f9d55
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / 78% no-repeat;
@@ -394,6 +407,55 @@ div.facts .called {
 .asking .you {
   display: none;
 }
+/* Who called trump, for a moment in the middle of the table. */
+.announce {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  padding: 8px 16px 10px;
+  border-radius: 18px;
+  background: rgb(12 14 12 / 94%);
+  color: #fff;
+  font-size: calc(var(--large) * 1.1);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.announce b {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--yellow);
+  font-size: 1.3em;
+}
+.announce .suit,
+.call .suit {
+  padding: 2px;
+  border-radius: 6px;
+  background: #fff;
+}
+.felt {
+  position: relative;
+}
+.felt .announce {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}
+/* On its way to the caller's name the suit is what is left of it. */
+.announce.going {
+  transition: background-color 0.2s;
+  background-color: transparent;
+}
+.announce.going > span {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.announce.going b {
+  color: transparent;
+  transition: color 0.2s;
+}
 .asking .space {
   width: auto;
   height: auto;
@@ -433,6 +495,15 @@ div.facts .called {
   .seat .card {
     animation: put-down 0.22s ease-out;
   }
+  .announce {
+    animation: called 0.25s ease-out;
+  }
+  @keyframes called {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+  }
   .partner {
     --from: 0, -40px;
   }
@@ -463,7 +534,7 @@ div.facts .called {
 
 .lookback:not(.real) {
   display: grid;
-  grid-template: auto auto minmax(0, 1fr) auto / 100%;
+  grid-template: auto minmax(0, 1fr) auto / 100%;
   gap: var(--gap);
   text-align: center;
 }
@@ -589,29 +660,15 @@ div.facts .called {
     grid-area: hand;
     padding-top: 8px;
   }
-  .lookback:not(.real) {
-    grid-template: auto minmax(0, 1fr) auto / 100%;
-  }
-  .lookback:not(.real) header {
-    grid-area: 1 / 1;
-  }
-  .lookback:not(.real) h1 {
-    grid-area: 1 / 1;
-    align-self: center;
-    justify-self: center;
-    max-width: calc(100% - 420px);
-  }
   .body {
     display: grid;
-    grid-template: auto 1fr / 1fr 1.1fr;
+    grid-template: 1fr / 1fr 1.1fr;
     column-gap: 14px;
     align-items: center;
   }
-  .body h2 {
-    grid-column: 1 / 3;
-  }
   .short .body {
-    grid-template: 1fr / 1fr;
+    grid-template: auto auto / 1fr;
+    align-content: center;
   }
 }
 /* A laptop: the same, with the moment and the reason side by side. */
@@ -643,15 +700,13 @@ div.facts .called {
   }
   .body {
     display: grid;
-    grid-template: auto 1fr / 1fr 1fr;
+    grid-template: 1fr / 1fr 1fr;
     column-gap: 28px;
     align-items: center;
   }
-  .body h2 {
-    grid-column: 1 / 3;
-  }
   .short .body {
-    grid-template: 1fr / 1fr;
+    grid-template: auto auto / 1fr;
+    align-content: center;
   }
 }
 @media (min-width: 700px) and (min-height: 600px) and (max-width: 999px) {
@@ -702,9 +757,35 @@ div.facts .called {
 .real h1 {
   font-size: var(--large);
 }
+.real h1.good {
+  font-size: calc(var(--large) * 1.25);
+}
+/* How the hand came out gives way to the one thing to do differently. */
+.real:has(h2:not([hidden])) h1 {
+  font-size: var(--text);
+}
+/* The words under the cards begin right there, and the buttons are at the very bottom. What a verdict takes is kept
+   free all along, so that the table and the cards stay where they are when one comes. */
+.foot {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--large) * 1.45 + var(--text) * 1.25 + 48px + 64px + 18px);
+}
+.foot > .buttons {
+  margin-top: auto;
+}
+.long .foot {
+  min-height: calc(var(--large) * 1.45 + var(--text) * 6.25 + 64px + 12px);
+}
+.long .better-one {
+  font-size: calc(var(--large) * 0.9);
+}
+/* "You said: Spades", and under it that it was good. */
+.right .pair {
+  order: -1;
+}
 .real h2 {
   font-size: var(--text);
-  color: var(--yellow);
 }
 .real p.facts {
   display: flex;
@@ -713,24 +794,16 @@ div.facts .called {
   gap: 2px 18px;
   text-shadow: 0 1px 4px #000;
 }
-.real .called {
-  display: block;
-  min-height: 0;
-  font-size: inherit;
-}
-.real .called .suit {
-  margin-right: 7px;
-  padding: 2px;
-  border-radius: 6px;
-  background: #fff;
-}
 .real .line {
   margin: 0;
   color: #fff;
   text-shadow: 0 1px 4px #000;
 }
-.real .line.good {
+.real .good {
   color: #8cf0b4;
+}
+.real .better-one {
+  color: var(--yellow);
 }
 .real > .foot > .buttons.many {
   display: grid;
@@ -740,17 +813,15 @@ div.facts .called {
   gap: 2px 26px;
   flex-wrap: wrap;
 }
-.real .pair p {
-  font-size: var(--large);
-  line-height: 1.15;
-}
 .pair .better b {
   color: #7be3a2;
 }
 .short .why {
+  text-wrap: balance;
+}
+.short:not(.long) .why {
   font-size: var(--large);
   padding: 8px 0;
-  text-wrap: balance;
 }
 .real .seat {
   position: absolute;
@@ -770,6 +841,12 @@ div.facts .called {
 }
 .real .seat .note {
   display: inline;
+}
+.call {
+  margin-left: 7px;
+}
+.call .suit {
+  margin: 0 2px 0 0;
 }
 .real .seat .note:not(:empty)::before {
   content: ": ";
@@ -820,16 +897,6 @@ div.facts .called {
   box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
 }
 
-@media (min-height: 780px) and (orientation: portrait) {
-  /* Room for the buttons all through a hand, so that the table stays where it is when they come and go. */
-  .real.table .foot::after {
-    content: "";
-    height: 64px;
-  }
-  .real.table .foot:has(.buttons:not([hidden]))::after {
-    display: none;
-  }
-}
 @media (orientation: landscape) {
   .real,
   .real.table,
@@ -862,6 +929,7 @@ div.facts .called {
   .real,
   .real.table,
   .real.lookback {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 43vw);
     gap: 4px;
   }
   .real .top,
@@ -870,9 +938,6 @@ div.facts .called {
   }
   .real .foot {
     align-self: end;
-  }
-  .real.lookback {
-    grid-template-columns: minmax(0, 1fr) minmax(340px, 43vw);
   }
   .real h1,
   .real .big {
@@ -884,9 +949,21 @@ div.facts .called {
   }
 }
 
+/* Where there is height for it, the room of a question with two rows of buttons too, so that nothing moves after the bidding either. */
+@media (orientation: portrait) and (min-height: 620px) {
+  .real:not(.long) .foot {
+    min-height: calc(var(--large) * 2.4 + 156px);
+  }
+}
+/* On a very short one two marks side by side would not have room for their words. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .card-mark {
+    font-size: calc(var(--text) * 0.88);
+  }
+}
 /* A short phone held upright, bidding: who dealt keeps to the left, clear of what Partner said. */
 @media (orientation: portrait) and (max-height: 720px) {
-  .real.table.asking p.facts {
+  .real p.facts:has(.deals) {
     justify-content: flex-start;
   }
 }
