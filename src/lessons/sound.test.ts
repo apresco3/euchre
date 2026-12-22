@@ -134,7 +134,8 @@ describe("the player of lesson hands", () => {
       if (clean) hands++;
     }
     expect(fixed).toBeGreaterThan(1000);
-    expect(hands).toBeGreaterThan(2950);
+    // The rest are hands to go alone on, which are dropped and not put right.
+    expect(hands).toBeGreaterThan(2200);
   });
 });
 
@@ -162,6 +163,22 @@ describe("the hands given out", () => {
       if (effectiveSuit(lead.card, state.trump) === suit) expect(new Set(sides).size).toBe(1);
     }
     expect(down).toBeGreaterThan(200);
+  });
+});
+
+describe("a hand to go alone on", () => {
+  it("is never given out as a call with partner", () => {
+    for (let seed = 0; seed < 400; seed++) {
+      const { hand } = lessonQuestion({ lesson: LESSONS[seed % LESSONS.length]!, level: LEVELS[seed % 3]!, seed });
+      const { state } = hand;
+      if (state.alone) continue;
+      const trump = state.trump!;
+      const mine = [...createMatch({ seed: hand.seed }).hand.hands[state.maker!]!];
+      if (state.maker === state.dealer && trump === state.upcard.suit) mine.push(state.upcard);
+      const held = mine.filter((c) => effectiveSuit(c, trump) === trump);
+      expect(held.length >= 4 && held.some((c) => c.rank === "J")).toBe(false);
+      expect(held.filter((c) => c.rank === "J").length === 2 && held.length >= 3 && mine.some((c) => c.rank === "A" && c.suit !== trump)).toBe(false);
+    }
   });
 });
 
