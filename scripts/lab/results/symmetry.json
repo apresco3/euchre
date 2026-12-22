@@ -1,0 +1,472 @@
+{
+ "deals": 600,
+ "comparisons": 68,
+ "rootMeanSquareZ": 1.1176,
+ "beyondTwo": 5,
+ "largest": 2.6996,
+ "rows": [
+  {
+   "question": "q01-thin-first-seat-order",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.2517,
+   "suitsRenamed": -0.2567,
+   "tableTurned": -0.1033,
+   "error": 0.061,
+   "zSuits": -0.0571,
+   "zTurned": 1.6962
+  },
+  {
+   "question": "q01-thin-first-seat-order",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": -0.62,
+   "suitsRenamed": -0.645,
+   "tableTurned": -0.6417,
+   "error": 0.0632,
+   "zSuits": -0.2803,
+   "zTurned": -0.2416
+  },
+  {
+   "question": "q02-order-bower-to-opponent",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.45,
+   "suitsRenamed": -0.5233,
+   "tableTurned": -0.49,
+   "error": 0.0588,
+   "zSuits": -0.8754,
+   "zTurned": -0.4761
+  },
+  {
+   "question": "q02-order-bower-to-opponent",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": -0.635,
+   "suitsRenamed": -0.495,
+   "tableTurned": -0.61,
+   "error": 0.061,
+   "zSuits": 1.6185,
+   "zTurned": 0.2894
+  },
+  {
+   "question": "q03-order-bower-to-partner",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": 0.6,
+   "suitsRenamed": 0.4717,
+   "tableTurned": 0.61,
+   "error": 0.0743,
+   "zSuits": -1.2007,
+   "zTurned": 0.0948
+  },
+  {
+   "question": "q03-order-bower-to-partner",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": 0.695,
+   "suitsRenamed": 0.72,
+   "tableTurned": 0.6833,
+   "error": 0.0524,
+   "zSuits": 0.3336,
+   "zTurned": -0.1525
+  },
+  {
+   "question": "q04-next-or-cross-first-seat",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.2833,
+   "suitsRenamed": -0.2667,
+   "tableTurned": -0.18,
+   "error": 0.0647,
+   "zSuits": 0.1841,
+   "zTurned": 1.1202
+  },
+  {
+   "question": "q04-next-or-cross-first-seat",
+   "option": {
+    "type": "callTrump",
+    "suit": "spades",
+    "alone": false
+   },
+   "asGiven": -0.4833,
+   "suitsRenamed": -0.5167,
+   "tableTurned": -0.47,
+   "error": 0.0646,
+   "zSuits": -0.3656,
+   "zTurned": 0.1464
+  },
+  {
+   "question": "q04-next-or-cross-first-seat",
+   "option": {
+    "type": "callTrump",
+    "suit": "clubs",
+    "alone": false
+   },
+   "asGiven": -1.1083,
+   "suitsRenamed": -1.165,
+   "tableTurned": -1.0967,
+   "error": 0.057,
+   "zSuits": -0.7101,
+   "zTurned": 0.1451
+  },
+  {
+   "question": "q04-next-or-cross-first-seat",
+   "option": {
+    "type": "callTrump",
+    "suit": "diamonds",
+    "alone": false
+   },
+   "asGiven": 0.4517,
+   "suitsRenamed": 0.34,
+   "tableTurned": 0.4433,
+   "error": 0.0562,
+   "zSuits": -1.3812,
+   "zTurned": -0.1046
+  },
+  {
+   "question": "q05-thin-next",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.6517,
+   "suitsRenamed": -0.6883,
+   "tableTurned": -0.7383,
+   "error": 0.0629,
+   "zSuits": -0.4078,
+   "zTurned": -0.9712
+  },
+  {
+   "question": "q05-thin-next",
+   "option": {
+    "type": "callTrump",
+    "suit": "diamonds",
+    "alone": false
+   },
+   "asGiven": -0.2117,
+   "suitsRenamed": -0.2033,
+   "tableTurned": -0.3067,
+   "error": 0.0659,
+   "zSuits": 0.0899,
+   "zTurned": -1.019
+  },
+  {
+   "question": "q06-bag-a-next-hand",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.365,
+   "suitsRenamed": -0.315,
+   "tableTurned": -0.3067,
+   "error": 0.065,
+   "zSuits": 0.5485,
+   "zTurned": 0.6256
+  },
+  {
+   "question": "q06-bag-a-next-hand",
+   "option": {
+    "type": "callTrump",
+    "suit": "diamonds",
+    "alone": false
+   },
+   "asGiven": 1.4067,
+   "suitsRenamed": 1.3717,
+   "tableTurned": 1.385,
+   "error": 0.0201,
+   "zSuits": -1.2431,
+   "zTurned": -0.7669
+  },
+  {
+   "question": "q06-bag-a-next-hand",
+   "option": {
+    "type": "callTrump",
+    "suit": "diamonds",
+    "alone": true
+   },
+   "asGiven": 1,
+   "suitsRenamed": 1,
+   "tableTurned": 1,
+   "error": 0,
+   "zSuits": 0,
+   "zTurned": 0
+  },
+  {
+   "question": "q07-reverse-next",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.035,
+   "suitsRenamed": -0.155,
+   "tableTurned": -0.1167,
+   "error": 0.0639,
+   "zSuits": -1.3469,
+   "zTurned": -0.8984
+  },
+  {
+   "question": "q07-reverse-next",
+   "option": {
+    "type": "callTrump",
+    "suit": "spades",
+    "alone": false
+   },
+   "asGiven": 0.0117,
+   "suitsRenamed": -0.12,
+   "tableTurned": -0.1483,
+   "error": 0.063,
+   "zSuits": -1.4647,
+   "zTurned": -1.7749
+  },
+  {
+   "question": "q07-reverse-next",
+   "option": {
+    "type": "callTrump",
+    "suit": "diamonds",
+    "alone": false
+   },
+   "asGiven": -0.2167,
+   "suitsRenamed": -0.3017,
+   "tableTurned": -0.255,
+   "error": 0.0631,
+   "zSuits": -0.9488,
+   "zTurned": -0.4268
+  },
+  {
+   "question": "q08-second-seat-alone",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": 0.1083,
+   "suitsRenamed": 0.165,
+   "tableTurned": 0.0317,
+   "error": 0.0674,
+   "zSuits": 0.594,
+   "zTurned": -0.7889
+  },
+  {
+   "question": "q08-second-seat-alone",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": 1.4067,
+   "suitsRenamed": 1.3733,
+   "tableTurned": 1.38,
+   "error": 0.0232,
+   "zSuits": -0.9148,
+   "zTurned": -0.7933
+  },
+  {
+   "question": "q08-second-seat-alone",
+   "option": {
+    "type": "orderUp",
+    "alone": true
+   },
+   "asGiven": 0.96,
+   "suitsRenamed": 0.905,
+   "tableTurned": 0.89,
+   "error": 0.0223,
+   "zSuits": -1.4916,
+   "zTurned": -1.9966
+  },
+  {
+   "question": "q09-alone-both-bowers-first-seat",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": 1.3083,
+   "suitsRenamed": 1.295,
+   "tableTurned": 1.305,
+   "error": 0.0352,
+   "zSuits": -0.262,
+   "zTurned": -0.0654
+  },
+  {
+   "question": "q09-alone-both-bowers-first-seat",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": 1.1967,
+   "suitsRenamed": 1.2067,
+   "tableTurned": 1.1917,
+   "error": 0.0215,
+   "zSuits": 0.3455,
+   "zTurned": -0.1676
+  },
+  {
+   "question": "q09-alone-both-bowers-first-seat",
+   "option": {
+    "type": "orderUp",
+    "alone": true
+   },
+   "asGiven": 0.995,
+   "suitsRenamed": 1.015,
+   "tableTurned": 0.955,
+   "error": 0.015,
+   "zSuits": 0.8941,
+   "zTurned": -1.6363
+  },
+  {
+   "question": "q10-alone-both-bowers-dealer",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.2267,
+   "suitsRenamed": -0.205,
+   "tableTurned": -0.235,
+   "error": 0.0724,
+   "zSuits": 0.2114,
+   "zTurned": -0.0816
+  },
+  {
+   "question": "q10-alone-both-bowers-dealer",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": 1.9367,
+   "suitsRenamed": 1.9217,
+   "tableTurned": 1.9283,
+   "error": 0.01,
+   "zSuits": -1.0123,
+   "zTurned": -0.5749
+  },
+  {
+   "question": "q10-alone-both-bowers-dealer",
+   "option": {
+    "type": "orderUp",
+    "alone": true
+   },
+   "asGiven": 3.845,
+   "suitsRenamed": 3.835,
+   "tableTurned": 3.84,
+   "error": 0.0271,
+   "zSuits": -0.2567,
+   "zTurned": -0.1293
+  },
+  {
+   "question": "q11-third-seat-three-small-trump",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -0.0867,
+   "suitsRenamed": 0.0417,
+   "tableTurned": -0.035,
+   "error": 0.0655,
+   "zSuits": 1.3766,
+   "zTurned": 0.5674
+  },
+  {
+   "question": "q11-third-seat-three-small-trump",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": -0.055,
+   "suitsRenamed": 0.1667,
+   "tableTurned": 0.0417,
+   "error": 0.0627,
+   "zSuits": 2.5506,
+   "zTurned": 1.0965
+  },
+  {
+   "question": "q12-dealer-pick-up-floor",
+   "option": {
+    "type": "pass"
+   },
+   "asGiven": -1.095,
+   "suitsRenamed": -1.2183,
+   "tableTurned": -1.1633,
+   "error": 0.0657,
+   "zSuits": -1.3797,
+   "zTurned": -0.753
+  },
+  {
+   "question": "q12-dealer-pick-up-floor",
+   "option": {
+    "type": "orderUp",
+    "alone": false
+   },
+   "asGiven": -0.4667,
+   "suitsRenamed": -0.5383,
+   "tableTurned": -0.5783,
+   "error": 0.0633,
+   "zSuits": -0.8042,
+   "zTurned": -1.2484
+  },
+  {
+   "question": "q13-lead-trump-to-third-seat-call",
+   "option": {
+    "type": "play",
+    "card": {
+     "suit": "spades",
+     "rank": "Q"
+    }
+   },
+   "asGiven": 0.8783,
+   "suitsRenamed": 0.7167,
+   "tableTurned": 0.7017,
+   "error": 0.0504,
+   "zSuits": -2.109,
+   "zTurned": -2.3059
+  },
+  {
+   "question": "q13-lead-trump-to-third-seat-call",
+   "option": {
+    "type": "play",
+    "card": {
+     "suit": "hearts",
+     "rank": "A"
+    }
+   },
+   "asGiven": 0.7083,
+   "suitsRenamed": 0.51,
+   "tableTurned": 0.6583,
+   "error": 0.0487,
+   "zSuits": -2.6996,
+   "zTurned": -0.7107
+  },
+  {
+   "question": "q13-lead-trump-to-third-seat-call",
+   "option": {
+    "type": "play",
+    "card": {
+     "suit": "diamonds",
+     "rank": "10"
+    }
+   },
+   "asGiven": 0.6233,
+   "suitsRenamed": 0.435,
+   "tableTurned": 0.535,
+   "error": 0.0501,
+   "zSuits": -2.5082,
+   "zTurned": -1.2123
+  },
+  {
+   "question": "q13-lead-trump-to-third-seat-call",
+   "option": {
+    "type": "play",
+    "card": {
+     "suit": "clubs",
+     "rank": "9"
+    }
+   },
+   "asGiven": 0.5883,
+   "suitsRenamed": 0.44,
+   "tableTurned": 0.5067,
+   "error": 0.0517,
+   "zSuits": -1.9502,
+   "zTurned": -1.0966
+  }
+ ]
+}

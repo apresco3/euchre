@@ -239,8 +239,12 @@ export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: B
     const s = strength(hand, ctx.upcard.suit, ctx);
     // What the seat holds in the turned-up suit says more than the one number does (see HoldingTable).
     const fit = casual ? undefined : ctx.holding?.[position]?.[holdingKey(hand, ctx.upcard)];
-    if (action.type === "pass") return Math.min(1, (1 - call(s)) * (fit ? fit[0]! : 1));
-    return Math.min(1, call(s) * (fit ? fit[1]! : 1)) * aloneFactor(s, action.alone);
+    if (!fit) return action.type === "pass" ? 1 - call(s) : call(s) * aloneFactor(s, action.alone);
+    // A holding seen often speaks for itself: its own pass rate, with the corrected cut-offs counting for HOLDING_PRIOR hands.
+    const [passFactor, orderFactor, passRate, hands] = fit as [number, number, number, number];
+    const blend = (rate: number, model: number) => (hands * rate + HOLDING_PRIOR * Math.min(1, model)) / (hands + HOLDING_PRIOR);
+    if (action.type === "pass") return blend(passRate, (1 - call(s)) * passFactor);
+    return blend(1 - passRate, call(s) * orderFactor) * aloneFactor(s, action.alone);
   }
   if (action.type !== "pass" && action.type !== "callTrump") return 1;
 
@@ -272,6 +276,7 @@ export function bidLikelihood(hand: readonly Card[], entry: LoggedAction, ctx: B
 }
 
 const SUIT_SOFTNESS = 0.8;
+const HOLDING_PRIOR = 40;
 
 /**
  * A correction to the round-1 reading, by what a seat holds in the
@@ -279,9 +284,14 @@ const SUIT_SOFTNESS = 0.8;
  * and that is too soft about the cards that decide a round-1 bid: a dealer
  * who turns a suit down very often holds none of it, and a dealer's partner
  * who passes seldom holds its jack. For each place in the bidding (0 first
- * to act … 3 the dealer) and each holding (holdingKey), the table gives two
- * factors, counted from the Expert bots' own bids: how much more or less
- * often than the cut-offs say such a hand passes, and orders up. It is
+ * to act … 3 the dealer) and each holding (holdingKey), the table gives,
+ * counted from the Expert bots' own bids: how much more or less often than
+ * the cut-offs say such a hand passes, and orders up; the share of such
+ * hands that passed; and how many were seen. A holding seen hundreds of
+ * times is read by its own pass rate, a rare one by the corrected cut-offs
+ * (inside a holding the cut-offs can point the wrong way: a dealer with the
+ * left bower alone turns the suit down nine times in ten whatever aces
+ * come with it). It is
  * handed in by whoever deals the hidden cards (BidTrust.holding); left out,
  * the cut-offs stand alone. src/ai/holding.ts holds the fitted table and
  * scripts/lab/reading.ts makes it.
@@ -290,7 +300,8 @@ export type HoldingTable = readonly Readonly<Record<string, readonly number[]>>[
 
 /**
  * What a hand holds in the turned-up suit, as a key: J when a jack is
- * turned up, then how many cards of the suit (its left bower counted, 3
+ * turned up and H for an ace or king (what goes to the dealer matters as
+ * much as what is held), then how many cards of the suit (its left bower counted, 3
  * for three or more), then R, L, A for its right bower, left bower and ace.
  */
 export function holdingKey(hand: readonly Card[], upcard: Card): string {
@@ -303,7 +314,7 @@ export function holdingKey(hand: readonly Card[], upcard: Card): string {
     if (card.rank === "J") marks |= card.suit === trump ? 1 : 2;
     else if (card.rank === "A") marks |= 4;
   }
-  return (upcard.rank === "J" ? "J" : "") + Math.min(count, 3) + (marks & 1 ? "R" : "") + (marks & 2 ? "L" : "") + (marks & 4 ? "A" : "");
+  return (upcard.rank === "J" ? "J" : upcard.rank === "A" || upcard.rank === "K" ? "H" : "") + Math.min(count, 3) + (marks & 1 ? "R" : "") + (marks & 2 ? "L" : "") + (marks & 4 ? "A" : "");
 }
 
 /**
