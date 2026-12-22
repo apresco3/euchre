@@ -35,9 +35,9 @@ export const ANSWERS: readonly SettleAnswer[] = [
     kind: "hand", id: "bower-to-partner", group: "Ordering up",
     question: "Order the right bower to your partner on two small trump?",
     draft: draft("9S 10S AH 9D 10C, JS up, S2, 0-0"),
-    answer: "Order it up.", sure: "lean",
-    why: "Two trump and an ace turn your partner's bower into a likely point. Passing leaves your partner free to go alone.",
-    turns: ["With only one trump, pass.", "Without the ace, it's about even.", "When they're close to winning and you're behind, pass."],
+    answer: "It depends on your partner.", sure: "close",
+    why: "Pass if your partner always picks up with the right and one more trump: they'll take it anyway, and they can still go alone. Order if they sometimes turn it down. Our Expert bots do that too often, which is why ordering looks better below.",
+    turns: ["With only one trump, or without the ace, pass.", "When they're close to winning and you're behind, pass."],
     see: "bower-to-dealer",
   },
   {
