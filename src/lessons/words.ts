@@ -19,11 +19,11 @@ const list = (items: readonly string[]): string => (items.length < 2 ? items.joi
 
 export const LESSON_NAMES: Record<Lesson, string> = {
   count: "Count trump",
-  suits: "Watch the suits",
-  boss: "Find the highest card",
-  turned: "Remember the turned-up card",
+  suits: "Track the suits",
+  boss: "The boss card",
+  turned: "The turned-up card",
 };
-export const ROUND_NAME = "Memory round";
+export const ROUND_NAME = "Memory game";
 
 /** What to do, before the first trick. */
 export const LESSON_INTROS: Record<Lesson, string> = {
