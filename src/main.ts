@@ -17,15 +17,18 @@ import { clearSharedLink, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, type StoredMatch, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
 import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReviewAccuracy } from "./game/history";
 import { decodeMatch } from "./engine/record";
-import { BOT_LEVELS, type BotLevel } from "./ai/search";
+import type { BotLevel } from "./ai/search";
 import { BotClient } from "./ai/client";
-import { botSeed } from "./game/botSeed";
+import { botSearch, playsToScore } from "./game/botSeed";
+import { scoresBefore } from "./engine/timeline";
 import { TODAY_LEVEL, todaySeed } from "./today/deal";
 import { leaveToday, onTodayActive, setTodayActive, setTodayOpener, todayActive, todayOnTable, todayStatus } from "./today/index";
 import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
 import { seatNumbersOn, setSeatNumbers } from "./ui/seatPlace";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
+import { countVisit } from "./launch/counts";
+import { askInstall, dismissTip, installWay, tipDismissed, tipFor, watchInstall } from "./launch/install";
 import { openHelp, openWelcome } from "./ui/help";
 import { HomePage, type HomePlace, readHome } from "./ui/home";
 import { MENU_ORDER, type MenuOutcome, type MenuRow, menuChanged, menuIcon, menuRow, menuWaiting, onMenuChange, openMenu, registerMenuRow } from "./ui/menu";
@@ -83,6 +86,10 @@ const loadRush = lazy(() => import("./ui/rush"));
 const loadToday = lazy(() => import("./today/ui"));
 /** The Hand lab: its screen and the engine behind it (src/lab), fetched when it is first opened. */
 const loadLab = lazy(() => import("./ui/lab"));
+/** "Settle it": the hands players argue about and their answers (src/settle), fetched when it is first opened. */
+const loadSettle = lazy(() => import("./ui/settle"));
+/** The feedback sheet (src/launch), fetched when it is first opened. */
+const loadFeedback = __ONLINE__ ? lazy(() => import("./launch/feedbackSheet")) : null;
 /** Progress: the game rating, badges and the week's goals, with what shows them (the strip under a result, the toast). */
 const loadProgress = lazy(() => import("./progress/ui"));
 
@@ -621,8 +628,7 @@ let reviewBot: BotClient | null = null;
 function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) => Promise<Action> {
   return async (hand, d) => {
     reviewBot ??= new BotClient();
-    const seed = botSeed(study.match.seed, hand.handNumber, d.step);
-    const { action } = await reviewBot.choose(observe(d.before, d.seat), { ...BOT_LEVELS[study.level], seed });
+    const { action } = await reviewBot.choose(observe(d.before, d.seat), botSearch(study.level, study.match, hand.handNumber, d.step, scoresBefore(study.match, hand.handNumber)));
     return action;
   };
 }
@@ -730,6 +736,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
           onWatch: (spot) => (watch = spot),
           botMove: botMoveFor(study),
           botLevel: LEVEL_LABELS[study.level],
+          botsToScore: playsToScore(study.level, study.match.rules),
           onLab: (hand, d) => {
             // The score when that hand was dealt, from the hands before it.
             const scores = [0, 0];
@@ -745,7 +752,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     );
     if (toLab.lab) {
       // The lab on that decision, then back to the same move of the review.
-      await labLoop(toLab.lab, "the review");
+      await labLoop(toLab.lab, "the review", "review");
       at = toLab.at;
       continue;
     }
@@ -785,6 +792,8 @@ async function replayFlow(study: Study): Promise<void> {
  * answer that dialog with their own id, and matchMenu runs them and comes back to the result.
  */
 let headerRoute: ((id: string) => void) | null = null;
+/** Whether what is open now was opened from there. */
+let resultUnder = false;
 
 async function matchMenu(
   match: MatchState,
@@ -842,7 +851,8 @@ async function matchMenu(
     else if (choice.startsWith("header:")) {
       // Stats, Practice, Settings and the rest, from the header or the Menu: they come back here.
       const id = choice.slice(7);
-      const outcome = id === "menu" ? await menuLoop() : await runRow(menuRow(id));
+      resultUnder = true;
+      const outcome = await (id === "menu" ? menuLoop() : runRow(menuRow(id))).finally(() => (resultUnder = false));
       if (outcome.newGame) return "new";
       if (outcome.home) {
         // The page hands the table back as it does for Today's deal, and that is to the home page.
@@ -988,19 +998,59 @@ type LabStart = import("./ui/lab").LabStart;
  * on the table, so the caller puts back what was there. It opens on the hand last set up there, an
  * example or a link, never on the game in progress.
  */
-async function labLoop(start: LabStart = {}, back = backLabel()): Promise<import("./ui/lab").LabOutcome> {
+async function labLoop(start: LabStart = {}, back = backLabel(), from: "place" | "review" | "answer" = "place"): Promise<import("./ui/lab").LabOutcome> {
   const lab = await need(loadLab);
-  let outcome: import("./ui/lab").LabOutcome = { borrowed: false, back: false };
   const workers = Number(params.get("labWorkers")) || 0;
-  await asYou(() =>
-    open((done) =>
-      lab.openLab({ hud, table, takeTable: () => game.show(game.current), ...(back ? { backLabel: back } : {}), ...(workers > 0 ? { workers } : {}) }, start, (left) => {
+  let borrowed = false;
+  for (;;) {
+    let outcome: import("./ui/lab").LabOutcome = { borrowed: false, back: false };
+    const host = {
+      hud,
+      table,
+      takeTable: () => game.show(game.current),
+      settle: from === "place",
+      ...(from === "answer" ? { closesTo: "the answer" } : {}),
+      ...(back ? { backLabel: back } : {}),
+      ...(workers > 0 ? { workers } : {}),
+    };
+    await asYou(() =>
+      open((done) =>
+        lab.openLab(host, start, (left) => {
+          outcome = left;
+          done();
+        }),
+      ),
+    );
+    borrowed ||= outcome.borrowed;
+    if (!outcome.settle) return { ...outcome, borrowed };
+    // Its link to "Settle it", whose way back is to the lab as it was.
+    const settled = await settleLoop({}, "the Hand lab");
+    borrowed ||= settled.borrowed;
+    if (!settled.back) return { borrowed, back: false };
+    start = outcome.settle;
+  }
+}
+
+/**
+ * "Settle it", over the table: the list of questions, or one answer. A hand taken from there to the lab
+ * comes back to its answer however the lab is left. It never touches the game; `borrowed` is for sample
+ * deals the lab laid on the table meanwhile.
+ */
+async function settleLoop(start: import("./ui/settle").SettleStart = {}, back = backLabel()): Promise<{ borrowed: boolean; back: boolean }> {
+  const settle = await need(loadSettle);
+  let borrowed = false;
+  for (;;) {
+    let outcome: import("./ui/settle").SettleOutcome = { back: false };
+    await open((done) =>
+      settle.openSettle(back ? { backLabel: back } : {}, start, (left) => {
         outcome = left;
         done();
       }),
-    ),
-  );
-  return outcome;
+    );
+    if (!outcome.lab) return { borrowed, back: outcome.back };
+    start = { at: outcome.lab.at };
+    borrowed = (await labLoop(outcome.lab.start, "the answer", "answer")).borrowed || borrowed;
+  }
 }
 
 /** Whether today's puzzle has been played (solved or not). */
@@ -1125,10 +1175,15 @@ const homePage = new HomePage(
     open: (place: HomePlace) => void showRow(place),
     review: (entry) => void sheet(async () => settle({ borrowed: await reviewPast(entry) })),
     practice: (set) => void sheet(async () => settle({ borrowed: await practiceLoop(set) })),
+    installTip: (played) => tipFor({ way: installWay(), firstVisit, played, dismissed: tipDismissed() }),
+    install: () => void askInstall().then(() => homePage.refresh()),
+    dismissTip,
   },
   () => settings.speed !== "instant",
 );
 hud.onDismiss = () => homePage.hide();
+// A browser that can install the page says so once it has looked at it: the tip on the home page follows.
+watchInstall(() => homePage.refresh());
 
 function home(): void {
   atHome = true;
@@ -1514,6 +1569,15 @@ registerMenuRow({
   run: async () => labLoop(),
 });
 registerMenuRow({
+  id: "settle",
+  order: MENU_ORDER.settle,
+  label: "Settle it",
+  icon: '<path d="M12 3.500v17M8 20.500h8M4.500 6.500h15M5.500 6.500L2.500 13.500a3 3 0 0 0 6 0zM18.500 6.500l-3 7a3 3 0 0 0 6 0z"/>',
+  status: () => "Answers to hands players argue about",
+  available: tableFree,
+  run: async () => settleLoop(),
+});
+registerMenuRow({
   id: "stats",
   order: MENU_ORDER.stats,
   label: "Stats and past games",
@@ -1564,6 +1628,27 @@ registerMenuRow({
   status: () => `${LEVEL_LABELS[settings.botLevel]} bots · sounds ${settings.sound ? "on" : "off"}`,
   run: async () => ({ back: (await settingsSheet(game.inProgress ? game.level : (waitingGame()?.level ?? null), backLabel())) === "back" }),
 });
+/** What is on the screen under a sheet, for a message about it: a short name to store, and in words. */
+function screenNow(): { screen: string; place: string } {
+  if (homePage.shown) return { screen: "home", place: "the home page" };
+  if (overlay) return { screen: "over-table", place: "a review, a puzzle or a friends' table" };
+  if (todayActive()) return { screen: "today", place: "Today's deal" };
+  return resultUnder ? { screen: "result", place: "a game's result" } : { screen: "table", place: "the game" };
+}
+if (loadFeedback) {
+  registerMenuRow({
+    id: "feedback",
+    order: MENU_ORDER.feedback,
+    label: "Send feedback",
+    icon: '<path d="M5.500 4.500h13a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2H12l-4.500 3.800V17h-2a2 2 0 0 1-2-2V6.500a2 2 0 0 1 2-2zM8 9h8M8 12.500h5"/>',
+    status: () => "Say what works and what doesn't",
+    run: async () => {
+      const label = backLabel();
+      const { openFeedback } = await need(loadFeedback);
+      return { back: (await openFeedback({ ...screenNow(), ...(label ? { backLabel: label } : {}) })) === "back" };
+    },
+  });
+}
 registerMenuRow({
   id: "new",
   order: MENU_ORDER.newGame,
@@ -1725,6 +1810,8 @@ window.addEventListener("keyup", (e) => {
 
 /** A Hand lab link (#lab=CODE): the lab opens on that hand and runs it; what the page would have opened on comes after. */
 const labLink = new URLSearchParams(location.hash.slice(1)).get("lab");
+/** A link to an answer (#settle=ID), or to the list of questions (#settle). */
+const settleLink = labLink === null ? new URLSearchParams(location.hash.slice(1)).get("settle") : null;
 const shared = readSharedLink();
 /** A link to a friend's table or to a game being shared live. */
 const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
@@ -1772,12 +1859,15 @@ if (labLink !== null) {
   // The table stays empty behind it; closing the lab opens the page as it would have opened without the link.
   game.clearTable();
   void sheet(() => labLoop({ code: labLink }, undefined)).then(begin);
+} else if (settleLink !== null) {
+  game.clearTable();
+  void sheet(() => settleLoop({ id: settleLink }, undefined)).then(begin);
 } else begin();
 
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.has("g") || hash.has("lab") || (loadOnline && readOnlineLink())) location.reload();
+  if (hash.has("g") || hash.has("lab") || hash.has("settle") || (loadOnline && readOnlineLink())) location.reload();
 });
 
 // Once the table is up and the first cards are out, fetch the parts left for later, so the analysis is there
@@ -1786,6 +1876,8 @@ function warmUp(): void {
   const idle: (run: () => void) => void = "requestIdleCallback" in window ? (run) => requestIdleCallback(run, { timeout: 4000 }) : (run) => setTimeout(run, 300);
   const quiet = () => {};
   idle(() => {
+    // One more in the day's total of visits, unless that is off (launch/counts.ts).
+    if (__ONLINE__ && !autoplay) void countVisit("main");
     loadAnalysis().catch(quiet);
     idle(() => {
       loadReviewUi().catch(quiet);

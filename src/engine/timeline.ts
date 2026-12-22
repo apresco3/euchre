@@ -42,6 +42,18 @@ export function matchHands(match: MatchState): HandState[] {
   return [...match.history, match.hand];
 }
 
+/** The match score when hand `handNumber` (from 1) was dealt. */
+export function scoresBefore(match: Pick<MatchState, "history" | "hand">, handNumber: number): [number, number] {
+  const scores: [number, number] = [0, 0];
+  matchHands(match as MatchState)
+    .slice(0, handNumber - 1)
+    .forEach((hand) => {
+      const r = hand.result;
+      if (r?.kind === "played") scores[r.scoringTeam] += r.points;
+    });
+  return scores;
+}
+
 export function buildTimeline(match: MatchState): Timeline {
   const hands: ReplayHand[] = [];
   const frames: ReplayFrame[] = [];

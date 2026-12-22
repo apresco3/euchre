@@ -2,6 +2,7 @@
 //
 //   node src/puzzles/generate.mjs scan <firstSeed> <count> <out.jsonl> [all|cards|discards]   # find puzzles; one JSON line each
 //   node src/puzzles/generate.mjs pack <found.jsonl>... [--size 54]      # choose the pack from what was found
+//   node src/puzzles/generate.mjs recheck <out.jsonl> [all] [shard/shards] [deals] [pack.json]   # score the pack again (left out `all`: only spots after another player picked up)
 //
 // `scan` is slow (each of South's decisions is reviewed, the promising ones on hundreds of deals); run
 // several at once over different seed ranges. The TypeScript is loaded through Vite, so nothing is built.
@@ -37,7 +38,18 @@ try {
     writeFileSync(here + "pack.json", "[\n" + pack.map((p) => JSON.stringify(p)).join(",\n") + "\n]\n");
     const by = (key) => Object.entries(pack.reduce((n, p) => ({ ...n, [p[key]]: (n[p[key]] ?? 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(", ");
     console.log(`${pack.length} of ${all.length} puzzles -> src/puzzles/pack.json (${by("cat")}; levels ${by("level")})`);
-  } else throw new Error("scan or pack");
+  } else if (mode === "recheck") {
+    const [out, ...rest] = args;
+    const [shard, shards] = (rest.find((a) => a.includes("/")) ?? "0/1").split("/").map(Number);
+    const deals = Number(rest.find((a) => /^\d+$/.test(a)) ?? 960);
+    const pack = JSON.parse(readFileSync(rest.find((a) => a.endsWith(".json")) ?? here + "pack.json", "utf8")).filter((p) => rest.includes("all") || gen.afterPickup(p));
+    for (const [i, p] of pack.entries()) {
+      if (i % shards !== shard) continue;
+      const r = gen.recheck(p, deals);
+      appendFileSync(out, JSON.stringify(r) + "\n");
+      console.log(`${r.id}: ${r.was.best} ${r.was.loss} -> ${r.now.best} ${r.now.loss} ±${r.now.err}${r.fault ? `  ** ${r.fault}` : ""}`);
+    }
+  } else throw new Error("scan, pack or recheck");
 } finally {
   await server.close();
 }

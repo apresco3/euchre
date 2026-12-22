@@ -2,7 +2,7 @@
 //
 //   node scripts/lab/shards.mjs procs=5 shards=10 per=8000 first=1 -- scripts/lab/equity.ts tally out=/tmp/tally-{i}.json
 //
-// Shard i gets `first=<first + i*per> seeds=<per> shard=<i>` added to its arguments, and `{i}` in any
+// Shard i gets `first=<first + i*per> seeds=<per> shard=<i> shards=<shards>` added to its arguments, and `{i}` in any
 // argument is replaced by the shard's number. At most `procs` run at once (keep it at 5 or under on a
 // shared machine). Each shard's output goes to the console with its number in front.
 import { spawn } from "node:child_process";
@@ -23,7 +23,7 @@ let failed = 0;
 const start = () => {
   if (next >= shards) return;
   const i = next++;
-  const args = [runner, ...rest.map((a) => a.replaceAll("{i}", String(i))), `first=${first + i * per}`, `seeds=${per}`, `shard=${i}`];
+  const args = [runner, ...rest.map((a) => a.replaceAll("{i}", String(i))), `first=${first + i * per}`, `seeds=${per}`, `shard=${i}`, `shards=${shards}`];
   const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
   const echo = (stream, to) => {
     let pending = "";

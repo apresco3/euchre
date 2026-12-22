@@ -1,20 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import { heuristicAction } from "../ai/heuristic";
 import type { Outcomes } from "../ai/search";
 import type { AnalysisMessage, AnalysisRequest } from "../analysis/analysis.worker";
 import { type DecisionReview, type OptionValue, reviewDecision } from "../analysis/analyze";
-import { createDeck, parseCard } from "../engine/cards";
-import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand } from "../engine/hand";
+import { createDeck, effectiveSuit, isLeftBower, isRightBower, parseCard, sameColorSuit } from "../engine/cards";
+import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand, trickWinner, NEW_GAME_RULES, legalActions, scoreHand } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { observe } from "../engine/view";
 import type { PuzzleData } from "../puzzles/types";
 import { goodMove, mistakeIn, worstMistake } from "./mistake";
 import { PUZZLES, inOrder, mark, openPuzzle, plain, puzzleAt } from "./puzzles";
 import { OPTIONS, Reviewer } from "./review";
-import { packGame, read, unpackGame, write } from "./save";
+import { CALLED, GLIDE, waitOrTap } from "./pace";
+import { LESSONS } from "../lessons/types";
+import { lessonQuestion, memoryRound } from "../lessons/lessons";
+import { EXPLAINERS, type MemoryPlace, type Part, type Shown, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, partsText, proofCards, stepLevel, turnedUpText } from "./lesson";
+import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
+import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
+import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { WORDS, greenSuits } from "./glossary";
+import { checkStock, stockOf } from "./stock";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
-import { againText, bidText, countText, finalText, list, questionText, refusal, resultText, sortHand } from "./words";
+import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, SEVEN, seatMarks, sevenTrump, sortHand, tricksText } from "./words";
 
 const cards = (text: string) => text.split(" ").map(parseCard);
 
@@ -65,6 +74,18 @@ describe("saying it plainly", () => {
     expect(list(["a", "b", "c"], "or")).toBe("a, b or c");
   });
 
+  it("tells who called trump, going alone included, and how the tricks stand from then on", () => {
+    const start = deal(3, "9C", ["9H 10H KS AS 9S", "AH QH 9D 10D JD", "KH JH QD 10C QC", "JS QS KC AC KD"]);
+    expect(tricksText(start)).toBe("");
+    const called = play(start, pass, { type: "orderUp", alone: false });
+    expect(calledText(called)).toBe("Left called clubs");
+    expect(tricksText(called)).toBe("Tricks: You 0, Them 0");
+    expect(calledText(play(start, pass, { type: "orderUp", alone: true }))).toBe("Left called clubs, alone");
+    const { hand } = played(5, 1);
+    const ours = hand.tricks.filter((t) => t.winner === 0 || t.winner === 2).length;
+    expect(tricksText(hand)).toBe(`Tricks: You ${ours}, Them ${hand.tricks.length - ours}`);
+  });
+
   it("says why a card can't be played, the left bower included", () => {
     // Clubs are trump, so the jack of spades is one.
     const start = deal(3, "9C", ["9S JS AH KH QH", "10S AS 9D 10D JD", "KS QS QD KD AD", "10C QC KC AC 10H"]);
@@ -82,6 +103,84 @@ describe("saying it plainly", () => {
     const keys = (hand: readonly { rank: string; suit: string }[]) => hand.map((c) => c.rank + c.suit[0]!.toUpperCase()).join(" ");
     expect(keys(sortHand(cards("9H JD AS KC AH"), "hearts"))).toBe("JD AH 9H AS KC");
     expect(keys(sortHand(cards("9H 9D AS KC AH"), null))).toMatch(/^(AS|KC) (AH 9H|9D) (AS|KC) (AH 9H|9D)$/);
+  });
+});
+
+describe("who called what", () => {
+  it("stays up for a good two seconds, and is at the name before anything else happens", () => {
+    expect(CALLED.up).toBeGreaterThanOrEqual(2200);
+    expect(CALLED.up).toBeLessThanOrEqual(2400);
+    expect(GLIDE).toBeLessThan(CALLED.away);
+  });
+
+  it("goes on by itself, or at a tap that counts", async () => {
+    vi.useFakeTimers();
+    try {
+      const table = new EventTarget();
+      const over = vi.fn();
+      void waitOrTap(CALLED.up, table, () => true).then(over);
+      await vi.advanceTimersByTimeAsync(CALLED.up - 1);
+      expect(over).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(over).toHaveBeenCalledTimes(1);
+
+      let counts = false;
+      const heard = vi.fn(() => counts);
+      const tapped = vi.fn();
+      void waitOrTap(CALLED.up, table, heard).then(tapped);
+      table.dispatchEvent(new Event("pointerdown"));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(tapped).not.toHaveBeenCalled();
+      counts = true;
+      table.dispatchEvent(new Event("pointerdown"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(tapped).toHaveBeenCalledTimes(1);
+      // Nothing is left listening.
+      table.dispatchEvent(new Event("pointerdown"));
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the dealer's mark", () => {
+  const start = (dealer: Seat) => deal(dealer, "9C", ["9H 10H KS AS 9S", "AH QH 9D 10D JD", "KH JH QD 10C QC", "JS QS KC AC KD"]);
+  const seats = [0, 1, 2, 3] as const;
+
+  it("is at the dealer's seat alone, whoever deals, and your name is there for it", () => {
+    for (const dealer of seats) {
+      const marks = seats.map((s) => seatMarks(start(dealer), s));
+      expect(marks.map((m) => m.dealer)).toEqual(seats.map((s) => s === dealer));
+      expect(marks.map((m) => m.named)).toEqual([dealer === 0, true, true, true]);
+      expect(marks.some((m) => m.called)).toBe(false);
+    }
+  });
+
+  it("stays beside what the dealer called, and when they sit out", () => {
+    const own = play(start(3), pass, pass, pass, { type: "orderUp", alone: false });
+    expect(seatMarks(own, 3)).toEqual({ dealer: true, called: true, named: true });
+    expect(seatMarks(own, 0).named).toBe(false);
+    // Left goes alone, and Right, who dealt, sits out.
+    const lone = play(start(3), pass, { type: "orderUp", alone: true });
+    expect(lone.sittingOut).toBe(3);
+    expect(seatMarks(lone, 3)).toEqual({ dealer: true, called: false, named: true });
+    expect(seatMarks(lone, 1)).toEqual({ dealer: false, called: true, named: true });
+  });
+
+  it("can be read on everything it stands on", () => {
+    const css = readFileSync("src/simple/simple.css", "utf8");
+    const light = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const color = (name: string) => light(new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(css)![1]!);
+    const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    expect(contrast(color("dealer"), color("green"))).toBeGreaterThan(4.5);
+    expect(contrast(color("dealer"), color("ink"))).toBeGreaterThan(4.5);
+    expect(contrast(color("dealer-deep"), color("yellow"))).toBeGreaterThan(4.5);
+    expect(contrast(color("dealer-deep"), color("cream"))).toBeGreaterThan(4.5);
   });
 });
 
@@ -236,6 +335,10 @@ describe("puzzles", () => {
     const ids = PUZZLES.map((p) => p.id);
     expect(puzzleAt(null)).toBe(0);
     expect(puzzleAt("gone")).toBe(0);
+    // One taken out of the pack leaves its place to the one put in for it.
+    const heir = PUZZLES.findIndex((p) => p.was !== undefined);
+    expect(heir).toBeGreaterThan(0);
+    expect(puzzleAt(PUZZLES[heir]!.was!)).toBe(heir);
     expect(puzzleAt(ids[3]!)).toBe(3);
     expect(puzzleAt(ids.at(-1)!, 1)).toBe(0);
     const bad = [{ ...PUZZLES[0]!, acts: "XX" }, {} as PuzzleData, PUZZLES[1]!];
@@ -339,6 +442,354 @@ describe("the background review", () => {
     expect(await b).toBeNull();
     FakeWorker.made[0]!.onerror!();
     expect(await a).toBeNull();
+  });
+});
+
+describe("the seven trump", () => {
+  it("are shown strongest first, the other jack of the same color second", () => {
+    const keys = (suit: Parameters<typeof sevenTrump>[0]) => sevenTrump(suit).map((c) => c.rank + c.suit[0]!.toUpperCase()).join(" ");
+    expect(keys(SEVEN.suit)).toBe("JS JC AS KS QS 10S 9S");
+    expect(keys("clubs")).toBe("JC JS AC KC QC 10C 9C");
+    expect(keys("hearts")).toBe("JH JD AH KH QH 10H 9H");
+    expect(keys("diamonds")).toBe("JD JH AD KD QD 10D 9D");
+    expect(SEVEN.example).toContain(SEVEN.suit);
+    expect(Object.values(SEVEN).flat().join(" ")).not.toMatch(/[!\u2013\u2014]/);
+  });
+
+  it("come up the first time only, and with storage blocked once a visit", async () => {
+    const fresh = async () => {
+      vi.resetModules();
+      return import("./save");
+    };
+    const kept = new Map<string, string>();
+    const storage = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }) as unknown as Storage;
+    const first = await fresh();
+    expect(first.seen("count", storage)).toBe(false);
+    first.sawIt("count", storage);
+    expect(first.seen("count", storage)).toBe(true);
+    expect([...kept.keys()]).toEqual([SEVEN_KEY]);
+    // Another day.
+    expect((await fresh()).seen("count", storage)).toBe(true);
+
+    const blocked = (): Storage => {
+      throw new Error("blocked");
+    };
+    const shut = await fresh();
+    expect(shut.seen("count", blocked)).toBe(false);
+    expect(() => shut.sawIt("count", blocked)).not.toThrow();
+    expect(shut.seen("count", blocked)).toBe(true);
+  });
+});
+
+describe("lessons", () => {
+  const some = (n: number) => TAUGHT.flatMap((lesson) => ([1, 2, 3] as const).flatMap((level) => Array.from({ length: n }, (_, seed) => lessonQuestion({ lesson, level, seed }))));
+  const key = (c: { rank: string; suit: string }) => c.rank + c.suit[0]!.toUpperCase();
+
+  const rowsOf = (parts: readonly Part[]) => parts.flatMap((p) => (Array.isArray(p) ? [p as readonly Shown[]] : []));
+
+  it("explain themselves in a few plain lines, with the right cards", () => {
+    for (const { title, steps } of Object.values(EXPLAINERS)) {
+      for (const parts of steps) {
+        const words = `${title} ${partsText(parts)}`;
+        expect(words).not.toMatch(/[!\u2013\u2014]|colour|undefined/);
+        expect(words.split(" ").length, title).toBeLessThan(62);
+      }
+    }
+    const boss = rowsOf(EXPLAINERS.boss.steps[0]!)[0]!;
+    expect(boss.map((s) => [s.card.rank, !!s.dim, !!s.mark])).toEqual([["A", true, false], ["K", false, true], ["Q", false, false], ["J", false, false]]);
+  });
+
+  it("track an off-suit through two tricks that could be played", () => {
+    const [one, two, three, four] = EXPLAINERS.suits.steps.map(rowsOf);
+    expect(one![0]!.map((s) => key(s.card))).toEqual(["AH", "KH", "QH", "JH", "10H", "9H"]);
+    const seat = (s: Shown) => ["You", "Left", "Partner", "Right"].indexOf(s.caption!) as Seat;
+    const plays = (row: readonly Shown[]) => row.map((s) => ({ seat: seat(s), card: s.card }));
+    const [trick, after] = two!;
+    // Round the table from Left, and in every trick the one marked wins.
+    expect(plays(trick!).map((p) => p.seat)).toEqual([1, 2, 3, 0]);
+    for (const row of [trick!, three![0]!, four![0]!]) expect(trickWinner(plays(row), "spades")).toBe(seat(row.find((s) => s.mark)!));
+    const left = after!.filter((s) => !s.dim).map((s) => key(s.card));
+    expect(left).toEqual(["AH", "9H"]);
+    expect([...left, ...trick!.map((s) => key(s.card))].sort()).toEqual(one![0]!.map((s) => key(s.card)).sort());
+    // The winner leads one of the two that are left, both theirs; the others have no hearts to play, and in the last no trump.
+    expect(seat(trick!.find((s) => s.mark)!)).toBe(0);
+    expect([three!, four!].map((r) => key(r[0]![0]!.card))).toEqual(left);
+    expect(plays(three![0]!).map((p) => p.seat)).toEqual([0, 1]);
+    expect(plays(four![0]!).map((p) => p.seat)).toEqual([0, 1, 2, 3]);
+    expect(three![0]!.slice(1).map((s) => effectiveSuit(s.card, "spades"))).toEqual(["spades"]);
+    for (const s of four![0]!.slice(1)) expect(["hearts", "spades"]).not.toContain(effectiveSuit(s.card, "spades"));
+  });
+
+  it("show the whole of what came before the first trick", () => {
+    for (const { hand } of some(25)) {
+      const { opening, state } = hand;
+      const { dealt, passed, called } = openingSteps(hand);
+      expect(dealt.phase).toBe("bid1");
+      expect(dealt.upcard).toEqual(opening.upcard);
+      expect(turnedUpText(opening)).toContain(opening.upcard.suit);
+      expect(called.trump).toBe(state.trump);
+      expect(called.maker).toBe(state.maker);
+      expect(called.tricks).toHaveLength(0);
+      expect(passed !== null).toBe(opening.pickedUpBy === null && !opening.leftLying);
+      const text = fateText(opening);
+      if (passed) expect(text).toMatch(/turned down/);
+      else if (opening.pickedUpBy !== null) expect(text).toMatch(/picked it up/);
+      if (opening.yourDiscard) {
+        // The six cards, the one to go among them.
+        expect(called.hands[0]!.map(key)).toContain(key(opening.yourDiscard));
+        expect(text).toMatch(/threw/);
+      }
+    }
+  });
+
+  it("show cards that were seen, and mark the one that answers", () => {
+    for (const q of [...some(25), ...Array.from({ length: 25 }, (_, n) => memoryRound({ level: 2, run: 3, n }).questions).flat()]) {
+      const shown = proofCards(q);
+      const answer = q.options[q.right]!;
+      const played = q.hand.state.tricks.flatMap((t) => t.plays.map((p) => key(p.card)));
+      expect(shown.length).toBeGreaterThan(0);
+      if (q.ask.type === "highest") {
+        expect(shown.filter((s) => s.mark).map((s) => key(s.card))).toEqual([answer.type === "card" ? key(answer.card) : ""]);
+        // Everything above the one that is left is gone, and it is not.
+        expect(shown.findIndex((s) => !s.dim)).toBe(shown.findIndex((s) => s.mark));
+      } else if (q.ask.type === "trumpLeft") {
+        expect(shown).toHaveLength(7);
+        expect(shown.some((s) => !s.dim && !s.mark)).toBe(answer.type === "yes");
+      } else if (givenAway(q)) expect(shown.map((s) => key(s.card))).toEqual([key(q.hand.opening.upcard)]);
+      else for (const s of shown) expect(played).toContain(key(s.card));
+    }
+  });
+
+  it("get harder after three right, easier after two wrong, and never past the ends", () => {
+    const go = (from: Parameters<typeof stepLevel>[0], marks: string, least: 1 | 2 = 1) => [...marks].reduce((p, m) => stepLevel(p, m === "+", least), from);
+    expect(go({ level: 1, row: 0 }, "++")).toEqual({ level: 1, row: 2 });
+    expect(go({ level: 1, row: 0 }, "+++")).toEqual({ level: 2, row: 0 });
+    expect(go({ level: 1, row: 0 }, "++-++")).toEqual({ level: 1, row: 2 });
+    expect(go({ level: 3, row: 0 }, "--")).toEqual({ level: 2, row: 0 });
+    expect(go({ level: 3, row: 0 }, "+++").level).toBe(3);
+    expect(go({ level: 1, row: 0 }, "----").level).toBe(1);
+    expect(go({ level: 2, row: 0 }, "--", 2).level).toBe(2);
+    // A question seen again is practice.
+    const once = answerLesson(newLesson(5), false);
+    expect(once).toMatchObject({ row: -1, answered: true, seed: 5 });
+    expect(answerLesson(once, true)).toBe(once);
+  });
+
+  it("count a run over the hands of the memory game, and say how it went", () => {
+    const hand = (from: MemoryPlace, marks: string) => [...marks].reduce((p, m) => answerMemory(p, m === "+"), from);
+    const first = hand(newMemory(1), "++-+");
+    expect(first).toMatchObject({ right: 1, best: 2, marks: [true, true, false, true] });
+    expect(memoryText(first)).toEqual({ title: "You got 3 of 4", text: "Your best yet: 2 right in a row.", fine: false });
+    const second = hand(nextRound(first), "++++");
+    expect(second).toMatchObject({ n: 1, right: 5, best: 5, before: 2 });
+    expect(memoryText(second)).toEqual({ title: "You got 4 of 4", text: "Your best yet: 5 right in a row.", fine: true });
+    const third = hand(nextRound(second), "--++");
+    expect(memoryText(third)).toEqual({ title: "You got 2 of 4", text: "2 right in a row. Your best is 5.", fine: false });
+    expect(memoryText(hand(newMemory(1), "----"))).toEqual({ title: "You got 0 of 4", text: "", fine: false });
+    expect([2, 2, 3]).toEqual([1, 2, 3].map((n) => Array.from({ length: n }).reduce<MemoryPlace>((p) => nextRound(hand(p, "++++")), newMemory(1)).level));
+  });
+
+  it("come back where they were, or afresh from rubbish", () => {
+    const lesson = answerLesson(newLesson(7), true);
+    expect(unpackLesson(JSON.stringify(lesson))).toEqual(lesson);
+    const memory = answerMemory(newMemory(9), true);
+    expect(unpackMemory(JSON.stringify(memory))).toEqual(memory);
+    for (const bad of [null, "", "{", "null", "7", "[]", "{}"]) {
+      expect(unpackLesson(bad)).toBeNull();
+      expect(unpackMemory(bad)).toBeNull();
+    }
+    for (const bad of [{ level: 4 }, { level: "2" }, { row: null }, { seed: -1 }, { asked: 0 }, { answered: 1 }]) expect(unpackLesson(JSON.stringify({ ...lesson, ...bad }))).toBeNull();
+    for (const bad of [{ level: 4 }, { row: null }, { run: -1 }, { n: 0.5 }, { marks: [1] }, { marks: "x" }, { best: -1 }, { before: 2 }]) expect(unpackMemory(JSON.stringify({ ...memory, ...bad }))).toBeNull();
+    expect(unpackMemory(JSON.stringify({ ...memory, level: 1 }))).toBeNull();
+    expect(unpackMemory(JSON.stringify({ ...memory, right: 9 }))).toBeNull();
+    expect(LESSONS).toEqual(["count", ...TAUGHT]);
+  });
+});
+
+describe("a note to whoever makes the game", () => {
+  const facts = { screen: "simple:start", version: "2026-12-22 abc1234", viewport: "375x553", browser: "Safari" };
+
+  it("is sent once however often Send is pressed, and not when there is nothing in it", () => {
+    const empty = pressedSend(written(newNote(), { message: "  \n" }))!;
+    expect(empty).toMatchObject({ sending: false, problem: "Write a few words first." });
+    const going = pressedSend(written(empty, { message: "Nice" }))!;
+    expect(going).toMatchObject({ sending: true, problem: "" });
+    expect(sendText(going)).toBe("Sending");
+    expect(pressedSend(going)).toBeNull();
+    expect(written(going, { message: "Other" })).toBe(going);
+  });
+
+  it("keeps its words and its key when it does not go through, and begins anew once it has", async () => {
+    let note = written(newNote(), { message: "Nice", contact: "me" });
+    const { key } = note.draft;
+    const asked: Record<string, unknown>[] = [];
+    for (const status of [500, 429, 0, 204]) {
+      note = pressedSend(note)!;
+      const to = {
+        url: "https://stub.test",
+        key: "public",
+        fetch: ((_: string, init: RequestInit) => {
+          asked.push(JSON.parse(init.body as string) as Record<string, unknown>);
+          return status ? Promise.resolve(new Response(null, { status })) : Promise.reject(new TypeError("no answer"));
+        }) as typeof fetch,
+      };
+      const result = await sendFeedback(note.draft, facts, to);
+      note = answered(note, result);
+      if (result === "sent") break;
+      expect(note).toMatchObject({ sending: false, problem: RESULT_TEXT[result], draft: { message: "Nice", contact: "me", key } });
+      expect(sendText(note)).toBe("Try again");
+    }
+    expect(asked).toHaveLength(4);
+    expect(new Set(asked.map((a) => a.p_key))).toEqual(new Set([key]));
+    expect(asked[0]).toMatchObject({ p_message: "Nice", p_contact: "me", p_screen: "simple:start", p_viewport: "375x553", p_browser: "Safari" });
+    expect(note.draft).toMatchObject({ message: "", contact: "" });
+    expect(note.draft.key).not.toBe(key);
+  });
+
+  it("says what goes with it, and makes do with the room over a keyboard", () => {
+    expect(attachedText(facts)).toBe("Sent with it: this page, window size (375 × 553), browser (Safari), app version (2026-12-22 abc1234). Not your name.");
+    expect(attachedText({ ...facts, version: "" })).not.toMatch(/version/);
+    expect([[553, 553], [390, 390], [288, 553], [160, 390], [600, 1024]].map(([seen, whole]) => roomFor(seen!, whole!))).toEqual(["", "", "tight", "tiny", ""]);
+  });
+});
+
+describe("euchre words", () => {
+  const word = (name: string) => WORDS.find((w) => w.word === name)!;
+  const at = (name: string, i = 0) => word(name).cards[i]!.card;
+  const winner = (name: string) => trickWinner(word(name).cards.map((s, seat) => ({ seat: seat as Seat, card: s.card })), "spades");
+
+  it("are each said once, plainly and shortly", () => {
+    expect(new Set(WORDS.map((w) => w.word)).size).toBe(WORDS.length);
+    for (const w of WORDS) {
+      expect(`${w.means} ${w.example}`).not.toMatch(/[!\u2013\u2014]|undefined/);
+      expect(w.means.split(" ").length, w.word).toBeLessThan(22);
+      expect(w.example.split(" ").length, w.word).toBeLessThan(22);
+      expect(w.cards.filter((c) => c.mark).length).toBeLessThan(2);
+    }
+  });
+
+  it("show cards that are what they say", () => {
+    // The card marked as the winner wins.
+    expect(winner("Trick")).toBe(word("Trick").cards.findIndex((c) => c.mark));
+    expect([winner("Trump"), winner("Void")]).toEqual([1, 1]);
+    expect(isRightBower(at("Right bower"), "spades")).toBe(true);
+    expect(isLeftBower(at("Left bower", 1), "spades")).toBe(true);
+    expect(sevenTrump("spades").slice(0, 3)).toEqual(word("Left bower").cards.map((c) => c.card));
+    expect(word("Off-suit").cards.map((c) => effectiveSuit(c.card, "spades"))).toEqual(["hearts", "diamonds", "clubs"]);
+    expect(word("Follow suit").cards.map((c) => c.card.suit)).toEqual(["hearts", "hearts"]);
+    expect(at("Next", 1).suit).toBe(sameColorSuit(at("Next").suit));
+    expect(word("Next").example).toBe("If hearts are turned down, diamonds is next.");
+    expect(word("Green").example).toBe("If hearts are trump, spades and clubs are green.");
+    for (const suit of ["hearts", "diamonds", "spades", "clubs"] as const) {
+      expect(greenSuits(suit)).toHaveLength(2);
+      for (const g of greenSuits(suit)) expect([suit, sameColorSuit(suit)]).not.toContain(g);
+    }
+  });
+
+  it("count points as the game does", () => {
+    const score = (won: number, alone = false) => {
+      const tricks = Array.from({ length: 5 }, (_, i) => ({ leader: 0 as Seat, plays: [], winner: (i < won ? 0 : 1) as Seat }));
+      const r = scoreHand({ maker: 0, alone, tricks });
+      return r.kind === "played" ? [r.scoringTeam, r.points] : [];
+    };
+    expect([score(3), score(4)]).toEqual([[0, 1], [0, 1]]);
+    expect(word("Call trump").example).toMatch(/3 or 4 tricks, your side gets 1 point/);
+    expect([score(5), score(5, true)]).toEqual([[0, 2], [0, 4]]);
+    expect(word("March").example).toMatch(/2 points, or 4 if the caller went alone/);
+    expect(word("Go alone").example).toMatch(/all 5 tricks alone.* 4 points/);
+    expect([score(2), score(0), score(2, true)]).toEqual([[1, 2], [1, 2], [1, 2]]);
+    expect(word("Euchred").example).toMatch(/other side gets 2 points/);
+  });
+
+  it("bid as the game does", () => {
+    const start = dealHand(createDeck(), 0, NEW_GAME_RULES);
+    const up = start.upcard.suit;
+    // Ordered up: its suit is trump, and the dealer has it and has to throw one away.
+    const ordered = applyAction(start, { type: "orderUp", alone: false });
+    expect([ordered.trump, ordered.phase, ordered.turn, ordered.hands[0]!.length]).toEqual([up, "discard", 0, 6]);
+    // Turned down: nobody can call it, and when the others have all passed the dealer has to call something.
+    const down = play(start, pass, pass, pass, pass);
+    expect(legalActions(down).some((a) => a.type === "callTrump" && a.suit === up)).toBe(false);
+    expect(legalActions(down)).toContainEqual(pass);
+    const stuck = play(down, pass, pass, pass);
+    expect(stuck.turn).toBe(0);
+    expect(legalActions(stuck).every((a) => a.type === "callTrump")).toBe(true);
+  });
+});
+
+describe("taking stock before the first trick", () => {
+  /** Hands just called, by the rules, with the first card still to be led. */
+  const called = (n: number): HandState[] =>
+    Array.from({ length: n }, (_, seed) => {
+      let state = createMatch({ seed }).hand;
+      while (state.phase !== "play" && state.phase !== "done") state = applyAction(state, heuristicAction(observe(state, state.turn)));
+      return state;
+    }).filter((s) => s.phase === "play");
+  const same = (a: { rank: string; suit: string }, b: { rank: string; suit: string }) => a.rank === b.rank && a.suit === b.suit;
+
+  it("counts as out what is not in your hand and not known to be out of play, over many hands", () => {
+    const seen = { ownDiscard: 0, upcardTaken: 0, secondRound: 0, jackDown: 0, none: 0 };
+    for (const state of called(3000)) {
+      const trump = state.trump!;
+      const stock = stockOf(state);
+      const mate = { hearts: "diamonds", diamonds: "hearts", spades: "clubs", clubs: "spades" }[trump];
+      const all = createDeck().filter((c) => c.suit === trump || (c.rank === "J" && c.suit === mate));
+      const ordered = state.log.some((e) => e.action.type === "orderUp");
+      // Told by hand: yours, what you threw away, and a turned-up card that nobody has: ordered up with the dealer
+      // sitting out, or turned down, which can be a trump all the same (the jack of the other suit of the color).
+      const lying = !ordered || state.sittingOut === state.dealer;
+      const out = all.filter((c) => !state.hands[0]!.some((h) => same(h, c)) && !(state.dealer === 0 && state.discarded && same(state.discarded, c)) && !(lying && same(state.upcard, c)));
+      expect(stock.seven).toHaveLength(7);
+      expect(stock.out.map((c) => c.rank + c.suit).sort()).toEqual(out.map((c) => c.rank + c.suit).sort());
+      expect(stock.out.length + stock.mine.length + stock.gone.length).toBe(7);
+      expect(checkStock(stock, stock.out).right).toBe(true);
+      if (state.dealer === 0 && state.discarded && all.some((c) => same(c, state.discarded!))) seen.ownDiscard++;
+      if (ordered && state.dealer !== 0 && !lying) {
+        seen.upcardTaken++;
+        expect(stock.out.some((c) => same(c, state.upcard))).toBe(true);
+      }
+      if (!ordered) {
+        seen.secondRound++;
+        if (stock.gone.length > 0) seen.jackDown++;
+      }
+      if (stock.mine.length === 0) seen.none++;
+    }
+    expect(Math.min(seen.upcardTaken, seen.secondRound, seen.none)).toBeGreaterThan(50);
+    expect(seen.jackDown).toBeGreaterThan(5);
+
+  });
+
+  it("knows a trump the dealer threw away for gone", () => {
+    // Six trump for you with the one turned up: one has to go.
+    const start = deal(0, "9C", ["JC JS AC KC QC", "AH QH 9D 10D 9H", "KH JH QD 10H QS", "9S 10S KS AS KD"]);
+    const state = play(start, pass, pass, pass, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("9C") });
+    const stock = stockOf(state);
+    expect(stock.out.map((c) => c.rank)).toEqual(["10"]);
+    expect(stock.gone.map((c) => c.rank)).toEqual(["9"]);
+    expect(checkStock(stock, stock.out).text).toBe("One is out there: 10.");
+    expect(checkStock(stock, cards("10C 9C")).text).toBe("The 9 is out of play.");
+  });
+
+  it("does not depend on where the hidden cards lie", () => {
+    for (const state of called(200)) {
+      const moved = { ...state, hands: [state.hands[0]!, state.hands[2]!, state.hands[3]!, state.hands[1]!] };
+      expect(stockOf(moved).out).toEqual(stockOf(state).out);
+    }
+  });
+
+  it("says it in one plain line, and shows every card where it is", () => {
+    const start = deal(3, "9H", ["JH JD AH KS 9S", "KH QH 9D 10D 9C", "KC JC QD 10C QC", "JS QS AC KD AS"]);
+    const stock = stockOf(play(start, { type: "pass" }, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("AS") }));
+    expect(stock.out.map((c) => c.rank)).toEqual(["K", "Q", "10", "9"]);
+    const right = checkStock(stock, stock.out);
+    expect(right).toMatchObject({ right: true, text: "Four are out there: king, queen, 10 and 9." });
+    expect(right.shown.map((s) => [s.caption, 1 + s.beside!.length])).toEqual([["Out there", 4], ["Yours", 3]]);
+    const wrong = checkStock(stock, cards("KH 10H 9H AH"));
+    expect(wrong).toMatchObject({ right: false, text: "You missed the queen. The ace is in your own hand." });
+    expect(wrong.shown.map((s) => [s.caption, 1 + s.beside!.length, !!s.mark])).toEqual([["Missed", 1, true], ["Out there", 3, false], ["Yours", 3, false]]);
+    expect(checkStock(stock, cards("JH JD AH")).text).toBe("You missed four of them. The right bower, the left bower and the ace are in your own hand.");
+    const none = stockOf({ ...start, phase: "play", trump: "clubs", maker: 1, hands: [cards("KS 9S AH KH QH"), ...start.hands.slice(1)] });
+    expect(checkStock(none, none.seven).text).toBe("You have none, so all seven are out there.");
   });
 });
 

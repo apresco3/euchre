@@ -8,7 +8,7 @@ import {
   type Seat,
   type Team,
   type Trick,
-  DEFAULT_RULES,
+  NEW_GAME_RULES,
   SEATS,
   applyAction,
   isLegal,
@@ -163,7 +163,7 @@ export class TableGame {
 
   private constructor(public match: MatchState) {}
 
-  static create(seed: number, rules: Rules = DEFAULT_RULES, key?: DealKey): TableGame {
+  static create(seed: number, rules: Rules = NEW_GAME_RULES, key?: DealKey): TableGame {
     return new TableGame(createMatch({ seed, rules, key }));
   }
 
@@ -172,11 +172,11 @@ export class TableGame {
    * say nothing about the ones to come (a seed alone could be found from them by trying them all).
    */
   static start(): TableGame {
-    return TableGame.create(crypto.getRandomValues(new Uint32Array(1))[0]!, DEFAULT_RULES, newDealKey(1));
+    return TableGame.create(crypto.getRandomValues(new Uint32Array(1))[0]!, NEW_GAME_RULES, newDealKey(1));
   }
 
   /** Picks a match back up from the seed and the moves so far; null if they don't make a legal match. */
-  static restore(seed: number, firstDealer: Seat, actions: string, rules: Rules = DEFAULT_RULES, key?: DealKey, covered: readonly number[] = []): TableGame | null {
+  static restore(seed: number, firstDealer: Seat, actions: string, rules: Rules = NEW_GAME_RULES, key?: DealKey, covered: readonly number[] = []): TableGame | null {
     try {
       let match = createMatch({ seed, rules, firstDealer, key });
       for (const char of actions) {

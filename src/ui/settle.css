@@ -1,0 +1,461 @@
+/*
+ * "Settle it" (settle.ts): a list of questions, and an answer. The page, its columns, the options table
+ * and the score grid are the Hand lab's (lab.css, always loaded with this); here is what it adds.
+ * Nothing moves, so there is nothing to still for reduced motion.
+ */
+
+.settle .lab-close,
+.settle .lab-up,
+.settle-footer .btn,
+.settle-onward .btn {
+  min-height: 44px;
+}
+
+.settle .lab-h {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.settle .lab-err,
+.settle .lab-options thead th,
+.settle .lab-tag,
+.settle .lab-legend {
+  font-size: 13px;
+}
+
+.settle .lab-tag {
+  color: #ecd59c;
+}
+
+.settle .lab-o-num {
+  white-space: nowrap;
+}
+
+/* The list */
+
+.settle-list {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 14px 12px 24px;
+  box-sizing: border-box;
+}
+
+.settle-intro {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.settle-list .lab-notice {
+  margin-bottom: 16px;
+}
+
+.settle-group {
+  margin-bottom: 20px;
+}
+
+.settle-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settle-rows li + li {
+  margin-top: 8px;
+}
+
+.settle-row {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 11px 13px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settle-row:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.settle-row:focus-visible,
+.settle .lab-fold-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settle-row-q {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.settle-row-hand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.settle-row-up {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settle-minis {
+  display: flex;
+  gap: 3px;
+}
+
+.settle-minis .mini-card {
+  flex-direction: row;
+  gap: 1px;
+  width: 34px;
+  height: 26px;
+  border-radius: 4px;
+}
+
+.settle-minis .mini-rank {
+  font-size: 14px;
+}
+
+.settle-minis .mini-suit {
+  font-size: 14px;
+}
+
+.settle-row-a {
+  line-height: 1.55;
+}
+
+/* How sure: a mark of its own for each, and always the words beside it. */
+.settle-sure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 5px;
+  padding: 1px 9px 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.settle-sure::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid var(--gold);
+}
+
+.settle-sure-clear {
+  border-color: rgba(217, 189, 122, 0.55);
+  background: rgba(217, 189, 122, 0.14);
+}
+
+.settle-sure-clear::before {
+  background: var(--gold);
+}
+
+.settle-sure-lean::before {
+  background: linear-gradient(90deg, var(--gold) 50%, transparent 50%);
+}
+
+.settle-sure-close::before {
+  border-color: var(--muted);
+  border-style: dashed;
+}
+
+/* An answer */
+
+.settle-q {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.settle-q:focus {
+  outline: none;
+}
+
+.settle-slots {
+  display: flex;
+  gap: 16px;
+}
+
+.settle-slot-name {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.settle-cards {
+  display: flex;
+  gap: 5px;
+}
+
+.settle-situation {
+  margin: 10px 0 0;
+  text-wrap: pretty;
+}
+
+.settle .settle-a {
+  margin-top: 9px;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.settle .settle-why {
+  margin-top: 7px;
+  text-wrap: pretty;
+}
+
+.settle .settle-disagree {
+  align-self: flex-start;
+  justify-self: start;
+  min-height: 44px;
+  margin: -6px 0 -8px -6px;
+}
+
+.settle-turns {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.settle-turns li + li {
+  margin-top: 5px;
+}
+
+.settle .settle-lead {
+  margin: 0 0 10px;
+}
+
+.settle-scores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-score {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0 8px 11px;
+  border-top: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+}
+
+.settle-score.first {
+  border-left-color: rgb(var(--lab-first));
+}
+
+.settle-score.second {
+  border-left-color: rgb(var(--lab-second));
+}
+
+.settle-score.here {
+  background: rgba(217, 189, 122, 0.08);
+  font-weight: 600;
+}
+
+.settle-score .lab-err {
+  padding-right: 8px;
+  font-weight: 400;
+}
+
+.settle-score .lab-tag {
+  margin: 0 0 0 3px;
+}
+
+/* The grid's text at a size to read on a phone; "They" and "You" are said above it instead of in its corner. */
+.settle .lab-grid th,
+.settle .lab-cell {
+  font-size: 13px;
+}
+
+.settle .lab-cell {
+  height: 34px;
+  line-height: 32px;
+}
+
+.settle .lab-key {
+  height: 22px;
+  line-height: 20px;
+}
+
+.settle .lab-grid th:first-child {
+  width: 18px;
+}
+
+.settle .lab-grid-corner span {
+  display: none;
+}
+
+/* A rule: shares as stacked bars */
+
+.settle-legend {
+  margin: 0 0 12px;
+}
+
+.settle-key {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.settle-splits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settle-splits li + li {
+  margin-top: 14px;
+}
+
+.settle-split-name {
+  display: block;
+  font-weight: 600;
+}
+
+.settle-bar {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+  margin: 5px 0 4px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.settle-part {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.settle .better {
+  background: rgb(var(--lab-first));
+}
+
+.settle .same {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.settle .worse {
+  background: rgb(var(--lab-second));
+}
+
+.settle-split-text {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settle .settle-found {
+  margin-top: 0;
+}
+
+.settle-splits + .settle-found {
+  margin-top: 18px !important;
+}
+
+.settle-found strong {
+  color: var(--ink);
+}
+
+.settle-onward .lab-watch {
+  margin-top: 0;
+}
+
+.settle-related {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.settle-related .link-btn {
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: 14.5px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.settle-footer {
+  justify-content: space-between;
+}
+
+.settle-footer .btn {
+  min-width: 104px;
+}
+
+.settle-footer .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The lab hides its count on a phone; here it is the only thing between the buttons. */
+.settle .settle-footer .lab-foot-text {
+  display: block;
+}
+
+/* Two columns of questions where there is room, the page scrolling as one. */
+@media (min-width: 700px) {
+  .settle-list {
+    max-width: 1100px;
+    padding: 16px 20px 24px;
+  }
+  .settle-groups {
+    columns: 2;
+    column-gap: 24px;
+  }
+  .settle-rows li {
+    break-inside: avoid;
+  }
+  .settle-group .lab-h {
+    break-after: avoid;
+  }
+  .settle-listing .lab-body {
+    overflow-y: auto;
+  }
+}
+
+/* A small phone: cards that leave room for the turned-up one beside them. */
+@media (max-width: 420px) {
+  .settle-slots {
+    gap: 14px;
+  }
+  .settle-cards {
+    gap: 4px;
+  }
+  .settle-cards .mini-card {
+    width: 44px;
+  }
+}
+
+/* A phone on its side: the header and footer give their room to the answer. */
+@media (max-height: 480px) and (min-width: 700px) {
+  .settle .lab-header,
+  .settle .lab-footer {
+    padding-top: 4px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  .settle-cards .mini-card {
+    width: 38px;
+    height: 52px;
+  }
+}

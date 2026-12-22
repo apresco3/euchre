@@ -12,6 +12,7 @@ import { type Hud, el, miniCard } from "./hud";
 import { type HomeChallenge, type HomeInput, type HomeModel, homeModel } from "./homeData";
 import { menuIcon, menuRow } from "./menu";
 import { LEVEL_LABELS } from "./settings";
+import { SHARE_ICON } from "../launch/installIcons";
 import { NAME_KEY, cleanName } from "./share";
 
 /**
@@ -26,7 +27,7 @@ import { NAME_KEY, cleanName } from "./share";
  */
 
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
-export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "stats" | "online";
+export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online";
 
 export interface HomeActions {
   /** The gold button: deal a game, or go back to the one under way. */
@@ -40,6 +41,10 @@ export interface HomeActions {
   review(entry: HistoryEntry): void;
   /** Practice, opened on one set. */
   practice(set: Category): void;
+  /** The tip about the Home Screen, when it is due (launch/install.ts): with a button for it, or how it is done in Safari. */
+  installTip(played: boolean): "button" | "ios" | null;
+  install(): void;
+  dismissTip(): void;
 }
 
 /** Kept when the line about signing in has been closed: it isn't shown again. */
@@ -229,7 +234,7 @@ export class HomePage {
     const model = homeModel(this.read());
     // Nothing to report yet: a hand of cards lies where a regular's page is full.
     const fan = model.fresh ? [this.fan()] : [];
-    this.page.replaceChildren(this.head(), ...fan, this.hero(model), this.play(model), this.today(model), ...this.last(model), this.more(model), ...this.account(model));
+    this.page.replaceChildren(this.head(), ...fan, this.hero(model), this.play(model), this.today(model), ...this.last(model), this.more(model), ...this.foot(model));
     if (held) this.page.querySelector<HTMLElement>(`[data-key="${held}"]`)?.focus({ preventScroll: true });
   }
 
@@ -380,6 +385,7 @@ export class HomePage {
       ["practice", "Practice"],
       ["rush", "Rush"],
       ["lab", "Lab"],
+      ["settle", "Settle it"],
       model.friends ? ["online", "Friends"] : ["stats", "Stats"],
     ];
     const full: Partial<Record<HomePlace, string>> = { rush: "Puzzle Rush", lab: "Hand lab", online: "Play with friends" };
@@ -394,17 +400,29 @@ export class HomePage {
     return nav;
   }
 
-  private account(model: HomeModel): HTMLElement[] {
-    if (!model.signIn) return [];
-    const line = el("p", "home-account");
-    const go = this.button("home-link", "account", () => this.actions.open("online"));
-    go.textContent = "Sign in to keep your games on every device";
-    const no = this.button("home-dismiss", "account-no", () => {
-      try {
-        localStorage.setItem(ACCOUNT_OFFER_KEY, "no");
-      } catch {
-        // Not kept: it is offered again next time.
-      }
+  /** One quiet line at the foot of the page at most: the tip about the Home Screen, or else the one about signing in. */
+  private foot(model: HomeModel): HTMLElement[] {
+    const tip = this.actions.installTip(!model.fresh);
+    if (!tip) return this.account(model);
+    const line = el("div", "home-tip");
+    const text = el("p", "home-tip-text");
+    if (tip === "ios") {
+      text.append("Keep it on your Home Screen: tap ", el("strong", "", "Share"), icon(SHARE_ICON, 17, "home-tip-icon"), " then ", el("strong", "", "Add to Home Screen"), ".");
+      line.append(text);
+    } else {
+      text.append("Keep it as an app, and play without a connection.");
+      const go = this.button("home-tip-go", "install", () => this.actions.install());
+      go.textContent = "Install";
+      line.append(text, go);
+    }
+    line.append(this.dismiss("tip-no", () => this.actions.dismissTip()));
+    return [line];
+  }
+
+  /** The cross at the end of such a line; the line doesn't come back. */
+  private dismiss(key: string, forget: () => void): HTMLButtonElement {
+    const no = this.button("home-dismiss", key, () => {
+      forget();
       // The focus goes to the page's main button, not to nowhere.
       this.render();
       this.root.querySelector<HTMLButtonElement>(".home-play-btn")?.focus({ preventScroll: true });
@@ -412,6 +430,21 @@ export class HomePage {
     no.setAttribute("aria-label", "Don't show this again");
     no.title = "Don't show this again";
     no.innerHTML = menuIcon('<path d="M6 6l12 12M18 6L6 18"/>', 12);
+    return no;
+  }
+
+  private account(model: HomeModel): HTMLElement[] {
+    if (!model.signIn) return [];
+    const line = el("p", "home-account");
+    const go = this.button("home-link", "account", () => this.actions.open("online"));
+    go.textContent = "Sign in to keep your games on every device";
+    const no = this.dismiss("account-no", () => {
+      try {
+        localStorage.setItem(ACCOUNT_OFFER_KEY, "no");
+      } catch {
+        // Not kept: it is offered again next time.
+      }
+    });
     line.append(go, no);
     return [line];
   }

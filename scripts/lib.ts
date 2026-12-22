@@ -180,7 +180,7 @@ export const selected = (name: string, byDefault = false): boolean => (env.RUN ?
 
 /**
  * How the review draws its deals, with any part overridden for an experiment:
- * OVERSAMPLE, SPREAD, MAXOVER, FLOOR, BYSUIT=0|1, HOLDING=0 (round 1 by strength alone), PLAYS=0 (voids only), PLAY_FLOOR. OVERSAMPLE=4 SPREAD=0 FLOOR=0 BYSUIT=0
+ * OVERSAMPLE, SPREAD, MAXOVER, FLOOR, BYSUIT=0|1, HOLDING=0 (round 1 by strength alone), PLAYS=0 (voids only), PLAY_FLOOR, DISCARD=0 (a dealer's hidden discard is any unseen card). OVERSAMPLE=4 SPREAD=0 FLOOR=0 BYSUIT=0
  * is the review as it was before deals were spread out and round 2 was read suit by suit.
  */
 export function samplingFromEnv(): SamplingOptions {
@@ -190,6 +190,7 @@ export function samplingFromEnv(): SamplingOptions {
     maxOversample: Number(env.MAXOVER ?? REVIEW_SAMPLING.maxOversample),
     trust: { floor: Number(env.FLOOR ?? REVIEW_SAMPLING.trust!.floor), bySuit: env.BYSUIT ? env.BYSUIT === "1" : REVIEW_SAMPLING.trust!.bySuit, ...(env.HOLDING === "0" ? {} : { holding: REVIEW_SAMPLING.trust!.holding }) },
     ...(env.PLAYS === "0" ? {} : { plays: { floor: Number(env.PLAY_FLOOR ?? REVIEW_SAMPLING.plays!.floor) } }),
+    ...(env.DISCARD === "0" ? {} : { discard: REVIEW_SAMPLING.discard! }),
   };
 }
 

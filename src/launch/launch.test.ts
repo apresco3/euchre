@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isFirstVisit } from "../ui/settings";
+import { browserFamily, isIosSafari } from "./device";
+import { MAX_MESSAGE, cleanText, newKey, sendFeedback } from "./feedback";
+import { tipFor } from "./install";
+import type { Backend } from "./rpc";
+
+const WEBKIT = "AppleWebKit/605.1.15 (KHTML, like Gecko)";
+const UA = {
+  iphone: `Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) ${WEBKIT} Version/18.6 Mobile/15E148 Safari/604.1`,
+  mac: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${WEBKIT} Version/18.6 Safari/605.1.15`,
+  iphoneChrome: `Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) ${WEBKIT} CriOS/140.0.0.0 Mobile/15E148 Safari/604.1`,
+  inApp: `Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) ${WEBKIT} Mobile/15E148`,
+  chrome: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  edge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0",
+  samsung: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36",
+  opera: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 OPR/120.0.0.0",
+  firefox: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+};
+const facts = (userAgent: string, maxTouchPoints = 0) => ({ userAgent, maxTouchPoints });
+
+describe("the browser", () => {
+  it("is told by family only", () => {
+    expect(Object.values(UA).map((ua) => browserFamily(facts(ua)))).toEqual(["Safari", "Safari", "Chrome", "Other", "Chrome", "Edge", "Samsung Internet", "Opera", "Firefox"]);
+  });
+  it("is Safari on an iPhone or iPad, not a Mac's, another browser's or a page inside an app", () => {
+    expect(isIosSafari(facts(UA.iphone, 5))).toBe(true);
+    expect(isIosSafari(facts(UA.mac, 5))).toBe(true); // an iPad says it is a Mac
+    for (const ua of [UA.mac, UA.iphoneChrome, UA.inApp, UA.chrome]) expect(isIosSafari(facts(ua))).toBe(false);
+  });
+});
+
+describe("the tip about the Home Screen", () => {
+  const due = { way: "ios", firstVisit: false, played: true, dismissed: false } as const;
+  it("is due from the second visit on, once something was played", () => {
+    expect(tipFor(due)).toBe("ios");
+    expect(tipFor({ ...due, way: "button" })).toBe("button");
+    expect(tipFor({ ...due, firstVisit: true })).toBeNull();
+    expect(tipFor({ ...due, played: false })).toBeNull();
+  });
+  it("is not shown once dismissed, in the app itself, or where there is nothing to say", () => {
+    expect(tipFor({ ...due, dismissed: true })).toBeNull();
+    expect(tipFor({ ...due, way: "installed" })).toBeNull();
+    expect(tipFor({ ...due, way: "menu" })).toBeNull();
+  });
+});
+
+describe("the welcome", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  const store = (keys: string[]) => vi.stubGlobal("localStorage", { length: keys.length, key: (i: number) => keys[i] ?? null });
+  it("still comes up when only a visit was counted", () => {
+    store(["euchre.launch.visits"]);
+    expect(isFirstVisit()).toBe(true);
+    store(["euchre.launch.visits", "euchre.seenHelp"]);
+    expect(isFirstVisit()).toBe(false);
+  });
+});
+
+describe("feedback", () => {
+  const at = { screen: "home", version: "2026-12-22", viewport: "390x664", browser: "Safari" };
+  const server = (answer: () => Promise<Response>) => {
+    const sent: Record<string, unknown>[] = [];
+    const to: Backend = {
+      url: "https://db.example",
+      key: "public-key",
+      fetch: ((_url: string, init: RequestInit) => {
+        sent.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return answer();
+      }) as unknown as typeof fetch,
+    };
+    return { sent, to };
+  };
+  const draft = { message: "  Too fast\r\nfor me \u0000\u001b[31m ", contact: " ", key: newKey() };
+
+  it("sends the text, tidied, and the four facts, and nothing else", async () => {
+    const { sent, to } = server(async () => new Response(null, { status: 204 }));
+    expect(await sendFeedback(draft, at, to)).toBe("sent");
+    expect(sent).toEqual([{ p_key: draft.key, p_message: "Too fast\nfor me [31m", p_contact: null, p_screen: "home", p_version: "2026-12-22", p_viewport: "390x664", p_browser: "Safari" }]);
+  });
+  it("tells a flood, a failure and no connection apart", async () => {
+    expect(await sendFeedback(draft, at, server(async () => new Response("{}", { status: 429 })).to)).toBe("busy");
+    expect(await sendFeedback(draft, at, server(async () => new Response("{}", { status: 500 })).to)).toBe("failed");
+    expect(await sendFeedback(draft, at, server(async () => Promise.reject(new TypeError("Failed to fetch"))).to)).toBe("offline");
+  });
+  it("keeps to the length the database takes", () => {
+    expect(cleanText("x".repeat(1500), MAX_MESSAGE)).toHaveLength(1000);
+    expect(cleanText("\u0007 \n ", MAX_MESSAGE)).toBe("");
+  });
+  it("makes a new key for each message", () => {
+    expect(newKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(newKey()).not.toBe(newKey());
+  });
+});

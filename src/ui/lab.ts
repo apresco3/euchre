@@ -48,6 +48,7 @@ import {
   winChanceReady,
   midSentence,
 } from "./labModel";
+import { ICON, button, closeButton, copyLink, focusCell, inertBehind, scoreGrid, upButton } from "./labParts";
 import { seenLayout } from "./spot";
 import { cardName, describeTable } from "./tableText";
 
@@ -66,6 +67,10 @@ export interface LabHost {
   readonly takeTable: () => void;
   /** Where the lab was opened from, when that is a place to go back to ("Menu", "the review"). */
   readonly backLabel?: string;
+  /** Where Close goes, when that isn't the table ("the answer"). */
+  readonly closesTo?: string;
+  /** Whether the lab has its link to "Settle it" (settle.ts): not where the way back is to a review or to an answer. */
+  readonly settle?: boolean;
   /** A fixed number of workers (a development aid); by default it goes by the device. */
   readonly workers?: number;
 }
@@ -78,6 +83,10 @@ export interface LabStart {
    * by team when the hand was dealt, and the bots at that table. Only what that player could see goes in.
    */
   readonly from?: { readonly before: HandState; readonly seat: Seat; readonly scores: readonly number[]; readonly level: BotLevel | null };
+  /** Everyone plays to the score, on or off for the hand it opens on; left out, as it was last set. */
+  readonly aware?: boolean;
+  /** The lab as it was left for "Settle it": shown again, not run. */
+  readonly draft?: Draft;
 }
 
 export interface LabOutcome {
@@ -85,6 +94,8 @@ export interface LabOutcome {
   readonly borrowed: boolean;
   /** Left by the way one level up. */
   readonly back: boolean;
+  /** Left for "Settle it", with what to open the lab on again afterwards. */
+  readonly settle?: LabStart;
 }
 
 type Mode = "quick" | "careful";
@@ -103,18 +114,6 @@ const LOOSE_NAMES: Record<BidLooseness, string> = { tight: "Tighter", standard: 
 const PICK_RANKS = [...RANKS].reverse();
 
 type Target = "hand" | "up" | "played" | "discard" | `holds${0 | 1 | 2 | 3}`;
-
-function button(className: string, content: string | (string | Node)[], onClick: () => void, key = ""): HTMLButtonElement {
-  const b = el("button", className);
-  b.type = "button";
-  b.append(...(typeof content === "string" ? [content] : content));
-  b.addEventListener("click", onClick);
-  if (key) b.dataset.k = key;
-  return b;
-}
-
-const ICON = (path: string, size = 14) =>
-  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 
 /** How many workers a run gets here: a phone or tablet two at most (heat, battery), a desktop the usual pool. */
 function workersFor(host: LabHost): number | undefined {
@@ -181,7 +180,7 @@ export class LabView {
   private deal: DealView | null = null;
   private borrowed = false;
   private closed = false;
-  private inerted: Element[] = [];
+  private uncover: (() => void) | null = null;
   private readonly focusBefore = document.activeElement;
 
   private readonly keys = (e: KeyboardEvent) => {
@@ -203,9 +202,10 @@ export class LabView {
     const stored = loadStored();
     this.draft = stored?.draft ?? emptyDraft();
     this.mode = stored?.mode ?? "quick";
-    this.aware = stored?.aware ?? false;
+    this.aware = start.aware ?? stored?.aware ?? false;
     let autorun = false;
-    if (start.code !== undefined) {
+    if (start.draft) this.draft = start.draft;
+    else if (start.code !== undefined) {
       try {
         const { position, seed } = decodePosition(start.code);
         this.draft = draftOf(position, seed);
@@ -241,13 +241,8 @@ export class LabView {
   }
 
   private setInert(on: boolean): void {
-    if (on) {
-      this.inerted = [...document.body.children].filter((n) => n !== this.root && !n.hasAttribute("inert"));
-      for (const node of this.inerted) node.setAttribute("inert", "");
-    } else {
-      for (const node of this.inerted) node.removeAttribute("inert");
-      this.inerted = [];
-    }
+    this.uncover?.();
+    this.uncover = on ? inertBehind(this.root) : null;
   }
 
   // The frame
@@ -257,21 +252,13 @@ export class LabView {
     this.root.setAttribute("aria-modal", "true");
     this.root.setAttribute("aria-labelledby", "lab-title");
     const header = el("header", "lab-header");
-    if (this.host.backLabel) {
-      const up = button("lab-up", [], () => this.close(true));
-      up.innerHTML = ICON("M14.500 6L8.500 12l6 6");
-      up.append(this.host.backLabel.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase()));
-      up.setAttribute("aria-label", `Back to ${this.host.backLabel}`);
-      header.append(up);
-    }
+    if (this.host.backLabel) header.append(upButton(this.host.backLabel, () => this.close(true)));
     const title = el("h2", "lab-title", "Hand lab");
     title.id = "lab-title";
     title.tabIndex = -1;
-    const out = button("btn secondary lab-close", [], () => this.close(false));
-    out.innerHTML = ICON("M6 6l12 12M18 6L6 18");
-    out.append("Close");
-    out.setAttribute("aria-label", "Close: back to the table");
-    out.title = "Back to the table (Esc)";
+    const to = this.host.closesTo ?? "the table";
+    const out = closeButton(to, () => this.close(false));
+    out.title = `Back to ${to} (Esc)`;
     header.append(title, this.sub, out);
 
     const cols = el("div", "lab-cols");
@@ -408,12 +395,12 @@ export class LabView {
     const paste = el("form", "lab-paste");
     const input = el("input", "lab-input");
     input.type = "text";
-    input.placeholder = "9C 10C 9H 9S 9D, JD up, S1, 9-6";
+    input.placeholder = "10D 9S QS 9H 10C, JD up, S1, 9-6";
     input.value = this.pasteText;
     input.autocomplete = "off";
     input.spellcheck = false;
     input.setAttribute("autocapitalize", "characters");
-    input.setAttribute("aria-label", "Type or paste a hand, for example: 9C 10C 9H 9S 9D, JD up, S1, 9-6");
+    input.setAttribute("aria-label", "Type or paste a hand, for example: 10D 9S QS 9H 10C, JD up, S1, 9-6");
     input.dataset.k = "paste";
     input.addEventListener("input", () => (this.pasteText = input.value));
     const use = el("button", "btn secondary lab-paste-go", "Use");
@@ -429,6 +416,11 @@ export class LabView {
       const p = el("p", "lab-issue", problem);
       p.setAttribute("role", "alert");
       starts.append(p);
+    }
+    if (this.host.settle) {
+      const settle = el("p", "lab-said lab-settle", "Hands players argue about, already worked out: ");
+      settle.append(button("link-btn", "Settle it", () => this.close(false, { draft: this.draft, aware: this.aware }), "settle"));
+      starts.append(settle);
     }
     parts.push(starts);
 
@@ -788,7 +780,7 @@ export class LabView {
         d.stick = on;
         this.changed();
       }),
-      this.toggle("aware", "Everyone plays to the score", "Off: each hand is played for points, as the table's bots play, and only the final figure knows the score", this.aware, (on) => {
+      this.toggle("aware", "Everyone plays to the score", "Off: each hand is played for points, and only the final figure knows the score", this.aware, (on) => {
         this.aware = on;
         this.changed();
       }),
@@ -1204,69 +1196,20 @@ export class LabView {
     }
     const cells = this.gridCache;
     block.append(el("p", "lab-small", `Change in your chance of winning the game: ${midSentence(first)} instead of ${midSentence(second)}, in percentage points. Your score down the side, theirs across the top.`));
-    const table = el("table", "lab-grid");
-    table.append(el("caption", "lab-sr", `Change in chance of winning, ${first} minus ${second}, at every score. Rows are your score, columns theirs.`));
-    const thead = el("thead");
-    const top = el("tr");
-    const corner = el("th", "lab-grid-corner");
-    corner.append(el("span", "lab-grid-them", "They"), el("span", "lab-grid-you", "You"));
-    top.append(corner);
-    for (let them = 0; them < 10; them++) {
-      const cell = el("th", "", String(them));
-      cell.scope = "col";
-      cell.setAttribute("aria-label", `They have ${them}`);
-      top.append(cell);
-    }
-    thead.append(top);
-    const tbody = el("tbody");
     const [curUs, curThem] = result.score;
-    const picked = this.cell ?? [curUs, curThem];
-    cells.forEach((row, us) => {
-      const tr = el("tr");
-      const head = el("th", "", String(us));
-      head.scope = "row";
-      head.setAttribute("aria-label", `You have ${us}`);
-      tr.append(head);
-      for (const cell of row) {
-        const td = el("td");
-        const here = cell.us === curUs && cell.them === curThem;
-        const on = cell.us === picked[0] && cell.them === picked[1];
-        const b = button(`lab-cell ${cell.tone}${here ? " here" : ""}${on ? " on" : ""}`, cell.text, () => {
-          this.cell = [cell.us, cell.them];
-          this.renderResults();
-        }, `cell-${cell.us}-${cell.them}`);
-        b.style.setProperty("--s", cell.strength.toFixed(2));
-        b.setAttribute("aria-label", `${cell.spoken}${here ? ". The score you set" : ""}`);
-        b.setAttribute("aria-pressed", String(on));
-        b.tabIndex = on ? 0 : -1;
-        td.append(b);
-        tr.append(td);
-      }
-      tbody.append(tr);
+    const [wrap, figures, legend] = scoreGrid({
+      cells,
+      first,
+      second,
+      here: [curUs, curThem],
+      hereName: "the score you set",
+      picked: this.cell ?? [curUs, curThem],
+      onPick: (us, them, byKey) => {
+        this.cell = [us, them];
+        this.renderResults();
+        if (byKey) focusCell(this.results, us, them);
+      },
     });
-    table.append(thead, tbody);
-    table.addEventListener("keydown", (e) => {
-      const step: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
-      const move = step[e.key];
-      if (!move) return;
-      e.preventDefault();
-      const at = this.cell ?? [curUs, curThem];
-      this.cell = [Math.max(0, Math.min(9, at[0] + move[0])), Math.max(0, Math.min(9, at[1] + move[1]))];
-      this.renderResults();
-      (this.results.querySelector(`[data-k="cell-${this.cell[0]}-${this.cell[1]}"]`) as HTMLElement | null)?.focus();
-    });
-    const wrap = el("div", "lab-grid-wrap");
-    wrap.append(table);
-    const at = cells[picked[0]]![picked[1]]!;
-    const figures = el("p", "lab-grid-figures", at.spoken + ".");
-    figures.setAttribute("role", "status");
-    const legend = el("ul", "lab-legend");
-    const key = (cls: string, sample: string, text: string) => {
-      const li = el("li");
-      li.append(el("span", `lab-cell lab-key ${cls}`, sample), el("span", "", text));
-      return li;
-    };
-    legend.append(key("first", "+", `${first} wins more`), key("second", "−", `${second} wins more`), key("close", "≈", "too close to call"), key("here close", "", "the score you set"));
     const caveat = el("p", "lab-caveat");
     caveat.textContent = result.scoreAware
       ? `These deals were played by bots playing to ${curUs}–${curThem}. The grid is exact at that score and a guide at the others, where they would have played differently.`
@@ -1312,25 +1255,7 @@ export class LabView {
     const url = this.link();
     if (!url) return;
     const text = `${shareLine(this.draft, headline, this.result?.deals ?? 0)}\n${url}`;
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch {
-      ok = false;
-    }
-    if (ok) {
-      status.textContent = "Copied";
-      return;
-    }
-    // Where the clipboard is off limits the link is put there to copy by hand.
-    const box = el("input", "lab-input");
-    box.readOnly = true;
-    box.value = url;
-    box.setAttribute("aria-label", "Link to this hand");
-    status.replaceChildren(box);
-    box.focus();
-    box.select();
+    await copyLink(text, url, status, "Link to this hand");
   }
 
   // Sample deals
@@ -1370,7 +1295,7 @@ export class LabView {
     });
   }
 
-  close(back: boolean): void {
+  close(back: boolean, settle?: LabStart): void {
     if (this.closed) return;
     this.closed = true;
     this.deal?.close(false);
@@ -1386,7 +1311,7 @@ export class LabView {
       // The address stays as it is.
     }
     if (this.focusBefore instanceof HTMLElement && this.focusBefore.isConnected) this.focusBefore.focus();
-    this.done({ borrowed: this.borrowed, back });
+    this.done({ borrowed: this.borrowed, back, ...(settle ? { settle } : {}) });
   }
 }
 

@@ -196,7 +196,7 @@ export interface ParsedText {
 }
 
 /**
- * Reads a position typed the way players write one: "9C 10C 9H 9S 9D, JD up, S1, 9-6". Cards are a rank
+ * Reads a position typed the way players write one: "10D 9S QS 9H 10C, JD up, S1, 9-6". Cards are a rank
  * and a suit letter or sign; the card followed by "up" (or "turned down", which also means round 2) is
  * the turned-up card and the rest are your hand; S1 to S4 (or "dealer") is your seat; two numbers with
  * a dash are the score, yours first.
@@ -231,7 +231,7 @@ export function parseLabText(text: string): ParsedText {
   if (score) found.score = [Number(score[1]), Number(score[2])];
   if (down) found.round = 2;
   else if (up) found.round = 1;
-  if (!found.hand && !found.upcard) problems.push("No cards found. Write them like 9C 10C 9H 9S 9D, JD up.");
+  if (!found.hand && !found.upcard) problems.push("No cards found. Write them like 10D 9S QS 9H 10C, JD up.");
   else {
     if (found.hand && found.hand.length > 6) problems.push(`That is ${found.hand.length} cards for your hand; a hand has five.`);
     if (found.hand && found.upcard && found.hand.some((c) => cardEquals(c, found.upcard!))) problems.push(`The ${cardShort(found.upcard)} is both in the hand and turned up.`);
@@ -240,7 +240,7 @@ export function parseLabText(text: string): ParsedText {
   return { found, problems };
 }
 
-/** A draft in the same form, to copy out or type over: "9C 10C 9H 9S 9D, JD up, S1, 9-6". */
+/** A draft in the same form, to copy out or type over: "10D 9S QS 9H 10C, JD up, S1, 9-6". */
 export function draftText(draft: Draft): string {
   const key = (c: Card) => c.rank + LETTERS[c.suit];
   const parts = [draft.hand.map(key).join(" ")];
@@ -249,7 +249,7 @@ export function draftText(draft: Draft): string {
   return parts.filter(Boolean).join(", ");
 }
 
-/** A position in one line for people: "S1 · 9♣ 10♣ 9♥ 9♠ 9♦ · J♦ up · 9–6". */
+/** A position in one line for people: "S1 · 10♦ 9♠ Q♠ 9♥ 10♣ · J♦ up · 9–6". */
 export function draftLine(draft: Draft): string {
   const up = draft.upcard ? `${cardShort(draft.upcard)} ${draft.call ? (draft.call.suit === "up" ? "ordered up" : "turned down") : draft.round === 2 ? "turned down" : "up"}` : "";
   const trump = draft.call && draft.call.suit !== "up" ? `${SIGNS[draft.call.suit]} called by S${draft.call.by}` : "";
@@ -271,11 +271,11 @@ function example(id: string, name: string, about: string, text: string, more: Pa
 }
 
 export const EXAMPLES: readonly LabExample[] = [
-  example("donate", "Donate at 9–6?", "A junk hand, a jack turned up, and they need four", "9C 10C 9H 9S 9D, JD up, S1, 9-6"),
-  example("next", "Call next from S1?", "Round 2 after a red ten was turned down", "JD 9D 9H KC 9C, 10H turned down, S1, 4-4"),
-  example("assist", "Order your partner up?", "The left and a small trump, two red jacks", "JC 9S AD JH JD, AS up, S2, 0-0"),
+  example("donate", "Donate at 9–6?", "A junk hand, a jack turned up, and they need four", "10D 9S QS 9H 10C, JD up, S1, 9-6"),
+  example("next", "Call next from S1?", "Round 2 after a red nine was turned down", "JD 10D AC 9S 10S, 9H turned down, S1, 0-0"),
+  example("assist", "Order your partner up?", "The left, a small trump and an ace", "JH 10D AC KS 9S, KD up, S2, 3-5"),
   example("pickup", "Thin pick-up as dealer", "Two small trump with the queen turned", "9H 10H AS KC 9D, QH up, S4, 6-6"),
-  example("lead", "What to lead?", "You called next with the right and a small one", "JD 9D KS 9S 10C, KH turned down, S1, 0-0", { call: { by: 1, suit: "diamonds", alone: false } }),
+  example("lead", "What to lead?", "Your partner ordered it up from third seat", "QS AH KH 10D 9C, 9S up, S1, 0-0", { call: { by: 3, suit: "up", alone: false } }),
 ];
 
 /** A hand dealt at random at a score picked from the ones players ask about. */
@@ -613,6 +613,13 @@ export interface GridCellView {
   readonly error: number;
 }
 
+/** What a cell of the score grid shows for a gap of so many percentage points: its text, and how strongly it is coloured. */
+export function gridFace(tone: GridCellView["tone"], gap: number): Pick<GridCellView, "text" | "strength"> {
+  if (tone === "close") return { text: "≈", strength: 0 };
+  const p = Math.abs(gap);
+  return { text: (gap < 0 ? MINUS : "+") + (p < 0.05 ? "0" : p < 0.95 ? p.toFixed(1).replace(/^0/, "") : String(Math.round(p))), strength: Math.min(1, 0.3 + p / 12) };
+}
+
 /**
  * The score grid as drawn: the change in the chance of winning between two options (first minus
  * second) at every score, rows your score and columns theirs. Plus means the first option wins more.
@@ -621,12 +628,9 @@ export function gridView(grid: readonly (readonly GridCell[])[], first: string, 
   return grid.map((row, us) =>
     row.map((cell, them): GridCellView => {
       const tone = cell.verdict === "first" ? "first" : cell.verdict === "second" ? "second" : "close";
-      const p = Math.abs(cell.mean) * 100;
-      const sign = cell.mean < 0 ? MINUS : "+";
-      const text = tone === "close" ? "≈" : sign + (p < 0.05 ? "0" : p < 0.95 ? p.toFixed(1).replace(/^0/, "") : String(Math.round(p)));
       const figures = `${points100(cell.mean) || "0.0"} ± ${(100 * cell.error).toFixed(1)}`;
       const says = tone === "first" ? `${first} wins more games` : tone === "second" ? `${second} wins more games` : "too close to call";
-      return { us, them, text, tone, strength: tone === "close" ? 0 : Math.min(1, 0.3 + p / 12), spoken: `You ${us}, they ${them}: ${says} (${figures} points of win chance)`, mean: cell.mean, error: cell.error };
+      return { us, them, tone, ...gridFace(tone, 100 * cell.mean), spoken: `You ${us}, they ${them}: ${says} (${figures} points of win chance)`, mean: cell.mean, error: cell.error };
     }),
   );
 }

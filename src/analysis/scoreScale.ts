@@ -1,7 +1,7 @@
 import { type Rules, type Seat, nextSeat, teamOf } from "../engine/hand";
-import type { MatchState } from "../engine/match";
-import { matchHands } from "../engine/timeline";
 import { tableFor, winAfter } from "../lab/equity";
+
+export { scoresBefore } from "../engine/timeline";
 
 /**
  * The match score in the review's grades.
@@ -88,16 +88,4 @@ export function scoreScale(rules: Rules, scores: Scores, dealer: Seat, seat: Sea
     return w;
   };
   return { us, them, weDealNext, level, point, rate, win, worth };
-}
-
-/** The match score when hand `handNumber` (from 1) was dealt. */
-export function scoresBefore(match: Pick<MatchState, "history" | "hand">, handNumber: number): [number, number] {
-  const scores: [number, number] = [0, 0];
-  matchHands(match as MatchState)
-    .slice(0, handNumber - 1)
-    .forEach((hand) => {
-      const r = hand.result;
-      if (r?.kind === "played") scores[r.scoringTeam] += r.points;
-    });
-  return scores;
 }

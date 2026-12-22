@@ -1006,6 +1006,18 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   width: min(440px, calc(90vw - 58px));
 }
 
+/* Longer than most screens: the list scrolls, and Close and Done stay where they are. */
+.settings-panel .settings {
+  max-height: min(620px, calc(100dvh - 156px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the scrollbar beside the rows, not over them. */
+  padding-right: 12px;
+  margin-right: -12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
 /* Done on a row of its own, the other sheets side by side under it, all as wide as the settings. */
 .settings-panel .prompt-buttons {
   width: min(440px, calc(90vw - 58px));
@@ -1115,6 +1127,29 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
 .setting.toggle input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.setting.toggle input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.setting-action {
+  flex: none;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 6px 14px;
+}
+
+.setting-links {
+  justify-content: center;
+}
+
+.setting-links .link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
 }
 
 .segmented {
@@ -1395,6 +1430,9 @@ body.online-live .hud .menu > .btn {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 18px;
+  }
+  .settings-panel .settings {
+    max-height: calc(100dvh - 124px);
   }
   .settings-panel .prompt-buttons {
     width: min(560px, calc(90vw - 42px));

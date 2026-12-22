@@ -470,7 +470,7 @@
 
 .home-more {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   margin: 8px -8px 0;
 }
 
@@ -521,6 +521,50 @@
   border-radius: 8px;
   background: none;
   color: var(--muted);
+}
+
+/* The tip about the Home Screen (launch/install.ts): it stays on a short phone, a scroll away. */
+.home-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.home-tip strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.home-tip-icon {
+  display: inline-block;
+  margin: 0 1px 0 3px;
+  vertical-align: -3px;
+  line-height: 0;
+  color: var(--gold);
+}
+
+.home .home-tip-go {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(217, 189, 122, 0.45);
+  border-radius: 10px;
+  background: none;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.home .home-tip-go:hover {
+  background: rgba(217, 189, 122, 0.12);
+}
+
+.home-tip .home-dismiss {
+  flex: none;
 }
 
 /* A short phone: everything a little closer. */
@@ -666,6 +710,12 @@
     grid-area: more;
     align-self: end;
     margin-top: 26px;
+  }
+  .home-tip {
+    grid-area: account;
+    align-self: center;
+    justify-content: flex-end;
+    margin-top: 0;
   }
   .home .home-account {
     grid-area: account;

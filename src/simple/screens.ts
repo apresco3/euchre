@@ -1,9 +1,11 @@
-import type { Card, Suit } from "../engine/cards";
-import { cardKey } from "../engine/cards";
+import { type Card, type Suit, SUITS, cardKey } from "../engine/cards";
 import { type Action, type HandState, type PlayedCard, type Seat, type Trick, SEATS } from "../engine/hand";
 import { cardPicture, cardSvg, suitIcon } from "./cards";
+import type { Part, Shown } from "./lesson";
+import { MAX_CONTACT, MAX_MESSAGE } from "../launch/feedback";
 import type { Mistake } from "./mistake";
-import { YOU, calledText, capital, cardName, dealsText, sayText, seatName, sortHand } from "./words";
+import { type Note, TITLE, roomFor, sendText } from "./note";
+import { SEVEN, YOU, calledText, capital, cardName, dealsText, sayText, seatMarks, seatName, sevenTrump, sortHand } from "./words";
 
 /**
  * The page's screens. The start and the end are here, and a plain drawn table for a browser that cannot show
@@ -13,6 +15,12 @@ import { YOU, calledText, capital, cardName, dealsText, sayText, seatName, sortH
 export interface Button {
   readonly text: string;
   readonly suit?: Suit;
+  /** An answer that is a card: shown as one, with `text` for its name. */
+  readonly card?: Card;
+  /** One of several cards to be picked, picked just now or not: a tap changes that. */
+  readonly picked?: boolean;
+  /** A smaller second line: what is chosen now. */
+  readonly under?: string;
   /** Not known yet: its place is kept, so that nothing moves under a finger when it comes. */
   readonly waiting?: boolean;
   /** The less usual of two: the other one is the one to press. */
@@ -32,6 +40,8 @@ export interface Table {
   /** Top right: the score, or what this is instead of a game. */
   readonly top: string;
   readonly called: { readonly suit: Suit; readonly text: string } | string;
+  /** Trump has just been named: who called it is said large in the middle, before it goes to their name. */
+  readonly announce?: boolean | undefined;
   readonly tricks: string;
   /** The one thing to do, or what just happened. */
   readonly line: string;
@@ -50,7 +60,15 @@ export interface Table {
   readonly dim?: ((card: Card) => boolean) | undefined;
   /** Set when a card is wanted. */
   readonly tap?: ((card: Card) => void) | undefined;
+  /** A card of the hand with a word on it. */
+  readonly mark?: { readonly card: Card; readonly text: string } | undefined;
+  /** The question is about something the marks at the names would give away: none are shown. */
+  readonly hush?: boolean | undefined;
   readonly buttons?: readonly Button[] | undefined;
+  /** Shows the cards that led up to the question once more. */
+  readonly again?: Button | undefined;
+  /** The answer will take a few lines: their room is kept from the start, so that the table stays where it is. */
+  readonly long?: boolean | undefined;
   /** A small screen's cards are sized for a table with room for cards, or for a question with buttons. */
   readonly asking: boolean;
 }
@@ -59,8 +77,8 @@ export interface Table {
 export interface View {
   /** How long a deal takes to see, in milliseconds. */
   readonly dealTime: number;
-  showTable(table: Table, back: () => void): void;
-  showLookBack(look: LookBack, back: () => void): void;
+  showTable(table: Table, leave: Button): void;
+  showLookBack(look: LookBack, leave: Button): void;
   /** Fits it to the window again. */
   refit(): void;
 }
@@ -74,47 +92,191 @@ export function el(tag: string, className = "", children: (Node | string)[] | st
   return node;
 }
 
-export function button({ text, suit, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
+export function button({ text, suit, card, picked, under, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
   const node = document.createElement("button");
   node.type = "button";
+  if (card) {
+    node.className = "pick";
+    node.innerHTML = cardSvg(card);
+    node.setAttribute("aria-label", text);
+    node.addEventListener("click", press);
+    if (picked !== undefined) {
+      node.setAttribute("aria-pressed", String(picked));
+      node.addEventListener("click", () => node.setAttribute("aria-pressed", String(node.getAttribute("aria-pressed") !== "true")));
+    }
+    return node;
+  }
   node.className = quiet ? `${className} quiet` : className;
   if (suit) node.insertAdjacentHTML("afterbegin", suitIcon(suit));
   node.append(text);
+  if (under) {
+    node.append(el("span", "heard-only", ": "), el("span", "under", under));
+    node.setAttribute("aria-label", `${text}: ${under}`);
+  }
   if (waiting) node.style.visibility = "hidden";
   node.addEventListener("click", press);
   return node;
 }
 
-export const header = (top: string, back: () => void): HTMLElement => el("header", "", [button({ text: "Home", press: back }, "back"), el("p", "score", top)]);
+export const header = (top: string, leave: Button): HTMLElement => el("header", "", [button(leave, "back"), el("p", "score", top)]);
 
 /** Puts a screen up in place of the last. */
 export function show(screen: HTMLElement): void {
   page().replaceChildren(screen);
 }
 
-export function showStart(buttons: readonly Button[], setting: Button): void {
-  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "setting")]));
+export function showStart(buttons: readonly Button[], setting: Button, link?: Button): void {
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting"), ...(link ? [button(link, "link")] : [])]));
 }
+
+/** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
+export const verdictClass = (good: boolean | undefined): string => (good === undefined ? "" : good ? "good" : "better-one");
 
 /** The reason for a move, or the button that asks for it. */
 export const whyNode = (why: string | Button): HTMLElement => el("p", "why", typeof why === "string" ? why : [button(why, "ask")]);
 
-export function showEnd(title: string, buttons: readonly Button[], back: () => void): void {
-  show(el("main", "end", [header("", back), el("h1", "", title), ...buttons.map((b) => button(b))]));
+export function showEnd(title: string, buttons: readonly Button[], leave: Button): void {
+  show(el("main", "end", [header("", leave), el("h1", "", title), ...buttons.map((b) => button(b))]));
 }
 
+/** A box to write in, a line for how to be reached, what goes with it, and Send. Gives what puts a changed note on it. */
+export function showNote(first: Note, attached: string, on: { readonly write: (more: { message?: string; contact?: string }) => void; readonly send: () => void }, leave: Button): (note: Note) => void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", TITLE));
+  const message = document.createElement("textarea");
+  message.maxLength = MAX_MESSAGE;
+  message.value = first.draft.message;
+  message.addEventListener("input", () => on.write({ message: message.value }));
+  const contact = document.createElement("input");
+  contact.type = "text";
+  contact.maxLength = MAX_CONTACT;
+  contact.value = first.draft.contact;
+  contact.autocomplete = "off";
+  contact.autocapitalize = "off";
+  contact.spellcheck = false;
+  contact.addEventListener("input", () => on.write({ contact: contact.value }));
+  const field = (label: string, input: HTMLElement, className: string) => el("label", `field ${className}`, [el("span", "", label), input]);
+  const problem = el("p", "problem");
+  problem.setAttribute("role", "alert");
+  const send = button({ text: "", press: () => undefined });
+  send.type = "submit";
+  const form = el("form", "", [field("What works? What is confusing?", message, "message"), field("How to reach you (optional)", contact, "contact"), el("p", "attached", attached), problem, send]) as HTMLFormElement;
+  form.noValidate = true;
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    on.send();
+  });
+  const root = el("main", "end note-page", [head, form]);
+  // Which of the two stays where there is room for one only.
+  for (const input of [message, contact]) input.addEventListener("focus", () => root.classList.toggle("reaching", input === contact));
+
+  // The phone's keyboard lies over the page without making it any smaller: the page is kept to what can be seen.
+  const seen = window.visualViewport;
+  const keepInSight = () => {
+    if (!root.isConnected) {
+      seen?.removeEventListener("resize", keepInSight);
+      seen?.removeEventListener("scroll", keepInSight);
+      return;
+    }
+    // (Magnified with two fingers, it is for the player to move about in.)
+    if (!seen || seen.scale > 1.01) return;
+    root.style.height = `${seen.height}px`;
+    root.style.top = `${seen.offsetTop}px`;
+    root.dataset.room = roomFor(seen.height, innerHeight);
+  };
+  const put = (note: Note) => {
+    message.readOnly = contact.readOnly = note.sending;
+    if (problem.textContent !== note.problem) problem.textContent = note.problem;
+    send.textContent = sendText(note);
+    // (Not `disabled`, which would drop the focus.)
+    if (note.sending) send.setAttribute("aria-disabled", "true");
+    else send.removeAttribute("aria-disabled");
+  };
+  show(root);
+  seen?.addEventListener("resize", keepInSight);
+  seen?.addEventListener("scroll", keepInSight);
+  keepInSight();
+  put(first);
+  return put;
+}
+
+/** What there is to learn, and apart from it the game that puts it together. */
+export function showList(title: string, lessons: readonly Button[], last: Button, leave: Button): void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", title));
+  show(el("main", "end list", [head, ...lessons.map((b) => button(b)), button(last, "big last")]));
+}
+
+/** All the words at once, each a button to what it means. */
+export function showWords(title: string, words: readonly Button[], leave: Button): void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", title));
+  show(el("main", "end words", [head, el("div", "word-list", words.map((b) => button(b, "word")))]));
+}
+
+/** Cards with what is to be said of each under it. */
+export const shownCards = (cards: readonly Shown[]): HTMLElement[] =>
+  cards.map(({ card, beside, caption, mark, dim }) => el("figure", `shown${mark ? " marked" : ""}${dim ? " gone" : ""}`, [beside?.length ? el("div", "several", [card, ...beside].map(cardPicture)) : cardPicture(card), ...(caption ? [el("figcaption", "", caption)] : [])]));
+
+/** The screen before a lesson. */
+export function showExplainer(title: string, parts: readonly Part[], on: Button, leave: Button): void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", title));
+  const body = parts.map((part) => {
+    if (typeof part === "string") return el("p", "", part);
+    if ("text" in part) return el("p", "trump-is", [icon(part.suit), part.text]);
+    if ("aside" in part) return el("p", "aside", part.aside);
+    if ("point" in part) return el("p", "point", part.point);
+    return el("div", "row", shownCards(part));
+  });
+  show(el("main", "end explainer", [head, el("div", "told", body), button(on)]));
+}
+
+/** How a hand of the memory game went: a mark for each question, and a small stir of the cards' suits if it went very well. */
+export function showScore(title: string, marks: readonly boolean[], text: string, fine: boolean, on: Button, leave: Button): void {
+  const row = el("p", "marks", marks.map((right) => el("span", right ? "good" : "better-one")));
+  row.setAttribute("aria-hidden", "true");
+  const stir = el("div", "stir", SUITS.map(icon));
+  stir.setAttribute("aria-hidden", "true");
+  show(el("main", `end score-end${fine ? " fine" : ""}`, [header("", leave), ...(fine ? [stir] : []), el("h1", "", title), row, ...(text ? [el("p", "text", text)] : []), button(on)]));
+}
+
+/** The seven trump as cards, strongest first, the two jacks by name. */
+export function showSeven(on: Button, leave: Button): void {
+  const [right, left, ...rest] = sevenTrump(SEVEN.suit);
+  const jack = (card: Card, [name, what]: readonly [string, string]) => el("figure", "", [cardPicture(card), el("figcaption", "", [el("b", "", name), el("span", "", what)])]);
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", SEVEN.title));
+  show(
+    el("main", "end seven", [
+      head,
+      el("p", "example", SEVEN.example),
+      el("div", "trumps", [el("div", "row", [jack(right!, SEVEN.right), jack(left!, SEVEN.left)]), el("div", "row", rest.map(cardPicture))]),
+      el("p", "matters", SEVEN.why),
+      button(on),
+    ]),
+  );
+}
+
+/** A seat's name for the drawn table, the dealer's marked. */
+const nameNode = (state: HandState, seat: Seat, tag = "span"): HTMLElement => {
+  const { dealer } = seatMarks(state, seat);
+  return el(tag, `name${dealer ? " dealer" : ""}`, [seatName(seat), ...(dealer ? [el("span", "deals", " dealer")] : [])]);
+};
+
 /** The table on the screen now; it stays up, and changes piece by piece, for as long as a hand is played on it. */
-let table: { root: HTMLElement; parts: Record<string, HTMLElement>; seats: HTMLElement[]; back: () => void } | null = null;
+let table: { root: HTMLElement; parts: Record<string, HTMLElement>; seats: HTMLElement[] } | null = null;
 
 const PLACES = ["you", "left", "partner", "right"] as const;
 
-function newTable(back: () => void): NonNullable<typeof table> {
+function newTable(leave: Button): NonNullable<typeof table> {
   const parts = {
-    header: header("", back),
+    header: header("", leave),
     called: el("p", "called"),
     tricks: el("p", "tricks"),
     line: el("p", "line"),
     middle: el("div", "middle"),
+    announce: el("div", "announce"),
     buttons: el("div", "buttons"),
     hand: el("div", "hand"),
   };
@@ -123,16 +285,16 @@ function newTable(back: () => void): NonNullable<typeof table> {
   const seats = PLACES.map((place) => el("div", `seat ${place}`));
   const root = el("main", "table", [
     el("div", "facts", [parts.header, parts.called, parts.tricks, parts.line]),
-    el("div", "felt", [...seats, parts.middle]),
+    el("div", "felt", [...seats, parts.middle, parts.announce]),
     parts.buttons,
     parts.hand,
   ]);
   show(root);
-  return { root, parts, seats, back };
+  return { root, parts, seats };
 }
 
-function showTable(t: Table, back: () => void): void {
-  if (!table || !table.root.isConnected) table = newTable(back);
+function showTable(t: Table, leave: Button): void {
+  if (!table || !table.root.isConnected) table = newTable(leave);
   const { root, parts, seats } = table;
   root.classList.toggle("asking", t.asking);
   parts.header!.querySelector(".score")!.textContent = t.top;
@@ -141,7 +303,10 @@ function showTable(t: Table, back: () => void): void {
     parts.called!.innerHTML = suitIcon(t.called.suit);
     parts.called!.append(t.called.text);
   }
+  parts.called!.classList.toggle("deals", typeof t.called === "string");
   parts.tricks!.textContent = t.tricks;
+  parts.announce!.replaceChildren(...(t.announce ? announcement(t.state) : []));
+  parts.announce!.hidden = !t.announce;
   if (parts.line!.textContent !== t.line) parts.line!.textContent = t.line;
   parts.line!.classList.toggle("yours", t.turn === YOU);
   parts.line!.classList.toggle("good", t.good === true);
@@ -153,11 +318,11 @@ function showTable(t: Table, back: () => void): void {
     node.classList.toggle("turn", t.turn === seat);
     node.classList.toggle("takes", t.taker === seat);
     node.classList.toggle("loses", t.taker !== undefined && t.taker !== seat);
-    const key = `${played ? cardKey(played) : ""}|${note}`;
+    const key = `${played ? cardKey(played) : ""}|${note}|${t.hush ? "" : t.state.dealer}`;
     if (node.dataset.shows === key) continue;
     node.dataset.shows = key;
     const place = played ? cardPicture(played) : el("span", `space${note ? " note" : ""}`, note);
-    node.replaceChildren(el("span", "name", seatName(seat)), place);
+    node.replaceChildren(t.hush ? el("span", "name", seatName(seat)) : nameNode(t.state, seat), place);
   }
 
   const up = t.upcard ? cardKey(t.upcard) : "";
@@ -166,9 +331,12 @@ function showTable(t: Table, back: () => void): void {
     parts.middle!.replaceChildren(...(t.upcard ? [cardPicture(t.upcard)] : []));
   }
 
-  parts.buttons!.replaceChildren(...(t.buttons ?? []).map((b) => button(b)));
-  parts.buttons!.hidden = !t.buttons?.length;
-  parts.buttons!.classList.toggle("many", (t.buttons?.length ?? 0) > 2);
+  const buttons = [...(t.buttons ?? []), ...(t.again ? [{ ...t.again, quiet: true }] : [])];
+  parts.buttons!.replaceChildren(...buttons.map((b) => button(b)));
+  parts.buttons!.hidden = buttons.length === 0;
+  parts.buttons!.classList.toggle("cards", !!buttons[0]?.card);
+  parts.buttons!.classList.toggle("picking", buttons[0]?.picked !== undefined);
+  parts.buttons!.classList.toggle("many", buttons.length > 2 && !buttons[0]?.card);
 
   parts.hand!.classList.toggle("yours", !!t.tap);
   root.style.setProperty("--n", String(Math.max(5, t.hand.length)));
@@ -203,20 +371,25 @@ function side(label: string, action: Action, state: HandState, better: boolean):
   return el("figure", `side${better ? " better" : ""}`, [el("figcaption", "", label), what]);
 }
 
-function icon(suit: Suit): Node {
+export function icon(suit: Suit): Element {
   const holder = el("span");
   holder.innerHTML = suitIcon(suit);
-  return holder.firstChild!;
+  return holder.firstElementChild!;
+}
+
+/** "Left called", and under it the suit; for the eye, as the page says it in words of its own. */
+export function announcement({ maker, trump, alone }: HandState): HTMLElement[] {
+  return [el("span", "", `${seatName(maker!)} called`), el("b", "", [icon(trump!), trump!]), ...(alone ? [el("span", "", "alone")] : [])];
 }
 
 /** What was on the table: the cards of the trick with whose they were, or the turned-up card. */
 function onTable(state: HandState): HTMLElement | null {
-  const figure = (label: string, card: Card) => el("figure", "", [cardPicture(card), el("figcaption", "", label)]);
-  if (state.phase === "bid1") return el("div", "row", [figure(`Turned up. ${dealsText(state.dealer)}.`, state.upcard)]);
+  const figure = (label: HTMLElement, card: Card) => el("figure", "", [cardPicture(card), label]);
+  if (state.phase === "bid1") return el("div", "row", [figure(el("figcaption", "", `Turned up. ${dealsText(state.dealer)}.`), state.upcard)]);
   if (state.phase === "bid2") return el("p", "", `Everyone had passed on ${state.upcard.suit}. ${dealsText(state.dealer)}.`);
   if (state.phase !== "play" || !state.trick) return null;
   if (state.trick.plays.length === 0) return el("p", "", "You were going first.");
-  return el("div", "row", state.trick.plays.map((p) => figure(seatName(p.seat), p.card)));
+  return el("div", "row", state.trick.plays.map((p) => figure(nameNode(state, p.seat, "figcaption"), p.card)));
 }
 
 export interface LookBack {
@@ -224,7 +397,13 @@ export interface LookBack {
   /** The hand as it is now, for when there is no moment to show. */
   readonly state: HandState;
   readonly top: string;
+  /** What there is to say first, right under the cards; `good` for a right answer, false for one that could be better. */
   readonly title: string;
+  readonly good?: boolean | undefined;
+  /** As for a table. */
+  readonly long?: boolean | undefined;
+  /** The cards that show why the answer is right. */
+  readonly proof?: readonly Shown[] | undefined;
   /** A line under the title when there is no moment to show. */
   readonly text?: string | undefined;
   readonly moment?:
@@ -241,8 +420,9 @@ export interface LookBack {
 }
 
 /** After a hand, and after a puzzle: what happened, one moment to look at again, and where to go next. */
-function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () => void): void {
+function showLookBack({ top, title, good, text, proof, moment, buttons }: LookBack, leave: Button): void {
   const body: HTMLElement[] = [];
+  const said = el("h1", verdictClass(good), title);
   if (moment) {
     const { mistake: m, right } = moment;
     const hand = m.before.hands[m.before.turn]!;
@@ -250,13 +430,11 @@ function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () 
     const row = el("div", "row", sortHand(hand, m.before.trump).map(cardPicture));
     const verb = m.better.type === "play" ? "You played" : m.better.type === "discard" ? "You threw" : "You said";
     const pair = right ? [side(verb, m.better, m.before, true)] : [side(verb, m.chosen, m.before, false), side("Better", m.better, m.before, true)];
-    if (moment.heading) body.push(el("h2", "", moment.heading));
     const called = m.before.trump ? [el("p", "called", [icon(m.before.trump), calledText(m.before)])] : [];
-    body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [el("div", "pair", pair), whyNode(moment.why)]));
-  } else body.push(el("p", "text", text ?? ""));
+    body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [said, ...(moment.heading ? [el("h2", verdictClass(false), moment.heading)] : []), el("div", "pair", pair), whyNode(moment.why)]));
+  } else body.push(...(proof ? [el("div", "proof", shownCards(proof))] : []), said, el("p", "text", text ?? ""));
   const root = el("main", `lookback${moment ? "" : " short"}`, [
-    header(top, back),
-    el("h1", "", title),
+    header(top, leave),
     el("div", "body", body),
     el("div", "buttons", buttons.map((b) => button(b))),
   ]);
@@ -300,7 +478,7 @@ export function fit(): void {
 /** Sizes the cards for the text as it is now; false if they came out too small, or something still sticks out. */
 function fitCards(root: HTMLElement): boolean {
   const set = (name: string, px: number) => root.style.setProperty(name, `${Math.floor(px)}px`);
-  const boxes = [root, ...root.querySelectorAll<HTMLElement>(".body, .moment, .buttons, .big, .said")];
+  const boxes = [root, ...root.querySelectorAll<HTMLElement>(".body, .moment, .buttons, .big, .said, .told")];
   const fits = () => boxes.every((box) => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1);
   if (root.classList.contains("table")) {
     const felt = root.querySelector<HTMLElement>(".felt")!;
@@ -309,7 +487,7 @@ function fitCards(root: HTMLElement): boolean {
     const low = innerHeight < 500 && innerWidth > innerHeight;
     set("--h", Math.min(130, (hand.clientWidth - 8) / n - 6, (innerHeight * (low ? 0.36 : 0.19)) / RATIO));
     set("--c", 20);
-    const name = root.querySelector<HTMLElement>(".partner .name")!.offsetHeight + 4;
+    const name = Math.max(...[...root.querySelectorAll<HTMLElement>(".seat .name")].map((n) => n.offsetHeight)) + 4;
     const [w, h] = [felt.clientWidth, felt.clientHeight];
     const asking = root.classList.contains("asking");
     const tall = low ? (asking ? h - 2 * name - 8 : h - name - 8) : asking ? h - 2 * name - 12 : (h - 2 * name - 16) / 2;
@@ -317,6 +495,14 @@ function fitCards(root: HTMLElement): boolean {
     const c = Math.min(MOST, tall / RATIO, wide);
     set("--c", Math.max(40, c));
     return c >= LEAST.table && fits();
+  }
+  if (root.classList.contains("seven") || root.classList.contains("explainer")) {
+    // (On a phone on its side six side by side leave something at the edges.)
+    for (let c = innerHeight < 500 && innerWidth > innerHeight ? Math.min(MOST, innerWidth / 7.4) : MOST; c >= LEAST.look; c -= 2) {
+      set("--c", c);
+      if (fits()) return c >= LEAST.table;
+    }
+    return false;
   }
   if (root.classList.contains("lookback")) {
     for (let c = MOST; c >= 32; c -= 2) {

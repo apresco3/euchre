@@ -49,6 +49,8 @@ export interface PuzzleOption {
 
 export interface PuzzleData {
   readonly id: string;
+  /** The puzzle of the pack this one took the place of, for whoever had got as far as that one. */
+  readonly was?: string;
   /** The deal: hand `hand` of the match with this seed, dealt by `dealer`. */
   readonly seed: number;
   /** The match's deal key, for a mistake from a game that had one (engine/match.ts). */

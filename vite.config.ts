@@ -31,6 +31,15 @@ function offlineManifest(): Plugin {
 }
 
 /**
+ * Says in the page which build it is: its date, and the commit when the build knows it. In the page and not
+ * in a script, so that the scripts' names, made from what is in them, don't change with every build.
+ */
+function appVersion(): Plugin {
+  const version = `${new Date().toISOString().slice(0, 10)} ${(process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7)}`.trim();
+  return { name: "euchre-app-version", transformIndexHtml: () => [{ tag: "meta", attrs: { name: "app-version", content: version }, injectTo: "head" }] };
+}
+
+/**
  * Fails the build if a server secret from the environment (the Supabase service-role key, the JWT
  * secret, a database password) is in any built file. See scripts/secretGuard.ts.
  */
@@ -58,7 +67,7 @@ function secretGuard(): Plugin {
  * in it, so nobody downloads them but by going to /simple. It is written twice, as simple/index.html (which is
  * how Vercel serves /simple, as it does /privacy) and as simple.html (which is where `vite preview` looks).
  */
-function simplePage(): Plugin {
+function simplePage(define: Record<string, string>): Plugin {
   let outDir = "dist";
   let root = "";
   const twice: Plugin = {
@@ -84,7 +93,8 @@ function simplePage(): Plugin {
         root,
         appType: "mpa",
         logLevel: "warn",
-        plugins: [twice, secretGuard()],
+        define,
+        plugins: [appVersion(), twice, secretGuard()],
         build: { outDir, emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { simple: `${root}/simple/index.html` } } },
       });
     },
@@ -97,13 +107,14 @@ export default defineConfig(({ mode }) => {
   // (Vite's own import.meta.env keeps to VITE_ names, and none of the server secrets has one).
   const names = [...PUBLIC_URL_NAMES, ...PUBLIC_KEY_NAMES];
   const online = mode === "test" ? { url: "", key: "" } : publicSupabase(loadEnv(mode, process.cwd(), names));
+  const define = {
+    __SUPABASE_URL__: JSON.stringify(online.url),
+    __SUPABASE_KEY__: JSON.stringify(online.key),
+    __ONLINE__: JSON.stringify(online.url !== ""),
+  };
   return {
-    plugins: [offlineManifest(), secretGuard(), simplePage()],
-    define: {
-      __SUPABASE_URL__: JSON.stringify(online.url),
-      __SUPABASE_KEY__: JSON.stringify(online.key),
-      __ONLINE__: JSON.stringify(online.url !== ""),
-    },
+    plugins: [appVersion(), offlineManifest(), secretGuard(), simplePage(define)],
+    define,
     // One page: an unknown address is a 404 (dist/404.html, which Vercel serves the same way), not the game.
     appType: "mpa",
     build: {

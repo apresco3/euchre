@@ -1,0 +1,141 @@
+/* The feedback sheet (feedbackSheet.ts): the table's dialog, standing on its own over whatever page is up. */
+
+.overlay.feedback {
+  position: fixed;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.55);
+  zoom: var(--ui-scale, 1);
+}
+
+.feedback-panel {
+  width: min(480px, 94vw);
+  max-width: 94vw;
+  max-height: calc(var(--feedback-height, 100dvh) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  background: rgba(18, 22, 20, 0.97);
+}
+
+.result.bottom-sheet.feedback-panel {
+  max-height: calc(var(--feedback-height, 100dvh) - 16px);
+}
+
+.feedback .panel-head h2 {
+  font-size: 20px;
+  text-align: center;
+}
+
+.feedback .panel-head-btn {
+  min-height: 44px;
+}
+
+.feedback p {
+  max-width: none;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.feedback .feedback-about {
+  margin-bottom: 12px;
+}
+
+.feedback-about strong {
+  color: var(--ink);
+}
+
+.feedback-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.feedback-optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* 16px: a phone zooms the page in on a box with smaller text. */
+.feedback-box {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+textarea.feedback-box {
+  resize: vertical;
+}
+
+.feedback-box::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.feedback-box:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.feedback-box:read-only {
+  opacity: 0.6;
+}
+
+.feedback .feedback-left {
+  min-height: 18px;
+  font-size: 13px;
+  text-align: right;
+}
+
+.feedback .feedback-note {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.feedback .feedback-problem {
+  margin-top: 10px;
+  color: #ffb3a6;
+}
+
+.feedback-problem:empty {
+  display: none;
+}
+
+.feedback .prompt-buttons {
+  margin-top: 14px;
+}
+
+.feedback .prompt-buttons .btn {
+  min-width: 132px;
+  min-height: 48px;
+}
+
+.feedback .btn[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.feedback .feedback-thanks {
+  text-align: center;
+}
+
+/* A phone on its side: the box is shorter, so the sheet needs less scrolling. */
+@media (max-height: 480px) and (min-width: 600px) {
+  .feedback-panel {
+    width: min(640px, 94vw);
+    padding: 14px 22px;
+  }
+  textarea.feedback-box {
+    height: 74px;
+  }
+}

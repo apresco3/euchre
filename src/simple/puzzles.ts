@@ -42,9 +42,9 @@ export function inOrder(puzzles: readonly PuzzleData[]): PuzzleData[] {
 
 export const PUZZLES: readonly PuzzleData[] = inOrder((pack as unknown as PuzzleData[]).filter(plain));
 
-/** The puzzle remembered as `id`, or the first; the next one after it with `step` 1. Round to the start after the last. */
+/** The puzzle remembered as `id` (or the one that took its place in the pack), or the first; the next one after it with `step` 1. Round to the start after the last. */
 export function puzzleAt(id: string | null, step = 0, puzzles: readonly PuzzleData[] = PUZZLES): number {
-  const at = puzzles.findIndex((p) => p.id === id);
+  const at = puzzles.findIndex((p) => p.id === id || (id !== null && p.was === id));
   return at < 0 ? 0 : (at + step) % puzzles.length;
 }
 
