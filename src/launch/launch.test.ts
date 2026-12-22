@@ -3,6 +3,7 @@ import { isFirstVisit } from "../ui/settings";
 import { browserFamily, isIosSafari } from "./device";
 import { MAX_MESSAGE, cleanText, newKey, sendFeedback } from "./feedback";
 import { tipFor } from "./install";
+import { moveRef, moveWords } from "./reviewRef";
 import type { Backend } from "./rpc";
 
 const WEBKIT = "AppleWebKit/605.1.15 (KHTML, like Gecko)";
@@ -89,5 +90,20 @@ describe("feedback", () => {
   it("makes a new key for each message", () => {
     expect(newKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(newKey()).not.toBe(newKey());
+  });
+});
+
+describe("the move a message is about", () => {
+  const at = (phase: "bid1" | "bid2" | "discard" | "play", tricks = 0) => ({ phase, tricks: Array.from({ length: tricks }, () => []) as never });
+  it("is told by hand, trick or bid, and seat, in the letters the database takes", () => {
+    const refs = [moveRef(8, 0, at("play", 1)), moveRef(1, 3, at("bid1")), moveRef(19, 2, at("bid2")), moveRef(2, 1, at("discard"))];
+    expect(refs).toEqual(["h8-t2-s0", "h1-b1-s3", "h19-b2-s2", "h2-d-s1"]);
+    for (const ref of refs) expect(`review:${ref}`).toMatch(/^[a-z0-9:-]{1,60}$/);
+  });
+  it("reads as words on the sheet", () => {
+    expect(moveWords(8, "your", { type: "orderUp", alone: false }, at("bid1"))).toBe("hand 8, your order-up");
+    expect(moveWords(8, "West's", { type: "callTrump", suit: "hearts", alone: true }, at("bid2"))).toBe("hand 8, West's call alone");
+    expect(moveWords(2, "your", { type: "pass" }, at("bid2"))).toBe("hand 2, your pass in round 2");
+    expect(moveWords(2, "your", { type: "play", card: { rank: "A", suit: "hearts" } }, at("play", 2))).toBe("hand 2, your card in trick 3");
   });
 });

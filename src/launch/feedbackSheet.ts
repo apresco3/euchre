@@ -17,6 +17,8 @@ export interface FeedbackStart {
   readonly place: string;
   /** What the message is about, when that is one thing: a question of "Settle it". */
   readonly about?: string;
+  /** What is asked above the box, when it isn't the usual question. */
+  readonly ask?: string;
   /** The sheet it was opened from, when there is one to go back to ("Menu"): a way back there, top left. */
   readonly backLabel?: string;
 }
@@ -69,7 +71,7 @@ export function openFeedback(start: FeedbackStart): Promise<"done" | "back"> {
     message.maxLength = MAX_MESSAGE;
     message.rows = 5;
     message.value = draft.message;
-    const messageLabel = el("label", "feedback-label", start.about ? "What would you do, and why?" : "What works, what doesn't, what is missing?");
+    const messageLabel = el("label", "feedback-label", start.ask ?? (start.about ? "What would you do, and why?" : "What works, what doesn't, what is missing?"));
     messageLabel.htmlFor = message.id;
     const room = el("p", "feedback-left");
     room.setAttribute("aria-live", "polite");

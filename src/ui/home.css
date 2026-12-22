@@ -567,6 +567,17 @@
   flex: none;
 }
 
+/* The way to write in: the last thing on the page. */
+.home .home-tell {
+  align-self: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
 /* A short phone: everything a little closer. */
 @media (max-width: 700px) and (max-height: 720px) {
   .home-scrim {
@@ -617,6 +628,13 @@
   }
   .home .home-suggest,
   .home .home-account {
+    display: none;
+  }
+}
+
+/* The shortest, with a last game to show as well: the tip about the Home Screen gives way, being in Settings too. */
+@media (max-width: 700px) and (max-height: 620px) {
+  .home-page:has(.home-last) .home-tip {
     display: none;
   }
 }
@@ -717,6 +735,12 @@
     justify-content: flex-end;
     margin-top: 0;
   }
+  .home .home-tell {
+    grid-row: -2 / -1;
+    grid-column: 1 / -1;
+    align-self: end;
+    justify-self: center;
+  }
   .home .home-account {
     grid-area: account;
     align-self: end;
@@ -797,8 +821,8 @@
 /* A phone on its side. */
 @media (min-width: 760px) and (max-height: 480px) {
   .home-page {
-    padding-top: 6px;
-    padding-bottom: 6px;
+    padding-top: 2px;
+    padding-bottom: env(safe-area-inset-bottom);
     column-gap: 40px;
   }
   .home-greeting {
