@@ -3,6 +3,7 @@ import { BOT_LEVELS, type BotLevel } from "../../ai/search";
 import { cardKey, createDeck } from "../../engine/cards";
 import type { Seat } from "../../engine/hand";
 import type { MatchState } from "../../engine/match";
+import type { CoveredMove } from "../../game/covered";
 import { type Placement, deckPlacement } from "../../table/layout";
 import type { Table3D } from "../../table/scene";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, choosePanel, el } from "../../ui/hud";
@@ -18,7 +19,7 @@ import { newestToShow, packHand } from "../openHands";
 import { type Frame, frameOfMatch } from "../protocol";
 import { TableSession } from "../session";
 import { localChanged, syncNow, syncStatus } from "../sync";
-import { type TableRow, belongsTo, createTable, joinTable } from "../tables";
+import { type SeatRow, type TableRow, belongsTo, createTable, fetchSeats, fetchTable, joinTable, leaveSeat, reopenTable } from "../tables";
 import { LiveTable } from "./liveTable";
 import { OpenTable, WAITING_NOTE } from "./openTable";
 
@@ -54,8 +55,12 @@ export interface OnlineContext {
   takeTable(): void;
   /** Puts an online screen in charge of the table until it calls `done`. */
   open(make: (done: () => void) => OnlineOverlay): Promise<void>;
-  /** A match played with friends is over: into the history, then the usual result screen with its review. */
-  finished(match: MatchState, level: BotLevel, title: string): Promise<void>;
+  /**
+   * A match played with friends is over: into the history, then the usual result screen with its review.
+   * `covered` are the moves a bot made in the player's chair, `again` a line about another game at this
+   * table. Resolves with whether the player asked for one.
+   */
+  finished(match: MatchState, level: BotLevel, title: string, covered: readonly CoveredMove[], again: Node): Promise<boolean>;
   /** The solo match on the table right now, or null while something else has the table. */
   soloMatch(): MatchState | null;
   /** Whether that match is only what the table holds behind the home page: nobody has been dealt it. */
@@ -815,6 +820,7 @@ export function startOnline(ctx: OnlineContext): Online {
       },
     });
     let left = false;
+    let again = false;
     try {
       // The frames that arrive before the table is drawn are kept for it.
       const early: Frame[] = [];
@@ -834,6 +840,7 @@ export function startOnline(ctx: OnlineContext): Online {
             },
             autoPlayLast: () => ctx.autoPlayLast(),
             autoplay: ctx.autoplay,
+            turnSeconds: () => session.table.turn_seconds,
           });
           const confirmLeave = async () => {
             view.cover();
@@ -913,15 +920,111 @@ export function startOnline(ctx: OnlineContext): Online {
         const at = (turn: number) => session.names[((session.seat + turn) % 4) as Seat]!;
         const title = match.winner === 0 ? "You win!" : `${at(1)} & ${at(3)} win`;
         const restore = nameSeats(at(1), at(2), at(3));
+        const next = nextGame(session);
         try {
-          await ctx.finished(match, session.table.bot_level, title);
+          again = await ctx.finished(match, session.table.bot_level, title, session.covered, next.line);
         } finally {
+          next.stop();
           restore();
         }
         syncSoon();
+        // Their chair is free for whoever comes next. (A host who moves on leaves the table standing: the
+        // others may still be fetching the end of the game from it. It is swept up with the host's next table.)
+        if (!again) void leaveSeat(row.id, account.id).catch(() => {});
+      } else if (!left && !closed && session.table.status === "lobby") {
+        // The host was off to the next game before the end of this one had arrived here.
+        again = true;
       }
     }
+    if (!again) return true;
+    try {
+      const table = await sameTable(session);
+      if (table) return await playTable(table, account);
+    } catch (error) {
+      await problem("Couldn't set up another game", error);
+    }
+    void leaveSeat(row.id, account.id).catch(() => {});
     return true;
+  }
+
+  const hostName = (session: TableSession, first = false): string => session.seats.find((s) => s.user_id === session.table.host_id)?.name ?? (first ? "The host" : "the host");
+
+  /** The host has got up from a finished table (or it is gone): there is no other game to come at it. */
+  const deserted = (table: TableRow | null, seats: readonly SeatRow[]): boolean => !table || !seats.some((s) => s.user_id === table.host_id);
+
+  /** What a table whose game this player has finished is at now. (For a moment after the last card it still says "playing".) */
+  const nowAt = (table: TableRow): TableRow["status"] => (table.status === "playing" && table.state?.final ? "done" : table.status);
+
+  /** The line on the result screen about another game at the same table; for a guest it says when the host is ready. */
+  function nextGame(session: TableSession): { readonly line: HTMLElement; stop(): void } {
+    const line = el("p", "again-line", session.isHost ? "Play again keeps this table: same friends, same seats." : `Play again keeps your seat at ${hostName(session)}'s table.`);
+    line.setAttribute("role", "status");
+    if (session.isHost) return { line, stop: () => {} };
+    let stopped = false;
+    let timer = 0;
+    const look = async () => {
+      try {
+        const [table, seats] = await Promise.all([fetchTable(session.table.id), fetchSeats(session.table.id)]);
+        if (stopped) return;
+        const gone = deserted(table, seats);
+        const said = gone ? `${hostName(session, true)} has left the table.` : nowAt(table!) === "lobby" ? `${hostName(session, true)} is ready for another game.` : nowAt(table!) === "playing" ? "The next game has started. A bot is playing for you until you join." : null;
+        if (said && line.textContent !== said) line.textContent = said;
+        line.classList.toggle("ready", said !== null && !gone);
+        if (gone) return;
+      } catch {
+        // Offline for a moment: looked at again below.
+      }
+      if (!stopped) timer = window.setTimeout(() => void look(), 4000);
+    };
+    void look();
+    return {
+      line,
+      stop: () => {
+        stopped = true;
+        window.clearTimeout(timer);
+      },
+    };
+  }
+
+  /** The same table ready for its next game: the host sets it up, everyone else waits for that. Null: there won't be one, or they left. */
+  async function sameTable(session: TableSession): Promise<TableRow | null> {
+    const id = session.table.id;
+    if (session.isHost) {
+      hud.setNote("Setting up the table…");
+      try {
+        await session.hosting?.sent();
+        await reopenTable(id);
+        return await fetchTable(id);
+      } finally {
+        hud.clearNote("Setting up the table…");
+      }
+    }
+    let ready: TableRow | null = null;
+    let timer = 0;
+    let waiting = true;
+    const look = async () => {
+      try {
+        const [table, seats] = await Promise.all([fetchTable(id), fetchSeats(id)]);
+        if (!waiting) return;
+        if (deserted(table, seats)) return hud.answerPanel("gone");
+        if (nowAt(table!) !== "done") {
+          ready = table;
+          return hud.answerPanel("ready");
+        }
+      } catch {
+        // Looked at again below.
+      }
+      if (waiting) timer = window.setTimeout(() => void look(), 2000);
+    };
+    const choice = await holdingTable(() => {
+      const asked = hud.showPanel("Waiting for the next game", [`${hostName(session, true)} hasn't set up another game yet. It starts here as soon as they do.`], [{ id: "leave", label: "Leave table" }], { className: "online-note" });
+      void look();
+      return asked;
+    });
+    waiting = false;
+    window.clearTimeout(timer);
+    if (choice === "gone") await hud.showPanel("The table has closed", [`${hostName(session, true)} has left the table.`], [{ id: "ok", label: "OK", primary: true }], { className: "online-note" });
+    return ready;
   }
 
   /**

@@ -77,8 +77,8 @@ const SKIP_SHOW_MS = 1300;
 /** How long the line about a skipped hand, with its "Play it instead", stays up. */
 const SKIP_LINE_MS = 6500;
 
-/** What to do after a match: a fresh deal, the same cards again, or nothing (`leave`: the page puts something else on the table itself). */
-export type MatchEndChoice = "new" | "rematch" | "leave";
+/** What to do after a match: a fresh deal, the same cards again, another game at the same friends' table (`again`), or nothing (`leave`: the page puts something else on the table itself). */
+export type MatchEndChoice = "new" | "rematch" | "again" | "leave";
 
 /**
  * A fixed number of hands played as a set (Today's deal) in place of a match to 10: the bots are the

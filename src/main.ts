@@ -3,6 +3,7 @@ import { SEATS } from "./engine/hand";
 import type { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
 import { GameController, type GameSettings, HUMAN, type MatchEndChoice, type SameStart } from "./game/controller";
+import { type CoveredMove, coveredNote, keepCovered, loadCovered, withoutCovered } from "./game/covered";
 import { type Earlier, type Skip, loadSameCards, playedOn, withoutSkipped, worstGrades } from "./game/skip";
 import { handPicker, practiceNote } from "./ui/skipText";
 import type { HandState } from "./engine/hand";
@@ -370,8 +371,11 @@ const loadOnline = __ONLINE__
         soloMatch: () => (overlay || todayActive() ? null : game.current),
         soloIdle: () => game.idle,
         openSolo: () => (todayActive() || game.idle ? null : (game.sealDeals() ?? "seen")),
-        async finished(match, level, title) {
-          if (!autoplay) recordMatch(match, level);
+        async finished(match, level, title, covered, again) {
+          if (!autoplay) {
+            recordMatch(match, level);
+            keepCovered(match, covered);
+          }
           game.show(match);
           const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
           analysis.setLevel(level);
@@ -379,9 +383,10 @@ const loadOnline = __ONLINE__
           const strip = autoplay ? [] : await progressStrip(match, level, true);
           // The headline is the same plain one as after a game against the bots; `title` names the winners, which the stats below do too.
           void title;
-          const choice = await matchMenu(match, resultTitle(match), resultLines(match, "played with friends", strip), false, analysis, level, reviewed, { mine: false });
+          const choice = await matchMenu(match, resultTitle(match), resultLines(match, "played with friends", strip, [], covered), false, analysis, level, reviewed, { mine: false, covered, again });
           analysis.dispose();
           rematchNext = choice === "rematch" ? match : null;
+          return choice === "again";
         },
       }));
     })
@@ -422,7 +427,7 @@ function resultTitle(match: MatchState): string {
  * about something you did well (when the record has one: see didWell), the table of calls and euchres,
  * and how the last hand went (it has no panel of its own).
  */
-function resultLines(match: MatchState, against: string, strip: HTMLDivElement[], skipped: readonly Skip[] = []): (string | Node)[] {
+function resultLines(match: MatchState, against: string, strip: HTMLDivElement[], skipped: readonly Skip[] = [], covered: readonly CoveredMove[] = []): (string | Node)[] {
   const hands = match.history.length + 1;
   const sub = document.createElement("div");
   sub.className = "match-sub";
@@ -438,8 +443,14 @@ function resultLines(match: MatchState, against: string, strip: HTMLDivElement[]
     note.textContent = practiceNote(skipped);
     lines.push(note);
   }
+  if (covered.length > 0) {
+    const note = document.createElement("div");
+    note.className = "skipped-note";
+    note.textContent = coveredNote(covered);
+    lines.push(note);
+  }
   // What a skipped hand did is not something you did.
-  const well = skipped.length > 0 ? null : didWell(match, said);
+  const well = skipped.length + covered.length > 0 ? null : didWell(match, said);
   if (well) {
     const line = document.createElement("div");
     line.className = "did-well";
@@ -557,6 +568,8 @@ interface Study {
   readonly onReview?: (review: GameReview) => void;
   /** Hands of the game that were played for the player: their moves there are not graded as the player's (see ownReview). */
   readonly skipped?: readonly Skip[];
+  /** Single moves a bot made in the player's chair at a friends' table: left out the same way. */
+  readonly covered?: readonly CoveredMove[];
   /** A game of the player's own, which a playout of one of its hands can be carried on from. */
   readonly own?: boolean;
 }
@@ -570,10 +583,10 @@ const ownReviews = new WeakMap<GameReview, GameReview>();
  */
 function ownReview(study: Study, review: GameReview): GameReview {
   const kit = analysisKit;
-  if (!study.skipped?.length || !kit) return review;
+  if (!(study.skipped?.length || study.covered?.length) || !kit) return review;
   let own = ownReviews.get(review);
   if (!own) {
-    own = withoutSkipped(review, study.skipped, kit.summarize);
+    own = withoutCovered(withoutSkipped(review, study.skipped ?? [], kit.summarize), study.covered ?? [], kit.summarize);
     ownReviews.set(review, own);
     const next = kit.nextReview(review);
     if (next) kit.setNextReview(own, next.then((later) => ownReview(study, later)));
@@ -782,9 +795,9 @@ async function matchMenu(
   level: BotLevel,
   onReview?: (review: GameReview) => void,
   /** `mine`: a game of the player's own against the bots, whose moves can be repeated; `skipped`: its hands that were played for them. */
-  about: { readonly mine?: boolean; readonly skipped?: readonly Skip[] } = {},
+  about: { readonly mine?: boolean; readonly skipped?: readonly Skip[]; readonly covered?: readonly CoveredMove[]; /** At a friends' table: a line about playing again there, kept up to date. */ readonly again?: Node } = {},
 ): Promise<MatchEndChoice> {
-  const study: Study = { match, level, analysis, review: null, onReview, ...(about.skipped?.length ? { skipped: about.skipped } : {}), own: (about.mine ?? !shared) && !autoplay };
+  const study: Study = { match, level, analysis, review: null, onReview, ...(about.skipped?.length ? { skipped: about.skipped } : {}), ...(about.covered?.length ? { covered: about.covered } : {}), own: (about.mine ?? !shared) && !autoplay };
   const mine = about.mine ?? !shared;
   /** This game as the one the next is played after, with your worst grade in each hand as far as its review has got. */
   const earlierNow = (): Earlier => {
@@ -805,20 +818,21 @@ async function matchMenu(
     // Two groups in fixed places; only the gold moves: to Review first (the replay, for a game someone
     // shared), and once that has been looked at, to the next game.
     const first = shared ? "replay" : "review";
-    const next = shared ? "rematch" : "new";
+    const next = about.again ? "again" : shared ? "rematch" : "new";
     const gold = reviewed ? next : first;
     const buttons: PanelButton[] = [
       shared ? { id: "replay", label: "Watch replay", group: STUDY } : { id: "review", label: "Review game", group: STUDY },
       shared ? { id: "review", label: "Review game", group: STUDY } : { id: "replay", label: "Watch replay", group: STUDY },
       ...(shared ? [] : [{ id: "share", label: "Share", group: STUDY }]),
-      { id: "new", label: "New game", group: PLAY },
+      ...(about.again ? [{ id: "again", label: "Play again", group: PLAY }] : []),
+      { id: "new", label: about.again ? "Play the bots" : "New game", group: PLAY },
       { id: "rematch", label: "Play these cards", group: PLAY },
     ].map((b): PanelButton => ({ ...b, primary: b.id === gold }));
     // The same cards from a later hand, the ones before it as they went: a quiet line under the buttons.
     if (canSkip) buttons.push({ id: "jump", label: "Play these cards from a later hand", minor: true });
     if (homeFree()) buttons.push({ id: "header:home", label: "Home", minor: true });
     headerRoute = (id) => void hud.answerPanel(`header:${id}`);
-    const choice = await hud.showPanel(title, lines, buttons, { className: "match-over", menuLive: true });
+    const choice = await hud.showPanel(title, about.again ? [...lines, about.again] : lines, buttons, { className: "match-over", menuLive: true });
     headerRoute = null;
     if (choice === "review") {
       await reviewFlow(study);
@@ -1262,7 +1276,7 @@ function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
     const onReview = (review: GameReview) => reviewedOwn(match, review, entry.at);
     const analysis = new kit.MatchAnalysis(HUMAN);
     analysis.setLevel(entry.level);
-    return { match, level: entry.level, analysis, review: null, onReview, own: true };
+    return { match, level: entry.level, analysis, review: null, onReview, own: true, covered: loadCovered(entry.code) };
   } catch {
     return null;
   }

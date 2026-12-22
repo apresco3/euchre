@@ -49,6 +49,11 @@ export interface PublicState {
   readonly result: HandResult | null;
   /** Once the match is over: what it takes to replay it. */
   readonly final?: FinalRecord;
+  /**
+   * The moves a bot made for someone sitting at the table (their time was up, or they were away), each
+   * counted from the first move of the match. Left out when there are none.
+   */
+  readonly covered?: readonly number[];
   /** The host asks to show, or is showing, everyone's cards to people watching (see openTable.ts). */
   readonly open?: OpenNotice;
 }
@@ -153,6 +158,8 @@ export type Refusal = "over" | "not-your-turn" | "stale" | "illegal";
 /** The real match, held by the host. */
 export class TableGame {
   private version = 0;
+  /** See PublicState.covered. */
+  private covered: number[] = [];
 
   private constructor(public match: MatchState) {}
 
@@ -169,7 +176,7 @@ export class TableGame {
   }
 
   /** Picks a match back up from the seed and the moves so far; null if they don't make a legal match. */
-  static restore(seed: number, firstDealer: Seat, actions: string, rules: Rules = DEFAULT_RULES, key?: DealKey): TableGame | null {
+  static restore(seed: number, firstDealer: Seat, actions: string, rules: Rules = DEFAULT_RULES, key?: DealKey, covered: readonly number[] = []): TableGame | null {
     try {
       let match = createMatch({ seed, rules, firstDealer, key });
       for (const char of actions) {
@@ -181,6 +188,7 @@ export class TableGame {
       }
       const game = new TableGame(match);
       game.version = actions.length + match.handNumber - 1;
+      game.covered = covered.filter((n) => Number.isInteger(n) && n >= 0 && n < actions.length);
       return game;
     } catch {
       return null;
@@ -237,9 +245,11 @@ export class TableGame {
     return refusal;
   }
 
-  /** Makes a move for whoever's turn it is (the host's own bots). Throws on an illegal one. */
-  play(action: Action): void {
+  /** Makes a move for whoever's turn it is (the host's own bots; `cover`: in a chair somebody sits in). Throws on an illegal one. */
+  play(action: Action, cover = false): void {
+    const n = this.actions.length;
     this.match = applyMatchAction(this.match, action);
+    if (cover) this.covered.push(n);
     this.version++;
   }
 
@@ -259,6 +269,7 @@ export class TableGame {
       winner: match.winner,
       view,
       result: match.hand.result,
+      ...(this.covered.length > 0 ? { covered: [...this.covered] } : {}),
       ...(match.winner === null ? {} : { final: { seed: match.seed, ...(match.key ? { key: match.key } : {}), firstDealer: this.firstDealer, rules: match.rules, actions: this.actions } }),
     };
   }

@@ -512,6 +512,10 @@ body.replaying .online-chip-under {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* The suit alone says who called: with the word as well, a tag with a full name on it reaches the cards in the middle. */
+  .online-live .seat:is([data-place="1"], [data-place="3"]) .caller-word {
+    display: none;
+  }
 }
 
 /* West's tag then stands beside the partner's cards on a phone: a long name gives way before it covers one. */

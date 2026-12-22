@@ -20,6 +20,8 @@ import { type IntentRow, type SeatRow, clearIntents, readSecret, updateTable, wr
 
 /** How long a player may be gone before a bot makes their moves for them (until they are back). */
 export const AWAY_MS = 20_000;
+/** What a player gets beyond the time their screen counts down, for a last-second move to arrive. */
+const LATE_MS = 2_000;
 /** How long the table waits for everyone to look at a hand's result. */
 const RESULT_MS = 20_000;
 
@@ -59,6 +61,7 @@ export class TableHost {
   /** Writes to the table's row, one after another so that none lands on top of a later one. */
   private writing: Promise<unknown> = Promise.resolve();
   private written: PublicState | null = null;
+  private sending: Promise<void> = Promise.resolve();
   /** Set to speed the animations' waits (the host's own speed setting). */
   pace = 1;
 
@@ -170,9 +173,9 @@ export class TableHost {
   }
 
   /** Picks up the match this host was running before a reload. Resolves with whether there was one. */
-  async resume(): Promise<boolean> {
+  async resume(covered: readonly number[] = []): Promise<boolean> {
     const secret = await readSecret(this.tableId);
-    const game = secret && TableGame.restore(secret.seed, secret.firstDealer, secret.actions, undefined, secret.key);
+    const game = secret && TableGame.restore(secret.seed, secret.firstDealer, secret.actions, undefined, secret.key, covered);
     if (!game) return false;
     // A match begun before tables had a secret gets one for the hands still to come (kept by the publish below).
     game.seal();
@@ -254,8 +257,18 @@ export class TableHost {
     return user === this.me || this.present.has(user);
   }
 
+  /** Resolves once whatever is on its way out has been written (the end of the match, most of all). */
+  async sent(): Promise<void> {
+    await this.sending;
+    await this.writing;
+  }
+
+  private publish(status?: "playing" | "done"): Promise<void> {
+    return (this.sending = this.send(status));
+  }
+
   /** Sends out the current position: first each player's own cards, then what everyone sees. */
-  private async publish(status?: "playing" | "done"): Promise<void> {
+  private async send(status?: "playing" | "done"): Promise<void> {
     const game = this.game!;
     for (let attempt = 0; !this.stopped; attempt++) {
       try {
@@ -334,7 +347,7 @@ export class TableHost {
       // Someone who has been gone a while isn't waited for again at every turn; they are back in as soon as they return.
       if (this.isHere(user)) this.seen.set(user, now);
       else if (now - (this.seen.get(user) ?? this.startedAt) > AWAY_MS) return false;
-      if (this.turnSeconds > 0 && now - asked > this.turnSeconds * 1000) return false;
+      if (this.turnSeconds > 0 && now - asked > this.turnSeconds * 1000 + LATE_MS) return false;
       await this.idle(500);
     }
     return true;
@@ -350,7 +363,7 @@ export class TableHost {
     await sleep(Math.max(0, thinking * Math.max(0.5, this.pace) - (performance.now() - started)));
     // A player may have come back and moved while the bot was thinking.
     if (this.stopped || game.match.hand !== hand) return;
-    game.play(action);
+    game.play(action, this.userAt(seat) !== null);
   }
 
   /** The hand's result is up: wait for everyone at the table to have seen it (or long enough). */

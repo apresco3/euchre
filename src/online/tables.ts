@@ -138,6 +138,18 @@ export async function updateTable(id: string, changes: Partial<Pick<TableRow, "s
   if (error) fail(error);
 }
 
+/**
+ * Puts a finished table back in its lobby for another game: same code, same seats. The last game's cards,
+ * moves and secret go first, so that nothing of it is taken for part of the next.
+ */
+export async function reopenTable(id: string): Promise<void> {
+  for (const table of ["table_intents", "table_hands", "table_secrets"] as const) {
+    const { error } = await supabase.from(table).delete().eq("table_id", id);
+    if (error) fail(error);
+  }
+  await updateTable(id, { status: "lobby", state: null });
+}
+
 export async function writeHands(id: string, hands: readonly { user: string; hand: PrivateHand }[]): Promise<void> {
   if (hands.length === 0) return;
   const rows = hands.map(({ user, hand }) => ({ table_id: id, user_id: user, hand_number: hand.handNumber, cards: hand.cards, discarded: hand.discarded }));

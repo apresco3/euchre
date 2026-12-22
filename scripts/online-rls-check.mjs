@@ -122,6 +122,16 @@ await leave(taker);
 check("...until it is free again", !(await player.client.rpc("join_table", { p_code: table.code, p_name: "Player" })).error && (await seatOf(player)) === 2);
 check("someone who joined late comes back to their own seat too", !(await stranger.client.rpc("join_table", { p_code: table.code, p_name: "Late" })).error && (await seatOf(stranger)) === lateSeat);
 
+// Play again: the host puts the finished table back in its lobby; the seats stay, and who left the last game is forgotten.
+await leave(player);
+await host.client.from("tables").update({ status: "done" }).eq("id", table.id);
+await stranger.client.from("tables").update({ status: "lobby", state: null }).eq("id", table.id);
+check("a player can't set up the next game", (await host.client.from("tables").select("status").eq("id", table.id).single()).data?.status === "done");
+check("nobody new joins a finished game", (await player.client.rpc("join_table", { p_code: table.code, p_name: "Player" })).error !== null);
+check("the host puts the table back in its lobby", !(await host.client.from("tables").update({ status: "lobby", state: null }).eq("id", table.id)).error);
+check("...with everyone where they sat", (await seatOf(stranger)) === lateSeat);
+check("whoever left the last game may take any free seat in the next", !(await player.client.rpc("join_table", { p_code: table.code, p_name: "Player", p_seat: 3 })).error && (await seatOf(player)) === 3);
+
 // Sync rows.
 const game = { code: "A".repeat(40), at: Date.now(), level: "strong", score_us: 10, score_them: 4, won: true, tally: {} };
 check("a player stores a game", !(await player.client.from("games").upsert(game, { onConflict: "user_id,code_hash" })).error);

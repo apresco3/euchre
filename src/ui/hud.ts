@@ -189,6 +189,9 @@ export class Hud {
   private readonly trumpBox = el("div", "panel trump-box");
   private readonly prompt = el("div", "prompt");
   private readonly note = el("div", "note");
+  private timeLeft: number | null = null;
+  /** The countdown in words, for a screen reader. */
+  private readonly timeSaid = el("span", "seat-place-said");
   private readonly overlay = el("div", "overlay");
   private readonly peek = el("div", "peek");
   private readonly turnedDown = el("div", "chip turned-down");
@@ -233,6 +236,8 @@ export class Hud {
     const corner = el("div", "corner");
     const score = el("div", "panel score-box");
     this.scoreBox = score;
+    this.timeSaid.setAttribute("role", "status");
+    this.root.append(this.timeSaid);
     score.append(this.scoreTitle);
     TEAM_NAMES.forEach((name, team) => {
       const row = el("div", `score-row team-${team}`);
@@ -494,6 +499,30 @@ export class Hud {
     this.placeSeats();
   }
 
+  /** The last seconds of a timed move, on the name of the player at the bottom; null when there is nothing to count. */
+  setTimeLeft(seconds: number | null): void {
+    if (seconds === this.timeLeft) return;
+    const started = this.timeLeft === null;
+    this.timeLeft = seconds;
+    const tag = this.seats[0]!;
+    tag.classList.toggle("time-short", seconds !== null);
+    let clock = tag.querySelector<HTMLElement>(".time-left");
+    if (seconds === null) clock?.remove();
+    else {
+      if (!clock) {
+        clock = el("span", "time-left");
+        tag.append(clock);
+      }
+      clock.textContent = `${seconds}s left`;
+      // Said once, not every second.
+      clock.setAttribute("aria-hidden", "true");
+      if (started || (seconds > 0 && seconds <= 3)) playSound("tick");
+      if (started) this.timeSaid.textContent = `${seconds} seconds left to move`;
+    }
+    if (seconds === null) this.timeSaid.textContent = "";
+    this.placeSeats();
+  }
+
   /** Lights up whose turn it is; `yours` is the tag beside your own name ("Your turn"). */
   setTurn(seat: Seat | null, yours = ""): void {
     this.seats.forEach((s, i) => {
@@ -542,7 +571,7 @@ export class Hud {
       const chip = s.querySelector(".caller-chip") as HTMLElement;
       const called = trump !== null && seat === maker;
       s.classList.toggle("caller", called);
-      chip.replaceChildren(...(called ? [suitSpan(trump), alone ? "alone" : "called"] : []));
+      chip.replaceChildren(...(called ? [suitSpan(trump), alone ? "alone" : el("span", "caller-word", "called")] : []));
       if (called) chip.setAttribute("aria-label", `called ${SUIT_NAMES[trump]}${alone ? ", alone" : ""}`);
       else chip.removeAttribute("aria-label");
     });

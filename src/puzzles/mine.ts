@@ -1,9 +1,10 @@
-import { DEFAULT_ANALYSIS, GRADING, type GameReview, THRESHOLDS } from "../analysis/analyze";
+import { DEFAULT_ANALYSIS, GRADING, type GameReview, THRESHOLDS, summarize } from "../analysis/analyze";
 import { MatchAnalysis, poolSize } from "../analysis/client";
 import { cardEquals } from "../engine/cards";
 import type { Seat } from "../engine/hand";
 import type { MatchState } from "../engine/match";
 import { encodeMatch, decodeMatch } from "../engine/record";
+import { loadCovered, withoutCovered } from "../game/covered";
 import type { HistoryEntry } from "../game/history";
 import { type PuzzleData, actionToken, categorize, levelOf, optionOf, puzzleDecision, scoreOf } from "./puzzle";
 import { type Stored, addMine, gameKey, loadPractice, scannedKey } from "./store";
@@ -115,7 +116,7 @@ export function scanHistory(entries: readonly HistoryEntry[], onUpdate: (scan: M
         const job = analysis.finish(match, () => {});
         // Stopping the scan drops the analysis, which rejects both; only the full review is waited for.
         job.promise.catch(() => {});
-        const review = await job.full;
+        const review = withoutCovered(await job.full, loadCovered(entry.code), summarize);
         if (stopped) break;
         stored = harvest(match, review, entry.at) ?? stored;
       } catch {

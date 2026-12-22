@@ -324,6 +324,21 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   animation: your-turn 1.8s ease-in-out infinite;
 }
 
+.time-left {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #d9483b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The countdown says whose turn it is as well. */
+.seat.time-short .turn-tag {
+  display: none;
+}
+
 @keyframes your-turn {
   50% {
     box-shadow: 0 0 0 5px rgba(224, 181, 82, 0.22), 0 0 26px rgba(224, 181, 82, 0.6);
@@ -3041,6 +3056,19 @@ button.hand-pick:focus-visible {
 }
 
 /* Under the result of a game with skipped hands: why it isn't counted. */
+.again-line {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.again-line.ready {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .skipped-note {
   color: var(--muted);
   font-size: 13px;
