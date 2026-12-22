@@ -93,6 +93,14 @@
     body.spot-fit .score-box.tricks-only .score-row .tricks {
       margin-left: 6px;
     }
+    body.spot-fit .score-box .score-row {
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    body.spot-fit .score-box .score-row .points {
+      font-size: 14px;
+      line-height: 1.2;
+    }
   }
   /* A short screen: the header closes up to its buttons. */
   @media (max-height: 700px) {
@@ -117,6 +125,21 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  /* On a very short screen a bid in a what-if needs the room of these too: the buttons name the card
+     turned down, and what was done in the game is told again at the end. */
+  @media (max-height: 600px) {
+    body.whatif.spot-asking.spot-bid .retry-body > .retry-was {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    body.whatif.spot-asking.spot-bid .hud .turned-down {
+      display: none;
+    }
   }
   body.spot-asking .retry-body > .detail-where {
     margin-bottom: 0;
