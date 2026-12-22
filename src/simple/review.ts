@@ -4,11 +4,12 @@ import type { AnalysisMessage, AnalysisRequest } from "../analysis/analysis.work
 /** The review's own analysis worker, a decision at a time, with nothing but the player's own moves in it. */
 
 /**
- * The bots this page plays with: the ones the main app gives someone who says "I play". They are sound
- * club players, so Partner can be relied on, where the easiest ones call on thin trump and play half
- * their cards by habit.
+ * The other side: the bots the main app gives someone who says "I play". They are sound club players
+ * who misjudge a card now and then.
  */
 export const LEVEL = "strong";
+/** Partner never slips on purpose: a card of Partner's that makes no sense spoils the lesson. */
+export const PARTNER_LEVEL = "expert";
 
 const { others: _, ...OWN } = DEFAULT_ANALYSIS;
 /**

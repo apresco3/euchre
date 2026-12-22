@@ -1,5 +1,6 @@
 import { type Card, type Rank, type Suit, RANKS, SUITS, effectiveSuit, isLeftBower, isRightBower } from "../engine/cards";
 import { type Action, type HandResult, type HandState, type PlayedCard, type Seat, ledSuit, partnerOf, playableCards, teamOf } from "../engine/hand";
+import type { CountPuzzle } from "../puzzles/count";
 
 /** Every sentence the page says outside the reasons (why.ts), in the words of someone at a kitchen table. */
 
@@ -9,7 +10,7 @@ const NAMES = ["You", "Left", "Partner", "Right"] as const;
 export const seatName = (seat: Seat): string => NAMES[seat];
 
 const RANK_NAMES: Record<Rank, string> = { "9": "nine", "10": "ten", J: "jack", Q: "queen", K: "king", A: "ace" };
-const NUMBERS = ["no", "one", "two", "three", "four", "five"] as const;
+const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven"] as const;
 
 export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 /** A small count in words: "one", "two" ("no" for none). */
@@ -67,7 +68,24 @@ export function questionText(state: HandState): string {
   return state.trick && state.trick.plays.length === 0 ? "You go first. Tap a card." : "Your turn. Tap a card.";
 }
 
-export const ALONE_QUESTION = "Strong hand! Do you want to go alone, without Partner?";
+export const ALONE_QUESTION = "Go alone, without Partner. Which suit?";
+
+export const COUNT_QUESTION = "Could anyone else still have trump?";
+
+/** The answer to "Count trump": where the seven are, and what to make of it. */
+export function countText({ played, mine, out, left, best, state }: CountPuzzle): string {
+  if (!left) return `${capital(number(played.length))} trump have been played and you have the last ${number(mine.length)}. Nobody can trump your cards now. Don't waste ${mine.length === 1 ? "it" : "them"}.`;
+  const down = `${number(played.length)} ${played.length === 1 ? "has" : "have"} been played`;
+  const name = (c: Card) => `the ${trumpName(c, state.trump)}`;
+  const unseen = out.length > 2 ? `the other ${number(out.length)}` : list(out.map(name));
+  const lesson = best ? ` Lead your ${trumpName(mine[0]!, state.trump)} to pull trump out.` : "";
+  return `There are seven trump. ${capital(down)} and you have ${number(mine.length)}. Someone could still have ${unseen}.${lesson}`;
+}
+
+/** When the player wants to hear about mistakes, and how each is put. */
+export const TELLS = ["move", "hand", "game"] as const;
+export type Tell = (typeof TELLS)[number];
+export const tellText = (tell: Tell): string => (tell === "game" ? "At the end of the game" : `After each ${tell}`);
 
 /** Why a dimmed card cannot be played, or null when it can. */
 export function refusal(state: HandState, card: Card): string | null {

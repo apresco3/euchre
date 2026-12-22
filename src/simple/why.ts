@@ -8,7 +8,7 @@ import { singletons, turnedDown, unseenCards } from "../analysis/reasons";
 import { capital, cardName, list, number, oneOf, seatName, trumpName } from "./words";
 
 /**
- * Why one move beats another, in one or two short sentences without a number in them.
+ * Why one move beats another, in one or two short sentences.
  *
  * The cases and their conditions are those of the main app's review (insightFor in
  * src/analysis/reasons.ts), told in plainer words; like it, everything said rests on what the player
@@ -16,7 +16,7 @@ import { capital, cardName, list, number, oneOf, seatName, trumpName } from "./w
  * about, so that it reads the same whether the worse move was made or avoided.
  */
 export function why(view: PlayerView, worse: Action, better: Action, values: readonly ActionValue[]): string {
-  return reason(view, worse, better, values) ?? fallback(better);
+  return reason(view, worse, better, values) ?? record(worse, better, values);
 }
 
 /** The reason, or null when nothing simple tells the two moves apart. */
@@ -27,10 +27,17 @@ export function reason(view: PlayerView, worse: Action, better: Action, values: 
   return bidReason(view, worse, better, values);
 }
 
-/** True of every move the analysis names: it is how the analysis knows. */
-function fallback(better: Action): string {
-  const what = better.type === "play" || better.type === "discard" ? `the ${cardName(better.card)}` : better.type === "pass" ? "passing" : better.alone ? "going alone" : "calling";
-  return `It looks close, but playing it out many times from here, ${what} did better.`;
+/** Where nothing on the table tells the two apart, what came of each when the hand was played out many times: that is how the analysis knows. */
+function record(worse: Action, better: Action, values: readonly ActionValue[]): string {
+  const named = (a: Action) => (a.type === "play" || a.type === "discard" ? `the ${cardName(a.card)}` : a.type === "pass" ? "passing" : `${a.type === "callTrump" ? a.suit : "calling"}${a.alone ? " alone" : ""}`);
+  const [bad, good] = [worse, better].map((a) => values.find((v) => actionEquals(v.action, a))?.outcomes);
+  const [from, to] = [named(worse), named(better)];
+  if (!bad || !good) return `Played out many times from here, ${to} did better than ${from}.`;
+  const scores = (o: Outcomes) => Math.round(10 * (o.makerOne + o.march + o.loner + o.oppEuchred));
+  if (scores(good) > scores(bad)) return `Played out many times from here, your side scores about ${scores(good)} times in 10 with ${to}, and ${scores(bad)} in 10 with ${from}.`;
+  if (good.march + good.loner > bad.march + bad.loner + 0.05) return `Both score about as often, but with ${to} your side takes all five tricks more often.`;
+  if (good.oppMarch + good.oppLoner < bad.oppMarch + bad.oppLoner - 0.05) return `With ${to}, the other side takes all five tricks less often.`;
+  return `Played out many times from here, ${to} did better than ${from}.`;
 }
 
 type Call = Extract<Action, { type: "orderUp" | "callTrump" }>;
@@ -54,6 +61,7 @@ function bidReason(view: PlayerView, worse: Action, better: Action, values: read
     const shaky = !good || (scored(better)?.value ?? 0) < 0 || good.euchred >= SHAKY_CALL;
     if (!shaky) {
       const help = round1 && view.dealer === partnerOf(view.seat) && !better.alone ? `, and Partner gets ${up}` : "";
+      if (better.alone) return `${capital(suit)} gives you ${holding}. That is strong enough to go alone, for 4 points if you take all five tricks.`;
       return `${capital(suit)} gives you ${holding}${help}. That is ${help ? "" : "strong "}enough to call.`;
     }
     if (bad) {
@@ -191,6 +199,19 @@ function playReason(view: PlayerView, worse: Card, better: Card): string | null 
       if (safe) return `${top} can't lose. Take that trick first.`;
       if (turnedDown(view) === better.suit && opponents.includes(view.dealer)) return `${top} wins unless someone trumps it. A higher ${oneOf(effectiveSuit(worse, trump))} could beat your ${cardName(worse)}.`;
       return `${top} wins unless someone trumps it.`;
+    }
+    const mine = view.hand.filter(isTrump).length;
+    if (isTrump(worse) && !isTrump(better) && makers && mine === 2 && partner !== view.sittingOut) {
+      return "You have only two trump left. Keep them to win tricks later, and give Partner a chance to win this one.";
+    }
+    if (!isTrump(worse) && !isTrump(better)) {
+      const [a, b] = [effectiveSuit(worse, trump), effectiveSuit(better, trump)];
+      const out = (suit: Suit) => unseen.filter((c) => effectiveSuit(c, trump) === suit);
+      if (a !== b && boss(worse) && boss(better) && trumpOut.length > 0 && out(b).length > out(a).length) {
+        return `More ${b} than ${a} are still out, so your ${cardName(better)} is less likely to be trumped.`;
+      }
+      const above = (c: Card) => out(effectiveSuit(c, trump)).filter((x) => pow(x) > pow(c)).length;
+      if (above(better) > 0 && above(better) < above(worse)) return `Fewer cards can beat your ${cardName(better)} than your ${cardName(worse)}.`;
     }
     return null;
   }

@@ -8,12 +8,13 @@ import { type Action, type HandResult, type HandState, type Seat, applyAction, d
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { observe } from "../engine/view";
 import type { PuzzleData } from "../puzzles/types";
-import { askAlone, mistakeIn, offered, worstMistake } from "./mistake";
+import { goodMove, mistakeIn, worstMistake } from "./mistake";
 import { PUZZLES, inOrder, mark, openPuzzle, plain, puzzleAt } from "./puzzles";
 import { OPTIONS, Reviewer } from "./review";
 import { packGame, read, unpackGame, write } from "./save";
 import { why } from "./why";
-import { againText, bidText, finalText, list, questionText, refusal, resultText, sortHand } from "./words";
+import { countPuzzle, nextCount } from "../puzzles/count";
+import { againText, bidText, countText, finalText, list, questionText, refusal, resultText, sortHand } from "./words";
 
 const cards = (text: string) => text.split(" ").map(parseCard);
 
@@ -116,20 +117,41 @@ describe("choosing the one thing to say", () => {
     expect(worstMistake([])).toBeNull();
   });
 
-  it("never names going alone where it was not offered", () => {
+  it("speaks of going alone, and says why", () => {
     const up = (alone: boolean): Action => ({ type: "orderUp", alone });
+    const strong = deal(3, "9C", ["JC JS AC KC AH", "9H 10H QH KH 9D", "10D JD QD KD AD", "9S 10S QS KS AS"]);
     const values = [
       { action: pass, value: -1, outcomes: none },
-      { action: up(false), value: 0.5, outcomes: { ...none, makerOne: 0.9, euchred: 0.1 } },
-      { action: up(true), value: 0.9, outcomes: { ...none, loner: 0.9 } },
+      { action: up(false), value: 1.5, outcomes: { ...none, makerOne: 0.4, march: 0.6 } },
+      { action: up(true), value: 3.5, outcomes: { ...none, loner: 0.9, makerOne: 0.1 } },
     ];
-    expect(askAlone(start, "clubs")).toBe(false);
-    expect(mistakeIn(decision(start, up(false), up(true), values))).toBeNull();
-    expect(mistakeIn(decision(start, pass, up(true), values))?.better).toEqual(up(false));
-    const strong = deal(3, "9C", ["JC JS AC KC AH", "9H 10H QH KH 9D", "10D JD QD KD AD", "9S 10S QS KS AS"]);
-    expect(askAlone(strong, "clubs")).toBe(true);
-    expect(offered(strong, up(true))).toBe(true);
     expect(mistakeIn(decision(strong, up(false), up(true), values))?.better).toEqual(up(true));
+    expect(why(observe(strong, 0), up(false), up(true), values)).toMatch(/go alone/);
+    expect(why(observe(strong, 0), pass, up(true), values)).toMatch(/strong enough to go alone/);
+  });
+
+  it("praises only the best move, and only where it mattered", () => {
+    const lone = (best: number, other: number, chosen = "AS") =>
+      goodMove(decision(lead, card(chosen), card("AS"), [{ action: card("AS"), value: best }, { action: card("9H"), value: other }], { grade: chosen === "AS" ? "best" : "good" }));
+    expect(lone(0.5, 0)).toBe(true);
+    expect(lone(0.1, 0)).toBe(false);
+    expect(lone(0.1, 0, "9H")).toBe(false);
+    // The queen of hearts of Shan's hand: level with the nine, a little better than a trump.
+    const values = [["QD", 0.93], ["10D", 0.93], ["QH", 1.105], ["9H", 1.097]].map(([c, value]) => ({ action: card(c as string), value: value as number }));
+    expect(goodMove(decision(lead, card("QH"), card("QH"), values, { grade: "best" }))).toBe(false);
+  });
+
+  it("gives a reason for keeping the last two trump, and falls back on how it came out", () => {
+    // You called diamonds and lead from both bowers and three others.
+    const start2 = deal(3, "9S", ["JD JH 9C KC 10C", "AH QH 9D 10D 9H", "KH KD QD AS QC", "JS QS AC KS 10S"]);
+    const lead2 = play(start2, pass, pass, pass, pass, { type: "callTrump", suit: "diamonds", alone: false });
+    const values = (a: number, b: number) => [
+      { action: card("JD"), value: 0, outcomes: { ...none, makerOne: a, euchred: 1 - a } },
+      { action: card("10C"), value: 0.4, outcomes: { ...none, makerOne: b, euchred: 1 - b } },
+      { action: card("9C"), value: 0.4, outcomes: { ...none, makerOne: b, euchred: 1 - b } },
+    ];
+    expect(why(observe(lead2, 0), card("JD"), card("10C"), values(0.6, 0.8))).toMatch(/only two trump left/);
+    expect(why(observe(lead2, 0), card("9C"), card("10C"), values(0.6, 0.8).map((v, i) => (i === 2 ? { ...v, outcomes: { ...none, makerOne: 0.6 } } : v)))).not.toMatch(/looks close/);
   });
 
   it("doesn't recommend a pass that is only a wait to go alone, nor talk down a call that nearly always makes", () => {
@@ -229,7 +251,7 @@ describe("puzzles", () => {
       expect(mark(d, d.best).right).toBe(true);
       expect(mark(d, d.chosen).right, p.id).toBe(false);
       for (const { action } of d.values) {
-        if (!offered(d.before, action) || mark(d, action).right) continue;
+        if (("alone" in action && action.alone) || mark(d, action).right) continue;
         const text = why(observe(d.before, 0), action, d.best, d.values);
         // No figures, no symbols, no words of the trade beyond what a kitchen table uses; short enough to read.
         expect(text, p.id).not.toMatch(/[%\d♠♥♣♦]|undefined|null|South|West|North|East|march|loner|void|ruff|boss|green|next\b.*suit/);
@@ -317,5 +339,18 @@ describe("the background review", () => {
     expect(await b).toBeNull();
     FakeWorker.made[0]!.onerror!();
     expect(await a).toBeNull();
+  });
+});
+
+describe("count trump", () => {
+  it("accounts for all seven, plainly", () => {
+    for (let i = 0; i < 80; i++) {
+      const puzzle = nextCount(i * 104729);
+      const text = countText(puzzle);
+      expect(text).toMatch(puzzle.left ? /Someone could still have/ : /Don't waste (it|them)/);
+      expect(text).not.toMatch(/\d|undefined|no have|one have/);
+      expect(text.length).toBeLessThan(200);
+    }
+    expect(countPuzzle(nextCount(3).seed)).not.toBeNull();
   });
 });
