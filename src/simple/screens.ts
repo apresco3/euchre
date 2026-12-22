@@ -1,0 +1,300 @@
+import type { Card, Suit } from "../engine/cards";
+import { cardEquals, cardKey, effectiveSuit } from "../engine/cards";
+import { type Action, type HandState, type PlayedCard, type Seat, SEATS, trickWinner } from "../engine/hand";
+import { cardPicture, cardSvg, suitIcon } from "./cards";
+import type { Mistake } from "./mistake";
+import { YOU, calledText, capital, cardName, dealsText, sayText, seatName, sortHand } from "./words";
+
+/** The page's three screens, as plain elements: a table to play on, a hand to look back at, and a few big buttons. */
+
+export interface Button {
+  readonly text: string;
+  readonly suit?: Suit;
+  /** Not known yet: its place is kept, so that nothing moves under a finger when it comes. */
+  readonly waiting?: boolean;
+  readonly press: () => void;
+}
+
+/** Everything on the table at one moment. */
+export interface Table {
+  /** Top right: the score, or what this is instead of a game. */
+  readonly top: string;
+  readonly called: { readonly suit: Suit; readonly text: string } | string;
+  readonly tricks: string;
+  /** The one thing to do, or what just happened. */
+  readonly line: string;
+  /** Whose move it is, to light up their name. */
+  readonly turn: Seat | null;
+  readonly plays: readonly PlayedCard[];
+  /** A finished trick: who took it. */
+  readonly taker?: Seat | undefined;
+  readonly upcard: Card | null;
+  readonly passed: readonly Seat[];
+  /** The lone caller's partner. */
+  readonly out: Seat | null;
+  readonly hand: readonly Card[];
+  readonly dim?: ((card: Card) => boolean) | undefined;
+  /** Set when a card is wanted. */
+  readonly tap?: ((card: Card) => void) | undefined;
+  readonly buttons?: readonly Button[] | undefined;
+  /** A small screen's cards are sized for a table with room for cards, or for a question with buttons. */
+  readonly asking: boolean;
+}
+
+const page = () => document.getElementById("page")!;
+
+export function el(tag: string, className = "", children: (Node | string)[] | string = ""): HTMLElement {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...(typeof children === "string" ? [children] : children));
+  return node;
+}
+
+function button({ text, suit, waiting, press }: Button, className = "big"): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = className;
+  if (suit) node.insertAdjacentHTML("afterbegin", suitIcon(suit));
+  node.append(text);
+  if (waiting) node.style.visibility = "hidden";
+  node.addEventListener("click", press);
+  return node;
+}
+
+const header = (top: string, back: () => void): HTMLElement => el("header", "", [button({ text: "Back", press: back }, "back"), el("p", "score", top)]);
+
+/** Puts a screen up in place of the last. */
+function show(screen: HTMLElement): void {
+  page().replaceChildren(screen);
+}
+
+export function showStart(buttons: readonly Button[]): void {
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b))]));
+}
+
+export function showEnd(title: string, buttons: readonly Button[], back: () => void): void {
+  show(el("main", "end", [header("", back), el("h1", "", title), ...buttons.map((b) => button(b))]));
+}
+
+/** The table on the screen now; it stays up, and changes piece by piece, for as long as a hand is played on it. */
+let table: { root: HTMLElement; parts: Record<string, HTMLElement>; seats: HTMLElement[]; back: () => void } | null = null;
+
+const PLACES = ["you", "left", "partner", "right"] as const;
+
+function newTable(back: () => void): NonNullable<typeof table> {
+  const parts = {
+    header: header("", back),
+    called: el("p", "called"),
+    tricks: el("p", "tricks"),
+    line: el("p", "line"),
+    middle: el("div", "middle"),
+    buttons: el("div", "buttons"),
+    hand: el("div", "hand"),
+  };
+  parts.hand.setAttribute("role", "group");
+  parts.hand.setAttribute("aria-label", "Your cards");
+  const seats = PLACES.map((place) => el("div", `seat ${place}`));
+  const root = el("main", "table", [
+    el("div", "facts", [parts.header, parts.called, parts.tricks, parts.line]),
+    el("div", "felt", [...seats, parts.middle]),
+    parts.buttons,
+    parts.hand,
+  ]);
+  show(root);
+  return { root, parts, seats, back };
+}
+
+export function showTable(t: Table, back: () => void): void {
+  if (!table || !table.root.isConnected) table = newTable(back);
+  const { root, parts, seats } = table;
+  root.classList.toggle("asking", t.asking);
+  parts.header!.querySelector(".score")!.textContent = t.top;
+  if (typeof t.called === "string") parts.called!.textContent = t.called;
+  else if (parts.called!.textContent !== t.called.text) {
+    parts.called!.innerHTML = suitIcon(t.called.suit);
+    parts.called!.append(t.called.text);
+  }
+  parts.tricks!.textContent = t.tricks;
+  if (parts.line!.textContent !== t.line) parts.line!.textContent = t.line;
+  parts.line!.classList.toggle("yours", t.turn === YOU);
+
+  for (const seat of SEATS) {
+    const played = t.plays.find((p) => p.seat === seat)?.card;
+    const note = t.out === seat ? "Sitting out" : t.passed.includes(seat) ? "Passed" : "";
+    const node = seats[seat]!;
+    node.classList.toggle("turn", t.turn === seat);
+    node.classList.toggle("takes", t.taker === seat);
+    node.classList.toggle("loses", t.taker !== undefined && t.taker !== seat);
+    const key = `${played ? cardKey(played) : ""}|${note}`;
+    if (node.dataset.shows === key) continue;
+    node.dataset.shows = key;
+    const place = played ? cardPicture(played) : el("span", `space${note ? " note" : ""}`, note);
+    node.replaceChildren(el("span", "name", seatName(seat)), place);
+  }
+
+  const up = t.upcard ? cardKey(t.upcard) : "";
+  if (parts.middle!.dataset.shows !== up) {
+    parts.middle!.dataset.shows = up;
+    parts.middle!.replaceChildren(...(t.upcard ? [cardPicture(t.upcard)] : []));
+  }
+
+  parts.buttons!.replaceChildren(...(t.buttons ?? []).map((b) => button(b)));
+  parts.buttons!.hidden = !t.buttons?.length;
+  parts.buttons!.classList.toggle("many", (t.buttons?.length ?? 0) > 2);
+
+  parts.hand!.classList.toggle("yours", !!t.tap);
+  root.style.setProperty("--n", String(Math.max(5, t.hand.length)));
+  const old = new Map([...parts.hand!.children].map((n) => [(n as HTMLElement).dataset.card, n as HTMLButtonElement]));
+  const cards = t.hand.map((card) => {
+    const key = cardKey(card);
+    let node = old.get(key);
+    if (!node) {
+      node = document.createElement("button");
+      node.type = "button";
+      node.dataset.card = key;
+      node.innerHTML = cardSvg(card);
+    }
+    const dim = !!t.tap && !!t.dim?.(card);
+    node.className = `card${dim ? " dim" : ""}`;
+    node.setAttribute("aria-label", capital(cardName(card)) + (dim ? ", can't be played now" : ""));
+    if (t.tap && !dim) node.removeAttribute("aria-disabled");
+    else node.setAttribute("aria-disabled", "true");
+    node.onclick = () => t.tap?.(card);
+    return node;
+  });
+  if (cards.length !== parts.hand!.children.length || cards.some((c, i) => parts.hand!.children[i] !== c)) parts.hand!.replaceChildren(...cards);
+  fit();
+}
+
+/** One card to compare: under "You played", or "Better". */
+function side(label: string, action: Action, state: HandState, better: boolean): HTMLElement {
+  const what =
+    action.type === "play" || action.type === "discard"
+      ? cardPicture(action.card)
+      : el("span", "said", [...(action.type === "pass" ? [] : [icon(action.type === "callTrump" ? action.suit : state.upcard.suit)]), sayText(action, state)]);
+  return el("figure", `side${better ? " better" : ""}`, [el("figcaption", "", label), what]);
+}
+
+function icon(suit: Suit): Node {
+  const holder = el("span");
+  holder.innerHTML = suitIcon(suit);
+  return holder.firstChild!;
+}
+
+/** What was on the table: the cards of the trick with whose they were, or the turned-up card. */
+function onTable(state: HandState): HTMLElement | null {
+  const figure = (label: string, card: Card) => el("figure", "", [cardPicture(card), el("figcaption", "", label)]);
+  if (state.phase === "bid1") return el("div", "row", [figure(`Turned up. ${dealsText(state.dealer)}.`, state.upcard)]);
+  if (state.phase === "bid2") return el("p", "", `Everyone had passed on ${state.upcard.suit}. ${dealsText(state.dealer)}.`);
+  if (state.phase !== "play" || !state.trick) return null;
+  if (state.trick.plays.length === 0) return el("p", "", "You were going first.");
+  return el("div", "row", state.trick.plays.map((p) => figure(seatName(p.seat), p.card)));
+}
+
+export interface LookBack {
+  readonly top: string;
+  readonly title: string;
+  /** A line under the title when there is no moment to show. */
+  readonly text?: string | undefined;
+  readonly moment?:
+    | {
+        readonly heading: string;
+        readonly mistake: Mistake;
+        readonly why: string;
+        /** The move made was right: it stands alone. */
+        readonly right: boolean;
+      }
+    | undefined;
+  readonly buttons: readonly Button[];
+}
+
+/** After a hand, and after a puzzle: what happened, one moment to look at again, and where to go next. */
+export function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () => void): void {
+  const body: HTMLElement[] = [];
+  if (moment) {
+    const { mistake: m, right } = moment;
+    const hand = m.before.hands[m.before.turn]!;
+    const table = onTable(m.before);
+    const row = el("div", "row", sortHand(hand, m.before.trump).map(cardPicture));
+    const verb = m.better.type === "play" ? "You played" : m.better.type === "discard" ? "You threw" : "You said";
+    const pair = right ? [side(verb, m.better, m.before, true)] : [side(verb, m.chosen, m.before, false), side("Better", m.better, m.before, true)];
+    if (moment.heading) body.push(el("h2", "", moment.heading));
+    const called = m.before.trump ? [el("p", "called", [icon(m.before.trump), calledText(m.before)])] : [];
+    body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [el("div", "pair", pair), el("p", "why", moment.why)]));
+  } else body.push(el("p", "text", text ?? ""));
+  const root = el("main", `lookback${moment ? "" : " short"}`, [
+    header(top, back),
+    el("h1", "", title),
+    el("div", "body", body),
+    el("div", "buttons", buttons.map((b) => button(b))),
+  ]);
+  show(root);
+  fit();
+}
+
+/** Who holds a trick as it stands, for a finished one: the seat to light up. */
+export const takerOf = (plays: readonly PlayedCard[], trump: Suit): Seat => trickWinner(plays, trump);
+export const sameCard = cardEquals;
+export const suitOf = effectiveSuit;
+
+/** The phone's own text size, as a factor of the usual one: 1 is normal. */
+function textScale(): number {
+  const probe = el("span", "probe", "x");
+  document.body.append(probe);
+  const size = parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  // On an iPhone the probe is in the system's text style, which is 17 px at the normal setting; elsewhere in the browser's own, 16.
+  const usual = CSS.supports("font", "-apple-system-body") && CSS.supports("-webkit-touch-callout", "none") ? 17 : 16;
+  return Math.min(1.5, Math.max(1, size / usual || 1));
+}
+
+const RATIO = 1.4;
+/** The smallest cards to put up with before the text gives way instead (it never goes below its usual size). */
+const LEAST = { table: 58, look: 40 } as const;
+const MOST = 150;
+
+/**
+ * Makes everything fit without scrolling: text as large as the phone asks for, cards as large as the
+ * room that leaves. Only when cards would get too small to read does enlarged text come back towards
+ * its usual size.
+ */
+export function fit(): void {
+  const root = page().firstElementChild as HTMLElement | null;
+  if (!root) return;
+  const wanted = textScale();
+  for (let t = wanted; ; t = Math.max(1, t - 0.05)) {
+    document.documentElement.style.setProperty("--t", t.toFixed(3));
+    if (fitCards(root) || t <= 1) return;
+  }
+}
+
+/** Sizes the cards for the text as it is now; false if they came out too small, or something still sticks out. */
+function fitCards(root: HTMLElement): boolean {
+  const set = (name: string, px: number) => root.style.setProperty(name, `${Math.floor(px)}px`);
+  const boxes = [root, ...root.querySelectorAll<HTMLElement>(".body, .moment, .buttons, .big, .said")];
+  const fits = () => boxes.every((box) => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1);
+  if (root.classList.contains("table")) {
+    const felt = root.querySelector<HTMLElement>(".felt")!;
+    const hand = root.querySelector<HTMLElement>(".hand")!;
+    const n = Number(root.style.getPropertyValue("--n")) || 5;
+    const low = innerHeight < 500 && innerWidth > innerHeight;
+    set("--h", Math.min(130, (hand.clientWidth - 8) / n - 6, (innerHeight * (low ? 0.36 : 0.19)) / RATIO));
+    set("--c", 20);
+    const name = root.querySelector<HTMLElement>(".partner .name")!.offsetHeight + 4;
+    const [w, h] = [felt.clientWidth, felt.clientHeight];
+    const asking = root.classList.contains("asking");
+    const tall = low ? (asking ? h - 2 * name - 8 : h - name - 8) : asking ? h - 2 * name - 12 : (h - 2 * name - 16) / 2;
+    const wide = low ? w / 4 - 10 : w / 3 - 10;
+    const c = Math.min(MOST, tall / RATIO, wide);
+    set("--c", Math.max(40, c));
+    return c >= LEAST.table && fits();
+  }
+  if (root.classList.contains("lookback")) {
+    for (let c = MOST; c >= 32; c -= 2) {
+      set("--c", c);
+      if (fits()) return c >= LEAST.look;
+    }
+    return false;
+  }
+  return fits();
+}

@@ -1,0 +1,142 @@
+import { type Card, type Rank, type Suit, RANKS, SUITS, effectiveSuit, isLeftBower, isRightBower } from "../engine/cards";
+import { type Action, type HandResult, type HandState, type PlayedCard, type Seat, ledSuit, partnerOf, playableCards, teamOf } from "../engine/hand";
+
+/** Every sentence the page says outside the reasons (why.ts), in the words of someone at a kitchen table. */
+
+export const YOU: Seat = 0;
+
+const NAMES = ["You", "Left", "Partner", "Right"] as const;
+export const seatName = (seat: Seat): string => NAMES[seat];
+
+const RANK_NAMES: Record<Rank, string> = { "9": "nine", "10": "ten", J: "jack", Q: "queen", K: "king", A: "ace" };
+const NUMBERS = ["no", "one", "two", "three", "four", "five"] as const;
+
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** A small count in words: "one", "two" ("no" for none). */
+export const number = (n: number): string => NUMBERS[n] ?? String(n);
+export const oneOf = (suit: Suit): string => suit.slice(0, -1);
+
+/** "ace of spades". */
+export const cardName = (card: Card): string => `${RANK_NAMES[card.rank]} of ${card.suit}`;
+
+/** The same, but the two top trumps by the names every euchre player uses. */
+export function trumpName(card: Card, trump: Suit | null): string {
+  if (trump && isRightBower(card, trump)) return "right bower";
+  if (trump && isLeftBower(card, trump)) return "left bower";
+  return cardName(card);
+}
+
+/** "a", "a and b", "a, b and c". */
+export function list(items: readonly string[], joiner = "and"): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${joiner} ${items.at(-1)}`;
+}
+
+/** Who dealt, for the top of the table while nobody has called: "Left deals". */
+export const dealsText = (dealer: Seat): string => (dealer === YOU ? "You deal" : `${seatName(dealer)} deals`);
+
+/** "Partner called hearts". */
+export function calledText(state: Pick<HandState, "maker" | "trump" | "alone">): string {
+  return `${seatName(state.maker!)} called ${state.trump}`;
+}
+
+/** What a bot just did in the bidding. */
+export function bidText(seat: Seat, action: Action, state: Pick<HandState, "dealer" | "upcard">): string {
+  const who = seatName(seat);
+  if (action.type === "pass") return `${who} passes.`;
+  if (action.type === "callTrump") return `${who} calls ${action.suit}${action.alone ? " and goes alone" : ""}.`;
+  if (action.type !== "orderUp") return "";
+  const { suit } = state.upcard;
+  if (action.alone) return `${who} calls ${suit} and goes alone.`;
+  if (seat === state.dealer) return `${who} calls ${suit} and picks it up.`;
+  return `${who} calls ${suit}. ${seatName(state.dealer)} ${state.dealer === YOU ? "pick" : "picks"} it up.`;
+}
+
+/** The question put to the player when it is their bid, and when they have a card to throw away. */
+export function questionText(state: HandState): string {
+  const { suit } = state.upcard;
+  if (state.phase === "bid1") {
+    if (state.dealer === YOU) return `${capital(suit)} is turned up. Do you want to pick it up?`;
+    return `${capital(suit)} is turned up. Do you want it as trump?`;
+  }
+  if (state.phase === "bid2") {
+    return state.dealer === YOU && state.rules.stickTheDealer ? "Everyone passed. You have to pick trump." : `${capital(suit)} is out. Do you want to pick trump?`;
+  }
+  if (state.phase === "discard") return "Pick a card to throw away.";
+  return state.trick && state.trick.plays.length === 0 ? "You go first. Tap a card." : "Your turn. Tap a card.";
+}
+
+export const ALONE_QUESTION = "Strong hand! Do you want to go alone, without Partner?";
+
+/** Why a dimmed card cannot be played, or null when it can. */
+export function refusal(state: HandState, card: Card): string | null {
+  if (state.phase !== "play" || !state.trick || !state.trump) return null;
+  const hand = state.hands[state.turn]!;
+  if (playableCards(hand, state.trick, state.trump).some((c) => c.suit === card.suit && c.rank === card.rank)) return null;
+  const led = ledSuit(state.trick, state.trump)!;
+  if (isLeftBower(card, state.trump)) return `That jack is trump. You have to follow ${led}.`;
+  if (led === state.trump && hand.some((c) => isLeftBower(c, led)) && !hand.some((c) => c.suit === led)) return `You have to follow ${led}. Your ${cardName({ rank: "J", suit: hand.find((c) => isLeftBower(c, led))!.suit })} is a trump.`;
+  return `You have to follow ${led}.`;
+}
+
+/** "Partner takes it." */
+export const takesText = (seat: Seat): string => (seat === YOU ? "You take it." : `${seatName(seat)} takes it.`);
+
+export const scoreText = (scores: readonly [number, number]): string => `You ${scores[0]}, Them ${scores[1]}`;
+
+/** How a hand came out for the player's side: tricks, and who got what. */
+export function resultText(result: HandResult): string {
+  if (result.kind === "thrownIn") return "Everyone passed. No points.";
+  const ours = teamOf(YOU);
+  const calledIt = result.makers === ours;
+  const tricks = calledIt ? result.makerTricks : 5 - result.makerTricks;
+  const euchre = result.makerTricks < 3;
+  const got = `You got ${tricks === 5 ? "all five tricks" : tricks === 1 ? "one trick" : `${number(tricks)} tricks`}`;
+  const points = `${result.points} ${result.points === 1 ? "point" : "points"} for ${result.scoringTeam === ours ? "you" : "them"}.`;
+  if (euchre) return calledIt ? `${got}, so you were euchred. ${points}` : `${got} and euchred them. ${points}`;
+  return `${got}. ${points}`;
+}
+
+/** The same for a hand played over again, which counts for nothing. */
+export function againText(now: HandResult, before: HandResult): string {
+  const tricks = (r: HandResult) => (r.kind === "thrownIn" ? 0 : r.makers === teamOf(YOU) ? r.makerTricks : 5 - r.makerTricks);
+  const [a, b] = [tricks(now), tricks(before)];
+  const got = `This time you got ${a === 5 ? "all five tricks" : a === 1 ? "one trick" : `${number(a)} tricks`}.`;
+  return a === b ? `${got} The same as before.` : `${got} The first time you got ${b === 5 ? "all five" : b === 0 ? "none" : number(b)}.`;
+}
+
+export function finalText(scores: readonly [number, number]): string {
+  return scores[0] > scores[1] ? `You won ${scores[0]} to ${scores[1]}` : `They won ${scores[1]} to ${scores[0]}`;
+}
+
+/** A bid as a thing said, for "You said" and "Better". */
+export function sayText(action: Action, state: Pick<HandState, "upcard" | "dealer">): string {
+  if (action.type === "pass") return "Pass";
+  if (action.type === "orderUp") return action.alone ? `${capital(state.upcard.suit)}, alone` : capital(state.upcard.suit);
+  if (action.type === "callTrump") return action.alone ? `${capital(action.suit)}, alone` : capital(action.suit);
+  return capital(cardName(action.card));
+}
+
+/** The hand in the order a person would hold it: trump on the left, best first, and the colours apart where they can be. */
+export function sortHand(hand: readonly Card[], trump: Suit | null): Card[] {
+  const suits: Suit[] = SUITS.filter((s) => hand.some((c) => effectiveSuit(c, trump) === s));
+  const order = arrange(suits, trump);
+  const power = (c: Card) => (trump && isRightBower(c, trump) ? 20 : trump && isLeftBower(c, trump) ? 19 : RANKS.indexOf(c.rank));
+  return [...hand].sort((a, b) => order.indexOf(effectiveSuit(a, trump)) - order.indexOf(effectiveSuit(b, trump)) || power(b) - power(a));
+}
+
+const isRed = (s: Suit) => s === "hearts" || s === "diamonds";
+function arrange(suits: readonly Suit[], trump: Suit | null): Suit[] {
+  const left = [...suits];
+  const out: Suit[] = [];
+  const take = (s: Suit) => out.push(...left.splice(left.indexOf(s), 1));
+  const reds = left.filter(isRed).length;
+  if (trump && left.includes(trump)) take(trump);
+  else if (left.length) take(left.find((s) => isRed(s) === reds * 2 > left.length)!);
+  while (left.length) take(left.find((s) => isRed(s) !== isRed(out.at(-1)!)) ?? left[0]!);
+  return out;
+}
+
+/** The cards of a trick in the order they lie, for the screen reader: "Left: ace of spades". */
+export const playText = ({ seat, card }: PlayedCard): string => `${seatName(seat)}: ${cardName(card)}`;
+
+export const isPartner = (seat: Seat): boolean => seat === partnerOf(YOU);
