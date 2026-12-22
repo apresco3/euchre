@@ -146,9 +146,9 @@ export const ANSWERS: readonly SettleAnswer[] = [
     kind: "hand", id: "donate-no-jack", group: "Donating",
     question: "Donate at 9–6 when it isn't a jack?",
     draft: draft("10D 9S QS 9H 10C, QD up, S1, 9-6"),
-    answer: "Still yes, by less.", sure: "clear",
+    answer: "Yes, but only with a hand this bad.", sure: "clear",
     why: "The dealer goes alone less often without a bower turned up, but often enough to matter here.",
-    turns: [],
+    turns: ["With an average weak hand, it's close to even.", "With an ace, or anything you could call in round 2, pass."],
     see: "donate",
   },
   {
