@@ -1,28 +1,42 @@
 import type { Card, Suit } from "../engine/cards";
-import { cardEquals, cardKey, effectiveSuit } from "../engine/cards";
-import { type Action, type HandState, type PlayedCard, type Seat, SEATS, trickWinner } from "../engine/hand";
+import { cardKey } from "../engine/cards";
+import { type Action, type HandState, type PlayedCard, type Seat, type Trick, SEATS } from "../engine/hand";
 import { cardPicture, cardSvg, suitIcon } from "./cards";
 import type { Mistake } from "./mistake";
 import { YOU, calledText, capital, cardName, dealsText, sayText, seatName, sortHand } from "./words";
 
-/** The page's three screens, as plain elements: a table to play on, a hand to look back at, and a few big buttons. */
+/**
+ * The page's screens. The start and the end are here, and a plain drawn table for a browser that cannot show
+ * the game's own one (which is in real.ts, with the same two screens: a table to play on, a hand to look back at).
+ */
 
 export interface Button {
   readonly text: string;
   readonly suit?: Suit;
   /** Not known yet: its place is kept, so that nothing moves under a finger when it comes. */
   readonly waiting?: boolean;
+  /** The less usual of two: the other one is the one to press. */
+  readonly quiet?: boolean;
   readonly press: () => void;
 }
 
 /** Everything on the table at one moment. */
 export interface Table {
+  /** Which deal this is: another one's cards are put out rather than moved over from the last. */
+  readonly id: string;
+  /** The hand the rest is taken from, and a finished trick that is still lying in the middle. */
+  readonly state: HandState;
+  readonly center?: Trick | undefined;
+  /** The cards are dealt out first. */
+  readonly deal?: boolean | undefined;
   /** Top right: the score, or what this is instead of a game. */
   readonly top: string;
   readonly called: { readonly suit: Suit; readonly text: string } | string;
   readonly tricks: string;
   /** The one thing to do, or what just happened. */
   readonly line: string;
+  /** The line is praise for the move just made. */
+  readonly good?: boolean | undefined;
   /** Whose move it is, to light up their name. */
   readonly turn: Seat | null;
   readonly plays: readonly PlayedCard[];
@@ -41,6 +55,16 @@ export interface Table {
   readonly asking: boolean;
 }
 
+/** A table to play on, and to look back at. */
+export interface View {
+  /** How long a deal takes to see, in milliseconds. */
+  readonly dealTime: number;
+  showTable(table: Table, back: () => void): void;
+  showLookBack(look: LookBack, back: () => void): void;
+  /** Fits it to the window again. */
+  refit(): void;
+}
+
 const page = () => document.getElementById("page")!;
 
 export function el(tag: string, className = "", children: (Node | string)[] | string = ""): HTMLElement {
@@ -50,10 +74,10 @@ export function el(tag: string, className = "", children: (Node | string)[] | st
   return node;
 }
 
-function button({ text, suit, waiting, press }: Button, className = "big"): HTMLButtonElement {
+export function button({ text, suit, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
   const node = document.createElement("button");
   node.type = "button";
-  node.className = className;
+  node.className = quiet ? `${className} quiet` : className;
   if (suit) node.insertAdjacentHTML("afterbegin", suitIcon(suit));
   node.append(text);
   if (waiting) node.style.visibility = "hidden";
@@ -61,10 +85,10 @@ function button({ text, suit, waiting, press }: Button, className = "big"): HTML
   return node;
 }
 
-const header = (top: string, back: () => void): HTMLElement => el("header", "", [button({ text: "Back", press: back }, "back"), el("p", "score", top)]);
+export const header = (top: string, back: () => void): HTMLElement => el("header", "", [button({ text: "Home", press: back }, "back"), el("p", "score", top)]);
 
 /** Puts a screen up in place of the last. */
-function show(screen: HTMLElement): void {
+export function show(screen: HTMLElement): void {
   page().replaceChildren(screen);
 }
 
@@ -104,7 +128,7 @@ function newTable(back: () => void): NonNullable<typeof table> {
   return { root, parts, seats, back };
 }
 
-export function showTable(t: Table, back: () => void): void {
+function showTable(t: Table, back: () => void): void {
   if (!table || !table.root.isConnected) table = newTable(back);
   const { root, parts, seats } = table;
   root.classList.toggle("asking", t.asking);
@@ -117,6 +141,7 @@ export function showTable(t: Table, back: () => void): void {
   parts.tricks!.textContent = t.tricks;
   if (parts.line!.textContent !== t.line) parts.line!.textContent = t.line;
   parts.line!.classList.toggle("yours", t.turn === YOU);
+  parts.line!.classList.toggle("good", t.good === true);
 
   for (const seat of SEATS) {
     const played = t.plays.find((p) => p.seat === seat)?.card;
@@ -192,6 +217,9 @@ function onTable(state: HandState): HTMLElement | null {
 }
 
 export interface LookBack {
+  readonly id: string;
+  /** The hand as it is now, for when there is no moment to show. */
+  readonly state: HandState;
   readonly top: string;
   readonly title: string;
   /** A line under the title when there is no moment to show. */
@@ -209,7 +237,7 @@ export interface LookBack {
 }
 
 /** After a hand, and after a puzzle: what happened, one moment to look at again, and where to go next. */
-export function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () => void): void {
+function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () => void): void {
   const body: HTMLElement[] = [];
   if (moment) {
     const { mistake: m, right } = moment;
@@ -232,13 +260,10 @@ export function showLookBack({ top, title, text, moment, buttons }: LookBack, ba
   fit();
 }
 
-/** Who holds a trick as it stands, for a finished one: the seat to light up. */
-export const takerOf = (plays: readonly PlayedCard[], trump: Suit): Seat => trickWinner(plays, trump);
-export const sameCard = cardEquals;
-export const suitOf = effectiveSuit;
+export const drawnTable: View = { dealTime: 1100, showTable, showLookBack, refit: fit };
 
 /** The phone's own text size, as a factor of the usual one: 1 is normal. */
-function textScale(): number {
+export function textScale(): number {
   const probe = el("span", "probe", "x");
   document.body.append(probe);
   const size = parseFloat(getComputedStyle(probe).fontSize);

@@ -13,6 +13,9 @@ export const PUZZLE_KEY = "euchre.simple.puzzle";
 /** Which screen this tab was on, so that a reload comes back to it (gone when the tab is closed). */
 export const HERE_KEY = "euchre.simple.here";
 
+/** The mistakes of the hand being played that the player was told of and chose to keep, so that they are not gone over again at its end. */
+export const KEPT_KEY = "euchre.simple.kept";
+
 const VERSION = 1;
 
 /** The game as its seed, first dealer and moves. It is rebuilt by playing them again. */

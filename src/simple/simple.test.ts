@@ -273,6 +273,38 @@ describe("the background review", () => {
     expect(FakeWorker.made).toHaveLength(1);
   });
 
+  it("deals a position once before the move, and looks at each move on those deals", async () => {
+    FakeWorker.made = [];
+    const reviewer = new Reviewer(() => new FakeWorker() as unknown as Worker, 1);
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const reply = (worker: FakeWorker, review: unknown, progress: unknown) => worker.onmessage!({ data: { type: "decision", id: worker.asked.at(-1)!.id, review, progress } as AnalysisMessage });
+    reviewer.prepare("here", [
+      { key: "here>a", question },
+      { key: "here>b", question },
+    ]);
+    const worker = FakeWorker.made[0]!;
+    // First the deals, stopped short and handed back whatever they show.
+    expect(worker.asked[0]!.options).toMatchObject({ firstLook: true, keepProgress: true });
+    reply(worker, { deals: 40 }, "forty");
+    await tick();
+    // Then the likeliest move, on those deals.
+    expect(worker.asked[1]).toMatchObject({ progress: "forty", options: { keepProgress: true } });
+    expect(worker.asked[1]!.options.firstLook).toBeUndefined();
+    reply(worker, { deals: 160, grade: "best" }, "all");
+    await tick();
+    // The move made was the one already looked at: nothing more is asked, and the other move is left alone.
+    const asked = worker.asked.length;
+    expect(await reviewer.look("here>a", question, "here")).toMatchObject({ grade: "best" });
+    // A move not reached yet is looked at on everything dealt so far.
+    reply(worker, { deals: 160 }, "all");
+    const other = reviewer.look("here>c", question, "here");
+    await tick();
+    expect(worker.asked.at(-1)).toMatchObject({ progress: "all" });
+    expect(worker.asked.length).toBeLessThanOrEqual(asked + 1);
+    reply(worker, { deals: 200, grade: "mistake" }, "more");
+    expect(await other).toMatchObject({ grade: "mistake" });
+  });
+
   it("answers null, and never hangs, when workers fail or a hand is left behind", async () => {
     const broken = new Reviewer(() => {
       throw new Error("no workers here");

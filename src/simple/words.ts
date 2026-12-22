@@ -42,13 +42,15 @@ export function calledText(state: Pick<HandState, "maker" | "trump" | "alone">):
 /** What a bot just did in the bidding. */
 export function bidText(seat: Seat, action: Action, state: Pick<HandState, "dealer" | "upcard">): string {
   const who = seatName(seat);
-  if (action.type === "pass") return `${who} passes.`;
-  if (action.type === "callTrump") return `${who} calls ${action.suit}${action.alone ? " and goes alone" : ""}.`;
+  // "You call", "Left calls".
+  const s = seat === YOU ? "" : "s";
+  if (action.type === "pass") return `${who} pass${seat === YOU ? "" : "es"}.`;
+  if (action.type === "callTrump") return `${who} call${s} ${action.suit}${action.alone ? ` and go${seat === YOU ? "" : "es"} alone` : ""}.`;
   if (action.type !== "orderUp") return "";
   const { suit } = state.upcard;
-  if (action.alone) return `${who} calls ${suit} and goes alone.`;
-  if (seat === state.dealer) return `${who} calls ${suit} and picks it up.`;
-  return `${who} calls ${suit}. ${seatName(state.dealer)} ${state.dealer === YOU ? "pick" : "picks"} it up.`;
+  if (action.alone) return `${who} call${s} ${suit} and go${seat === YOU ? "" : "es"} alone.`;
+  if (seat === state.dealer) return `${who} call${s} ${suit} and pick${s} it up.`;
+  return `${who} call${s} ${suit}. ${seatName(state.dealer)} ${state.dealer === YOU ? "pick" : "picks"} it up.`;
 }
 
 /** The question put to the player when it is their bid, and when they have a card to throw away. */
