@@ -24,7 +24,8 @@ import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
 import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, PUZZLE_KEY, TELL_KEY, lessonKey, packGame, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
 import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showScore, showSeven, showStart } from "./screens";
-import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
+import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
+import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
 import { reason, why } from "./why";
 
 /** The simple page: a game or a puzzle, one thing to do at a time. */
@@ -604,23 +605,38 @@ async function lookBackAtGame(match: MatchState): Promise<void> {
 
 const without = (hands: readonly (readonly Card[])[], gone: readonly { card: Card }[]): Card[][] => hands.map((held) => held.filter((c) => !gone.some((p) => cardEquals(p.card, c))));
 
+/** The hand of a question with the tricks before `i` finished, and `down` on the table. Everyone holds what they will play later. */
+function handAt(state: HandState, i: number, down: readonly PlayedCard[]): HandState {
+  const tricks = tricksOf(state);
+  const later = tricks.slice(i).flatMap((t) => t.plays);
+  const hands = state.hands.map((held, seat) => [...held, ...later.filter((p) => p.seat === seat).map((p) => p.card)]);
+  return { ...state, tricks: state.tricks.slice(0, i), hands: without(hands, down), trick: tricks[i] ? { ...tricks[i], plays: down, winner: null } : null };
+}
+const tricksOf = (state: HandState) => [...state.tricks, ...(state.trick?.plays.length ? [state.trick] : [])];
+
+interface LeadUp {
+  /** See Table. */
+  readonly long?: boolean;
+  /** Something to look at meanwhile, given what brings the table back. */
+  readonly aside?: (back: () => void) => Button;
+  /** Who called trump has been told already. */
+  readonly told?: boolean;
+  /** Comes between the call and the first trick. False if the player went elsewhere meanwhile. */
+  readonly first?: () => Promise<boolean>;
+}
+
 /**
  * Shows what led up to a question: who called trump, the tricks there have been, each staying until the player goes on,
- * and the cards already down in the trick that is on. `long`: see Table; `aside`: something to look at meanwhile, given
- * what brings the table back; `call`: who called trump comes first. False if the player went elsewhere meanwhile.
+ * and the cards already down in the trick that is on. False if the player went elsewhere meanwhile.
  */
-async function leadUp(id: string, state: HandState, top: string, now: number, long = false, aside?: (back: () => void) => Button, call = true): Promise<boolean> {
-  const tricks = [...state.tricks, ...(state.trick?.plays.length ? [state.trick] : [])];
-  /** The hand with the tricks before `i` finished, and `down` on the table. Everyone holds what they will play later. */
-  const at = (i: number, down: readonly PlayedCard[]): HandState => {
-    const later = tricks.slice(i).flatMap((t) => t.plays);
-    const hands = state.hands.map((held, seat) => [...held, ...later.filter((p) => p.seat === seat).map((p) => p.card)]);
-    return { ...state, tricks: state.tricks.slice(0, i), hands: without(hands, down), trick: tricks[i] ? { ...tricks[i], plays: down, winner: null } : null };
-  };
-  if (call) {
+async function leadUp(id: string, state: HandState, top: string, now: number, { long = false, aside, told = false, first }: LeadUp = {}): Promise<boolean> {
+  const tricks = tricksOf(state);
+  const at = (i: number, down: readonly PlayedCard[]) => handAt(state, i, down);
+  if (!told) {
     say(`${calledText(state)}.`);
     if (!(await showCall(tableOf(id, at(0, []), top, "\u00a0", { asking: false, long }), now))) return false;
   }
+  if (first && !(await first())) return false;
   for (const [i, trick] of tricks.entries()) {
     const last = i === state.tricks.length;
     const line = i === 0 ? "Here is the first trick." : last ? "Now this trick." : "Here is the next trick.";
@@ -698,8 +714,34 @@ function explainFirst(name: "count" | Studied, open: () => Promise<void>): boole
   return true;
 }
 
-/** A hand the player called, a few tricks of it, and whether anyone else could still have trump. */
-async function playCount(): Promise<void> {
+/** Which of the seven someone else could have, before a card is played. It counts for nothing. False if the player went elsewhere meanwhile. */
+async function takeStock(id: string, state: HandState, top: string, now: number): Promise<boolean> {
+  const start = handAt(state, 0, []);
+  const stock = stockOf(start);
+  const picked = new Set<Card>();
+  await new Promise<void>((done) => {
+    const put = (line: string) => {
+      const pick = (card: Card): Button => ({ text: capital(cardName(card)), card, picked: picked.has(card), press: () => void (picked.delete(card) || picked.add(card)) });
+      const check = press("Check", () => (picked.size > 0 ? done() : put(STOCK_HINT)));
+      showTable(tableOf(id, start, top, line, { turn: YOU, asking: false, long: true, buttons: [...stock.seven.map(pick), check] }));
+      say(line);
+      focusFirst();
+    };
+    put(STOCK_QUESTION);
+  });
+  if (now !== visit) return false;
+  const { right, text, shown } = checkStock(stock, [...picked]);
+  const title = right ? "That's right." : "Not quite.";
+  await new Promise<void>((on) => {
+    showLookBack({ id, state: start, top, title, good: right, long: true, text, proof: shown, buttons: [press("Next", on)] });
+    say(`${title} ${text}`);
+    focusFirst();
+  });
+  return now === visit;
+}
+
+/** A hand the player called, a few tricks of it, and whether anyone else could still have trump. `stock`: they are asked first what is out. */
+async function playCount(stock = true): Promise<void> {
   const now = go("count");
   if (explainFirst("count", playCount)) return;
   if (!(await tableReady(now))) return;
@@ -708,7 +750,7 @@ async function playCount(): Promise<void> {
   const { state } = puzzle;
   const id = `count:${puzzle.seed}`;
   const top = "Count trump";
-  if (!(await leadUp(id, state, top, now, true, explainAgain("count")))) return;
+  if (!(await leadUp(id, state, top, now, { long: true, aside: explainAgain("count"), ...(stock ? { first: () => takeStock(id, state, top, now) } : {}) }))) return;
   const answer = await new Promise<boolean>((give) => {
     const put = () => {
       showTable(tableOf(id, state, top, COUNT_QUESTION, { turn: YOU, long: true, buttons: [press("Yes", () => give(true)), press("No, all gone", () => give(false))], again: explainAgain("count")(put) }));
@@ -725,7 +767,7 @@ async function playCount(): Promise<void> {
     write(COUNT_KEY, String(nextCount(puzzle.seed).seed));
     void playCount();
   };
-  showLookBack({ id, state, top, title, good: right, long: true, text, buttons: [press("Watch again", () => void playCount(), { quiet: true }), press("Next one", next)] });
+  showLookBack({ id, state, top, title, good: right, long: true, text, buttons: [press("Watch again", () => void playCount(false), { quiet: true }), press("Next one", next)] });
   say(`${title} ${text}`);
   focusFirst();
 }
@@ -762,7 +804,7 @@ async function watchHand(id: string, hand: WatchedHand, top: string, now: number
     const mark = opening.yourDiscard ? { card: opening.yourDiscard, text: "Thrown away" } : undefined;
     if (!(await untilNext(step(called, fate, { mark }), now, name))) return false;
   }
-  return leadUp(id, state, top, now, true, explainAgain(name), false);
+  return leadUp(id, state, top, now, { long: true, aside: explainAgain(name), told: true });
 }
 
 /** Asks a question about the hand that was watched, and gives the option picked. */

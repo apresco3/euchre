@@ -19,6 +19,7 @@ import { EXPLAINERS, type MemoryPlace, TAUGHT, answerLesson, answerMemory, fateT
 import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
 import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
 import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { checkStock, stockOf } from "./stock";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
 import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, SEVEN, seatMarks, sevenTrump, sortHand, tricksText } from "./words";
@@ -625,6 +626,82 @@ describe("a note to whoever makes the game", () => {
     expect(attachedText(facts)).toBe("Sent with it: this page, window size (375 × 553), browser (Safari), app version (2026-12-22 abc1234). Not your name.");
     expect(attachedText({ ...facts, version: "" })).not.toMatch(/version/);
     expect([[553, 553], [390, 390], [288, 553], [160, 390], [600, 1024]].map(([seen, whole]) => roomFor(seen!, whole!))).toEqual(["", "", "tight", "tiny", ""]);
+  });
+});
+
+describe("taking stock before the first trick", () => {
+  /** Hands just called, by the rules, with the first card still to be led. */
+  const called = (n: number): HandState[] =>
+    Array.from({ length: n }, (_, seed) => {
+      let state = createMatch({ seed }).hand;
+      while (state.phase !== "play" && state.phase !== "done") state = applyAction(state, heuristicAction(observe(state, state.turn)));
+      return state;
+    }).filter((s) => s.phase === "play");
+  const same = (a: { rank: string; suit: string }, b: { rank: string; suit: string }) => a.rank === b.rank && a.suit === b.suit;
+
+  it("counts as out what is not in your hand and not known to be out of play, over many hands", () => {
+    const seen = { ownDiscard: 0, upcardTaken: 0, secondRound: 0, jackDown: 0, none: 0 };
+    for (const state of called(3000)) {
+      const trump = state.trump!;
+      const stock = stockOf(state);
+      const mate = { hearts: "diamonds", diamonds: "hearts", spades: "clubs", clubs: "spades" }[trump];
+      const all = createDeck().filter((c) => c.suit === trump || (c.rank === "J" && c.suit === mate));
+      const ordered = state.log.some((e) => e.action.type === "orderUp");
+      // Told by hand: yours, what you threw away, and a turned-up card that nobody has: ordered up with the dealer
+      // sitting out, or turned down, which can be a trump all the same (the jack of the other suit of the color).
+      const lying = !ordered || state.sittingOut === state.dealer;
+      const out = all.filter((c) => !state.hands[0]!.some((h) => same(h, c)) && !(state.dealer === 0 && state.discarded && same(state.discarded, c)) && !(lying && same(state.upcard, c)));
+      expect(stock.seven).toHaveLength(7);
+      expect(stock.out.map((c) => c.rank + c.suit).sort()).toEqual(out.map((c) => c.rank + c.suit).sort());
+      expect(stock.out.length + stock.mine.length + stock.gone.length).toBe(7);
+      expect(checkStock(stock, stock.out).right).toBe(true);
+      if (state.dealer === 0 && state.discarded && all.some((c) => same(c, state.discarded!))) seen.ownDiscard++;
+      if (ordered && state.dealer !== 0 && !lying) {
+        seen.upcardTaken++;
+        expect(stock.out.some((c) => same(c, state.upcard))).toBe(true);
+      }
+      if (!ordered) {
+        seen.secondRound++;
+        if (stock.gone.length > 0) seen.jackDown++;
+      }
+      if (stock.mine.length === 0) seen.none++;
+    }
+    expect(Math.min(seen.upcardTaken, seen.secondRound, seen.none)).toBeGreaterThan(50);
+    expect(seen.jackDown).toBeGreaterThan(5);
+
+  });
+
+  it("knows a trump the dealer threw away for gone", () => {
+    // Six trump for you with the one turned up: one has to go.
+    const start = deal(0, "9C", ["JC JS AC KC QC", "AH QH 9D 10D 9H", "KH JH QD 10H QS", "9S 10S KS AS KD"]);
+    const state = play(start, pass, pass, pass, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("9C") });
+    const stock = stockOf(state);
+    expect(stock.out.map((c) => c.rank)).toEqual(["10"]);
+    expect(stock.gone.map((c) => c.rank)).toEqual(["9"]);
+    expect(checkStock(stock, stock.out).text).toBe("One is out there: 10.");
+    expect(checkStock(stock, cards("10C 9C")).text).toBe("The 9 is out of play.");
+  });
+
+  it("does not depend on where the hidden cards lie", () => {
+    for (const state of called(200)) {
+      const moved = { ...state, hands: [state.hands[0]!, state.hands[2]!, state.hands[3]!, state.hands[1]!] };
+      expect(stockOf(moved).out).toEqual(stockOf(state).out);
+    }
+  });
+
+  it("says it in one plain line, and shows every card where it is", () => {
+    const start = deal(3, "9H", ["JH JD AH KS 9S", "KH QH 9D 10D 9C", "KC JC QD 10C QC", "JS QS AC KD AS"]);
+    const stock = stockOf(play(start, { type: "pass" }, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("AS") }));
+    expect(stock.out.map((c) => c.rank)).toEqual(["K", "Q", "10", "9"]);
+    const right = checkStock(stock, stock.out);
+    expect(right).toMatchObject({ right: true, text: "Four are out there: king, queen, 10 and 9." });
+    expect(right.shown.map((s) => [s.caption, 1 + s.beside!.length])).toEqual([["Out there", 4], ["Yours", 3]]);
+    const wrong = checkStock(stock, cards("KH 10H 9H AH"));
+    expect(wrong).toMatchObject({ right: false, text: "You missed the queen. The ace is in your own hand." });
+    expect(wrong.shown.map((s) => [s.caption, 1 + s.beside!.length, !!s.mark])).toEqual([["Missed", 1, true], ["Out there", 3, false], ["Yours", 3, false]]);
+    expect(checkStock(stock, cards("JH JD AH")).text).toBe("You missed four of them. The right bower, the left bower and the ace are in your own hand.");
+    const none = stockOf({ ...start, phase: "play", trump: "clubs", maker: 1, hands: [cards("KS 9S AH KH QH"), ...start.hands.slice(1)] });
+    expect(checkStock(none, none.seven).text).toBe("You have none, so all seven are out there.");
   });
 });
 

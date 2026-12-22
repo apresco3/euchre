@@ -17,6 +17,8 @@ export type Studied = Taught | "memory";
 /** A card shown on such a screen, or as what proves an answer. */
 export interface Shown {
   readonly card: Card;
+  /** Others of which the same is to be said. */
+  readonly beside?: readonly Card[];
   /** Whose it was, or what became of it. */
   readonly caption?: string;
   /** The one it is about. */

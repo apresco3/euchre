@@ -131,6 +131,7 @@ export class RealTable implements View {
     p.situation.textContent = situation;
     p.buttons.replaceChildren(...buttons.map((b) => button(b)));
     p.buttons.classList.toggle("cards", !!buttons[0]?.card);
+    p.buttons.classList.toggle("picking", buttons[0]?.picked !== undefined);
     p.buttons.classList.toggle("many", buttons.length > 2 && !buttons[0]?.card);
     for (const part of [p.title, p.facts, p.line, p.heading, p.pair, p.why, p.situation]) part.hidden = part.childNodes.length === 0 || part.textContent === "";
     // While bidding goes on the buttons keep their place, so that the table does not move each time they come.

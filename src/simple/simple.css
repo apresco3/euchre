@@ -534,6 +534,46 @@ button:focus-visible {
 .pick:active {
   transform: translateY(2px);
 }
+/* Several to be picked: all seven trump in a row, each at least as wide as a finger, and Check under them. */
+.buttons.picking {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 72px));
+  gap: 14px 5px;
+}
+.picking .pick {
+  position: relative;
+  width: 100%;
+  outline: 0;
+}
+.picking .pick[aria-pressed="true"] {
+  transform: translateY(-7px);
+  outline: 4px solid var(--yellow);
+}
+/* (A tick too, so that it does not take the color to see it.) */
+.pick[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: var(--yellow)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%2316201a' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 84% no-repeat;
+}
+.picking .big {
+  grid-column: 1 / -1;
+}
+/* (Cards of which different things are said stand a little apart.) */
+.proof:has(.several) {
+  gap: 14px;
+}
+.several {
+  display: flex;
+  gap: 4px;
+}
 /* How a hand of the memory game went. */
 .marks {
   display: flex;
