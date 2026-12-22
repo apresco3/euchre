@@ -1460,3 +1460,9 @@ body.lab-dealing .chips {
     min-height: 36px;
   }
 }
+
+/* The way to "Settle it", under the ready hands. */
+.lab-settle .link-btn {
+  min-height: 44px;
+  color: var(--ink);
+}

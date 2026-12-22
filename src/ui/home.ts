@@ -26,7 +26,7 @@ import { NAME_KEY, cleanName } from "./share";
  */
 
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
-export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "stats" | "online";
+export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online";
 
 export interface HomeActions {
   /** The gold button: deal a game, or go back to the one under way. */
@@ -380,6 +380,7 @@ export class HomePage {
       ["practice", "Practice"],
       ["rush", "Rush"],
       ["lab", "Lab"],
+      ["settle", "Settle it"],
       model.friends ? ["online", "Friends"] : ["stats", "Stats"],
     ];
     const full: Partial<Record<HomePlace, string>> = { rush: "Puzzle Rush", lab: "Hand lab", online: "Play with friends" };

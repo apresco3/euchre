@@ -613,6 +613,13 @@ export interface GridCellView {
   readonly error: number;
 }
 
+/** What a cell of the score grid shows for a gap of so many percentage points: its text, and how strongly it is coloured. */
+export function gridFace(tone: GridCellView["tone"], gap: number): Pick<GridCellView, "text" | "strength"> {
+  if (tone === "close") return { text: "≈", strength: 0 };
+  const p = Math.abs(gap);
+  return { text: (gap < 0 ? MINUS : "+") + (p < 0.05 ? "0" : p < 0.95 ? p.toFixed(1).replace(/^0/, "") : String(Math.round(p))), strength: Math.min(1, 0.3 + p / 12) };
+}
+
 /**
  * The score grid as drawn: the change in the chance of winning between two options (first minus
  * second) at every score, rows your score and columns theirs. Plus means the first option wins more.
@@ -621,12 +628,9 @@ export function gridView(grid: readonly (readonly GridCell[])[], first: string, 
   return grid.map((row, us) =>
     row.map((cell, them): GridCellView => {
       const tone = cell.verdict === "first" ? "first" : cell.verdict === "second" ? "second" : "close";
-      const p = Math.abs(cell.mean) * 100;
-      const sign = cell.mean < 0 ? MINUS : "+";
-      const text = tone === "close" ? "≈" : sign + (p < 0.05 ? "0" : p < 0.95 ? p.toFixed(1).replace(/^0/, "") : String(Math.round(p)));
       const figures = `${points100(cell.mean) || "0.0"} ± ${(100 * cell.error).toFixed(1)}`;
       const says = tone === "first" ? `${first} wins more games` : tone === "second" ? `${second} wins more games` : "too close to call";
-      return { us, them, text, tone, strength: tone === "close" ? 0 : Math.min(1, 0.3 + p / 12), spoken: `You ${us}, they ${them}: ${says} (${figures} points of win chance)`, mean: cell.mean, error: cell.error };
+      return { us, them, tone, ...gridFace(tone, 100 * cell.mean), spoken: `You ${us}, they ${them}: ${says} (${figures} points of win chance)`, mean: cell.mean, error: cell.error };
     }),
   );
 }

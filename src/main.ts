@@ -84,6 +84,8 @@ const loadRush = lazy(() => import("./ui/rush"));
 const loadToday = lazy(() => import("./today/ui"));
 /** The Hand lab: its screen and the engine behind it (src/lab), fetched when it is first opened. */
 const loadLab = lazy(() => import("./ui/lab"));
+/** "Settle it": the hands players argue about and their answers (src/settle), fetched when it is first opened. */
+const loadSettle = lazy(() => import("./ui/settle"));
 /** Progress: the game rating, badges and the week's goals, with what shows them (the strip under a result, the toast). */
 const loadProgress = lazy(() => import("./progress/ui"));
 
@@ -746,7 +748,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     );
     if (toLab.lab) {
       // The lab on that decision, then back to the same move of the review.
-      await labLoop(toLab.lab, "the review");
+      await labLoop(toLab.lab, "the review", "review");
       at = toLab.at;
       continue;
     }
@@ -989,19 +991,59 @@ type LabStart = import("./ui/lab").LabStart;
  * on the table, so the caller puts back what was there. It opens on the hand last set up there, an
  * example or a link, never on the game in progress.
  */
-async function labLoop(start: LabStart = {}, back = backLabel()): Promise<import("./ui/lab").LabOutcome> {
+async function labLoop(start: LabStart = {}, back = backLabel(), from: "place" | "review" | "answer" = "place"): Promise<import("./ui/lab").LabOutcome> {
   const lab = await need(loadLab);
-  let outcome: import("./ui/lab").LabOutcome = { borrowed: false, back: false };
   const workers = Number(params.get("labWorkers")) || 0;
-  await asYou(() =>
-    open((done) =>
-      lab.openLab({ hud, table, takeTable: () => game.show(game.current), ...(back ? { backLabel: back } : {}), ...(workers > 0 ? { workers } : {}) }, start, (left) => {
+  let borrowed = false;
+  for (;;) {
+    let outcome: import("./ui/lab").LabOutcome = { borrowed: false, back: false };
+    const host = {
+      hud,
+      table,
+      takeTable: () => game.show(game.current),
+      settle: from === "place",
+      ...(from === "answer" ? { closesTo: "the answer" } : {}),
+      ...(back ? { backLabel: back } : {}),
+      ...(workers > 0 ? { workers } : {}),
+    };
+    await asYou(() =>
+      open((done) =>
+        lab.openLab(host, start, (left) => {
+          outcome = left;
+          done();
+        }),
+      ),
+    );
+    borrowed ||= outcome.borrowed;
+    if (!outcome.settle) return { ...outcome, borrowed };
+    // Its link to "Settle it", whose way back is to the lab as it was.
+    const settled = await settleLoop({}, "the Hand lab");
+    borrowed ||= settled.borrowed;
+    if (!settled.back) return { borrowed, back: false };
+    start = outcome.settle;
+  }
+}
+
+/**
+ * "Settle it", over the table: the list of questions, or one answer. A hand taken from there to the lab
+ * comes back to its answer however the lab is left. It never touches the game; `borrowed` is for sample
+ * deals the lab laid on the table meanwhile.
+ */
+async function settleLoop(start: import("./ui/settle").SettleStart = {}, back = backLabel()): Promise<{ borrowed: boolean; back: boolean }> {
+  const settle = await need(loadSettle);
+  let borrowed = false;
+  for (;;) {
+    let outcome: import("./ui/settle").SettleOutcome = { back: false };
+    await open((done) =>
+      settle.openSettle(back ? { backLabel: back } : {}, start, (left) => {
         outcome = left;
         done();
       }),
-    ),
-  );
-  return outcome;
+    );
+    if (!outcome.lab) return { borrowed, back: outcome.back };
+    start = { at: outcome.lab.at };
+    borrowed = (await labLoop(outcome.lab.start, "the answer", "answer")).borrowed || borrowed;
+  }
 }
 
 /** Whether today's puzzle has been played (solved or not). */
@@ -1515,6 +1557,15 @@ registerMenuRow({
   run: async () => labLoop(),
 });
 registerMenuRow({
+  id: "settle",
+  order: MENU_ORDER.settle,
+  label: "Settle it",
+  icon: '<path d="M12 3.500v17M8 20.500h8M4.500 6.500h15M5.500 6.500L2.500 13.500a3 3 0 0 0 6 0zM18.500 6.500l-3 7a3 3 0 0 0 6 0z"/>',
+  status: () => "Answers to hands players argue about",
+  available: tableFree,
+  run: async () => settleLoop(),
+});
+registerMenuRow({
   id: "stats",
   order: MENU_ORDER.stats,
   label: "Stats and past games",
@@ -1726,6 +1777,8 @@ window.addEventListener("keyup", (e) => {
 
 /** A Hand lab link (#lab=CODE): the lab opens on that hand and runs it; what the page would have opened on comes after. */
 const labLink = new URLSearchParams(location.hash.slice(1)).get("lab");
+/** A link to an answer (#settle=ID), or to the list of questions (#settle). */
+const settleLink = labLink === null ? new URLSearchParams(location.hash.slice(1)).get("settle") : null;
 const shared = readSharedLink();
 /** A link to a friend's table or to a game being shared live. */
 const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
@@ -1773,12 +1826,15 @@ if (labLink !== null) {
   // The table stays empty behind it; closing the lab opens the page as it would have opened without the link.
   game.clearTable();
   void sheet(() => labLoop({ code: labLink }, undefined)).then(begin);
+} else if (settleLink !== null) {
+  game.clearTable();
+  void sheet(() => settleLoop({ id: settleLink }, undefined)).then(begin);
 } else begin();
 
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.has("g") || hash.has("lab") || (loadOnline && readOnlineLink())) location.reload();
+  if (hash.has("g") || hash.has("lab") || hash.has("settle") || (loadOnline && readOnlineLink())) location.reload();
 });
 
 // Once the table is up and the first cards are out, fetch the parts left for later, so the analysis is there

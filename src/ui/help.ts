@@ -138,7 +138,7 @@ function content(lab: boolean): HTMLDivElement {
     ),
     section(
       "Getting around",
-      "On a phone, Menu in the top corner lists Home, the Daily puzzle, Practice, Puzzle Rush, the Hand lab, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
+      "On a phone, Menu in the top corner lists Home, the Daily puzzle, Practice, Puzzle Rush, the Hand lab, Settle it, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
       "Every sheet and every puzzle is left the same way: Close in its top right corner goes back to the table, and where it was opened from somewhere else (the Menu, the Practice sheet, a Rush's results), the way back there is in its top left. The gold button at the bottom right is always the way forward. Home leaves a game in progress as it is: Continue there picks it up at the same card.",
     ),
     section(
@@ -185,7 +185,7 @@ function content(lab: boolean): HTMLDivElement {
     ),
   );
   const labText =
-    "The Hand lab (in the Menu, and the flask in the header on a wider screen) answers \"what should I have done with that hand?\". Tap in your five cards, the turned-up card, your seat (S1 is first to act, S4 the dealer) and the score, and it plays every option out on thousands of deals of the cards you couldn't see: the points each scores on average, how often each wins the game from that score, and a grid of every score showing where the better choice changes. A few of the deals can be stepped through on the table with every hand face up. In the review, Open in the Hand lab brings a decision of yours over, with only what you could see. It is a study tool for hands that are over: it never opens on the hand you are playing.";
+    "The Hand lab (in the Menu, and the flask in the header on a wider screen) answers \"what should I have done with that hand?\". Tap in your five cards, the turned-up card, your seat (S1 is first to act, S4 the dealer) and the score, and it plays every option out on thousands of deals of the cards you couldn't see: the points each scores on average, how often each wins the game from that score, and a grid of every score showing where the better choice changes. A few of the deals can be stepped through on the table with every hand face up. In the review, Open in the Hand lab brings a decision of yours over, with only what you could see. It is a study tool for hands that are over: it never opens on the hand you are playing. Settle it, in the Menu and linked from the lab, has the answers to hands players argue about, already worked out.";
   const labSection = section("Hand lab", labText);
   if (lab) {
     const open = el("button", "link-btn", "Open the Hand lab");
