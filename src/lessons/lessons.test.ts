@@ -256,7 +256,7 @@ describe("special hands", () => {
     for (const level of [1, 2] as const) expect(ask(state, level, "whoIsOut", "clubs")).toBeUndefined();
     const q = ask(state, 3, "whoIsOut", "clubs")!;
     expect(answer(q)).toEqual({ type: "seat", seat: 2 });
-    expect(explanation(asQuestion(state, 3, q))).toBe("The first trick started with clubs and Partner played the jack of clubs, which counts as trump, so Partner has no clubs.");
+    expect(explanation(asQuestion(state, 3, q))).toBe("The first trick started with clubs and Partner played the jack of clubs, which counts as trump, so Partner is void in clubs.");
   });
 
   // You deal, pick up the ace of hearts and throw a high club away.

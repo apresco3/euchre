@@ -1,7 +1,7 @@
 import { type Card, type Suit, SUITS, cardKey } from "../engine/cards";
 import { type Action, type HandState, type PlayedCard, type Seat, type Trick, SEATS } from "../engine/hand";
 import { cardPicture, cardSvg, suitIcon } from "./cards";
-import type { Explainer, Shown } from "./lesson";
+import type { Part, Shown } from "./lesson";
 import { MAX_CONTACT, MAX_MESSAGE } from "../launch/feedback";
 import type { Mistake } from "./mistake";
 import { type Note, TITLE, roomFor, sendText } from "./note";
@@ -212,10 +212,16 @@ export const shownCards = (cards: readonly Shown[]): HTMLElement[] =>
   cards.map(({ card, beside, caption, mark, dim }) => el("figure", `shown${mark ? " marked" : ""}${dim ? " gone" : ""}`, [beside?.length ? el("div", "several", [card, ...beside].map(cardPicture)) : cardPicture(card), ...(caption ? [el("figcaption", "", caption)] : [])]));
 
 /** The screen before a lesson. */
-export function showExplainer({ title, parts }: Explainer, on: Button, leave: Button): void {
+export function showExplainer(title: string, parts: readonly Part[], on: Button, leave: Button): void {
   const head = header("", leave);
   head.lastElementChild!.replaceWith(el("h1", "", title));
-  const body = parts.map((part) => (typeof part === "string" ? el("p", "", part) : el("div", "row", shownCards(part))));
+  const body = parts.map((part) => {
+    if (typeof part === "string") return el("p", "", part);
+    if ("text" in part) return el("p", "trump-is", [icon(part.suit), part.text]);
+    if ("aside" in part) return el("p", "aside", part.aside);
+    if ("point" in part) return el("p", "point", part.point);
+    return el("div", "row", shownCards(part));
+  });
   show(el("main", "end explainer", [head, el("div", "told", body), button(on)]));
 }
 
@@ -484,7 +490,8 @@ function fitCards(root: HTMLElement): boolean {
     return c >= LEAST.table && fits();
   }
   if (root.classList.contains("seven") || root.classList.contains("explainer")) {
-    for (let c = MOST; c >= LEAST.look; c -= 2) {
+    // (On a phone on its side six side by side leave something at the edges.)
+    for (let c = innerHeight < 500 && innerWidth > innerHeight ? Math.min(MOST, innerWidth / 7.4) : MOST; c >= LEAST.look; c -= 2) {
       set("--c", c);
       if (fits()) return c >= LEAST.table;
     }

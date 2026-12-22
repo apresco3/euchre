@@ -4,8 +4,8 @@ import { heuristicAction } from "../ai/heuristic";
 import type { Outcomes } from "../ai/search";
 import type { AnalysisMessage, AnalysisRequest } from "../analysis/analysis.worker";
 import { type DecisionReview, type OptionValue, reviewDecision } from "../analysis/analyze";
-import { createDeck, parseCard } from "../engine/cards";
-import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand } from "../engine/hand";
+import { createDeck, effectiveSuit, parseCard } from "../engine/cards";
+import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand, trickWinner } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { observe } from "../engine/view";
 import type { PuzzleData } from "../puzzles/types";
@@ -15,7 +15,7 @@ import { OPTIONS, Reviewer } from "./review";
 import { CALLED, GLIDE, waitOrTap } from "./pace";
 import { LESSONS } from "../lessons/types";
 import { lessonQuestion, memoryRound } from "../lessons/lessons";
-import { EXPLAINERS, type MemoryPlace, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, stepLevel, turnedUpText } from "./lesson";
+import { EXPLAINERS, type MemoryPlace, type Part, type Shown, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, partsText, proofCards, stepLevel, turnedUpText } from "./lesson";
 import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
 import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
 import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
@@ -484,16 +484,39 @@ describe("lessons", () => {
   const some = (n: number) => TAUGHT.flatMap((lesson) => ([1, 2, 3] as const).flatMap((level) => Array.from({ length: n }, (_, seed) => lessonQuestion({ lesson, level, seed }))));
   const key = (c: { rank: string; suit: string }) => c.rank + c.suit[0]!.toUpperCase();
 
+  const rowsOf = (parts: readonly Part[]) => parts.flatMap((p) => (Array.isArray(p) ? [p as readonly Shown[]] : []));
+
   it("explain themselves in a few plain lines, with the right cards", () => {
-    for (const { title, parts } of Object.values(EXPLAINERS)) {
-      const words = [title, ...parts.flatMap((p) => (typeof p === "string" ? [p] : p.map((s) => s.caption ?? "")))].join(" ");
-      expect(words).not.toMatch(/[!\u2013\u2014]|colour/);
-      expect(words.split(" ").length, title).toBeLessThan(70);
+    for (const { title, steps } of Object.values(EXPLAINERS)) {
+      for (const parts of steps) {
+        const words = `${title} ${partsText(parts)}`;
+        expect(words).not.toMatch(/[!\u2013\u2014]|colour|undefined/);
+        expect(words.split(" ").length, title).toBeLessThan(62);
+      }
     }
-    const rows = EXPLAINERS.suits.parts.flatMap((p) => (typeof p === "string" ? [] : [p]));
-    expect(rows.map((r) => r.filter((s) => !s.dim).length)).toEqual([6, 2]);
-    const boss = EXPLAINERS.boss.parts.find((p) => typeof p !== "string")!;
-    expect(typeof boss === "string" ? [] : boss.map((s) => [s.card.rank, !!s.dim, !!s.mark])).toEqual([["A", true, false], ["K", false, true], ["Q", false, false], ["J", false, false]]);
+    const boss = rowsOf(EXPLAINERS.boss.steps[0]!)[0]!;
+    expect(boss.map((s) => [s.card.rank, !!s.dim, !!s.mark])).toEqual([["A", true, false], ["K", false, true], ["Q", false, false], ["J", false, false]]);
+  });
+
+  it("track an off-suit through two tricks that could be played", () => {
+    const [one, two, three, four] = EXPLAINERS.suits.steps.map(rowsOf);
+    expect(one![0]!.map((s) => key(s.card))).toEqual(["AH", "KH", "QH", "JH", "10H", "9H"]);
+    const seat = (s: Shown) => ["You", "Left", "Partner", "Right"].indexOf(s.caption!) as Seat;
+    const plays = (row: readonly Shown[]) => row.map((s) => ({ seat: seat(s), card: s.card }));
+    const [trick, after] = two!;
+    // Round the table from Left, and in every trick the one marked wins.
+    expect(plays(trick!).map((p) => p.seat)).toEqual([1, 2, 3, 0]);
+    for (const row of [trick!, three![0]!, four![0]!]) expect(trickWinner(plays(row), "spades")).toBe(seat(row.find((s) => s.mark)!));
+    const left = after!.filter((s) => !s.dim).map((s) => key(s.card));
+    expect(left).toEqual(["AH", "9H"]);
+    expect([...left, ...trick!.map((s) => key(s.card))].sort()).toEqual(one![0]!.map((s) => key(s.card)).sort());
+    // The winner leads one of the two that are left, both theirs; the others have no hearts to play, and in the last no trump.
+    expect(seat(trick!.find((s) => s.mark)!)).toBe(0);
+    expect([three!, four!].map((r) => key(r[0]![0]!.card))).toEqual(left);
+    expect(plays(three![0]!).map((p) => p.seat)).toEqual([0, 1]);
+    expect(plays(four![0]!).map((p) => p.seat)).toEqual([0, 1, 2, 3]);
+    expect(three![0]!.slice(1).map((s) => effectiveSuit(s.card, "spades"))).toEqual(["spades"]);
+    for (const s of four![0]!.slice(1)) expect(["hearts", "spades"]).not.toContain(effectiveSuit(s.card, "spades"));
   });
 
   it("show the whole of what came before the first trick", () => {

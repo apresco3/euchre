@@ -17,7 +17,7 @@ import { countPuzzle, nextCount } from "../puzzles/count";
 import { isRight, lessonQuestion, memoryRound } from "../lessons/lessons";
 import type { Question, WatchedHand } from "../lessons/types";
 import { LESSON_NAMES, ROUND_NAME, explanation, optionText, questionText as lessonText } from "../lessons/words";
-import { EXPLAINERS, type Studied, TAUGHT, type Taught, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, proofText, turnedUpText } from "./lesson";
+import { EXPLAINERS, type Studied, TAUGHT, type Taught, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, partsText, proofText, turnedUpText } from "./lesson";
 import { CALLED, waitOrTap } from "./pace";
 import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written } from "./note";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
@@ -56,6 +56,9 @@ let tell: Tell = TELLS.find((t) => t === read(TELL_KEY)) ?? "move";
 
 /** Where the player is: a game, a puzzle, the lessons or one of them. */
 let place: Place | null = null;
+
+/** Where Back leads inside a lesson, when that is a screen before this one and not yet the list. */
+let stepBack: (() => void) | null = null;
 
 /** Changes whenever the player goes somewhere else, so that what was still running there stops. */
 let visit = 0;
@@ -694,13 +697,19 @@ async function playPuzzle(earlier = true): Promise<void> {
 /* ---------- Count trump ---------- */
 
 /** What a lesson is about, before its first question and whenever it is asked for. `on` goes to where the player was going. */
-function explain(name: "count" | Studied, text: string, on: () => void): void {
-  const { title, parts } = EXPLAINERS[name];
-  const go = press(text, on);
+function explain(name: "count" | Studied, text: string, on: () => void, step = 0): void {
+  const { title, steps } = EXPLAINERS[name];
+  const to = (n: number) => () => explain(name, text, on, n);
+  stepBack = step > 0 ? to(step - 1) : null;
+  const go = step + 1 < steps.length ? press("Next", to(step + 1)) : press(text, () => {
+    stepBack = null;
+    on();
+  });
+  const parts = steps[step]!;
   if (name === "count") showSeven(go, leave());
-  else showExplainer(EXPLAINERS[name], go, leave());
+  else showExplainer(title, parts, go, leave());
   fit();
-  say(`${title}. ${parts.filter((p) => typeof p === "string").join(" ")}`);
+  say(`${step === 0 ? `${title}. ` : ""}${partsText(parts)}`);
   focusFirst();
 }
 const explainAgain = (name: "count" | Studied) => (put: () => void): Button => press(EXPLAINERS[name].title, () => explain(name, "Go back", put));
@@ -915,6 +924,7 @@ function go(to: Place): number {
   write(HERE_KEY, to, session);
   if (depth() === 0 || (inLesson(to) && place === "lessons" && depth() === 1)) deeper();
   place = to;
+  stepBack = null;
   return ++visit;
 }
 
@@ -927,8 +937,9 @@ function goHome(): void {
 const home = press("Home", goHome);
 /** Set while Home is on its way back through the phone's history: wherever that comes out, it is the start. */
 let homeward = false;
-/** In a lesson: to the list of them, the same as the phone's own Back. */
+/** In a lesson: to the list of them, or a screen back where there are several; the same as the phone's own Back. */
 const toList = press("Back", () => {
+  if (stepBack) return stepBack();
   if (depth() > 1) history.back();
   // (Come back to by an address of its own, or from when Count trump was on the start screen.)
   else showLessons();
@@ -939,13 +950,18 @@ addEventListener("popstate", () => {
   if (homeward && depth() > 0) history.replaceState(null, "");
   homeward = false;
   if (depth() === 0) start();
-  else if (inLesson(place)) showLessons();
+  else if (inLesson(place) && stepBack) {
+    // The phone has gone back to the list already: in again, and one screen back.
+    deeper();
+    stepBack();
+  } else if (inLesson(place)) showLessons();
   else if (visit === 0 || !document.querySelector(".table, .lookback, .end")) void resume();
 });
 
 function start(): void {
   visit++;
   place = null;
+  stepBack = null;
   write(HERE_KEY, null, session);
   showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), feedbackEnabled ? press(TITLE, writeNote) : undefined);
   fit();

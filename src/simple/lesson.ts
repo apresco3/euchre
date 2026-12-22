@@ -1,4 +1,4 @@
-import { type Card, cardEquals } from "../engine/cards";
+import { type Card, type Suit, cardEquals } from "../engine/cards";
 import { type HandState, applyAction } from "../engine/hand";
 import { createMatch } from "../engine/match";
 import { suitCards } from "../lessons/suitCards";
@@ -27,56 +27,94 @@ export interface Shown {
   readonly dim?: boolean;
 }
 
-/** One screen of a lesson: a line or a row of cards after another. */
+/** A line, a row of cards, a line that matters less, the point of it all, or which suit is trump. */
+export type Part = string | readonly Shown[] | { readonly aside: string } | { readonly point: string } | { readonly suit: Suit; readonly text: string };
+
+/** What comes before a lesson: a screen, or a few of them with one idea each. */
 export interface Explainer {
   readonly title: string;
-  readonly parts: readonly (string | readonly Shown[])[];
+  readonly steps: readonly (readonly Part[])[];
 }
 
 const hearts = suitCards("hearts", "spades");
-const [ace, king, queen, jack] = hearts as [Card, Card, Card, Card];
+const [ace, king, queen, jack, ten, nine] = hearts as [Card, Card, Card, Card, Card, Card];
 const turned: Card = { suit: "hearts", rank: "K" };
 
+/** The trick in which hearts goes around, in "Track the off-suits". You win it and lead next; the two that are left, the ace and the nine, are yours. */
+const AROUND: readonly Shown[] = [
+  { card: ten, caption: "Left" },
+  { card: jack, caption: "Partner" },
+  { card: queen, caption: "Right" },
+  { card: king, caption: "You", mark: true },
+];
+
 export const EXPLAINERS: Record<"count" | Studied, Explainer> = {
-  count: { title: SEVEN.title, parts: [SEVEN.example, SEVEN.why] },
+  count: { title: SEVEN.title, steps: [[SEVEN.example, SEVEN.why]] },
   suits: {
-    title: "Track the suits",
-    parts: [
-      "Hearts has only 6 cards.",
-      hearts.map((card) => ({ card })),
-      "Once everyone has played one, 2 are left.",
-      hearts.map((card, i) => ({ card, dim: i !== 2 && i !== 5 })),
-      "So the second time, someone is probably out and can trump it.",
-      "Remember which suits started a trick, and who did not follow.",
+    title: "Track the off-suits",
+    steps: [
+      [
+        "An off-suit is any suit that isn't trump. Each one has 6 cards.",
+        { suit: "spades", text: "Spades are trump here." },
+        "So hearts is an off-suit:",
+        hearts.map((card) => ({ card })),
+        { aside: "The one in trump's color, clubs, has 5, because its jack is trump." },
+      ],
+      [
+        "Hearts has gone around once: all four players had one.",
+        AROUND,
+        "Only 2 are left, so most players are now void. Void means they have none left.",
+        hearts.map((card) => ({ card, dim: AROUND.some((p) => cardEquals(p.card, card)) })),
+      ],
+      [
+        "Use that. Say you lead your ace of hearts next.",
+        [{ card: ace, caption: "You" }, { card: { suit: "spades", rank: "9" }, caption: "Left", mark: true }],
+        "If the others still have trump, your ace can get trumped.",
+      ],
+      [
+        "But if their trump is gone, even your low heart can win.",
+        [{ card: nine, caption: "You", mark: true }, { card: { suit: "diamonds", rank: "A" }, caption: "Left" }, { card: { suit: "clubs", rank: "K" }, caption: "Partner" }, { card: { suit: "diamonds", rank: "Q" }, caption: "Right" }],
+        "Nobody can follow, and nobody can trump.",
+        { point: "So remember which suits have gone around, and who didn't follow." },
+      ],
     ],
   },
   boss: {
     title: "The boss card",
-    parts: [
-      "The boss is the highest card left in a suit.",
-      [{ card: ace, caption: "Played", dim: true }, { card: king, caption: "Boss", mark: true }, { card: queen }, { card: jack }],
-      "Once the ace is played, the king is the boss.",
-      "A boss card wins its suit unless someone trumps it.",
+    steps: [
+      [
+        "The boss is the highest card left in a suit.",
+        [{ card: ace, caption: "Played", dim: true }, { card: king, caption: "Boss", mark: true }, { card: queen }, { card: jack }],
+        "Once the ace is played, the king is the boss.",
+        "A boss card wins its suit unless someone trumps it.",
+      ],
     ],
   },
   turned: {
     title: "The turned-up card",
-    parts: [
-      "Every hand starts with a card turned up. Remember it.",
-      [{ card: turned, caption: "Picked up", mark: true }, { card: turned, caption: "Turned down", dim: true }],
-      "If the dealer picked it up, you know one of their cards.",
-      "If it was turned down, it is out of play, and the dealer is probably short in that suit.",
+    steps: [
+      [
+        "Every hand starts with a card turned up. Remember it.",
+        [{ card: turned, caption: "Picked up", mark: true }, { card: turned, caption: "Turned down", dim: true }],
+        "If the dealer picked it up, you know one of their cards.",
+        "If it was turned down, it is out of play. The dealer didn't want it, so they probably have few of that suit.",
+      ],
     ],
   },
   memory: {
     title: "Memory game",
-    parts: [
-      "Watch one hand. Then answer 4 questions about it:",
-      [{ card: turned, caption: "Turned up" }, { card: queen, caption: "Suits" }, { card: { suit: "spades", rank: "J" }, caption: "Trump" }, { card: ace, caption: "Boss" }],
-      "Get as many right in a row as you can.",
+    steps: [
+      [
+        "Watch one hand. Then answer 4 questions about it:",
+        [{ card: turned, caption: "Turned up" }, { card: queen, caption: "Off-suits" }, { card: { suit: "spades", rank: "J" }, caption: "Trump" }, { card: ace, caption: "Boss" }],
+        "Get as many right in a row as you can.",
+      ],
     ],
   },
 };
+
+/** What a screen of an explainer says, for someone who does not see it. */
+export const partsText = (parts: readonly Part[]): string => parts.flatMap((p) => (typeof p === "string" ? [p] : "text" in p ? [p.text] : "aside" in p ? [p.aside] : "point" in p ? [p.point] : proofText(p as readonly Shown[]) ? [`${proofText(p as readonly Shown[])}.`] : [])).join(" ");
 
 /* ---------- The hand before the first trick ---------- */
 

@@ -19,7 +19,7 @@ const list = (items: readonly string[]): string => (items.length < 2 ? items.joi
 
 export const LESSON_NAMES: Record<Lesson, string> = {
   count: "Count trump",
-  suits: "Track the suits",
+  suits: "Track the off-suits",
   boss: "The boss card",
   turned: "The turned-up card",
 };
@@ -106,11 +106,11 @@ export function explanation(question: Pick<Question, "ask" | "options" | "right"
       if (answer.type === "seat") {
         const who = name(answer.seat);
         const threw = isLeftBower(miss.card, trump) && miss.card.suit === ask.suit ? `played the ${cardName(miss.card)}, which counts as trump` : `played a ${oneOf(effectiveSuit(miss.card, trump))}`;
-        return `${capital(inTrick(lead))} started with ${ask.suit} and ${who} ${threw}, so ${who} has no ${ask.suit}.`;
+        return `${capital(inTrick(lead))} started with ${ask.suit} and ${who} ${threw}, so ${who} is void in ${ask.suit}.`;
       }
       const led = state.tricks.some((t) => effectiveSuit(t.plays[0]!.card, trump) === ask.suit);
       if (!led) return `No trick has started with ${ask.suit} yet, so nobody has had to show if they are out.`;
-      return `When a trick started with ${ask.suit}, the others all played one, so any of them could have more.`;
+      return `${capital(ask.suit)} has gone around and the others all played one, so any of them could have more.`;
     }
     case "highest":
       return highestText(question, ask.suit, (answer as { card: Card }).card);
