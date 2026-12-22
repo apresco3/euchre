@@ -486,10 +486,10 @@ export const turnedDown: BatchItem[] = (["cutoffs", "holding"] as const).map((re
 }));
 
 /**
- * The published items of `reread` as the lab reads bids now. The figures in
- * benchmarks.json, worked.json and defence.json were made while bids were
- * read by strength alone (`reread` gives them back to the last digit), so
- * these, on the same seeds and deals, are the ones to set beside them.
+ * The published items of `reread` with bids read by holding, on the same
+ * seeds and deals: what that reading alone moved. Both lists were run with
+ * engine lab-1; benchmarks.json, worked.json and defence.json have since been
+ * run again with lab-2, which reads bids by holding and the dealer's discard.
  */
 export const rereadNow: BatchItem[] = reread.filter((i) => !/^q\d/.test(i.id)).map((i) => ({ ...i, id: i.id.replace("--cutoffs", "--holding"), title: i.title.replace("read by strength alone", "read by holding"), options: { ...i.options, reading: "holding" as const } }));
 
