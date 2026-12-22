@@ -95,7 +95,7 @@ describe("a draft and the position it makes", () => {
 
   it("the donation example is the hand it says: S1, round 1, 9–6, a jack up, nobody has bid", () => {
     const donate = EXAMPLES.find((e) => e.id === "donate")!.draft;
-    expect(draftLine(donate)).toBe("S1 · 9♣ 10♣ 9♥ 9♠ 9♦ · J♦ up · 9–6");
+    expect(draftLine(donate)).toBe("S1 · 10♦ 9♠ Q♠ 9♥ 10♣ · J♦ up · 9–6");
     expect(draftBids(donate)).toEqual([]);
     expect(donate.score).toEqual([9, 6]);
   });
@@ -109,7 +109,7 @@ describe("a draft and the position it makes", () => {
 
   it("knows where each card is", () => {
     const donate = EXAMPLES.find((e) => e.id === "donate")!.draft;
-    expect(whereIs(donate, card("9C"))).toBe("hand");
+    expect(whereIs(donate, card("9H"))).toBe("hand");
     expect(whereIs(donate, card("JD"))).toBe("up");
     expect(whereIs(donate, card("AS"))).toBeNull();
   });

@@ -251,7 +251,7 @@ const QUESTIONS: Question[] = [
     position: { position: 1, upcard: parseCard("9S"), hand: cards("JS AS 9H 9D 10C") },
     only: [PASS, ORDER],
     pair: [ORDER, PASS],
-    note: "An open-source calculator's worked example: ordering −0.668 ± 0.030, euchred 57.2%, over 10,000 deals (face-up play after the call, no stick the dealer).",
+    note: "The worked example of the open-source calculator github.com/jamesterrell/Euchre_Calculator: ordering −0.668 ± 0.030, euchred 57.2%, over 10,000 deals (face-up play after the call, no stick the dealer).",
   },
   {
     id: "q02-order-bower-to-opponent",
@@ -502,3 +502,49 @@ export const settle: BatchItem[] = [
   ...questionsFullMore.filter((i) => i.id.startsWith("q09")).map((i) => ({ ...i, id: `${i.id}-more`, deals: 6000, seed: 20261223 })),
   ...toTheScore.filter((i) => i.id.startsWith("aware-safer-jd")).map((i) => ({ ...i, id: `${i.id}-third-seed`, deals: 10000, seed: 20261223 })),
 ];
+
+/**
+ * The hands the app's "Settle it" page answers (src/settle/): every figure
+ * shown there comes from these runs, all made by one engine. The hands are
+ * this project's own.
+ */
+export interface SettleHand {
+  readonly id: string;
+  readonly position: BatchItem["position"];
+  readonly only: readonly Action[];
+  /** The two options the question is about (first minus second, at every score). */
+  readonly pair: readonly [Action, Action];
+  /** Scores (ours first) to run with everyone playing to that score: donations turn on it. */
+  readonly scores?: readonly (readonly [number, number])[];
+}
+const fromQuestion = (id: string, pair?: Question["pair"]): Omit<SettleHand, "id"> => {
+  const q = question(id);
+  return { position: q.position, only: q.only, pair: pair ?? q.pair };
+};
+export const SETTLE_HANDS: readonly SettleHand[] = [
+  { id: "thin-order", position: { position: 1, upcard: parseCard("10S"), hand: cards("AS QS KH 9D 10C") }, only: [PASS, ORDER], pair: [ORDER, PASS] },
+  { id: "bower-to-dealer", ...fromQuestion("q02") },
+  { id: "bower-to-partner", ...fromQuestion("q03") },
+  { id: "next", ...fromQuestion("q04") },
+  { id: "thin-next", ...fromQuestion("q05") },
+  { id: "bag", ...fromQuestion("q06") },
+  { id: "cross", ...fromQuestion("q07") },
+  { id: "second-alone", ...fromQuestion("q08") },
+  { id: "first-alone", ...fromQuestion("q09") },
+  { id: "dealer-alone", ...fromQuestion("q10") },
+  { id: "third-order", ...fromQuestion("q11") },
+  { id: "dealer-three", ...fromQuestion("q12") },
+  { id: "lead-trump", ...fromQuestion("q13") },
+  { id: "donate", position: { position: 1, upcard: parseCard("JD"), hand: cards("10D 9S QS 9H 10C") }, only: [PASS, ORDER], pair: [ORDER, PASS], scores: [[9, 6], [9, 7], [8, 6], [7, 7], [0, 0]] },
+  { id: "donate-stopper", position: { position: 1, upcard: parseCard("JD"), hand: cards("AD 10D 9S QH 10C") }, only: [PASS, ORDER], pair: [ORDER, PASS], scores: [[9, 6], [9, 7]] },
+  { id: "donate-no-jack", position: { position: 1, upcard: parseCard("QD"), hand: cards("10D 9S QS 9H 10C") }, only: [PASS, ORDER], pair: [ORDER, PASS], scores: [[9, 6]] },
+];
+const settleTitle = (h: SettleHand) => `Settle it: ${h.id}`;
+const SETTLE_SEED = 20261224;
+/** Each on lighter playouts and 10,000 deals; again against Strong and Casual tables, and at full strength. */
+export const settleIt: BatchItem[] = SETTLE_HANDS.flatMap((h): BatchItem[] => [
+  { id: h.id, title: settleTitle(h), position: h.position, options: { only: h.only, strength: "fast" }, grid: h.pair, deals: 10000, seed: SETTLE_SEED },
+  ...TABLES.slice(0, 2).map(([name, table]) => ({ id: `${h.id}--${name}`, title: `${settleTitle(h)} (${name} table)`, position: { ...h.position, table }, options: { only: h.only, strength: "fast" as const }, grid: h.pair, deals: 4000, seed: SETTLE_SEED + 1 })),
+  { id: `${h.id}--full`, title: `${settleTitle(h)} (full-strength playouts)`, position: h.position, options: { only: h.only }, grid: h.pair, deals: 1200, seed: SETTLE_SEED + 2 },
+  ...(h.scores ?? []).map((score) => ({ id: `${h.id}--at-${score.join("-")}`, title: `${settleTitle(h)} (${score.join("-")}, played to the score)`, position: { ...h.position, score }, options: { only: h.only, strength: "fast" as const, scoreAware: true }, grid: h.pair, deals: 6000, seed: SETTLE_SEED + 3 })),
+]);

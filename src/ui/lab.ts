@@ -408,12 +408,12 @@ export class LabView {
     const paste = el("form", "lab-paste");
     const input = el("input", "lab-input");
     input.type = "text";
-    input.placeholder = "9C 10C 9H 9S 9D, JD up, S1, 9-6";
+    input.placeholder = "10D 9S QS 9H 10C, JD up, S1, 9-6";
     input.value = this.pasteText;
     input.autocomplete = "off";
     input.spellcheck = false;
     input.setAttribute("autocapitalize", "characters");
-    input.setAttribute("aria-label", "Type or paste a hand, for example: 9C 10C 9H 9S 9D, JD up, S1, 9-6");
+    input.setAttribute("aria-label", "Type or paste a hand, for example: 10D 9S QS 9H 10C, JD up, S1, 9-6");
     input.dataset.k = "paste";
     input.addEventListener("input", () => (this.pasteText = input.value));
     const use = el("button", "btn secondary lab-paste-go", "Use");
