@@ -1212,13 +1212,33 @@
   }
  },
  "checks": {
-  "manyDeals": null,
-  "fullStrength": { "points": null, "win at 9-6": null, "win at 9-7": null },
+  "afterTheDiscardWasRead": {
+   "about": "The first held-out hands played again, same seeds, once the lab dealt a dealer's hidden discard as a dealer would throw it (lab-2; the sweeps above are lab-1).",
+   "jack up, points": { "positions": 120, "sweep": -0.517, "check": -0.525, "change": -0.008, "changeError": 0.009 },
+   "jack up, win at 9-6": { "positions": 120, "sweep": 0.79, "check": 0.59, "change": -0.19, "changeError": 0.09 },
+   "no jack up, points": { "positions": 115, "sweep": -0.571, "check": -0.562, "change": 0.009, "changeError": 0.011 },
+   "no jack up, win at 9-6": { "positions": 115, "sweep": -1.17, "check": -1.08, "change": 0.09, "changeError": 0.1 }
+  },
+  "manyDeals": { "positions": 105, "deals": 600, "fromTheSweep": "better 1±1, worse 99±1", "fromManyDeals": "better 1±1, worse 99±1", "countedOnTheSweep": "better 1, worse 99", "countedOnManyDeals": "better 1, worse 99" },
+  "fullStrength": {
+   "points": { "positions": 85, "sweep": -0.496, "check": -0.479, "change": 0.018, "changeError": 0.019 },
+   "win at 9-6": { "positions": 85, "sweep": 1.16, "check": 1.22, "change": 0.06, "changeError": 0.33 },
+   "win at 9-7": { "positions": 85, "sweep": 2.49, "check": 2.58, "change": 0.09, "changeError": 0.31 }
+  },
   "playedToTheScore": {
-   "9-6, jack up": { "all": null, "no stopper, no off-suit ace": null },
-   "9-7, jack up": { "all": null, "no stopper, no off-suit ace": null },
+   "9-6, jack up": {
+    "all": { "positions": 172, "sweep": 0.64, "check": 1.77, "change": 1.14, "changeError": 0.17 },
+    "no stopper, no off-suit ace": { "positions": 42, "sweep": 5.51, "check": 8.3, "change": 2.8, "changeError": 0.33 }
+   },
+   "9-7, jack up": {
+    "all": { "positions": 172, "sweep": 1.98, "check": 2.78, "change": 0.81, "changeError": 0.15 },
+    "no stopper, no off-suit ace": { "positions": 42, "sweep": 6.25, "check": 8.12, "change": 1.87, "changeError": 0.28 }
+   },
    "8-6, jack up": { "all": null, "no stopper, no off-suit ace": null },
-   "9-6, no jack up": { "all": null, "no stopper, no off-suit ace": null }
+   "9-6, no jack up": {
+    "all": { "positions": 173, "sweep": -1.45, "check": -0.52, "change": 0.93, "changeError": 0.15 },
+    "no stopper, no off-suit ace": { "positions": 42, "sweep": 1.03, "check": 2.76, "change": 1.74, "changeError": 0.33 }
+   }
   }
  }
 }

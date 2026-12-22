@@ -1,0 +1,257 @@
+{
+ "about": "Worked examples for rules.json and donation-sweep.json: points a hand for the player's side with a standard error, and chances of winning in percent at some scores (yours first). `code` opens the position in the Hand lab.",
+ "hands": [
+  {
+   "shows": "With the right, lead it to partner's call",
+   "from": "lead 1000196",
+   "seat": "S4",
+   "hand": "JS AC KS",
+   "upcard": "KS",
+   "bids": "S1 pass, S2 order",
+   "played": "AH 9S 9H 10C | 10D QD AD 9D",
+   "code": "BHBEAgAUAACABIILAGNTVXSABNSlmqm",
+   "deals": 1600,
+   "options": [
+    { "option": "JS", "points": 1.86, "error": 0.01 },
+    { "option": "AC", "points": 1.58, "error": 0.01 },
+    { "option": "KS", "points": 1.53, "error": 0.01 }
+   ]
+  },
+  {
+   "shows": "Two trumps and an off-suit ace: trump first, then the ace",
+   "from": "lead 1000102",
+   "seat": "S1",
+   "hand": "10C QS AH KH AC",
+   "upcard": "9H",
+   "bids": "S1 pass, S2 pass, S3 order",
+   "code": "BEAGAiwIAADAABAABNSlm47",
+   "deals": 1600,
+   "options": [
+    { "option": "10C", "points": 0.67, "error": 0.03 },
+    { "option": "QS", "points": 0.78, "error": 0.03 },
+    { "option": "AH", "points": 0.88, "error": 0.03 },
+    { "option": "KH", "points": 0.88, "error": 0.03 },
+    { "option": "AC", "points": 0.83, "error": 0.03 }
+   ]
+  },
+  {
+   "shows": "S3 ordered it into the dealer's hand: S1 leads the only trump, before the off-suit ace",
+   "from": "s3order 8000253",
+   "seat": "S1",
+   "hand": "AH 10S AD QH QC",
+   "upcard": "9D",
+   "bids": "S1 pass, S2 pass, S3 order",
+   "code": "BEASgIoCAADAABAABNSlmTm",
+   "deals": 1600,
+   "options": [
+    { "option": "AH", "points": 0.37, "error": 0.03 },
+    { "option": "10S", "points": 0.31, "error": 0.03 },
+    { "option": "AD", "points": 0.5, "error": 0.04 },
+    { "option": "QH", "points": 0.1, "error": 0.04 },
+    { "option": "QC", "points": 0.3, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "The same with no ace at all",
+   "from": "s3order 8000215",
+   "seat": "S1",
+   "hand": "KH JS QD 10H 9C",
+   "upcard": "AD",
+   "bids": "S1 pass, S2 pass, S3 order",
+   "code": "BEAXIBSEAADAABAABNSlmAy",
+   "deals": 1600,
+   "options": [
+    { "option": "KH", "points": -0.28, "error": 0.04 },
+    { "option": "JS", "points": -0.15, "error": 0.04 },
+    { "option": "QD", "points": 0.14, "error": 0.04 },
+    { "option": "10H", "points": -0.27, "error": 0.04 },
+    { "option": "9C", "points": -0.15, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "A lone ace of trump and nothing else to cash: every lead comes to the same",
+   "from": "lead 1000535",
+   "seat": "S1",
+   "hand": "KH 9C QH 10H AD",
+   "upcard": "QD",
+   "bids": "S1 pass, S2 pass, S3 order",
+   "code": "BEAVgBaAAADAABAABNSlmXy",
+   "deals": 1600,
+   "options": [
+    { "option": "KH", "points": 0.28, "error": 0.03 },
+    { "option": "9C", "points": 0.28, "error": 0.03 },
+    { "option": "QH", "points": 0.28, "error": 0.03 },
+    { "option": "10H", "points": 0.28, "error": 0.03 },
+    { "option": "AD", "points": 0.26, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "The jack and one more, no ace: call next",
+   "from": "next 2000006",
+   "seat": "S1",
+   "hand": "QC KD KH JC KS",
+   "upcard": "9S",
+   "bids": "everyone passed",
+   "code": "BEAAQMQQAAEAAAAAABNSlmFH",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -0.8, "error": 0.04 },
+    { "option": "hearts", "points": -1.35, "error": 0.03 },
+    { "option": "clubs", "points": -0.06, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "Both bowers and nothing else: call next",
+   "from": "next 2000055",
+   "seat": "S1",
+   "hand": "JH JD 10C 9H KS",
+   "upcard": "QH",
+   "bids": "everyone passed",
+   "code": "BEAJECFQAAEAAAAAABNSlmNo",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -0.76, "error": 0.04 },
+    { "option": "spades", "points": -1.27, "error": 0.03 },
+    { "option": "diamonds", "points": 0.19, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "The jack alone, where calling next is still the best of a bad lot",
+   "from": "next 2000062",
+   "seat": "S1",
+   "hand": "JD 10H QS 9S AS",
+   "upcard": "QH",
+   "bids": "everyone passed",
+   "code": "BEAJEACpAAEAAAAAABNSlmD0",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -0.39, "error": 0.04 },
+    { "option": "spades", "points": -0.23, "error": 0.04 },
+    { "option": "diamonds", "points": -0.09, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "The jack alone with a better suit elsewhere: don't call next",
+   "from": "next 2000016",
+   "seat": "S1",
+   "hand": "QH 9H JC AH JD",
+   "upcard": "KS",
+   "bids": "everyone passed",
+   "code": "BEAEEEpAAAEAAAAAABNSlmkP",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": 0.61, "error": 0.04 },
+    { "option": "hearts", "points": 1.14, "error": 0.02 },
+    { "option": "clubs", "points": -0.1, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "The jack alone with two off-suit aces",
+   "from": "next 2000131",
+   "seat": "S1",
+   "hand": "AD AC KD QD JH",
+   "upcard": "JD",
+   "bids": "everyone passed",
+   "code": "BEAU4gEAAAEAAAAAABNSlm1v",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -0.44, "error": 0.04 },
+    { "option": "hearts", "points": 0.34, "error": 0.04 },
+    { "option": "clubs", "points": -0.93, "error": 0.04 }
+   ]
+  },
+  {
+   "shows": "S1 in round 1, a thin order: right only at 9-9",
+   "from": "nine 3000038",
+   "seat": "S1",
+   "hand": "9H JC KS QH AH",
+   "upcard": "QS",
+   "code": "BEADAEpQAAAAABNSlmbM",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -0.05, "error": 0.04, "win": "6-9: 14, 8-9: 38, 9-9: 45.8, 0-0: 51.4" },
+    { "option": "order", "points": -0.27, "error": 0.04, "win": "6-9: 13.9, 8-9: 39.2, 9-9: 55.7, 0-0: 49.8" }
+   ]
+  },
+  {
+   "shows": "S2 in round 1, partner deals: a coin flip that is right at 9-9 and wrong at 6-9",
+   "from": "nine 3000015",
+   "seat": "S2",
+   "hand": "QH 9S JS 9H QC",
+   "upcard": "KC",
+   "bids": "S1 pass",
+   "code": "BFAQAIJFAABAAABNSlmNq",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": 0.38, "error": 0.04, "win": "6-9: 16.4, 8-9: 36.3, 9-9: 60, 0-0: 50.9" },
+    { "option": "order", "points": 0.4, "error": 0.04, "win": "6-9: 14.7, 8-9: 36.1, 9-9: 74.1, 0-0: 51" }
+   ]
+  },
+  {
+   "shows": "The dealer with three useful jacks and one trump: wrong at every score, 9-9 included",
+   "from": "nine 3000039",
+   "seat": "S4",
+   "hand": "JC JS JD AS 9D",
+   "upcard": "9H",
+   "bids": "S1 pass, S2 pass, S3 pass",
+   "code": "BHAGFEAkAADAAAAABNSlmcc",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": 1.1, "error": 0.03, "win": "6-9: 19.2, 8-9: 62.4, 9-9: 77.6, 0-0: 56" },
+    { "option": "order", "points": -0.16, "error": 0.04, "win": "6-9: 10.9, 8-9: 22.7, 9-9: 59.8, 0-0: 47.1" }
+   ]
+  },
+  {
+   "shows": "Jack up, no stopper, no ace: the donating hand",
+   "from": "don1jack 4000073",
+   "seat": "S1",
+   "hand": "QH 9S KD KH 9C",
+   "upcard": "JC",
+   "code": "BEAOQBYBAAAAABNSlmNi",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -1.56, "error": 0.03, "win": "9-6: 68.8, 9-7: 62.3, 8-6: 56.4, 0-0: 40.9" },
+    { "option": "order", "points": -1.82, "error": 0.02, "win": "9-6: 74.4, 9-7: 68.7, 8-6: 57.3, 0-0: 39.1" }
+   ]
+  },
+  {
+   "shows": "Jack up, no stopper but two aces",
+   "from": "don1jack 4000017",
+   "seat": "S1",
+   "hand": "KS AC KH AD JD",
+   "upcard": "JS",
+   "code": "BEACkgQQAAAAABNSlmEz",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -0.8, "error": 0.04, "win": "9-6: 79.9, 9-7: 72.9, 8-6: 68.2, 0-0: 46.2" },
+    { "option": "order", "points": -1.43, "error": 0.03, "win": "9-6: 77.9, 9-7: 73, 8-6: 61.7, 0-0: 41.8" }
+   ]
+  },
+  {
+   "shows": "Jack up, a bower in hand",
+   "from": "don1jack 4000064",
+   "seat": "S1",
+   "hand": "JH 9D JD AS QS",
+   "upcard": "JS",
+   "code": "BEACFAEoAAAAABNSlmG3",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -0.13, "error": 0.05, "win": "9-6: 81.3, 9-7: 75.5, 8-6: 71.8, 0-0: 50.8" },
+    { "option": "order", "points": -1.4, "error": 0.03, "win": "9-6: 78.2, 9-7: 73.3, 8-6: 62, 0-0: 42" }
+   ]
+  },
+  {
+   "shows": "No jack up, a hand with nothing",
+   "from": "don1none 5000103",
+   "seat": "S1",
+   "hand": "10S 10C 9S QD 9C",
+   "upcard": "9D",
+   "code": "BEASIDADAAAAABNSlm8-",
+   "deals": 1600,
+   "options": [
+    { "option": "pass", "points": -1.22, "error": 0.04, "win": "9-6: 72, 9-7: 66, 8-6: 60.4, 0-0: 43.2" },
+    { "option": "order", "points": -1.42, "error": 0.03, "win": "9-6: 77.9, 9-7: 73, 8-6: 61.8, 0-0: 41.8" }
+   ]
+  }
+ ]
+}

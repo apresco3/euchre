@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { type Suit, effectiveSuit, parseCard } from "../../src/engine/cards";
 import type { LabPosition } from "../../src/lab/position";
 import { type Gap, errorOf, gapOf, mean, round, trueShares, winValue } from "./rulesStats";
@@ -140,7 +140,6 @@ const S3_GROUPS: Groups<LeadRow> = {
   "holding the right": hasRight,
   "holding the left, not the right": onlyLeft,
   "no bower": (r) => jacks(r).length === 0,
-  "a jack turned up": (r) => r.position.upcard.rank === "J",
 };
 
 // ---------- next with the jack ----------
@@ -202,6 +201,12 @@ function paired<R extends Row>(base: readonly R[], again: readonly R[], gap: (r:
   return { positions: both.length, sweep: round(mean(both.map((p) => p[0].mean)), places), check: round(mean(both.map((p) => p[1].mean)), places), change: round(mean(change), places), changeError: round(errorOf(change), places) };
 }
 
+/** Rows for the same cards in the same position, before and after a change. */
+function samePlace(before: readonly LeadRow[], after: readonly LeadRow[], gap: (r: LeadRow) => Gap) {
+  const place = new Map(before.map((r) => [r.seed, JSON.stringify(r.position)]));
+  return paired(before, after.filter((r) => place.get(r.seed) === JSON.stringify(r.position)), gap);
+}
+
 /** The shares worked out from the sweep's few deals against the shares seen on the same positions with many other deals. */
 function shareCheck<R extends Row>(base: readonly R[], many: readonly R[], gap: (r: R) => Gap) {
   const wanted = new Set(many.map((r) => r.seed));
@@ -210,7 +215,7 @@ function shareCheck<R extends Row>(base: readonly R[], many: readonly R[], gap: 
   const few = base.filter((r) => wanted.has(r.seed)).map(gap);
   const lots = many.map(gap);
   const counted = (gs: Gap[]) => `better ${Math.round((100 * gs.filter((g) => g.mean > 0.05).length) / gs.length)}, worse ${Math.round((100 * gs.filter((g) => g.mean < -0.05).length) / gs.length)}`;
-  return { positions: many.length, deals: many[0]!.deals, fromTheSweep: text(trueShares(few, POINTS)), fromManyDeals: text(trueShares(lots, POINTS)), countedOnTheSweep: counted(few), countedOnManyDeals: counted(lots) };
+  return { positions: many.length, deals: many[0]!.points[0]!.length, fromTheSweep: text(trueShares(few, POINTS)), fromManyDeals: text(trueShares(lots, POINTS)), countedOnTheSweep: counted(few), countedOnManyDeals: counted(lots) };
 }
 
 const SHARES = "Shares are percent of held-out positions where the first option is truly better by more than 0.05 points (or 1 point of win chance), about equal, or worse by more than that. They are not a count of measured gaps: a position has about 100 deals, so the scatter from the deals is taken out first (deconvolution, scripts/lab/rulesStats.ts); ± is from resampling positions.";
@@ -256,6 +261,16 @@ export function rules({ dir }: { dir: string }): void {
       points: table(nine.a, nine.b, pointGap, NINE_GROUPS),
       ...Object.fromEntries([[0, 0], [0, 9], [3, 9], [6, 9], [7, 9], [8, 9], [9, 9]].map(([us, them]) => [`${us}-${them}`, table(nine.a, nine.b, callGap(us!, them!), NINE_GROUPS, WIN, 2)])),
     },
+    beforeTheDiscardWasRead: {
+      about: "leadTrump and s3order were first played with the lab dealing a picked-up card's discard as any unseen card (lab-1); every figure above is from lab-2, which deals it as a dealer would throw it. The same seeds under both, both sets together: trump minus the best other lead. Spots differ a little, as the Experts that play the hands read the discard too.",
+      ...Object.fromEntries(
+        ([["leadTrump", "lead", [...lead.a, ...lead.b], ["S1 opens after S3 ordered into the dealer's hand", "S1 opens after S3 named a suit in round 2", "S4 (dealer) to S2's order", "S2 to the dealer's pick-up", "one trump", "two or more trump"]], ["s3order", "s3order", [...s3.a, ...s3.b], []]] as const).map(([label, file, now, groups]) => {
+          const before = existsSync(`${dir}/old`) ? [...read<LeadRow>(`${dir}/old`, `${file}-a`), ...read<LeadRow>(`${dir}/old`, `${file}-b`)] : [];
+          const at = (test: (r: LeadRow) => boolean) => ({ before: average(before.filter(test).map(trumpGap)), after: average(now.filter(test).map(trumpGap)) });
+          return [label, { all: at(() => true), ...Object.fromEntries(groups.map((g) => [g, at(LEAD_GROUPS[g]!)])), onTheSameSpots: samePlace(before, now, trumpGap) }];
+        }),
+      ),
+    },
     checks: {
       about: "The first positions of the held-out set again. manyDeals: on 600 other deals each. fullStrength: with the table's own bots in the playouts. playedToTheScore: everyone in the playouts plays to the score instead of for points (win chance).",
       manyDeals: {
@@ -271,7 +286,7 @@ export function rules({ dir }: { dir: string }): void {
         "callAtNine, win chance at 9-9": paired(nine.b, read<NineRow>(dir, "full-nine"), callGap(9, 9), undefined, 2),
       },
       playedToTheScore: Object.fromEntries(
-        ([["aware09", 3], ["aware69", 6], ["aware89", 8], ["aware99", 9]] as const).map(([name, us]) => {
+        ([["aware69", 6], ["aware89", 8], ["aware99", 9]] as const).map(([name, us]) => {
           const rows = read<NineRow>(dir, `${name}-nine`);
           return [`callAtNine at ${us}-9`, { all: paired(nine.b, rows, callGap(us, 9), undefined, 2), ...Object.fromEntries(Object.entries(NINE_GROUPS).slice(0, 5).map(([label, test]) => [label, paired(nine.b, rows.filter(test), callGap(us, 9), undefined, 2)])) }];
         }),
@@ -358,6 +373,13 @@ export function donationSweep({ dir, name = "donation-sweep.json" }: { dir: stri
   };
   const full = read<DonationRow>(dir, "full-don1jack");
   out.checks = {
+    afterTheDiscardWasRead: {
+      about: "The first held-out hands played again, same seeds, once the lab dealt a dealer's hidden discard as a dealer would throw it (lab-2; the sweeps above are lab-1).",
+      "jack up, points": paired(base, read<DonationRow>(dir, "recheck-don1jack"), pointGap),
+      "jack up, win at 9-6": paired(base, read<DonationRow>(dir, "recheck-don1jack"), callGap(9, 6), undefined, 2),
+      "no jack up, points": paired(plain, read<DonationRow>(dir, "recheck-don1none"), pointGap),
+      "no jack up, win at 9-6": paired(plain, read<DonationRow>(dir, "recheck-don1none"), callGap(9, 6), undefined, 2),
+    },
     manyDeals: shareCheck(base, read<DonationRow>(dir, "many-don1jack"), pointGap),
     fullStrength: { points: paired(base, full, pointGap), "win at 9-6": paired(base, full, callGap(9, 6), undefined, 2), "win at 9-7": paired(base, full, callGap(9, 7), undefined, 2) },
     playedToTheScore: { "9-6, jack up": aware(base, "aware96-don1jack", 9, 6), "9-7, jack up": aware(base, "aware97-don1jack", 9, 7), "8-6, jack up": aware(base, "aware86-don1jack", 8, 6), "9-6, no jack up": aware(plain, "aware96-don1none", 9, 6) },
