@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- The picture shown with a link to the site (public/og.png, 1200x630). scripts/og.mjs takes it. The cards are the game's own (src/table/cardArt.ts). -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Link preview</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+      body {
+        position: relative;
+        color: #f4efe3;
+        background:
+          radial-gradient(ellipse 760px 560px at 850px 300px, rgba(255, 244, 214, 0.22), transparent 70%),
+          radial-gradient(ellipse 1100px 760px at 640px 320px, #2a7a4c, #1c5c36 55%, #0e3520);
+        font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      /* The table's rail, along the bottom. */
+      .rail {
+        position: absolute;
+        inset: auto -20px 0;
+        height: 26px;
+        background: linear-gradient(180deg, #7a4a2e, #4a2b19);
+        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35);
+      }
+      .words {
+        position: absolute;
+        left: 76px;
+        top: 0;
+        bottom: 26px;
+        width: 500px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+      }
+      h1 {
+        margin: 0;
+        font: 500 78px/1.04 "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+        letter-spacing: -0.01em;
+      }
+      h1 span {
+        color: #ecd08a;
+      }
+      .line {
+        width: 72px;
+        height: 3px;
+        margin: 26px 0 24px;
+        background: #ecd08a;
+      }
+      p {
+        margin: 0;
+        font-size: 37px;
+        font-weight: 500;
+        line-height: 1.32;
+      }
+      #cards canvas {
+        position: absolute;
+        left: 794px;
+        top: 152px;
+        width: 212px;
+        height: 297px;
+        transform-origin: 50% 190%;
+        filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.38));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="rail"></div>
+    <div id="cards"></div>
+    <div class="words">
+      <h1>Euchre <span>Room</span></h1>
+      <div class="line"></div>
+      <p>Play strong bots.<br />See what you<br />should have done.</p>
+    </div>
+    <script type="module">
+      import { drawCardFace } from "/src/table/cardArt.ts";
+      const hand = [["J", "spades"], ["J", "clubs"], ["A", "spades"], ["K", "spades"], ["A", "hearts"]];
+      hand.forEach(([rank, suit], i) => {
+        const card = drawCardFace({ rank, suit });
+        card.style.transform = `rotate(${(i - 2) * 9.5}deg)`;
+        document.querySelector("#cards").append(card);
+      });
+      document.body.dataset.ready = "yes";
+    </script>
+  </body>
+</html>
