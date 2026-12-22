@@ -2,6 +2,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { BotLevel } from "../ai/search";
 import type { Card } from "../engine/cards";
 import type { Seat } from "../engine/hand";
+import type { DealKey } from "../engine/match";
+import { packKey, unpackKey } from "../engine/record";
 import { isBotLevel } from "../game/save";
 import { errorText, supabase } from "./client";
 import type { PrivateHand, PublicState } from "./protocol";
@@ -41,6 +43,8 @@ export interface IntentRow {
 
 export interface Secret {
   readonly seed: number;
+  /** Set once the table is shown with everyone's cards. It is stored in front of the moves, which have a column to themselves. */
+  readonly key?: DealKey | undefined;
   readonly firstDealer: Seat;
   readonly actions: string;
 }
@@ -142,7 +146,7 @@ export async function writeHands(id: string, hands: readonly { user: string; han
 }
 
 export async function writeSecret(id: string, secret: Secret): Promise<void> {
-  const { error } = await supabase.from("table_secrets").upsert({ table_id: id, seed: secret.seed, first_dealer: secret.firstDealer, actions: secret.actions }, { onConflict: "table_id" });
+  const { error } = await supabase.from("table_secrets").upsert({ table_id: id, seed: secret.seed, first_dealer: secret.firstDealer, actions: secret.key ? `${packKey(secret.key)}.${secret.actions}` : secret.actions }, { onConflict: "table_id" });
   if (error) fail(error);
 }
 
@@ -150,7 +154,9 @@ export async function readSecret(id: string): Promise<Secret | null> {
   const { data, error } = await supabase.from("table_secrets").select("seed, first_dealer, actions").eq("table_id", id).maybeSingle();
   if (error) fail(error);
   const row = data as { seed: number; first_dealer: number; actions: string } | null;
-  return row ? { seed: Number(row.seed), firstDealer: row.first_dealer as Seat, actions: row.actions } : null;
+  if (!row) return null;
+  const [actions, key] = row.actions.split(".").reverse();
+  return { seed: Number(row.seed), firstDealer: row.first_dealer as Seat, actions: actions ?? "", ...(key ? { key: unpackKey(key) } : {}) };
 }
 
 export async function fetchIntents(id: string, after: number): Promise<IntentRow[]> {

@@ -17,6 +17,8 @@ function markSeen(): void {
   }
 }
 
+declare const __ONLINE__: boolean;
+
 function section(title: string, ...content: (string | Node)[]): HTMLElement {
   const node = el("section", "help-section");
   node.append(el("h3", "", title));
@@ -154,6 +156,15 @@ function content(lab: boolean): HTMLDivElement {
         [keys("Esc"), "Close the review or the replay"],
       ]),
     ),
+    ...(__ONLINE__
+      ? [
+          section(
+            "Share live",
+            "Online has a switch that gives you a link; whoever has it can watch your game, and a label under the score says who is watching. You choose what they see. Your cards: your seat as you play, up to a minute behind if you like. Everyone's cards, one hand behind: all four hands face up, but only once a hand is over. Nothing about the hand being played leaves your browser, so nobody watching can tip a player off, however slow the hand is.",
+            "At a friends' table only the host can show everyone's cards, and everybody sitting there is asked first. While it is on they see a label saying so, and any of them can stop it from there. Today's deal is never shown to people watching, and with everyone's cards neither is a game on cards you have played before.",
+          ),
+        ]
+      : []),
     section(
       "Rating and badges",
       "Every game you finish against the bots moves your game rating. It starts at 1000; a Casual table is rated 1000, Strong 1300 and Expert 1600, so beating stronger bots is worth more and losing to them costs less. The first ten games move it faster. A game on cards you have already seen (Play these cards, after your own game or one someone shared) is not rated.",

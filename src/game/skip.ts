@@ -86,7 +86,7 @@ export function skipKind(same: SameCards | null, match: MatchState, level: BotLe
 
 /** The match with the hand on the table as it was dealt: where "Play it instead" goes back to. */
 export function handRestart(match: MatchState, scores: readonly [number, number]): MatchState {
-  return { ...match, scores, winner: null, hand: dealHand(deckFor(match.seed, match.handNumber), match.hand.dealer, match.rules) };
+  return { ...match, scores, winner: null, hand: dealHand(deckFor(match.seed, match.handNumber, match.key), match.hand.dealer, match.rules) };
 }
 
 /** `same` with a hand marked as skipped (once: a hand skipped again after "Play it instead" keeps the later mark). */
@@ -106,7 +106,7 @@ export function startableHands(earlier: Earlier): number {
 export function startFrom(earlier: Earlier, from: number): { match: MatchState; same: SameCards } | null {
   const before = matchHands(earlier.match);
   const firstDealer = before[0]!.dealer;
-  let match = createMatch({ seed: earlier.match.seed, rules: earlier.match.rules, firstDealer });
+  let match = createMatch({ seed: earlier.match.seed, rules: earlier.match.rules, firstDealer, key: earlier.match.key });
   let same = sameCards(match, firstDealer, earlier);
   if (!Number.isInteger(from) || from < 1 || from > before.length) return null;
   for (let n = 1; n < from; n++) {

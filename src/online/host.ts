@@ -4,7 +4,9 @@ import type { Action, Seat } from "../engine/hand";
 import { codeAction } from "../engine/record";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
-import { type Intent, type PrivateHand, type PublicState, READY_CODE, TableGame } from "./protocol";
+import type { MatchState } from "../engine/match";
+import { OpenTable } from "./openTable";
+import { type Intent, OPEN_NO_CODE, OPEN_YES_CODE, type PrivateHand, type PublicState, READY_CODE, TableGame } from "./protocol";
 import { type IntentRow, type SeatRow, clearIntents, readSecret, updateTable, writeHands, writeSecret } from "./tables";
 
 /**
@@ -28,6 +30,8 @@ export interface HostEvents {
   onState(pub: PublicState, mine: PrivateHand): void;
   /** Something went wrong publishing (the connection, most likely); it is retried. */
   onTrouble(message: string | null): void;
+  /** Something about showing everyone's cards changed: who has agreed, or whether it is on. */
+  onOpen(): void;
 }
 
 export class TableHost {
@@ -47,6 +51,14 @@ export class TableHost {
   private readonly startedAt = Date.now();
   /** The version of the match last sent out. */
   private published = -1;
+  /** Showing everyone's cards to people watching: what the players have said to it. */
+  readonly open = new OpenTable();
+  /** The first hand that may be shown: hands that were over before everyone had agreed never are. */
+  private openSince = 0;
+  private wasOpen = false;
+  /** Writes to the table's row, one after another so that none lands on top of a later one. */
+  private writing: Promise<unknown> = Promise.resolve();
+  private written: PublicState | null = null;
   /** Set to speed the animations' waits (the host's own speed setting). */
   pace = 1;
 
@@ -63,11 +75,57 @@ export class TableHost {
     return this.game !== null;
   }
 
+  /** The match, and the first of its hands that may be shown, while everyone at the table agrees to it. */
+  get openMatch(): { readonly match: MatchState; readonly since: number } | null {
+    return this.game && this.open.on ? { match: this.game.match, since: this.openSince } : null;
+  }
+
+  /** Asks the players whether everyone's cards may be shown (again, if one of them has said no), or stops showing them. */
+  setOpen(wanted: boolean, again = false): void {
+    this.open.want(wanted, again);
+    this.openChanged();
+  }
+
+  setWatching(count: number): void {
+    if (this.open.watch(count)) this.openChanged();
+  }
+
+  private openChanged(): void {
+    const { game, open } = this;
+    if (game && open.on && !this.wasOpen) {
+      game.seal();
+      this.openSince = game.match.handNumber + (game.match.hand.phase === "done" ? 1 : 0);
+    }
+    this.wasOpen = open.on;
+    this.events.onOpen();
+    // The players hear of it now, not with the next move. (Nothing has been sent out yet: it goes with that.)
+    if (!this.written || JSON.stringify(this.written.open) === JSON.stringify(open.notice ?? undefined)) return;
+    this.write(() => {
+      this.written = this.noted(this.written!);
+      return { state: this.written };
+    }).catch(() => {
+      // It goes out with the next position.
+    });
+  }
+
+  private noted(pub: PublicState): PublicState {
+    const { open: _old, ...rest } = pub;
+    const notice = this.open.notice;
+    return notice ? { ...rest, open: notice } : rest;
+  }
+
+  private write(changes: () => Parameters<typeof updateTable>[1]): Promise<void> {
+    const done = this.writing.then(() => updateTable(this.tableId, changes()));
+    this.writing = done.catch(() => {});
+    return done;
+  }
+
   setSeats(seats: readonly SeatRow[]): void {
     const before = this.seats.map((s) => `${s.seat}:${s.user_id}`).join();
     this.seats = seats;
     // Someone sat down (or came back) in the middle of a hand: their cards go out now, not at the next move.
     if (this.game && seats.map((s) => `${s.seat}:${s.user_id}`).join() !== before) void this.dealToSeated();
+    if (this.open.seat(seats.filter((s) => s.user_id !== this.me))) this.openChanged();
     this.nudge();
   }
 
@@ -114,7 +172,7 @@ export class TableHost {
   /** Picks up the match this host was running before a reload. Resolves with whether there was one. */
   async resume(): Promise<boolean> {
     const secret = await readSecret(this.tableId);
-    const game = secret && TableGame.restore(secret.seed, secret.firstDealer, secret.actions);
+    const game = secret && TableGame.restore(secret.seed, secret.firstDealer, secret.actions, undefined, secret.key);
     if (!game) return false;
     this.game = game;
     await this.publish(game.over ? "done" : "playing");
@@ -129,6 +187,10 @@ export class TableHost {
     if (seat === undefined || !this.game) return;
     if (row.action === READY_CODE) {
       this.markReady(row.user_id, row.hand_number);
+      return;
+    }
+    if (row.action === OPEN_YES_CODE || row.action === OPEN_NO_CODE) {
+      if (this.open.answer(row.user_id, row.action === OPEN_YES_CODE)) this.openChanged();
       return;
     }
     let action: Action;
@@ -202,9 +264,12 @@ export class TableHost {
           return this.dealt.get(s.user_id) === text ? [] : [{ user: s.user_id, hand, text }];
         });
         this.events.onState(pub, game.privateHand(this.mySeat()));
-        await Promise.all([writeSecret(this.tableId, { seed: game.seed, firstDealer: game.firstDealer, actions: game.actions }), writeHands(this.tableId, hands)]);
+        await Promise.all([writeSecret(this.tableId, { seed: game.seed, key: game.match.key, firstDealer: game.firstDealer, actions: game.actions }), writeHands(this.tableId, hands)]);
         for (const h of hands) this.dealt.set(h.user, h.text);
-        await updateTable(this.tableId, { state: pub, ...(status ? { status } : {}) });
+        await this.write(() => {
+          this.written = this.noted(pub);
+          return { state: this.written, ...(status ? { status } : {}) };
+        });
         this.published = pub.v;
         this.events.onTrouble(null);
         return;

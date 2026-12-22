@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { cleanName } from "../ui/share";
 import { supabase } from "./client";
+import { type OpenHand, type OpenPacket, unpackHand } from "./openHands";
 import { type Frame, soundFrame } from "./protocol";
 
 /**
@@ -11,6 +12,11 @@ import { type Frame, soundFrame } from "./protocol";
  * The delay is applied here, by the sender, so a watcher's browser doesn't hold the present
  * position at all: there is nothing to dig out early and whisper back to the player.
  *
+ * The other way to share, "Everyone's cards, one hand behind", sends no positions at all: only whole
+ * hands that are over (openHands.ts says which may go and why), as an event of their own. A watcher
+ * on an older version of the site doesn't know that event; it is told, in the words it has, that
+ * there is nothing to show yet, and draws nothing.
+ *
  * A watcher sees the sharing player's hand. Sharing your link with someone who is in touch with
  * the other players at your table gives your cards away; that is the sharer's call.
  */
@@ -19,12 +25,16 @@ const SETTINGS_KEY = "euchre.live";
 export const DELAYS = [0, 15, 30, 60] as const;
 export type Delay = (typeof DELAYS)[number];
 
+/** What watchers see: the sharer's own hand as it is played, or every hand once it is over. */
+export type LiveView = "mine" | "open";
+
 export interface LiveSettings {
   /** Whether this device's games are being shared. */
   on: boolean;
   token: string;
   /** Seconds watchers are behind. */
   delay: Delay;
+  view: LiveView;
 }
 
 function newToken(): string {
@@ -36,12 +46,12 @@ export function loadLiveSettings(): LiveSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<LiveSettings> | null;
     if (raw && typeof raw.token === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(raw.token)) {
-      return { on: raw.on === true, token: raw.token, delay: DELAYS.includes(raw.delay as Delay) ? (raw.delay as Delay) : 0 };
+      return { on: raw.on === true, token: raw.token, delay: DELAYS.includes(raw.delay as Delay) ? (raw.delay as Delay) : 0, view: raw.view === "open" ? "open" : "mine" };
     }
   } catch {
     // Start afresh.
   }
-  return { on: false, token: newToken(), delay: 0 };
+  return { on: false, token: newToken(), delay: 0, view: "mine" };
 }
 
 export function saveLiveSettings(settings: LiveSettings): void {
@@ -87,6 +97,10 @@ export function watcherList(names: readonly (string | null)[]): string {
 interface Packet {
   readonly frame: Frame | null;
   readonly delay: number;
+  /** Sharing with everyone's cards: hands come as "hand" events, and `frame` is always null. */
+  readonly open?: true;
+  /** With `open`: nothing from the present game will come (its cards can't be shown this way, or the table hasn't agreed). */
+  readonly idle?: true;
 }
 
 /** The sharing player's side. */
@@ -98,12 +112,16 @@ export class LiveShare {
   /** Frames still waiting out the delay, oldest first, with when each was pushed. */
   private waiting: { frame: Frame; at: number; timer: number }[] = [];
   private stopped = false;
+  /** With everyone's cards: the newest finished hand, for whoever arrives next. */
+  private hand: OpenPacket | null = null;
+  private idle = false;
   watchers: readonly (string | null)[] = [];
   onWatchers: (() => void) | null = null;
 
   constructor(
     token: string,
     private delay: Delay,
+    private view: LiveView = "mine",
   ) {
     this.channel = supabase.channel(`watch:${token}`, { config: { broadcast: { self: false }, presence: { key: "player" } } });
     this.channel
@@ -124,9 +142,38 @@ export class LiveShare {
 
   /** The position as the player now sees it; watchers get it once the delay has passed. */
   push(frame: Frame): void {
-    if (this.stopped) return;
+    if (this.stopped || this.view !== "mine") return;
     if (this.delay === 0 && this.waiting.length === 0) this.release(frame);
     else this.hold(frame, Date.now());
+  }
+
+  /** A hand that is over, for watchers of everyone's cards. The one last sent isn't sent again. */
+  pushHand(packet: OpenPacket): void {
+    if (this.stopped || this.view !== "open") return;
+    this.idle = false;
+    if (this.hand && this.hand.match === packet.match && this.hand.n === packet.n) return;
+    this.hand = packet;
+    this.send();
+  }
+
+  /** Says whether watchers of everyone's cards have anything to wait for in the present game. */
+  setIdle(idle: boolean): void {
+    if (this.stopped || this.view !== "open" || idle === this.idle) return;
+    this.idle = idle;
+    this.send();
+  }
+
+  /** Changes what watchers see, on the same link. Nothing of the one way is left to be sent in the other. */
+  setView(view: LiveView): void {
+    if (this.stopped || view === this.view) return;
+    this.view = view;
+    this.sent = null;
+    this.hand = null;
+    this.idle = false;
+    for (const entry of this.waiting.splice(0)) window.clearTimeout(entry.timer);
+    // To a watcher on an older version the live game has simply stopped; the others hear what comes instead.
+    if (this.joined && view === "open") void this.channel.send({ type: "broadcast", event: "bye", payload: { open: true } });
+    this.send();
   }
 
   private release(frame: Frame): void {
@@ -161,8 +208,10 @@ export class LiveShare {
 
   private send(): void {
     if (!this.joined || this.stopped) return;
-    const packet: Packet = { frame: this.sent, delay: this.delay };
+    const open = this.view === "open";
+    const packet: Packet = open ? { frame: null, delay: 0, open: true, ...(this.idle ? { idle: true } : {}) } : { frame: this.sent, delay: this.delay };
     void this.channel.send({ type: "broadcast", event: "frame", payload: packet });
+    if (open && this.hand) void this.channel.send({ type: "broadcast", event: "hand", payload: this.hand });
   }
 
   stop(): void {
@@ -177,11 +226,14 @@ export class LiveShare {
 
 export interface WatchEvents {
   onFrame(frame: Frame, delay: number): void;
+  /** The game is shared with everyone's cards: a finished hand (which may have been had before). */
+  onHand(hand: OpenHand): void;
   /**
    * Nothing to show yet: still connecting, the player isn't there, they have stopped sharing, or
    * ("delayed") they are there and their first position is waiting out its delay of `delay` seconds.
+   * With everyone's cards: "open", the next hand comes when it is over; "idle", none of this game will.
    */
-  onWaiting(reason: "connecting" | "no-player" | "stopped" | "delayed", delay?: number): void;
+  onWaiting(reason: "connecting" | "no-player" | "stopped" | "delayed" | "open" | "idle", delay?: number): void;
 }
 
 /** A watcher's side; `name` is what the player sees them as (null: a guest). Returns the function that stops watching. */
@@ -189,6 +241,8 @@ export function watchLive(token: string, events: WatchEvents, name: string | nul
   const key = `viewer-${newToken().slice(0, 8)}`;
   const channel = supabase.channel(`watch:${token}`, { config: { broadcast: { self: false }, presence: { key } } });
   let got = false;
+  /** The last word was that everyone's cards are shown: there may be nothing yet of the player's own. */
+  let open = false;
   /** The player said they were stopping, which says more than their not being there. */
   let said = false;
   events.onWaiting("connecting");
@@ -198,10 +252,25 @@ export function watchLive(token: string, events: WatchEvents, name: string | nul
       // What arrives is from another browser: only a well-formed position is drawn.
       if (packet?.frame && soundFrame(packet.frame)) {
         got = true;
+        open = false;
         events.onFrame(packet.frame, Number(packet.delay) || 0);
-      } else if (packet && packet.frame === null && !got) events.onWaiting("delayed", Number(packet.delay) || 0);
+      } else if (packet && packet.frame === null && packet.open === true) {
+        got = open = true;
+        events.onWaiting(packet.idle === true ? "idle" : "open");
+      } else if (packet && packet.frame === null && (!got || open)) {
+        got = open = false;
+        events.onWaiting("delayed", Number(packet.delay) || 0);
+      }
     })
-    .on("broadcast", { event: "bye" }, () => {
+    .on("broadcast", { event: "hand" }, ({ payload }) => {
+      const hand = unpackHand(payload);
+      if (!hand) return;
+      got = true;
+      events.onHand(hand);
+    })
+    .on("broadcast", { event: "bye" }, ({ payload }) => {
+      // Not a goodbye: they go on, with everyone's cards.
+      if ((payload as { open?: unknown } | null)?.open === true) return;
       got = false;
       said = true;
       events.onWaiting("stopped");

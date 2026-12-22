@@ -1,5 +1,5 @@
 import { type Action, type Rules, type Seat, actionEquals, legalActions } from "../engine/hand";
-import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
+import { type DealKey, type MatchState, applyMatchAction, createMatch, nextHand, soundKey } from "../engine/match";
 import { decodeMatch, encodeMatch } from "../engine/record";
 import { BOT_LEVELS, type BotLevel } from "../ai/search";
 
@@ -16,6 +16,7 @@ const VERSION = 1;
 interface SavedMatch {
   readonly v: number;
   readonly seed: number;
+  readonly key?: DealKey;
   readonly firstDealer: Seat;
   readonly rules: Rules;
   readonly actions: readonly Action[];
@@ -41,6 +42,7 @@ export function serializeMatch(match: MatchState, level?: BotLevel): string {
   const saved: SavedMatch = {
     v: VERSION,
     seed: match.seed,
+    ...(match.key ? { key: match.key } : {}),
     firstDealer: hands[0]!.dealer,
     rules: match.rules,
     actions: hands.flatMap((h) => h.log.map((e) => e.action)),
@@ -55,10 +57,12 @@ export function deserializeMatch(text: string): MatchState | null {
     const saved = JSON.parse(text) as Partial<SavedMatch>;
     if (saved.v !== VERSION || !Number.isInteger(saved.seed) || !Array.isArray(saved.actions)) return null;
     if (![0, 1, 2, 3].includes(saved.firstDealer as number)) return null;
+    if (saved.key !== undefined && !soundKey(saved.key)) return null;
     const rules = saved.rules;
     if (!rules || typeof rules.stickTheDealer !== "boolean" || !Number.isInteger(rules.pointsToWin) || rules.pointsToWin < 1) return null;
     let match = createMatch({
       seed: saved.seed!,
+      key: saved.key,
       firstDealer: saved.firstDealer!,
       rules: { stickTheDealer: rules.stickTheDealer, pointsToWin: rules.pointsToWin },
     });

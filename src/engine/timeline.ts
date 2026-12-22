@@ -31,8 +31,8 @@ export interface Timeline {
 }
 
 /** Replays a hand from its deal, returning every intermediate state. */
-export function replayHand(match: Pick<MatchState, "seed" | "rules">, handNumber: number, finished: HandState): HandState[] {
-  const states = [dealHand(deckFor(match.seed, handNumber), finished.dealer, match.rules)];
+export function replayHand(match: Pick<MatchState, "seed" | "rules" | "key">, handNumber: number, finished: HandState): HandState[] {
+  const states = [dealHand(deckFor(match.seed, handNumber, match.key), finished.dealer, match.rules)];
   for (const { action } of finished.log) states.push(applyAction(states.at(-1)!, action));
   return states;
 }
