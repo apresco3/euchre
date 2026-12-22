@@ -54,7 +54,7 @@ function bidReason(view: PlayerView, worse: Action, better: Action, values: read
     const shaky = !good || (scored(better)?.value ?? 0) < 0 || good.euchred >= SHAKY_CALL;
     if (!shaky) {
       const help = round1 && view.dealer === partnerOf(view.seat) && !better.alone ? `, and Partner gets ${up}` : "";
-      return `${capital(suit)} would give you ${holding}${help}. That is ${help ? "" : "strong "}enough to call.`;
+      return `${capital(suit)} gives you ${holding}${help}. That is ${help ? "" : "strong "}enough to call.`;
     }
     if (bad) {
       const theyCall = bad.oppEuchred + bad.oppOne + bad.oppMarch + bad.oppLoner;
@@ -66,9 +66,9 @@ function bidReason(view: PlayerView, worse: Action, better: Action, values: read
 
   if (isCall(worse) && !isCall(better)) {
     const suit = suitOf(worse);
-    const give = round1 && teamOf(view.dealer) !== teamOf(view.seat) ? `, and ${seatName(view.dealer)} would pick up ${up}` : "";
+    const give = round1 && teamOf(view.dealer) !== teamOf(view.seat) ? `, and ${seatName(view.dealer)} picks up ${up}` : "";
     if (!bad || bad.euchred < SHAKY_CALL) return null;
-    return `${capital(suit)} would give you ${held(view, suit)}${give}. ${bad.euchred > 0.5 ? "You would most likely get euchred." : "You would get euchred too often."}`;
+    return `${capital(suit)} gives you ${held(view, suit)}${give}. That gets euchred ${bad.euchred > 0.5 ? "more often than not" : "too often"}.`;
   }
 
   if (!isCall(worse) || !isCall(better)) return null;

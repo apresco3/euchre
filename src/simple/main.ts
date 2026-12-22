@@ -290,7 +290,10 @@ async function afterHand(now: number): Promise<void> {
 
   const mistake = worstMistake(looked.filter((d) => d !== null));
   if (mistake) {
-    const because = why(observe(mistake.before, YOU), mistake.chosen, mistake.better, mistake.values);
+    const reasons = why(observe(mistake.before, YOU), mistake.chosen, mistake.better, mistake.values);
+    // A bad call that came in would otherwise seem to be scolded for nothing.
+    const cameIn = mistake.better.type === "pass" && hand.result?.kind === "played" && hand.result.scoringTeam === teamOf(YOU);
+    const because = cameIn ? `It worked this time. But ${reasons.charAt(0).toLowerCase()}${reasons.slice(1)}` : reasons;
     put("", mistake.before, { heading: "One thing to do differently:", mistake, why: because, right: false });
     return say(`One thing to do differently. ${because}`);
   }
