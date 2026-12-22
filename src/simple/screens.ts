@@ -92,9 +92,12 @@ export function show(screen: HTMLElement): void {
   page().replaceChildren(screen);
 }
 
-export function showStart(buttons: readonly Button[]): void {
-  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b))]));
+export function showStart(buttons: readonly Button[], setting: Button): void {
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "setting")]));
 }
+
+/** The reason for a move, or the button that asks for it. */
+export const whyNode = (why: string | Button): HTMLElement => el("p", "why", typeof why === "string" ? why : [button(why, "ask")]);
 
 export function showEnd(title: string, buttons: readonly Button[], back: () => void): void {
   show(el("main", "end", [header("", back), el("h1", "", title), ...buttons.map((b) => button(b))]));
@@ -228,7 +231,8 @@ export interface LookBack {
     | {
         readonly heading: string;
         readonly mistake: Mistake;
-        readonly why: string;
+        /** The reason, or the button that asks for it. */
+        readonly why: string | Button;
         /** The move made was right: it stands alone. */
         readonly right: boolean;
       }
@@ -248,7 +252,7 @@ function showLookBack({ top, title, text, moment, buttons }: LookBack, back: () 
     const pair = right ? [side(verb, m.better, m.before, true)] : [side(verb, m.chosen, m.before, false), side("Better", m.better, m.before, true)];
     if (moment.heading) body.push(el("h2", "", moment.heading));
     const called = m.before.trump ? [el("p", "called", [icon(m.before.trump), calledText(m.before)])] : [];
-    body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [el("div", "pair", pair), el("p", "why", moment.why)]));
+    body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [el("div", "pair", pair), whyNode(moment.why)]));
   } else body.push(el("p", "text", text ?? ""));
   const root = el("main", `lookback${moment ? "" : " short"}`, [
     header(top, back),

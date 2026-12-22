@@ -12,6 +12,8 @@ import { recordEvent, streak as dayStreak, streakName } from "../progress";
 import type { Table3D } from "../table/scene";
 import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles/rush";
 import { loadBests } from "../puzzles/rushStore";
+import { loadBestRun } from "../puzzles/countRun";
+import { CountView } from "./count";
 import { type Exits, exitHeader } from "./exits";
 import { type Hud, choosePanel, el } from "./hud";
 import { RushView, shareText } from "./rush";
@@ -614,6 +616,24 @@ function rushRow(): HTMLElement {
   return wrap;
 }
 
+/** Count trump: a hand you called, a few tricks in, and whether any trump could still be out. */
+function countRow(): HTMLElement {
+  const best = loadBestRun();
+  const wrap = el("div", "practice-count");
+  const note = "Watch the first tricks of a hand you called. Could anyone still have trump?";
+  const b = el("button", "practice-set practice-rush-go");
+  b.type = "button";
+  const text = el("span", "practice-set-text");
+  text.append(el("span", "practice-set-name", "Count trump"), el("span", "practice-set-note", note));
+  const count = el("span", "practice-set-count", best > 0 ? `Best ${best}` : "Play");
+  if (best > 0) count.title = `Best run: ${best} right in a row`;
+  b.append(text, count);
+  b.setAttribute("aria-label", `Count trump: ${note}${best > 0 ? ` Best run: ${best} right in a row` : ""}`);
+  b.addEventListener("click", () => choosePanel(b, "count"));
+  wrap.append(b);
+  return wrap;
+}
+
 interface Home {
   readonly body: HTMLDivElement;
   /** Brings the "Your mistakes" row up to date while games are still being looked through. */
@@ -640,6 +660,7 @@ function homeSheet(progress: Progress, scan: MineScan, today: boolean): Home {
         if (shown) scroll.querySelector(".practice-daily")?.after(box);
       });
     }
+    scroll.append(el("div", "sheet-heading", "Card counting"), countRow());
     scroll.append(el("div", "sheet-heading", "Puzzle Rush"), rushRow());
   }
   scroll.append(tiles, el("p", "practice-intro", "Each puzzle is one decision where the best move is not the usual one: it is worth at least 0.3 expected points more, checked on hundreds of deals of the unseen cards."));
@@ -790,6 +811,13 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
           );
           return { relayout: () => (inner ?? view).relayout(), cardClicked: (key) => (inner ?? view).cardClicked?.(key) };
         });
+        if (left) break;
+        continue;
+      }
+      if (choice === "count") {
+        if (!borrowed) host.takeTable();
+        borrowed = true;
+        await host.open((done) => new CountView(host.table, host.hud, done, exits));
         if (left) break;
         continue;
       }

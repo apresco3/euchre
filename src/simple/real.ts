@@ -4,7 +4,7 @@ import { type Action, type HandState, type Seat, type Trick, SEATS } from "../en
 import { CARD_H, CARD_W, type HandFrame, type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
 import { type CardMarker, Table3D } from "../table/scene";
 import { suitIcon } from "./cards";
-import { type Button, type LookBack, type Table, type View, button, el, header, show, textScale } from "./screens";
+import { type Button, type LookBack, type Table, type View, button, el, header, show, textScale, whyNode } from "./screens";
 import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatName, trumpName } from "./words";
 
 /**
@@ -96,7 +96,7 @@ export class RealTable implements View {
     good?: boolean;
     heading?: string;
     pair?: HTMLElement[];
-    why?: string;
+    why?: string | Button;
     situation?: string;
     buttons?: readonly Button[];
   }): void {
@@ -110,7 +110,7 @@ export class RealTable implements View {
     p.line.classList.toggle("good", good);
     p.heading.textContent = heading;
     p.pair.replaceChildren(...pair);
-    p.why.textContent = why;
+    p.why.replaceChildren(...whyNode(why).childNodes);
     p.situation.textContent = situation;
     p.buttons.replaceChildren(...buttons.map((b) => button(b)));
     p.buttons.classList.toggle("many", buttons.length > 2);
@@ -158,7 +158,9 @@ export class RealTable implements View {
     this.table.setGlow([]);
     const markers = new Map<string, CardMarker>();
     if (!moment) {
-      this.say({ kind: "lookback short", top, title, facts: [], why: text ?? "", buttons });
+      // (A hand that is still going on, for "Count trump": what is trump matters.)
+      const facts = state.trump && state.phase !== "done" ? [el("span", "called", [icon(state.trump), calledText(state)])] : [];
+      this.say({ kind: "lookback short", top, title, facts, why: text ?? "", buttons });
       this.name(null, undefined, () => "");
       this.lay({ id, state, center: null, markers });
       return this.setCards(sortHand(state.hands[YOU]!, state.trump), []);
@@ -418,6 +420,8 @@ export class RealTable implements View {
         }
       }
       tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      // The next name keeps clear of this one too.
+      cards.push({ left: x, right: x + tw, top: y, bottom: y + th });
     }
   }
 

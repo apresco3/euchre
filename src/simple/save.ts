@@ -16,6 +16,12 @@ export const HERE_KEY = "euchre.simple.here";
 /** The mistakes of the hand being played that the player was told of and chose to keep, so that they are not gone over again at its end. */
 export const KEPT_KEY = "euchre.simple.kept";
 
+/** The deal "Count trump" is at. */
+export const COUNT_KEY = "euchre.simple.count";
+
+/** When the player wants to hear about mistakes: a Tell (words.ts). */
+export const TELL_KEY = "euchre.simple.tell";
+
 const VERSION = 1;
 
 /** The game as its seed, first dealer and moves. It is rebuilt by playing them again. */

@@ -260,6 +260,116 @@
   }
 }
 
+/* Count trump */
+
+.practice-count {
+  display: grid;
+  margin-bottom: 10px;
+}
+
+/* What is said during the tricks, and then the two answers, in the same place: nothing moves between them. */
+.count-slot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.count-slot .btn {
+  min-height: 44px;
+  padding: 8px 6px;
+  white-space: nowrap;
+}
+
+.count-now {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.count-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 8px 0 0;
+  line-height: 1.4;
+}
+
+.count-list dt {
+  color: var(--muted);
+}
+
+.count-list dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.count-list .count-none {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.count-panel .retry-actions .btn {
+  min-height: 34px;
+}
+
+/* A trick is still being played: Next is there, but not yet. */
+.count-panel .retry-actions .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* An upright phone: the buttons stay at the foot from the first trick to the answer (spotFit.css puts a
+   question's at the top), so that Next is always in the same place. */
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
+  body.spot-asking .count-panel > .review-retry {
+    display: flex;
+    gap: 0;
+    align-items: stretch;
+    padding: 0;
+  }
+  body.spot-asking .count-panel .retry-body {
+    display: block;
+    flex: none;
+    overflow: visible;
+    padding: 4px 12px 8px;
+  }
+  body.spot-asking .count-panel .retry-body > .retry-top {
+    min-height: 26px;
+  }
+  body.spot-asking .count-panel .retry-body > .retry-ask {
+    margin-top: 2px;
+  }
+  body.spot-asking .count-panel .retry-actions {
+    position: sticky;
+    bottom: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: #141715;
+  }
+  body.spot-asking .count-panel .retry-actions .btn {
+    min-height: 40px;
+    padding: 8px 14px;
+  }
+  /* The answer gives up the line over it that says what you called: the trump is on the table. */
+  body.spot-asking .count-panel.answered .retry-body > .retry-top {
+    display: none;
+  }
+  body.spot-asking .count-panel.answered .retry-feedback {
+    margin-bottom: 0;
+    padding: 8px 12px;
+  }
+  body.spot-asking .count-panel.answered .practice-counted {
+    margin-top: 6px;
+  }
+}
+
 /* The bar under a Rush puzzle has no buttons while one is being answered: no empty strip. */
 .rush-panel .retry-actions:empty {
   display: none;
