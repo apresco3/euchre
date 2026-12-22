@@ -1,6 +1,6 @@
 import type { BotLevel } from "../ai/search";
 import type { HistoryEntry } from "../game/history";
-import type { Streak } from "../progress/habits";
+import type { Streak, StreakDay } from "../progress/habits";
 import type { SkillKind, SkillProfile } from "../progress/skills";
 import type { GameRating } from "../progress/store";
 import { type DailyResult, type Day, dayLabel, dayNumber, dayOf } from "../puzzles/daily";
@@ -48,10 +48,12 @@ export interface HomeChallenge {
 
 export interface HomeModel {
   readonly greeting: string;
+  /** Nothing has been played yet at all. */
+  readonly fresh: boolean;
   /** A line under the greeting for someone with nothing else there yet, or back after a while. */
   readonly welcome: string | null;
   /** "5-day streak", with what today has done for it; null when no run is going. */
-  readonly streak: { readonly name: string; readonly note: string | null; readonly days: Streak["days"] } | null;
+  readonly streak: { readonly name: string; readonly note: string | null; readonly days: readonly StreakDay[] } | null;
   /** The game rating once a rated game has been played: its last change, and the line of the latest games when there are a few. */
   readonly rating: { readonly value: number; readonly change: number | null; readonly series: readonly number[] } | null;
   readonly play: { readonly label: string; readonly detail: string; readonly resumes: boolean };
@@ -109,6 +111,18 @@ export function whenText(at: number, now: Date): string {
   return dayLabel(then);
 }
 
+/**
+ * The days of the run, for its dots: as many gold ones as the number beside them says, with any day the
+ * run was carried over between them. None for a run longer than the week shown, where they couldn't agree.
+ */
+function runDots(streak: Streak): StreakDay[] {
+  const from = streak.days.map((d) => d.status).lastIndexOf("missed") + 1;
+  const run = streak.days.slice(from).filter((d) => d.status === "counted" || d.status === "forgiven");
+  while (run[0]?.status === "forgiven") run.shift();
+  while (run.at(-1)?.status === "forgiven") run.pop();
+  return run.filter((d) => d.status === "counted").length === streak.current ? run : [];
+}
+
 function todayChallenge(status: TodayStatus): HomeChallenge {
   const base = { id: "today", name: "Today's deal" } as const;
   if (status.state === "new") return { ...base, note: "Four hands, the same for everyone", state: "new", status: "Not played" };
@@ -151,8 +165,9 @@ export function homeModel(input: HomeInput): HomeModel {
   const work = input.skills.work;
   return {
     greeting: greetingFor(now, input.name),
+    fresh,
     welcome,
-    streak: streak.current > 0 ? { name: `${streak.current}-day streak`, note: streak.playedToday ? "today is in" : null, days: streak.days } : null,
+    streak: streak.current > 0 ? { name: `${streak.current}-day streak`, note: streak.playedToday ? "today is in" : null, days: runDots(streak) } : null,
     rating:
       rating.games > 0
         ? { value: rating.rating, change: rating.recent[0]?.d ?? null, series: rating.recent.length + 1 >= SERIES_MIN ? ratingSeries(rating) : [] }

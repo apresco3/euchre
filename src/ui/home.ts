@@ -1,5 +1,6 @@
 import "./home.css";
 import { BOT_LEVELS, type BotLevel } from "../ai/search";
+import type { Card } from "../engine/cards";
 import { CLEARED_KEY, type HistoryEntry, loadHistory } from "../game/history";
 import { absorbed, keyDay, loadHabits, streakOf } from "../progress/habits";
 import { pruneSkillGames, skillProfile } from "../progress/skills";
@@ -7,7 +8,7 @@ import { loadProgressState } from "../progress/store";
 import { dayKey, dayNumber, dayOf, loadDaily } from "../puzzles/daily";
 import type { Category } from "../puzzles/types";
 import { todayStatus } from "../today/index";
-import { type Hud, el } from "./hud";
+import { type Hud, el, miniCard } from "./hud";
 import { type HomeChallenge, type HomeInput, type HomeModel, homeModel } from "./homeData";
 import { menuIcon, menuRow } from "./menu";
 import { LEVEL_LABELS } from "./settings";
@@ -141,6 +142,15 @@ function sparkline(series: readonly number[]): SVGSVGElement {
   return svg;
 }
 
+/** The two bowers and the rest of a hand in spades. */
+const FAN: readonly Card[] = [
+  { suit: "spades", rank: "J" },
+  { suit: "clubs", rank: "J" },
+  { suit: "spades", rank: "A" },
+  { suit: "spades", rank: "K" },
+  { suit: "spades", rank: "Q" },
+];
+
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n)}`;
 
 export class HomePage {
@@ -216,7 +226,9 @@ export class HomePage {
   private render(): void {
     const held = document.activeElement instanceof HTMLElement && this.page.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
     const model = homeModel(this.read());
-    this.page.replaceChildren(this.head(), this.hero(model), this.play(model), this.today(model), ...this.last(model), this.more(model), ...this.account(model));
+    // Nothing to report yet: a hand of cards lies where a regular's page is full.
+    const fan = model.fresh ? [this.fan()] : [];
+    this.page.replaceChildren(this.head(), ...fan, this.hero(model), this.play(model), this.today(model), ...this.last(model), this.more(model), ...this.account(model));
     if (held) this.page.querySelector<HTMLElement>(`[data-key="${held}"]`)?.focus({ preventScroll: true });
   }
 
@@ -240,6 +252,14 @@ export class HomePage {
     return head;
   }
 
+  /** The best hand there is, fanned: the two bowers and the rest of the trump suit. */
+  private fan(): HTMLElement {
+    const fan = el("div", "home-fan");
+    fan.setAttribute("aria-hidden", "true");
+    fan.append(...FAN.map((c) => miniCard(c)));
+    return fan;
+  }
+
   private hero(model: HomeModel): HTMLElement {
     const hero = el("div", "home-hero");
     hero.append(el("p", "home-greeting", model.greeting));
@@ -251,7 +271,8 @@ export class HomePage {
         const dots = el("span", "home-dots");
         dots.setAttribute("aria-hidden", "true");
         for (const day of model.streak.days) dots.append(el("i", `home-dot ${day.status}`));
-        item.append(dots, el("strong", "", model.streak.name));
+        if (model.streak.days.length > 0) item.append(dots);
+        item.append(el("strong", "", model.streak.name));
         if (model.streak.note) item.append(el("span", "home-fact-note", model.streak.note));
         facts.append(item);
       }
@@ -260,8 +281,7 @@ export class HomePage {
         item.append(el("span", "home-fact-name", "Rating"), el("strong", "", String(model.rating.value)));
         if (model.rating.series.length > 1) item.append(sparkline(model.rating.series));
         if (model.rating.change) {
-          const change = el("span", `home-fact-note ${model.rating.change > 0 ? "up" : "down"}`, signed(model.rating.change));
-          change.setAttribute("aria-label", `${signed(model.rating.change)} in the last rated game`);
+          const change = el("span", `home-fact-note ${model.rating.change > 0 ? "up" : "down"}`, `${signed(model.rating.change)} last game`);
           item.append(change);
         }
         facts.append(item);
@@ -293,7 +313,7 @@ export class HomePage {
       row.append(fresh, group);
       row.classList.add("with-new");
     } else {
-      const name = el("span", "home-level-name", "Bots");
+      const name = el("span", "home-level-name", "Play against");
       name.setAttribute("aria-hidden", "true");
       row.append(name, group);
     }

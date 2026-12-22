@@ -119,7 +119,7 @@
 .home .home-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 22px;
+  gap: 6px 18px;
   margin-top: 10px;
   font-size: 14px;
 }
@@ -146,21 +146,19 @@
 }
 
 .home-dot {
-  box-sizing: border-box;
+  align-self: center;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.home-dot.counted {
   background: var(--gold);
 }
 
-.home-dot.today,
+/* A day the run was carried over: a dash between the dots, not a dot. */
 .home-dot.forgiven {
-  background: none;
-  border: 1.5px solid rgba(217, 189, 122, 0.7);
+  width: 6px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .home-spark {
@@ -174,6 +172,57 @@
 .home-spark circle {
   fill: var(--gold);
   stroke: none;
+}
+
+/* A first visit's hand of cards, lying on the felt where a regular's page is full. */
+
+.home-fan {
+  display: none;
+  position: relative;
+  height: 158px;
+  margin: auto 0 30px;
+}
+
+.home-fan .mini-card {
+  position: absolute;
+  left: calc(50% - 41px);
+  top: 12px;
+  width: 82px;
+  height: 114px;
+  border-radius: 9px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  padding: 9px 0 0 9px;
+  gap: 2px;
+  font-size: 24px;
+  transform-origin: 50% 230%;
+  opacity: 0.9;
+}
+
+.home-fan .mini-card:nth-child(1) {
+  transform: rotate(-22deg);
+}
+
+.home-fan .mini-card:nth-child(2) {
+  transform: rotate(-11deg);
+}
+
+.home-fan .mini-card:nth-child(4) {
+  transform: rotate(11deg);
+}
+
+.home-fan .mini-card:nth-child(5) {
+  transform: rotate(22deg);
+}
+
+@media (max-width: 759px) and (min-height: 721px) {
+  .home-fan {
+    display: block;
+  }
+  .home-fan + .home-hero {
+    margin-top: 0;
+  }
 }
 
 /* Play. */
@@ -231,7 +280,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 6px;
   min-height: 44px;
 }
 
@@ -241,14 +290,24 @@
 }
 
 .home-seg {
+  position: relative;
   display: flex;
-  margin-right: -12px;
+}
+
+/* A finger gets the full height; the eye a slimmer track. */
+.home-seg::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
 }
 
 .home .home-seg-btn {
   position: relative;
+  z-index: 0;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 0;
   background: none;
   font-size: 14px;
@@ -268,12 +327,10 @@
 .home-seg-btn[aria-pressed="true"]::after {
   content: "";
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 9px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--gold);
+  z-index: -1;
+  inset: 7px 3px;
+  border-radius: 7px;
+  background: rgba(217, 189, 122, 0.24);
 }
 
 .home .home-new {
@@ -520,6 +577,23 @@
   }
 }
 
+/* The narrowest phones: the name alone, without its mark. */
+@media (max-width: 359px) {
+  .wordmark-mark {
+    display: none;
+  }
+  .wordmark {
+    font-size: 15px;
+    letter-spacing: 0.1em;
+  }
+}
+
+@media (max-width: 410px) {
+  .home-spark {
+    display: none;
+  }
+}
+
 /* Room beside the greeting (a computer, a tablet or a phone on its side): what to play on the left, the day on the right. */
 @media (min-width: 760px) {
   .home-scrim {
@@ -531,7 +605,7 @@
     max-width: 1080px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto auto auto auto 1.3fr;
+    grid-template-rows: auto 1fr auto auto auto auto 1fr;
     grid-template-areas:
       "head head"
       ". ."
@@ -598,6 +672,75 @@
     align-self: end;
     justify-content: flex-start;
     margin-left: -2px;
+  }
+}
+
+/* A laptop or more: the same page at its full size, filling the height it is given. */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .home-page {
+    padding-top: 12px;
+    padding-bottom: 28px;
+    grid-template-rows: auto 1.6fr auto auto auto auto 1fr;
+  }
+  .home .home-fan {
+    display: block;
+    grid-area: play / today;
+    grid-row-end: more;
+    align-self: end;
+    margin: 0;
+  }
+  .home-page:has(.home-fan) .home-today {
+    grid-row-end: play;
+  }
+  .home-greeting {
+    font-size: 56px;
+  }
+  .home .home-facts {
+    margin-top: 16px;
+    font-size: 15px;
+  }
+  .home-play {
+    margin-top: 36px;
+  }
+  .home .home-play-btn {
+    min-height: 96px;
+    padding: 0 30px;
+  }
+  .home-play-label {
+    font-size: 34px;
+  }
+  .home-play-detail {
+    font-size: 15px;
+  }
+  .home-level {
+    margin-top: 14px;
+  }
+  .home .home-title {
+    padding-bottom: 10px;
+  }
+  .home .home-row {
+    min-height: 72px;
+  }
+  .home-row-name {
+    font-size: 18px;
+  }
+  .home-row-note,
+  .home-row-state,
+  .home .home-suggest {
+    font-size: 14px;
+  }
+  .home-row-text {
+    gap: 4px;
+  }
+  .home-last {
+    margin-top: 34px;
+  }
+  .home-more {
+    margin-top: 44px;
+  }
+  .home .home-place {
+    min-height: 68px;
+    font-size: 14px;
   }
 }
 

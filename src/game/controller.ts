@@ -94,6 +94,9 @@ export interface SetPlay {
   readonly lastLabel?: string;
 }
 
+/** Where the deck on an empty table is clear of the home page's words; anywhere smaller the felt is bare. */
+const IDLE_DECK = "(min-width: 1000px) and (min-height: 700px)";
+
 export class GameController {
   private match: MatchState;
   /** The bots' strength for the match on the table. */
@@ -737,7 +740,11 @@ export class GameController {
     this.table.setBottom(HUMAN);
     this.table.setRevealed(false);
     // Nothing has been dealt yet (see clearTable): the deck stays squared up whatever asks for the table to be laid again.
-    if (this.idling) return this.deck(hand);
+    if (this.idling) {
+      const deck = this.deck(hand);
+      // Kept on the table at no size (a card can't be taken off it), so a deal grows it from there.
+      return window.matchMedia(IDLE_DECK).matches ? deck : new Map([...deck].map(([key, at]) => [key, { ...at, scale: 0.001 }]));
+    }
     return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
   }
 
