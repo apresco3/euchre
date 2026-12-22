@@ -40,12 +40,12 @@ export const EXPLAINERS: Record<"count" | Studied, Explainer> = {
   suits: {
     title: "Track the suits",
     parts: [
-      "A suit has only 6 cards.",
+      "Hearts has only 6 cards.",
       hearts.map((card) => ({ card })),
       "Once everyone has played one, 2 are left.",
       hearts.map((card, i) => ({ card, dim: i !== 2 && i !== 5 })),
-      "So the second time, someone is probably out and can trump it. Remember which suits started a trick, and who did not follow.",
-      "The other suit of trump's color has only 5. Its jack is trump.",
+      "So the second time, someone is probably out and can trump it.",
+      "Remember which suits started a trick, and who did not follow.",
     ],
   },
   boss: {
