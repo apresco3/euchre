@@ -875,9 +875,12 @@ function go(to: Place): number {
 
 /** The Home button. Everything is kept as it goes along, so there is nothing to lose. */
 const home = press("Home", () => {
-  if (depth() > 0) history.go(-depth());
-  else start();
+  if (depth() === 0) return start();
+  homeward = true;
+  history.go(-depth());
 });
+/** Set while Home is on its way back through the phone's history: wherever that comes out, it is the start. */
+let homeward = false;
 /** In a lesson: to the list of them, the same as the phone's own Back. */
 const toList = press("Back", () => {
   if (depth() > 1) history.back();
@@ -887,6 +890,8 @@ const toList = press("Back", () => {
 const leave = (): Button => (inLesson(place) ? toList : home);
 
 addEventListener("popstate", () => {
+  if (homeward && depth() > 0) history.replaceState(null, "");
+  homeward = false;
   if (depth() === 0) start();
   else if (inLesson(place)) showLessons();
   else if (visit === 0 || !document.querySelector(".table, .lookback, .end")) void resume();
