@@ -139,7 +139,7 @@ export const ANSWERS: readonly SettleAnswer[] = [
     draft: draft("AD 10D 9S QH 10C, JD up, S1, 9-6"),
     answer: "Yes, but it gains little.", sure: "lean",
     why: "The ace and another trump already stop most lone hands, so there's less left to stop.",
-    turns: ["With no trump to stop them, it's worth far more."],
+    turns: ["With just one small trump, it's worth far more."],
     see: "donate",
   },
   {
@@ -154,7 +154,7 @@ export const ANSWERS: readonly SettleAnswer[] = [
   {
     kind: "rule", id: "rule-lead", group: "Leading",
     question: "Always lead trump when your partner called?",
-    answer: "Usually, but not always.", sure: "lean",
+    answer: "Often better, rarely worse.", sure: "lean",
     why: "It matters most when you also hold an ace: with their trump gone, your ace is more likely to win a trick.",
     turns: ["With one trump and no ace, it makes little difference."],
     hands: 2019, against: "than the best other lead",
