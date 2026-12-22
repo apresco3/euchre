@@ -5,6 +5,7 @@ import { actionEquals, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { matchHands, replayHand } from "../engine/timeline";
 import { observe } from "../engine/view";
+import { GRADING } from "../analysis/grading";
 import { minePuzzles } from "./mine";
 import { puzzleDecision } from "./puzzle";
 
@@ -77,6 +78,35 @@ describe("puzzles from the player's own games", () => {
     for (const p of puzzles) expect(p.score).toEqual(before[p.hand - 1]);
     expect(puzzles.find((p) => p.hand === 1)?.score).toEqual([0, 0]);
     expect(puzzles.some((p) => p.score![0] + p.score![1] > 0)).toBe(true);
+  });
+
+  it("marks each with the grading it was found with, and keeps what the score did to it", () => {
+    const review = fakeReview(match, "blunder", 0.8);
+    const plain = minePuzzles(match, review, 1);
+    expect(plain.every((p) => p.g === GRADING && p.m === undefined)).toBe(true);
+    expect(puzzleDecision(plain[0]!).match).toBeUndefined();
+    // The same game graded with the score: every option has its points and win chance, and the reading comes back whole.
+    const scored: GameReview = {
+      ...review,
+      hands: review.hands.map((h) => ({
+        ...h,
+        decisions: h.decisions.map((d) => ({
+          ...d,
+          values: d.values.map((v, k) => ({ ...v, points: v.value - 0.1, win: 0.5 - k / 100 })),
+          match: { score: [9, 6] as const, point: 0.0877, rate: 0.0877, winLoss: 0.0702, winLossError: 0.0123, pointsBest: d.chosen, pointsLoss: 0, matters: "answer" as const },
+        })),
+      })),
+    };
+    const puzzles = minePuzzles(match, scored, 1);
+    expect(puzzles).toHaveLength(plain.length);
+    const p = puzzles.find((x) => x.score![0] + x.score![1] > 0)!;
+    const back = puzzleDecision(p);
+    // The score is the one the hand was dealt at, which the puzzle carries itself.
+    expect(back.match).toEqual({ score: p.score, point: 0.0877, rate: 0.0877, winLoss: 0.0702, winLossError: 0.0123, pointsBest: back.chosen, pointsLoss: 0, matters: "answer" });
+    back.values.forEach((v, k) => {
+      expect(v.points).toBeCloseTo(v.value - 0.1, 3);
+      expect(v.win).toBeCloseTo(0.5 - k / 100, 4);
+    });
   });
 
   it("leaves out inaccuracies and decisions still being checked", () => {

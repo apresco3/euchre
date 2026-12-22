@@ -7,7 +7,7 @@ export function answer(request: WorkerRequest): AnalysisMessage {
   const { id } = request;
   try {
     if (request.type === "deal") return { type: "deal", id, deal: dealValue(request.start, request.seed, request.playouts) };
-    const { review, progress } = reviewInStages(request.before, request.chosen, request.step, request.options, request.seed, request.progress);
+    const { review, progress } = reviewInStages(request.before, request.chosen, request.step, request.options, request.seed, request.progress, request.scores);
     return { type: "decision", id, review, ...(progress ? { progress } : {}) };
   } catch (error) {
     return { type: "error", id, error: error instanceof Error ? error.message : String(error) };

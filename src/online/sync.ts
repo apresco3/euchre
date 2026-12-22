@@ -6,7 +6,7 @@ import { HABITS_KEY, type HabitsState, emptyHabits, loadHabits, mergeHabits, par
 import { mergeProgressStates } from "../progress/merge";
 import { PROGRESS_KEY, type ProgressState, type SyncedProgress, loadProgressState, parseProgressState, saveProgressState, syncedPart } from "../progress/store";
 import { type TodayLog, loadToday, mergeToday, parseToday, storeToday, todayStored } from "../today/store";
-import { type Settings, loadSettings, saveSettings } from "../ui/settings";
+import { type Settings, defaultSettings, loadSettings, saveSettings } from "../ui/settings";
 import type { Account } from "./auth";
 import { supabase } from "./client";
 import { mergeHistory, mergePractice, mergeSettings } from "./merge";
@@ -108,11 +108,12 @@ const toRow = (e: HistoryEntry, user: string) => ({
   score_them: e.scores[1],
   won: e.won,
   accuracy: e.accuracy ?? null,
-  tally: e.tally,
+  // Which grading the accuracy was made with travels inside the tally: the table has no column for it.
+  tally: e.accuracy !== undefined && e.grading ? { ...e.tally, g: e.grading } : e.tally,
 });
 
 function fromRows(rows: readonly GameRow[]): HistoryEntry[] {
-  const entries = rows.map((r) => ({ at: Number(r.at), code: r.code, level: r.level, scores: [r.score_us, r.score_them], won: r.won, ...(r.accuracy === null ? {} : { accuracy: Math.round(r.accuracy * 10) / 10 }), tally: r.tally }));
+  const entries = rows.map((r) => ({ at: Number(r.at), code: r.code, level: r.level, scores: [r.score_us, r.score_them], won: r.won, ...(r.accuracy === null ? {} : { accuracy: Math.round(r.accuracy * 10) / 10, grading: (r.tally as { g?: unknown } | null)?.g }), tally: r.tally }));
   // The same checks as for the stored history: a malformed row is dropped.
   return parseHistory(JSON.stringify({ v: 1, entries }));
 }
@@ -207,7 +208,7 @@ async function syncOnce(account: Account): Promise<SyncOutcome> {
   if (!same(habits, localHabits)) saveHabits(habits);
 
   const localSettings = loadSettings();
-  const merged = mergeSettings(localSettings, remoteSettings, base?.settings ?? null);
+  const merged = mergeSettings(localSettings, remoteSettings, base?.settings ?? null, defaultSettings());
   const settingsChanged = !same(merged, localSettings);
   if (settingsChanged) saveSettings(merged);
   // Read back through the usual checks, so an odd value from the account can't stick.

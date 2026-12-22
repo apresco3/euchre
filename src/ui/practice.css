@@ -439,8 +439,25 @@
   gap: 6px;
 }
 
+.exit-header {
+  container-type: inline-size;
+}
+
 .exit-header .practice-meta {
   margin-left: auto;
+  overflow: hidden;
+}
+
+.exit-header .review-close {
+  flex-shrink: 0;
+}
+
+/* The side panel is narrower than its header would like: what gives way is the puzzle rating (it is on the
+   Practice sheet and in each answer), then the run of right answers. Nothing may run under Close. */
+@container (max-width: 480px) {
+  .exit-header.has-up h2 ~ .practice-meta .practice-rating {
+    display: none;
+  }
 }
 
 .exit-up {
@@ -478,7 +495,7 @@
 }
 
 /* With the way up beside it the title is said twice on a narrow panel: the way up is enough there. */
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
   .exit-header.has-up h2 {
     display: none;
   }

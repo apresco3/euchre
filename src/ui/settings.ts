@@ -17,6 +17,8 @@ export interface Settings {
   sound: boolean;
   /** Clubs green, diamonds blue. */
   fourColor: boolean;
+  /** Each seat's place from the dealer beside its name ("West S1"). On unless it says false. */
+  seatNumbers?: boolean;
   /** How strong the bots are, from the next game dealt. */
   botLevel: BotLevel;
 }
@@ -36,7 +38,7 @@ const KEY = "euchre.settings";
 
 export function defaultSettings(): Settings {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, takeBack: true, sound: false, fourColor: false, botLevel: DEFAULT_LEVEL };
+  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, takeBack: true, sound: false, fourColor: false, seatNumbers: true, botLevel: DEFAULT_LEVEL };
 }
 
 export function loadSettings(): Settings {
@@ -45,7 +47,7 @@ export function loadSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<keyof Settings, unknown>>;
     if (isBotLevel(saved.botLevel)) settings.botLevel = saved.botLevel;
     if (typeof saved.speed === "string" && saved.speed in SPEED_FACTORS) settings.speed = saved.speed as AnimationSpeed;
-    for (const key of ["pauseAfterTrick", "autoPlayLast", "takeBack", "sound", "fourColor"] as const) {
+    for (const key of ["pauseAfterTrick", "autoPlayLast", "takeBack", "sound", "fourColor", "seatNumbers"] as const) {
       if (typeof saved[key] === "boolean") settings[key] = saved[key];
     }
   } catch {
@@ -121,7 +123,7 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
 
   choice("Animation speed", Object.keys(SPEED_FACTORS) as AnimationSpeed[], SPEED_LABELS, () => settings.speed, (speed) => (settings.speed = speed));
 
-  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor", name: string, hint: string) => {
+  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor" | "seatNumbers", name: string, hint: string) => {
     const row = el("label", "setting toggle");
     const text = el("span", "setting-text");
     text.append(el("span", "setting-name", name), el("span", "setting-hint", hint));
@@ -139,6 +141,7 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
   toggle("autoPlayLast", "Auto-play your last card", "When it's the only card you have left");
   toggle("takeBack", "Take back a card", "For a second after you play it: tap it again, or press Backspace");
   toggle("fourColor", "Four-color deck", "Clubs green, diamonds blue");
+  toggle("seatNumbers", "Seat numbers", "S1 sits left of the dealer and speaks first");
   toggle("sound", "Sounds and vibration", "Quiet card sounds; a short buzz with the big moments on a phone");
 
   const picked = await hud.showPanel("Settings", [body], [{ id: "done", label: "Done", primary: true }], {

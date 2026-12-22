@@ -18,6 +18,8 @@ export interface CoachReview {
     readonly decisions: readonly {
       readonly grade: Grade;
       readonly loss: number;
+      /** What the move gave up in words, where that is not points ("10.0% of win chance"). */
+      readonly given?: string;
       readonly chosen: Action;
       readonly before: { readonly phase: string; readonly tricks: readonly unknown[] };
     }[];
@@ -119,7 +121,7 @@ export function coachFor(review: CoachReview, voice: Voice): Coach {
     if (!item) return null;
     const what = describe(item.d.chosen, item.d.before);
     // To two places, as the same move is listed under Key moments just below.
-    const gave = `${item.d.loss.toFixed(2)} points`;
+    const gave = item.d.given ?? `${item.d.loss.toFixed(2)} points`;
     return `Biggest lesson: ${whose} ${what} in hand ${item.hand.handNumber} gave up ${gave}. Open it to see the better move.`;
   };
 
