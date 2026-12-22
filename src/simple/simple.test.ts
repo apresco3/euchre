@@ -14,7 +14,7 @@ import { OPTIONS, Reviewer } from "./review";
 import { packGame, read, unpackGame, write } from "./save";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
-import { againText, bidText, countText, finalText, list, questionText, refusal, resultText, sortHand } from "./words";
+import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, sortHand, tricksText } from "./words";
 
 const cards = (text: string) => text.split(" ").map(parseCard);
 
@@ -63,6 +63,18 @@ describe("saying it plainly", () => {
     expect(questionText(play(start, pass, pass, pass, pass))).toBe("Clubs is out. Do you want to pick trump?");
     expect(bidText(1, { type: "orderUp", alone: false }, { ...start, dealer: 0 })).toBe("Left calls clubs. You pick it up.");
     expect(list(["a", "b", "c"], "or")).toBe("a, b or c");
+  });
+
+  it("tells who called trump, going alone included, and how the tricks stand from then on", () => {
+    const start = deal(3, "9C", ["9H 10H KS AS 9S", "AH QH 9D 10D JD", "KH JH QD 10C QC", "JS QS KC AC KD"]);
+    expect(tricksText(start)).toBe("");
+    const called = play(start, pass, { type: "orderUp", alone: false });
+    expect(calledText(called)).toBe("Left called clubs");
+    expect(tricksText(called)).toBe("Tricks: You 0, Them 0");
+    expect(calledText(play(start, pass, { type: "orderUp", alone: true }))).toBe("Left called clubs, alone");
+    const { hand } = played(5, 1);
+    const ours = hand.tricks.filter((t) => t.winner === 0 || t.winner === 2).length;
+    expect(tricksText(hand)).toBe(`Tricks: You ${ours}, Them ${hand.tricks.length - ours}`);
   });
 
   it("says why a card can't be played, the left bower included", () => {

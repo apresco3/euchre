@@ -1,11 +1,10 @@
 import * as THREE from "three";
-import { type Card, type Suit, cardKey } from "../engine/cards";
+import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, SEATS } from "../engine/hand";
 import { CARD_H, CARD_W, type HandFrame, type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
 import { type CardMarker, Table3D } from "../table/scene";
-import { suitIcon } from "./cards";
-import { type Button, type LookBack, type Table, type View, button, el, header, show, textScale, whyNode } from "./screens";
-import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatName, trumpName } from "./words";
+import { type Button, type LookBack, type Table, type View, announcement, button, el, header, icon, show, textScale, verdictClass, whyNode } from "./screens";
+import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatName, tricksText, trumpName } from "./words";
 
 /**
  * The game's own table and cards (src/table), with this page's few big words round them. The words have the
@@ -18,6 +17,8 @@ const LEAST_ROOM = 0.42;
 /** How large the cards in the middle may be drawn (the app's own are 1.3 to 1.7): as large as the ring of hands leaves room for. */
 const MOST_TABLE_SCALE = 2.25;
 const LEAST_TABLE_SCALE = 1.2;
+/** How far from your hand (in pixels) what you called may be marked; further off it would seem to be someone else's. */
+const MOST_ASTRAY = 120;
 /** A marked card stands this far out of the hand (scene.ts), and its label sits on top of it. */
 const MARK_LIFT = 0.3;
 /** How far above the bottom of the view the middle of the hand is, in cards' heights: the whole of every card of the fan is seen. */
@@ -25,6 +26,9 @@ const HAND_RISE = 0.7;
 
 const BETTER = 0x2fb866;
 const CHOSEN = 0xf08a24;
+
+/** How long who called trump takes to get from the middle of the table to their name (CALLED in main.ts waits for it). */
+const GLIDE = 450;
 
 /** What is laid out on the table just now. */
 interface Scene {
@@ -47,9 +51,14 @@ export class RealTable implements View {
   /** The view the canvas was last fitted to. */
   private fitted = "";
   private snug = false;
+  /** How far down the canvas the words at the top reach over it. */
+  private ceiling = 2;
   /** The hand's cards, as large as the view has room for. */
   private frame: HandFrame | null = null;
   private back: () => void = () => undefined;
+  /** Who called trump, while it is said in the middle of the table and on its way from there. */
+  private announced: { readonly node: HTMLElement; gliding: boolean } | null = null;
+  private readonly still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /** Throws where there is no WebGL. */
   constructor(onLost: () => void) {
@@ -60,7 +69,7 @@ export class RealTable implements View {
       title: el("h1"),
       facts: el("p", "facts"),
       line: el("p", "line"),
-      heading: el("h2"),
+      heading: el("h2", verdictClass(false)),
       pair: el("div", "pair"),
       why: el("p", "why"),
       situation: el("p", "heard-only"),
@@ -73,12 +82,12 @@ export class RealTable implements View {
     parts.hand.setAttribute("role", "group");
     parts.hand.setAttribute("aria-label", "Your cards");
     // (The table's marks keep clear of elements named like this one's children: see Table3D.placeMarks.)
-    this.tags = SEATS.map((seat) => el("div", "seat", [el("span", "seat-name", seatName(seat)), el("span", "note")]));
-    parts.stage.append(this.canvas, ...this.tags.slice(1), parts.hand);
-    parts.foot.append(parts.line, parts.heading, parts.pair, parts.why, parts.situation, parts.buttons);
-    this.root = el("main", "real", [el("div", "top", [parts.head, parts.title, parts.facts]), parts.stage, parts.foot]);
+    this.tags = SEATS.map((seat) => el("div", "seat", [el("span", "seat-name", seatName(seat)), el("span", "call"), el("span", "note")]));
+    parts.stage.append(this.canvas, ...this.tags, parts.hand);
+    parts.foot.append(parts.line, parts.title, parts.heading, parts.pair, parts.why, parts.situation, parts.buttons);
+    this.root = el("main", "real", [el("div", "top", [parts.head, parts.facts]), parts.stage, parts.foot]);
     this.table = new Table3D(this.canvas);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) this.table.speed = 0;
+    if (this.still) this.table.speed = 0;
     let lost = 0;
     this.canvas.addEventListener("webglcontextlost", () => (lost = window.setTimeout(onLost, 3000)));
     this.canvas.addEventListener("webglcontextrestored", () => clearTimeout(lost));
@@ -86,10 +95,11 @@ export class RealTable implements View {
 
   /* ---------- What is said ---------- */
 
-  private say({ kind, top, title = "", facts, line = "", yours = false, good = false, heading = "", pair = [], why = "", situation = "", buttons = [] }: {
+  private say({ kind, top, title = "", verdict, facts, line = "", yours = false, good = false, heading = "", pair = [], why = "", situation = "", buttons = [] }: {
     kind: string;
     top: string;
     title?: string;
+    verdict?: boolean | undefined;
     facts: (Node | string)[];
     line?: string;
     yours?: boolean;
@@ -104,6 +114,7 @@ export class RealTable implements View {
     this.root.className = `real ${kind}`;
     p.head.querySelector(".score")!.textContent = top;
     p.title.textContent = title;
+    p.title.className = verdictClass(verdict);
     p.facts.replaceChildren(...facts);
     if (p.line.textContent !== line) p.line.textContent = line;
     p.line.classList.toggle("yours", yours);
@@ -119,26 +130,43 @@ export class RealTable implements View {
     p.buttons.hidden = buttons.length === 0;
   }
 
+  /** Marks the caller's name with what they called. Your own name is there only for that: the hand in front says it is you. */
+  private markCaller({ maker, trump, alone }: HandState): void {
+    for (const seat of SEATS) {
+      const call = this.tags[seat]!.children[1] as HTMLElement;
+      const mine = trump !== null && maker === seat;
+      call.hidden = !mine;
+      call.replaceChildren(...(mine ? [icon(trump)] : []));
+      if (mine) {
+        call.setAttribute("role", "img");
+        call.setAttribute("aria-label", `called ${trump}${alone ? ", alone" : ""}`);
+      }
+    }
+    this.tags[YOU]!.hidden = trump === null || maker !== YOU;
+  }
+
   private name(turn: Seat | null, taker: Seat | undefined, note: (seat: Seat) => string): void {
     for (const seat of SEATS) {
       const tag = this.tags[seat]!;
-      tag.classList.toggle("turn", turn === seat || taker === seat);
+      tag.classList.toggle("turn", seat !== YOU && (turn === seat || taker === seat));
       tag.lastElementChild!.textContent = note(seat);
     }
   }
 
   showTable(t: Table, back: () => void): void {
     this.back = back;
-    const called = typeof t.called === "string" ? [el("span", "", t.called)] : [el("span", "called", [icon(t.called.suit), t.called.text])];
+    if (!this.root.isConnected || this.scene?.id !== t.id) this.endAnnouncement();
     this.say({
-      kind: `table${t.asking ? " asking" : ""}`,
+      kind: `table${t.asking ? " asking" : ""}${t.long ? " long" : ""}`,
       top: t.top,
-      facts: [...called, ...(t.tricks ? [el("span", "", t.tricks)] : [])],
+      facts: typeof t.called === "string" ? [el("span", "deals", t.called)] : progress(t.state),
       line: t.line,
       yours: t.turn === YOU,
       good: t.good === true,
+      why: t.again ?? "",
       buttons: t.buttons ?? [],
     });
+    this.markCaller(t.state);
     this.name(t.turn, t.taker, (seat) => (t.out === seat ? "Sitting out" : t.passed.includes(seat) ? "Passed" : ""));
     this.lay({ id: t.id, state: t.state, center: t.center ?? null, markers: new Map() }, t.deal === true);
 
@@ -149,18 +177,19 @@ export class RealTable implements View {
     this.table.setBenched(new Set(t.out === YOU ? mine.map(cardKey) : []));
     this.table.setGlow(t.taker === undefined || !t.center ? [] : t.center.plays.filter((p) => p.seat === t.taker).map((p) => cardKey(p.card)));
     this.setCards(mine, dim, t.tap);
+    this.announce(state, t.announce === true);
   }
 
-  showLookBack({ top, title, text, moment, state, id, buttons }: LookBack, back: () => void): void {
+  showLookBack({ top, title, good, long, text, moment, state, id, buttons }: LookBack, back: () => void): void {
     this.back = back;
+    this.endAnnouncement();
+    this.markCaller(moment ? moment.mistake.before : state);
     this.table.setInteractive(new Set(), null);
     this.table.setBenched(new Set());
     this.table.setGlow([]);
     const markers = new Map<string, CardMarker>();
     if (!moment) {
-      // (A hand that is still going on, for "Count trump": what is trump matters.)
-      const facts = state.trump && state.phase !== "done" ? [el("span", "called", [icon(state.trump), calledText(state)])] : [];
-      this.say({ kind: "lookback short", top, title, facts, why: text ?? "", buttons });
+      this.say({ kind: `lookback short${long ? " long" : ""}`, top, title, verdict: good, facts: state.phase === "done" ? [] : progress(state), why: text ?? "", buttons });
       this.name(null, undefined, () => "");
       this.lay({ id, state, center: null, markers });
       return this.setCards(sortHand(state.hands[YOU]!, state.trump), []);
@@ -183,13 +212,14 @@ export class RealTable implements View {
     const table = before.phase === "bid1" ? `The ${cardName(before.upcard)} was turned up. ` : down.length > 0 ? `On the table: ${list(down.map((p) => `${seatName(p.seat)}'s ${cardName(p.card)}`))}. ` : before.phase === "play" ? "You were going first. " : "";
     const facts =
       before.trump !== null
-        ? el("span", "called", [icon(before.trump), calledText(before)])
-        : el("span", "", before.phase === "bid2" ? `Everyone had passed on ${before.upcard.suit}. ${dealsText(before.dealer)}.` : dealsText(before.dealer));
+        ? progress(before)
+        : [el("span", "deals", before.phase === "bid2" ? `${dealsText(before.dealer)}. ${capital(before.upcard.suit)} is out.` : dealsText(before.dealer))];
     this.say({
-      kind: "lookback",
+      kind: `lookback${moment.right ? " right" : ""}`,
       top,
       title,
-      facts: [facts],
+      verdict: good,
+      facts,
       heading: moment.heading,
       pair,
       why: moment.why,
@@ -199,6 +229,59 @@ export class RealTable implements View {
     this.name(null, undefined, (seat) => (before.sittingOut === seat ? "Sitting out" : ""));
     this.lay({ id, state: before, center: null, markers });
     this.setCards(sortHand(before.hands[YOU]!, before.trump), []);
+  }
+
+  /* ---------- Who called trump ---------- */
+
+  /** Says it in the middle of the table; and when that is over, sends it off to the caller's name, where it stays as a mark. */
+  private announce(state: HandState, on: boolean): void {
+    const mark = this.tags[state.maker ?? YOU]!.children[1] as HTMLElement;
+    if (on) {
+      this.endAnnouncement();
+      const node = el("div", "announce", announcement(state));
+      node.setAttribute("aria-hidden", "true");
+      this.parts.stage.append(node);
+      this.announced = { node, gliding: false };
+      // (Its room beside the name is kept, so that the name stays where it is.)
+      mark.style.visibility = "hidden";
+      return this.placeAnnouncement();
+    }
+    if (!this.announced || this.announced.gliding) return;
+    if (this.still) return this.endAnnouncement();
+    const { node } = this.announced;
+    this.announced.gliding = true;
+    for (const tag of this.tags) tag.style.visibility = "";
+    const [from, to, box] = [node.querySelector(".suit")!, mark.firstElementChild!, node].map((n) => n.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+    const middle = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    const [a, b] = [middle(from), middle(to)];
+    node.style.transformOrigin = `${a.x - box.left}px ${a.y - box.top}px`;
+    node.classList.add("going");
+    const glide = node.animate({ transform: ["none", `translate(${b.x - a.x}px, ${b.y - a.y}px) scale(${to.width / from.width})`] }, { duration: GLIDE, easing: "ease-in-out", fill: "forwards" });
+    glide.onfinish = () => this.announced?.node === node && this.endAnnouncement();
+  }
+
+  private endAnnouncement(): void {
+    this.announced?.node.remove();
+    this.announced = null;
+    for (const tag of this.tags) tag.style.visibility = (tag.children[1] as HTMLElement).style.visibility = "";
+  }
+
+  /** In the middle of the felt, or under the turned-up card while that is there. */
+  private placeAnnouncement(): void {
+    const { node } = this.announced!;
+    const [w, h] = [node.offsetWidth, node.offsetHeight];
+    const { x, y } = this.table.project(new THREE.Vector3(0, 0.03, 0));
+    const middle = [...this.places().values()].filter((p) => p.position.y < 0.2 && (p.scale ?? 1) > 1).map((p) => this.box(p).bottom + 8);
+    const top = Math.min(Math.max(y - h / 2, ...middle), this.handTop() - h - 8);
+    const left = Math.round(x - w / 2);
+    Object.assign(node.style, { left: `${left}px`, top: `${Math.round(top)}px` });
+    // A name it would lie half over is away for as long as it is there.
+    const stage = this.parts.stage.getBoundingClientRect();
+    for (const tag of this.tags) {
+      const name = tag.getBoundingClientRect();
+      const [nx, ny] = [name.left - stage.left, name.top - stage.top];
+      tag.style.visibility = nx < left + w + 3 && nx + name.width > left - 3 && ny < top + h + 3 && ny + name.height > top - 3 ? "hidden" : "";
+    }
   }
 
   /* ---------- What is on the table ---------- */
@@ -287,12 +370,15 @@ export class RealTable implements View {
       const partner = Math.min(this.anchor(2).y - this.tagHeight() / 2, this.table.project(new THREE.Vector3(0, 0, -3.95)).y) + y;
       if (partner >= room.top + 2 || y >= room.top) break;
     }
+    this.ceiling = wide ? 2 : room.top - parseFloat(stage.style.top) + 2;
     this.frame = this.handFrame(marked);
     return true;
   }
 
   /** Where a seat is named. On a small screen Partner is named beside their cards, not beyond them, which leaves the table more height. */
   private anchor(seat: Seat): { x: number; y: number } {
+    // Yours is above the left end of your hand.
+    if (seat === YOU) return { x: this.table.project(new THREE.Vector3(-1.9, 0.02, 3)).x, y: this.handTop() - this.tagHeight() / 2 - 10 };
     if (!this.snug || seat !== 2) return this.table.project(this.table.seatAnchor(seat));
     const { x, y } = this.table.project(new THREE.Vector3(1.05, 0.02, -3.4));
     return { x: x + this.tags[2]!.offsetWidth / 2 + 4, y };
@@ -309,7 +395,7 @@ export class RealTable implements View {
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const own = this.table.handFrame();
     const forward = own.toward.clone().negate();
-    const tall = Math.min(w / 3.75, h * (marked > 1 ? 0.2 : marked > 0 ? 0.23 : w > h ? 0.27 : 0.3), 190);
+    const tall = Math.min(w / 3.75, h * 0.25, 190);
     let dist = h / (2 * tan * tall);
     // Never so far off that the hand sinks into the table (as in Table3D.handFrame).
     const slope = forward.y - tan * own.up.y;
@@ -396,28 +482,45 @@ export class RealTable implements View {
     const rows = this.markRows();
     if (rows > 0) {
       const top = this.markTop(rows);
-      for (const key of this.scene!.markers.keys()) {
+      const labels: Box[] = [];
+      const letter = parseFloat(getComputedStyle(this.root).fontSize) * 0.6;
+      for (const [key, { label = "" }] of this.scene!.markers) {
         const box = at.get(key) && this.box(at.get(key)!);
-        if (box) cards.push({ left: box.left - 44, right: box.right + 44, top, bottom: box.top });
+        if (!box) continue;
+        const [middle, half] = [(box.left + box.right) / 2, Math.max(box.right - box.left, label.length * letter + 20) / 2 + 4];
+        labels.push({ left: middle - half, right: middle + half, top, bottom: box.top });
       }
+      // Two that would run into each other are set one above the other.
+      const [one, two] = labels;
+      const taller = rows === 1 && one && two && one.left < two.right && two.left < one.right ? this.markHeight() : 0;
+      cards.push(...labels.map((l) => ({ ...l, top: l.top - taller })));
     }
-    const { clientWidth: w } = this.canvas;
-    for (const seat of [1, 2, 3] as const) {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    for (const seat of [1, 2, 3, YOU] as const) {
       const tag = this.tags[seat]!;
+      if (tag.hidden) continue;
       const [tw, th] = [tag.offsetWidth, tag.offsetHeight];
       const p = this.anchor(seat);
-      const x = Math.max(6, Math.min(w - tw - 6, p.x - tw / 2));
-      const free = (y: number) => !cards.some((c) => c.left < x + tw + 2 && c.right > x - 2 && c.top < y + th + 2 && c.bottom > y - 2);
-      const start = p.y - th / 2;
-      let y = start;
-      // Left's is past the far end of their cards, Right's past the near end, Partner's beyond their row: outwards first.
-      for (let by = 0; by <= 160; by += 4) {
-        const out = seat === 3 ? 1 : -1;
-        const fits = [start + out * by, start - out * by].find((v) => v >= 2 && free(v));
-        if (fits !== undefined) {
-          y = fits;
-          break;
+      const free = (x: number, y: number) => !cards.some((c) => c.left < x + tw + 2 && c.right > x - 2 && c.top < y + th + 2 && c.bottom > y - 2);
+      const within = (v: number, least: number, most: number) => Math.max(least, Math.min(most, v));
+      const start = { x: within(p.x - tw / 2, 6, w - tw - 6), y: within(p.y - th / 2, this.ceiling, h - th - 4) };
+      // The nearest place that is free, along the edge rather than in towards the middle. Left's is past the far end of
+      // their cards, Right's past the near end, Partner's beyond their row: outwards first.
+      let { x, y } = start;
+      let least = Infinity;
+      for (let dy = -260; dy <= 260; dy += 4) {
+        for (let dx = -260; dx <= 260; dx += 4) {
+          const [tx, ty] = [within(start.x + dx, 6, w - tw - 6), within(start.y + dy, this.ceiling, h - th - 4)];
+          const cost = Math.abs(ty - start.y) + 2 * Math.abs(tx - start.x) + (dy !== 0 && dy > 0 !== (seat === 3) ? 3 : 0);
+          if (cost >= least || !free(tx, ty)) continue;
+          [x, y, least] = [tx, ty, cost];
         }
+      }
+      if (seat === YOU && least > MOST_ASTRAY) {
+        // No room for it anywhere near your hand (a very short screen, and marks on the cards): the words at the top say it.
+        tag.hidden = true;
+        this.parts.facts.textContent = calledText(this.scene!.state);
+        continue;
       }
       tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       // The next name keeps clear of this one too.
@@ -439,18 +542,17 @@ export class RealTable implements View {
       Object.assign((node as HTMLElement).style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${Math.min(box.bottom, this.canvas.clientHeight) - box.top}px` });
     }
     this.placeTags(at);
+    if (this.announced?.gliding) this.endAnnouncement();
+    else if (this.announced) this.placeAnnouncement();
   }
 }
+
+/** How a hand stands. (What was called is told beside the caller's name.) */
+const progress = (state: HandState): HTMLElement[] => [...(state.alone ? [el("span", "", `${seatName(state.maker!)} alone`)] : []), el("span", "", tricksText(state))];
 
 interface Box {
   readonly left: number;
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
-}
-
-function icon(suit: Suit): Node {
-  const holder = el("span");
-  holder.innerHTML = suitIcon(suit);
-  return holder.firstChild!;
 }
