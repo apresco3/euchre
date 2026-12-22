@@ -4,10 +4,10 @@ import { type HandState, type Seat, actionEquals, applyAction, dealHand, nextSea
 import { deckFor } from "../../src/engine/match";
 import { createRng, mixSeed } from "../../src/engine/rng";
 import { observe } from "../../src/engine/view";
-import { bidLikelihood, bidPosition, holdingKey } from "../../src/ai/heuristic";
+import { BOT_BIDDING, bidPosition, bidStrength, holdingKey } from "../../src/ai/heuristic";
 import { EXPERT_HOLDING } from "../../src/ai/holding";
 import { sampleDeal, sampleDeals } from "../../src/ai/sampler";
-import { BOT_LEVELS, chooseAction } from "../../src/ai/search";
+import { BOT_LEVELS, type BotLevel, chooseAction } from "../../src/ai/search";
 import { samplingFor } from "../../src/lab/evaluate";
 import { LAB_DEALER, requirePosition } from "../../src/lab/position";
 import { cards } from "./batch";
@@ -18,95 +18,118 @@ import { cards } from "./batch";
  * cut-offs say an Expert passes or orders up, by what it holds in the
  * turned-up suit.
  *
- *   node scripts/lab/shards.mjs procs=5 shards=5 per=4000 first=1 -- scripts/lab/reading.ts gather out=<dir>/fit-{i}.json
- *   node scripts/lab/shards.mjs procs=5 shards=5 per=1200 first=900001 -- scripts/lab/reading.ts gather out=<dir>/held-{i}.json
- *   node scripts/lab/run.mjs scripts/lab/reading.ts fit dir=<dir>        # writes src/ai/holding.ts
- *   node scripts/lab/run.mjs scripts/lab/reading.ts check dir=<dir>      # the fit against the held-out deals
+ *   node scripts/lab/shards.mjs procs=5 shards=5 per=5000 first=8000001 -- scripts/lab/reading.ts gather out=<dir>/fit-{i}.json
+ *   node scripts/lab/shards.mjs procs=5 shards=5 per=3000 first=6000001 -- scripts/lab/reading.ts gather out=<dir>/held-{i}.json
+ *   node scripts/lab/shards.mjs procs=5 shards=5 per=2500 first=7000001 -- scripts/lab/reading.ts gather level=strong out=<dir>/strong-{i}.json
+ *   node scripts/lab/run.mjs scripts/lab/reading.ts fit dir=<dir>                       # writes src/ai/holding.ts
+ *   node scripts/lab/run.mjs scripts/lab/reading.ts check dir=<dir> out=<file>          # the fit against the held-out deals
  *   node scripts/lab/run.mjs scripts/lab/reading.ts locate hand="JH 10D KC QC KH" up=AH out=<file>
  */
 
 const SALT = 0x4ead;
-/** Per place in the bidding and holding: hands seen, passes, passes the cut-offs expected, orders, orders expected. */
-type Counts = Record<string, number[]>[];
+/** One round-1 bid: the place in the bidding, the holding, the hand's strength (bidStrength), and 1 for a pass. */
+type Bid = [place: number, holding: string, strength: number, passed: number];
 
-export function gather({ first = 1, seeds = 100, out }: { first?: number; seeds?: number; out?: string }): void {
-  const counts: Counts = [{}, {}, {}, {}];
+export function gather({ first = 1, seeds = 100, level = "expert", out }: { first?: number; seeds?: number; level?: BotLevel; out: string }): void {
+  const bids: Bid[] = [];
   for (let seed = first; seed < first + seeds; seed++) {
     let s = dealHand(deckFor(seed, SALT), LAB_DEALER);
     for (let k = 0; s.phase === "bid1"; k++) {
       const seat = s.turn;
       const hand = s.hands[seat]!;
-      const ctx = { seat, dealer: s.dealer, upcard: s.upcard, round: 1, stuck: false } as const;
-      const expectPass = bidLikelihood(hand, { seat, action: { type: "pass" } }, ctx);
-      const action = chooseAction(observe(s, seat), { ...BOT_LEVELS.expert, seed: mixSeed(mixSeed(seed, SALT), k) }).action;
-      const row = (counts[bidPosition(seat, s.dealer)]![holdingKey(hand, s.upcard)] ??= [0, 0, 0, 0, 0]);
-      row[0]!++;
-      row[1]! += action.type === "pass" ? 1 : 0;
-      row[2]! += expectPass;
-      row[3]! += action.type === "orderUp" ? 1 : 0;
-      row[4]! += 1 - expectPass;
+      const action = chooseAction(observe(s, seat), { ...BOT_LEVELS[level], seed: mixSeed(mixSeed(seed, SALT), k) }).action;
+      const strength = bidStrength(hand, s.upcard.suit, { seat, dealer: s.dealer, upcard: s.upcard, round: 1 });
+      bids.push([bidPosition(seat, s.dealer), holdingKey(hand, s.upcard), Math.round(1000 * strength) / 1000, action.type === "pass" ? 1 : 0]);
       s = applyAction(s, action);
     }
   }
-  const result = { first, seeds, counts };
-  if (out) writeFileSync(out, JSON.stringify(result) + "\n");
-  else console.log(JSON.stringify(result));
+  writeFileSync(out, JSON.stringify({ first, seeds, bids }) + "\n");
 }
 
-function total(dir: string, prefix: string): { counts: Counts; deals: number } {
-  const counts: Counts = [{}, {}, {}, {}];
+function load(dir: string, prefix: string): { bids: Bid[]; deals: number } {
+  const bids: Bid[] = [];
   let deals = 0;
   for (const name of readdirSync(dir).filter((n) => n.startsWith(prefix) && n.endsWith(".json"))) {
-    const t = JSON.parse(readFileSync(`${dir}/${name}`, "utf8")) as { seeds: number; counts: Counts };
+    const t = JSON.parse(readFileSync(`${dir}/${name}`, "utf8")) as { seeds: number; bids: Bid[] };
     deals += t.seeds;
-    t.counts.forEach((byKey, place) => {
-      for (const [key, row] of Object.entries(byKey)) {
-        const sum = (counts[place]![key] ??= [0, 0, 0, 0, 0]);
-        row.forEach((x, i) => (sum[i]! += x));
-      }
-    });
+    for (const bid of t.bids) bids.push(bid);
   }
-  return { counts, deals };
+  return { bids, deals };
 }
 
-/** A factor from what happened and what was expected, pulled towards 1 where there is little to go on. */
-const factor = (seen: number, expected: number) => Math.round((100 * (seen + PRIOR)) / (expected + PRIOR)) / 100;
-const PRIOR = 6;
+function byHolding(bids: readonly Bid[]): Map<string, Bid[]>[] {
+  const out = [0, 1, 2, 3].map(() => new Map<string, Bid[]>());
+  for (const bid of bids) {
+    const at = out[bid[0]]!;
+    if (!at.has(bid[1])) at.set(bid[1], []);
+    at.get(bid[1])!.push(bid);
+  }
+  return out;
+}
+
+const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
+/** The log-odds of ordering up by the strength cut-offs alone. `softer` as STRONG_SOFTER in heuristic.ts. */
+const odds = ([place, , strength]: Bid, softer = 1) => (strength - BOT_BIDDING.round1[place]!.call) / (BOT_BIDDING.round1[place]!.soft * softer);
+/** Pulls a shift towards 0 where a holding was seldom seen, or never did anything but pass. */
+const PRIOR = 0.3;
+
+/** The most likely shift of the log-odds for one holding, by Newton's method. */
+function shiftFor(bids: readonly Bid[]): number {
+  let shift = 0;
+  for (let i = 0; i < 60; i++) {
+    let slope = -PRIOR * shift;
+    let bend = PRIOR;
+    for (const bid of bids) {
+      const p = sigmoid(odds(bid) + shift);
+      slope += 1 - bid[3] - p;
+      bend += p * (1 - p);
+    }
+    shift += Math.max(-1, Math.min(1, slope / bend));
+  }
+  return Math.round(100 * shift) / 100;
+}
 
 export function fit({ dir }: { dir: string }): void {
-  const { counts, deals } = total(dir, "fit-");
-  const table = counts.map((byKey) => Object.fromEntries(Object.entries(byKey).sort().map(([key, r]) => [key, [factor(r[1]!, r[2]!), factor(r[3]!, r[4]!), Math.round((1000 * r[1]!) / r[0]!) / 1000, r[0]!]])));
-  const rows = table.map((byKey) => `  { ${Object.entries(byKey).map(([key, f]) => `"${key}": [${f.join(", ")}]`).join(", ")} },`);
+  const { bids, deals } = load(dir, "fit-");
+  const rows = byHolding(bids).map((held) => `  { ${[...held.keys()].sort().map((key) => `"${key}": ${shiftFor(held.get(key)!)}`).join(", ")} },`);
   writeFileSync(
     "src/ai/holding.ts",
-    `import type { HoldingTable } from "./heuristic";\n\n// Generated by scripts/lab/reading.ts (\`fit\`) from ${deals} deals bid by the Expert bots. Do not edit by hand.\n// By place in the bidding (first to act … the dealer) and holding in the turned-up suit (holdingKey):\n// how much more or less often than the strength cut-offs say such a hand passes, and orders up; the share that passed; hands seen.\nexport const EXPERT_HOLDING: HoldingTable = [\n${rows.join("\n")}\n];\n`,
+    `import type { HoldingTable } from "./heuristic";\n\n// Generated by scripts/lab/reading.ts (\`fit\`) from ${deals} deals bid by the Expert bots. Do not edit by hand.\n// By place in the bidding (first to act … the dealer) and holding in the turned-up suit (holdingKey):\n// how far the log-odds of ordering up lie above what the strength cut-offs say.\nexport const EXPERT_HOLDING: HoldingTable = [\n${rows.join("\n")}\n];\n`,
   );
   console.log(`${deals} deals -> src/ai/holding.ts`);
 }
 
-/** The cut-offs alone and the cut-offs with the table, against deals the table was not made from: how far off the pass rate is, holding by holding. */
+/**
+ * The cut-offs alone and with the table, against bids the table was not made
+ * from, by Experts and by Strong bots. `surprise` is the average of −log(the
+ * chance given to the bid made), with the review's floor of 2%: lower is a
+ * better reading. `gap` is how far off the pass rate is, holding by holding.
+ */
 export function check({ dir, out }: { dir: string; out?: string }): void {
-  const { counts, deals } = total(dir, "held-");
-  const places = counts.map((byKey, place) => {
-    let n = 0;
-    let before = 0;
-    let after = 0;
-    const worst: { holding: string; hands: number; passed: number; cutoffs: number; withTable: number }[] = [];
-    for (const [key, r] of Object.entries(byKey)) {
-      const entry = EXPERT_HOLDING[place]?.[key];
-      const corrected = Math.min(1, (r[2]! / r[0]!) * (entry?.[0] ?? 1));
-      const [seen, old, fresh] = [r[1]! / r[0]!, r[2]! / r[0]!, entry ? (entry[3]! * entry[2]! + 40 * corrected) / (entry[3]! + 40) : corrected];
-      n += r[0]!;
-      before += r[0]! * Math.abs(seen - old);
-      after += r[0]! * Math.abs(seen - fresh);
-      if (r[0]! >= 40) worst.push({ holding: key, hands: r[0]!, passed: Math.round(1000 * seen) / 10, cutoffs: Math.round(1000 * old) / 10, withTable: Math.round(1000 * fresh) / 10 });
-    }
-    worst.sort((a, b) => Math.abs(b.passed - b.cutoffs) - Math.abs(a.passed - a.cutoffs));
-    return { place: `S${place + 1}`, hands: n, meanGapCutoffs: Math.round((1000 * before) / n) / 10, meanGapWithTable: Math.round((1000 * after) / n) / 10, largestGaps: worst.slice(0, 6) };
+  const round = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
+  const levels = (["expert", "strong"] as const).map((level) => {
+    const { bids, deals } = load(dir, level === "expert" ? "held-" : "strong-");
+    const softer = level === "strong" ? 1.1 : 1;
+    const readings = {
+      cutoffs: (bid: Bid) => 1 - sigmoid(odds(bid, softer)),
+      withTable: (bid: Bid) => 1 - sigmoid(odds(bid, softer) + (EXPERT_HOLDING[bid[0]]![bid[1]] ?? 0)),
+    };
+    const places = byHolding(bids).map((held, place) => {
+      const all = [...held.values()].flat();
+      const surprise = (pass: (bid: Bid) => number) => round(-all.reduce((sum, bid) => sum + Math.log(0.02 + 0.98 * (bid[3] ? pass(bid) : 1 - pass(bid))), 0) / all.length, 4);
+      const rate = (of: readonly Bid[], pass: (bid: Bid) => number) => of.reduce((sum, bid) => sum + pass(bid), 0) / of.length;
+      const gap = (pass: (bid: Bid) => number) => round((100 * [...held.values()].reduce((sum, of) => sum + of.length * Math.abs(rate(of, (b) => b[3]) - rate(of, pass)), 0)) / all.length, 1);
+      const largest = [...held]
+        .filter(([, of]) => of.length >= 40)
+        .map(([holding, of]) => ({ holding, hands: of.length, passed: round(100 * rate(of, (b) => b[3]), 1), cutoffs: round(100 * rate(of, readings.cutoffs), 1), withTable: round(100 * rate(of, readings.withTable), 1) }))
+        .sort((a, b) => Math.abs(b.passed - b.cutoffs) - Math.abs(a.passed - a.cutoffs));
+      return { place: `S${place + 1}`, hands: all.length, surprise: { cutoffs: surprise(readings.cutoffs), withTable: surprise(readings.withTable) }, gap: { cutoffs: gap(readings.cutoffs), withTable: gap(readings.withTable) }, largestGaps: largest.slice(0, 6) };
+    });
+    return { level, deals, places };
   });
-  const result = { about: "Held-out deals bid by Expert bots. Share of hands that passed in round 1, in percent, by what the hand held in the turned-up suit: what happened, what the strength cut-offs alone say, and what they say with the holding table. meanGap is the average distance from what happened, weighted by hands.", deals, places };
-  if (out) writeFileSync(out, JSON.stringify(result, null, 1) + "\n");
-  for (const p of places) console.log(p.place, p.hands, "gap", p.meanGapCutoffs, "->", p.meanGapWithTable, JSON.stringify(p.largestGaps.slice(0, 3)));
+  const about = "Held-out deals: round-1 bids as the bots made them against how the review reads them, by the strength cut-offs alone and with the holding table. surprise: average of -log(chance given to the bid made), lower is better. gap: distance from the real pass rate in points, averaged over holdings. largestGaps: pass rates in percent.";
+  if (out) writeFileSync(out, JSON.stringify({ about, levels }, null, 1) + "\n");
+  for (const l of levels) for (const p of l.places) console.log(l.level, p.place, p.hands, "surprise", JSON.stringify(p.surprise), "gap", JSON.stringify(p.gap));
 }
 
 /**
@@ -119,7 +142,7 @@ export function locate({ hand, up, out, truth = 5000, deals = 20000, seed = 5 }:
   const upcard = parseCard(up);
   const suit = upcard.suit;
   const valid = requirePosition({ position: 1, round: 2, upcard, hand: mine });
-  const tally = () => ({ n: 0, counts: [1, 2, 3].map(() => [0, 0, 0, 0, 0, 0]), suits: [1, 2, 3].map(() => [0, 0, 0, 0]), jacks: [1, 2, 3].map(() => [0, 0, 0, 0]) });
+  const tally = () => ({ n: 0, counts: [1, 2, 3].map(() => [0, 0, 0, 0, 0, 0]), suits: [1, 2, 3].map(() => [0, 0, 0, 0]), jacks: [1, 2, 3].map(() => [0, 0, 0, 0]), ace: [0, 0, 0] });
   const add = (t: ReturnType<typeof tally>, deal: HandState) => {
     t.n++;
     for (const seat of [1, 2, 3] as Seat[]) {
@@ -127,10 +150,11 @@ export function locate({ hand, up, out, truth = 5000, deals = 20000, seed = 5 }:
       for (const c of deal.hands[seat]!) {
         t.suits[seat - 1]![SUITS.indexOf(c.suit)]!++;
         if (c.rank === "J") t.jacks[seat - 1]![SUITS.indexOf(c.suit)]!++;
+        if (c.rank === "A" && c.suit === suit) t.ace[seat - 1]!++;
       }
     }
   };
-  const read = (reading?: "holding") => {
+  const read = (reading: "holding" | "cutoffs") => {
     const t = tally();
     for (let batch = 0; t.n < deals; batch++) for (const deal of sampleDeals(valid.view, 200, createRng(mixSeed(seed, batch)), samplingFor(valid, undefined, reading))) add(t, deal);
     return t;
@@ -149,12 +173,12 @@ export function locate({ hand, up, out, truth = 5000, deals = 20000, seed = 5 }:
     }
     if (fits) add(played, deal);
   }
-  const shares = (t: ReturnType<typeof tally>) => Object.fromEntries([1, 2, 3].map((seat) => [`S${seat + 1}`, { cardsBySuit: t.suits[seat - 1]!.map((x) => Math.round((100 * x) / t.n) / 100), jackBySuit: t.jacks[seat - 1]!.map((x) => Math.round((1000 * x) / t.n) / 10), void: Math.round((1000 * t.counts[seat - 1]![0]!) / t.n) / 10, one: Math.round((1000 * t.counts[seat - 1]![1]!) / t.n) / 10, twoOrMore: Math.round((1000 * (t.n - t.counts[seat - 1]![0]! - t.counts[seat - 1]![1]!)) / t.n) / 10 }]));
+  const shares = (t: ReturnType<typeof tally>) => Object.fromEntries([1, 2, 3].map((seat) => [`S${seat + 1}`, { cardsBySuit: t.suits[seat - 1]!.map((x) => Math.round((100 * x) / t.n) / 100), jackBySuit: t.jacks[seat - 1]!.map((x) => Math.round((1000 * x) / t.n) / 10), ace: Math.round((1000 * t.ace[seat - 1]!) / t.n) / 10, void: Math.round((1000 * t.counts[seat - 1]![0]!) / t.n) / 10, one: Math.round((1000 * t.counts[seat - 1]![1]!) / t.n) / 10, twoOrMore: Math.round((1000 * (t.n - t.counts[seat - 1]![0]! - t.counts[seat - 1]![1]!)) / t.n) / 10 }]));
   const result = {
     spot: `S1 holds ${hand}; ${up} turned down by everyone`,
-    about: `How many ${suit} each other player holds, in percent of deals; cardsBySuit is the average number of spades, hearts, clubs and diamonds held, jackBySuit how often each jack is held (percent).`,
+    about: `How many ${suit} each other player holds, in percent of deals; cardsBySuit is the average number of spades, hearts, clubs and diamonds held, jackBySuit how often each jack is held and ace how often the ace of the turned-down suit is (percent).`,
     played: { deals: played.n, tried, reachedRound2: Math.round((1000 * played.n) / tried) / 10, ...shares(played) },
-    cutoffsAlone: shares(read()),
+    cutoffsAlone: shares(read("cutoffs")),
     withHoldingTable: shares(read("holding")),
   };
   if (out && existsSync(out.slice(0, out.lastIndexOf("/")))) writeFileSync(out, JSON.stringify(result, null, 1) + "\n");

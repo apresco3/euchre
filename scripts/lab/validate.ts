@@ -179,7 +179,7 @@ function fitting(view: PlayerView, count: number, seed: number, maxTries: number
  * bid themselves, at a decision that is not clear-cut and has at least one
  * bid before it (so that reading the bidding matters).
  */
-export function calibration({ first = 1, seeds = 10, out, deals = 120, labDeals = 400, reading, labOnly = 0 }: { first?: number; seeds?: number; out: string; deals?: number; labDeals?: number; reading?: "holding"; labOnly?: number }): void {
+export function calibration({ first = 1, seeds = 10, out, deals = 120, labDeals = 400, reading, labOnly = 0 }: { first?: number; seeds?: number; out: string; deals?: number; labDeals?: number; reading?: "holding" | "cutoffs"; labOnly?: number }): void {
   for (let seed = first; seed < first + seeds; seed++) {
     let s = dealHand(deckFor(seed, 0xca1), LAB_DEALER);
     let spot: HandState | null = null;
@@ -212,7 +212,7 @@ export function calibration({ first = 1, seeds = 10, out, deals = 120, labDeals 
     const result = summarize(job, chunks);
     if (labOnly) {
       // The lab's side alone, for setting another reading of the bidding beside playouts already made (same seeds, same spots).
-      appendFileSync(out, JSON.stringify({ seed, reading: reading ?? "cutoffs", lab: round4(lab.mean), labError: round4(lab.error), labKept: round4(result.kept) }) + "\n");
+      appendFileSync(out, JSON.stringify({ seed, reading: reading ?? "holding", lab: round4(lab.mean), labError: round4(lab.error), labKept: round4(result.kept) }) + "\n");
       continue;
     }
     const fit = fitting(view, deals, mixSeed(seed, 0xf17), deals * 60);

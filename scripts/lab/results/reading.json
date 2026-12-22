@@ -1,0 +1,465 @@
+{
+ "about": "Held-out deals: round-1 bids as the bots made them against how the review reads them, by the strength cut-offs alone and with the holding table. surprise: average of -log(chance given to the bid made), lower is better. gap: distance from the real pass rate in points, averaged over holdings. largestGaps: pass rates in percent.",
+ "levels": [
+  {
+   "level": "expert",
+   "deals": 15000,
+   "places": [
+    {
+     "place": "S1",
+     "hands": 15000,
+     "surprise": {
+      "cutoffs": 0.0746,
+      "withTable": 0.0555
+     },
+     "gap": {
+      "cutoffs": 2.6,
+      "withTable": 0.5
+     },
+     "largestGaps": [
+      {
+       "holding": "3RLA",
+       "hands": 43,
+       "passed": 79.1,
+       "cutoffs": 15.4,
+       "withTable": 58.6
+      },
+      {
+       "holding": "3R",
+       "hands": 96,
+       "passed": 24,
+       "cutoffs": 74.4,
+       "withTable": 29.7
+      },
+      {
+       "holding": "3RA",
+       "hands": 113,
+       "passed": 23.9,
+       "cutoffs": 52.2,
+       "withTable": 23.4
+      },
+      {
+       "holding": "3RL",
+       "hands": 100,
+       "passed": 57,
+       "cutoffs": 32.5,
+       "withTable": 50.8
+      },
+      {
+       "holding": "H3R",
+       "hands": 77,
+       "passed": 59.7,
+       "cutoffs": 83.6,
+       "withTable": 62.4
+      },
+      {
+       "holding": "3A",
+       "hands": 88,
+       "passed": 63.6,
+       "cutoffs": 87.3,
+       "withTable": 64.4
+      }
+     ]
+    },
+    {
+     "place": "S2",
+     "hands": 14460,
+     "surprise": {
+      "cutoffs": 0.2063,
+      "withTable": 0.1295
+     },
+     "gap": {
+      "cutoffs": 8.6,
+      "withTable": 0.9
+     },
+     "largestGaps": [
+      {
+       "holding": "J2LA",
+       "hands": 42,
+       "passed": 83.3,
+       "cutoffs": 21.7,
+       "withTable": 82.3
+      },
+      {
+       "holding": "H2LA",
+       "hands": 62,
+       "passed": 88.7,
+       "cutoffs": 38.7,
+       "withTable": 94
+      },
+      {
+       "holding": "2LA",
+       "hands": 138,
+       "passed": 91.3,
+       "cutoffs": 45.4,
+       "withTable": 90.5
+      },
+      {
+       "holding": "2R",
+       "hands": 483,
+       "passed": 5.4,
+       "cutoffs": 48.7,
+       "withTable": 7.3
+      },
+      {
+       "holding": "H3",
+       "hands": 41,
+       "passed": 19.5,
+       "cutoffs": 56.5,
+       "withTable": 9.3
+      },
+      {
+       "holding": "3A",
+       "hands": 92,
+       "passed": 0,
+       "cutoffs": 34.6,
+       "withTable": 0.8
+      }
+     ]
+    },
+    {
+     "place": "S3",
+     "hands": 11507,
+     "surprise": {
+      "cutoffs": 0.0681,
+      "withTable": 0.0489
+     },
+     "gap": {
+      "cutoffs": 2.4,
+      "withTable": 0.5
+     },
+     "largestGaps": [
+      {
+       "holding": "3LA",
+       "hands": 86,
+       "passed": 91.9,
+       "cutoffs": 43.7,
+       "withTable": 87.6
+      },
+      {
+       "holding": "J3LA",
+       "hands": 46,
+       "passed": 91.3,
+       "cutoffs": 69.5,
+       "withTable": 97.6
+      },
+      {
+       "holding": "3L",
+       "hands": 81,
+       "passed": 93.8,
+       "cutoffs": 75.1,
+       "withTable": 92.3
+      },
+      {
+       "holding": "2RA",
+       "hands": 140,
+       "passed": 95.7,
+       "cutoffs": 79.1,
+       "withTable": 96
+      },
+      {
+       "holding": "3RA",
+       "hands": 90,
+       "passed": 37.8,
+       "cutoffs": 21.6,
+       "withTable": 28.7
+      },
+      {
+       "holding": "H3R",
+       "hands": 98,
+       "passed": 85.7,
+       "cutoffs": 71.1,
+       "withTable": 81.6
+      }
+     ]
+    },
+    {
+     "place": "S4",
+     "hands": 10995,
+     "surprise": {
+      "cutoffs": 0.2832,
+      "withTable": 0.1924
+     },
+     "gap": {
+      "cutoffs": 10.2,
+      "withTable": 1
+     },
+     "largestGaps": [
+      {
+       "holding": "H1L",
+       "hands": 268,
+       "passed": 91.8,
+       "cutoffs": 42.6,
+       "withTable": 95.2
+      },
+      {
+       "holding": "2",
+       "hands": 348,
+       "passed": 8,
+       "cutoffs": 54.6,
+       "withTable": 6.9
+      },
+      {
+       "holding": "1L",
+       "hands": 351,
+       "passed": 92.9,
+       "cutoffs": 62.5,
+       "withTable": 93.9
+      },
+      {
+       "holding": "H2",
+       "hands": 360,
+       "passed": 8.1,
+       "cutoffs": 38.3,
+       "withTable": 4.9
+      },
+      {
+       "holding": "J1L",
+       "hands": 160,
+       "passed": 33.1,
+       "cutoffs": 7.8,
+       "withTable": 33.7
+      },
+      {
+       "holding": "2A",
+       "hands": 322,
+       "passed": 6.5,
+       "cutoffs": 31.2,
+       "withTable": 4.8
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "level": "strong",
+   "deals": 12500,
+   "places": [
+    {
+     "place": "S1",
+     "hands": 12500,
+     "surprise": {
+      "cutoffs": 0.0913,
+      "withTable": 0.0747
+     },
+     "gap": {
+      "cutoffs": 2.6,
+      "withTable": 0.7
+     },
+     "largestGaps": [
+      {
+       "holding": "3R",
+       "hands": 74,
+       "passed": 31.1,
+       "cutoffs": 73.3,
+       "withTable": 28.2
+      },
+      {
+       "holding": "3RA",
+       "hands": 72,
+       "passed": 26.4,
+       "cutoffs": 54.9,
+       "withTable": 24.8
+      },
+      {
+       "holding": "3A",
+       "hands": 92,
+       "passed": 63,
+       "cutoffs": 88.2,
+       "withTable": 64.9
+      },
+      {
+       "holding": "H3R",
+       "hands": 102,
+       "passed": 53.9,
+       "cutoffs": 78.8,
+       "withTable": 55.6
+      },
+      {
+       "holding": "3RL",
+       "hands": 93,
+       "passed": 60.2,
+       "cutoffs": 38.5,
+       "withTable": 58
+      },
+      {
+       "holding": "H3RL",
+       "hands": 66,
+       "passed": 68.2,
+       "cutoffs": 49.5,
+       "withTable": 67.8
+      }
+     ]
+    },
+    {
+     "place": "S2",
+     "hands": 11982,
+     "surprise": {
+      "cutoffs": 0.2343,
+      "withTable": 0.204
+     },
+     "gap": {
+      "cutoffs": 6.5,
+      "withTable": 3.7
+     },
+     "largestGaps": [
+      {
+       "holding": "H2LA",
+       "hands": 42,
+       "passed": 81,
+       "cutoffs": 36.6,
+       "withTable": 93.6
+      },
+      {
+       "holding": "2LA",
+       "hands": 125,
+       "passed": 80.8,
+       "cutoffs": 44,
+       "withTable": 91.1
+      },
+      {
+       "holding": "2R",
+       "hands": 380,
+       "passed": 13.9,
+       "cutoffs": 49.7,
+       "withTable": 7.2
+      },
+      {
+       "holding": "3A",
+       "hands": 74,
+       "passed": 4.1,
+       "cutoffs": 36.6,
+       "withTable": 0.8
+      },
+      {
+       "holding": "H2R",
+       "hands": 269,
+       "passed": 17.8,
+       "cutoffs": 43.5,
+       "withTable": 13.9
+      },
+      {
+       "holding": "H3",
+       "hands": 44,
+       "passed": 22.7,
+       "cutoffs": 43.7,
+       "withTable": 5.9
+      }
+     ]
+    },
+    {
+     "place": "S3",
+     "hands": 9231,
+     "surprise": {
+      "cutoffs": 0.0999,
+      "withTable": 0.1029
+     },
+     "gap": {
+      "cutoffs": 2.2,
+      "withTable": 2.5
+     },
+     "largestGaps": [
+      {
+       "holding": "H2RL",
+       "hands": 73,
+       "passed": 35.6,
+       "cutoffs": 69.8,
+       "withTable": 61.3
+      },
+      {
+       "holding": "3LA",
+       "hands": 72,
+       "passed": 66.7,
+       "cutoffs": 37.2,
+       "withTable": 82.9
+      },
+      {
+       "holding": "3R",
+       "hands": 85,
+       "passed": 28.2,
+       "cutoffs": 56.4,
+       "withTable": 44.5
+      },
+      {
+       "holding": "2RL",
+       "hands": 109,
+       "passed": 36.7,
+       "cutoffs": 59.5,
+       "withTable": 53.9
+      },
+      {
+       "holding": "3L",
+       "hands": 70,
+       "passed": 55.7,
+       "cutoffs": 74.4,
+       "withTable": 91.6
+      },
+      {
+       "holding": "2LA",
+       "hands": 79,
+       "passed": 98.7,
+       "cutoffs": 90.6,
+       "withTable": 99.4
+      }
+     ]
+    },
+    {
+     "place": "S4",
+     "hands": 8558,
+     "surprise": {
+      "cutoffs": 0.2968,
+      "withTable": 0.2464
+     },
+     "gap": {
+      "cutoffs": 8.8,
+      "withTable": 3.5
+     },
+     "largestGaps": [
+      {
+       "holding": "2",
+       "hands": 250,
+       "passed": 11.6,
+       "cutoffs": 53.7,
+       "withTable": 6.3
+      },
+      {
+       "holding": "H1L",
+       "hands": 193,
+       "passed": 77.7,
+       "cutoffs": 39.2,
+       "withTable": 94.8
+      },
+      {
+       "holding": "J1L",
+       "hands": 105,
+       "passed": 44.8,
+       "cutoffs": 10.5,
+       "withTable": 42
+      },
+      {
+       "holding": "H2",
+       "hands": 291,
+       "passed": 12,
+       "cutoffs": 37.4,
+       "withTable": 4.1
+      },
+      {
+       "holding": "H1A",
+       "hands": 79,
+       "passed": 91.1,
+       "cutoffs": 67.1,
+       "withTable": 92.4
+      },
+      {
+       "holding": "J1A",
+       "hands": 113,
+       "passed": 40.7,
+       "cutoffs": 20,
+       "withTable": 30.7
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
