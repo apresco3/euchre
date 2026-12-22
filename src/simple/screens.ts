@@ -200,11 +200,18 @@ export function showNote(first: Note, attached: string, on: { readonly write: (m
   return put;
 }
 
-/** What there is to learn, and apart from it the game that puts it together. */
-export function showList(title: string, lessons: readonly Button[], last: Button, leave: Button): void {
+/** What there is to learn, and apart from it the game that puts it together; over them, the words. */
+export function showList(title: string, words: Button, lessons: readonly Button[], last: Button, leave: Button): void {
   const head = header("", leave);
   head.lastElementChild!.replaceWith(el("h1", "", title));
-  show(el("main", "end list", [head, ...lessons.map((b) => button(b)), button(last, "big last")]));
+  show(el("main", "end list", [head, button(words, "link"), ...lessons.map((b) => button(b)), button(last, "big last")]));
+}
+
+/** All the words at once, each a button to what it means. */
+export function showWords(title: string, words: readonly Button[], leave: Button): void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", title));
+  show(el("main", "end words", [head, el("div", "word-list", words.map((b) => button(b, "word")))]));
 }
 
 /** Cards with what is to be said of each under it. */

@@ -4,8 +4,8 @@ import { heuristicAction } from "../ai/heuristic";
 import type { Outcomes } from "../ai/search";
 import type { AnalysisMessage, AnalysisRequest } from "../analysis/analysis.worker";
 import { type DecisionReview, type OptionValue, reviewDecision } from "../analysis/analyze";
-import { createDeck, effectiveSuit, parseCard } from "../engine/cards";
-import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand, trickWinner } from "../engine/hand";
+import { createDeck, effectiveSuit, isLeftBower, isRightBower, parseCard, sameColorSuit } from "../engine/cards";
+import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand, trickWinner, NEW_GAME_RULES, legalActions, scoreHand } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { observe } from "../engine/view";
 import type { PuzzleData } from "../puzzles/types";
@@ -19,6 +19,7 @@ import { EXPLAINERS, type MemoryPlace, type Part, type Shown, TAUGHT, answerLess
 import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
 import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
 import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { WORDS, greenSuits } from "./glossary";
 import { checkStock, stockOf } from "./stock";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
@@ -649,6 +650,70 @@ describe("a note to whoever makes the game", () => {
     expect(attachedText(facts)).toBe("Sent with it: this page, window size (375 × 553), browser (Safari), app version (2026-12-22 abc1234). Not your name.");
     expect(attachedText({ ...facts, version: "" })).not.toMatch(/version/);
     expect([[553, 553], [390, 390], [288, 553], [160, 390], [600, 1024]].map(([seen, whole]) => roomFor(seen!, whole!))).toEqual(["", "", "tight", "tiny", ""]);
+  });
+});
+
+describe("euchre words", () => {
+  const word = (name: string) => WORDS.find((w) => w.word === name)!;
+  const at = (name: string, i = 0) => word(name).cards[i]!.card;
+  const winner = (name: string) => trickWinner(word(name).cards.map((s, seat) => ({ seat: seat as Seat, card: s.card })), "spades");
+
+  it("are each said once, plainly and shortly", () => {
+    expect(new Set(WORDS.map((w) => w.word)).size).toBe(WORDS.length);
+    for (const w of WORDS) {
+      expect(`${w.means} ${w.example}`).not.toMatch(/[!\u2013\u2014]|undefined/);
+      expect(w.means.split(" ").length, w.word).toBeLessThan(22);
+      expect(w.example.split(" ").length, w.word).toBeLessThan(22);
+      expect(w.cards.filter((c) => c.mark).length).toBeLessThan(2);
+    }
+  });
+
+  it("show cards that are what they say", () => {
+    // The card marked as the winner wins.
+    expect(winner("Trick")).toBe(word("Trick").cards.findIndex((c) => c.mark));
+    expect([winner("Trump"), winner("Void")]).toEqual([1, 1]);
+    expect(isRightBower(at("Right bower"), "spades")).toBe(true);
+    expect(isLeftBower(at("Left bower", 1), "spades")).toBe(true);
+    expect(sevenTrump("spades").slice(0, 3)).toEqual(word("Left bower").cards.map((c) => c.card));
+    expect(word("Off-suit").cards.map((c) => effectiveSuit(c.card, "spades"))).toEqual(["hearts", "diamonds", "clubs"]);
+    expect(word("Follow suit").cards.map((c) => c.card.suit)).toEqual(["hearts", "hearts"]);
+    expect(at("Next", 1).suit).toBe(sameColorSuit(at("Next").suit));
+    expect(word("Next").example).toBe("If hearts are turned down, diamonds is next.");
+    expect(word("Green").example).toBe("If hearts are trump, spades and clubs are green.");
+    for (const suit of ["hearts", "diamonds", "spades", "clubs"] as const) {
+      expect(greenSuits(suit)).toHaveLength(2);
+      for (const g of greenSuits(suit)) expect([suit, sameColorSuit(suit)]).not.toContain(g);
+    }
+  });
+
+  it("count points as the game does", () => {
+    const score = (won: number, alone = false) => {
+      const tricks = Array.from({ length: 5 }, (_, i) => ({ leader: 0 as Seat, plays: [], winner: (i < won ? 0 : 1) as Seat }));
+      const r = scoreHand({ maker: 0, alone, tricks });
+      return r.kind === "played" ? [r.scoringTeam, r.points] : [];
+    };
+    expect([score(3), score(4)]).toEqual([[0, 1], [0, 1]]);
+    expect(word("Call trump").example).toMatch(/3 or 4 tricks, your side gets 1 point/);
+    expect([score(5), score(5, true)]).toEqual([[0, 2], [0, 4]]);
+    expect(word("March").example).toMatch(/2 points, or 4 if the caller went alone/);
+    expect(word("Go alone").example).toMatch(/all 5 tricks alone.* 4 points/);
+    expect([score(2), score(0), score(2, true)]).toEqual([[1, 2], [1, 2], [1, 2]]);
+    expect(word("Euchred").example).toMatch(/other side gets 2 points/);
+  });
+
+  it("bid as the game does", () => {
+    const start = dealHand(createDeck(), 0, NEW_GAME_RULES);
+    const up = start.upcard.suit;
+    // Ordered up: its suit is trump, and the dealer has it and has to throw one away.
+    const ordered = applyAction(start, { type: "orderUp", alone: false });
+    expect([ordered.trump, ordered.phase, ordered.turn, ordered.hands[0]!.length]).toEqual([up, "discard", 0, 6]);
+    // Turned down: nobody can call it, and when the others have all passed the dealer has to call something.
+    const down = play(start, pass, pass, pass, pass);
+    expect(legalActions(down).some((a) => a.type === "callTrump" && a.suit === up)).toBe(false);
+    expect(legalActions(down)).toContainEqual(pass);
+    const stuck = play(down, pass, pass, pass);
+    expect(stuck.turn).toBe(0);
+    expect(legalActions(stuck).every((a) => a.type === "callTrump")).toBe(true);
   });
 });
 

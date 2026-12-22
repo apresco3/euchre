@@ -23,8 +23,9 @@ import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
 import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, PUZZLE_KEY, TELL_KEY, lessonKey, packGame, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
-import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showScore, showSeven, showStart } from "./screens";
+import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showScore, showSeven, showStart, showWords } from "./screens";
 import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
+import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
 import { reason, why } from "./why";
 
@@ -902,7 +903,7 @@ async function playMemory(): Promise<void> {
 
 /* ---------- Going from one screen to another ---------- */
 
-const LESSON_PLACES = ["count", ...TAUGHT, "memory"] as const;
+const LESSON_PLACES = ["words", "count", ...TAUGHT, "memory"] as const;
 type LessonPlace = (typeof LESSON_PLACES)[number];
 type Place = "game" | "puzzle" | "lessons" | LessonPlace;
 const inLesson = (at: Place | null): at is LessonPlace => (LESSON_PLACES as readonly (Place | null)[]).includes(at);
@@ -968,13 +969,32 @@ function start(): void {
   focusFirst();
 }
 
-const openLesson = (name: LessonPlace): void => void (name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
+const openLesson = (name: LessonPlace): void => void (name === "words" ? openWords() : name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
 
 function showLessons(): void {
   go("lessons");
-  showList("Lessons", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), home);
+  showList("Lessons", press(WORDS_TITLE, openWords), (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), home);
   fit();
   say("Lessons");
+  focusFirst();
+}
+
+/** All the words of the game, to be looked up or gone through. */
+function openWords(): void {
+  go("words");
+  showWords(WORDS_TITLE, WORDS.map(({ word }, i) => press(word, () => showWord(i))), leave());
+  fit();
+  say(WORDS_TITLE);
+  focusFirst();
+}
+
+function showWord(i: number): void {
+  const word = WORDS[i]!;
+  stepBack = openWords;
+  const more = i + 1 < WORDS.length;
+  showExplainer(word.word, partsOf(word), press(more ? "Next word" : "All the words", () => (more ? showWord(i + 1) : openWords())), leave());
+  fit();
+  say(`${word.word}. ${partsText(partsOf(word))}`);
   focusFirst();
 }
 

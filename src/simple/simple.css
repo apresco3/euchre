@@ -295,7 +295,7 @@ button:focus-visible {
 
 /* ---------- A note to whoever makes the game ---------- */
 
-/* Under the boxes of the start, and no box itself. */
+/* No box itself: under the boxes of the start, and over those of the lessons. */
 .link {
   min-height: 48px;
   padding: 4px 20px;
@@ -442,6 +442,50 @@ button:focus-visible {
   flex-direction: column;
   gap: 2px;
   margin-top: 16px;
+}
+.list .link {
+  min-height: 48px;
+  margin: -6px 0;
+}
+/* Every word of the game, to be found at a glance. */
+.end.words {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.words header {
+  position: static;
+  width: 100%;
+}
+.end.words h1 {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  color: #fff;
+  font-size: calc(var(--large) * 1.25);
+}
+.word-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  width: min(100%, 620px);
+}
+.word {
+  min-height: 48px;
+  padding: 2px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.word:active {
+  background: #ffe88f;
+}
+@media (min-height: 640px) {
+  .word-list {
+    gap: 8px;
+  }
 }
 /* What a lesson is about: a line, or a row of cards, after another. */
 .end.explainer {
@@ -1443,14 +1487,14 @@ h1.good {
     gap: 16px;
   }
   .start .big,
-  .end:not(.seven, .list, .explainer, .note-page) .big {
+  .end:not(.seven, .list, .explainer, .words, .note-page) .big {
     min-height: 84px;
   }
   /* A question over three choices stays clear of Home. */
-  .end:not(.seven, .list, .explainer, .note-page) {
+  .end:not(.seven, .list, .explainer, .words, .note-page) {
     gap: 16px;
   }
-  .end:not(.seven, .list, .explainer, .note-page) h1 {
+  .end:not(.seven, .list, .explainer, .words, .note-page) h1 {
     font-size: calc(var(--large) * 1.3);
   }
 }
@@ -1520,7 +1564,16 @@ h1.good {
     gap: 12px;
   }
   .end.list .big {
-    min-height: 82px;
+    min-height: 66px;
+  }
+  .word-list {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+    width: 100%;
+  }
+  .list .link {
+    grid-column: 1 / 3;
+    justify-self: center;
   }
   .list header,
   .end.list .last {
@@ -1562,6 +1615,7 @@ h1.good {
   }
   .list header h1,
   .explainer header h1,
+  .end.words h1,
   .seven header h1 {
     flex: 1;
     padding: 0;
