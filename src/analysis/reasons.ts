@@ -335,7 +335,7 @@ function bidInsight(view: PlayerView, chosen: Action, best: Action, values: read
       if (theyCall > 0.4 && theyMake > 0.3) {
         return (
           `Passing was worse: after a pass ${opponents.join(" or ")} names trump ${pct(theyCall)} of the time and makes it ${pct(theyMake)}. ` +
-          `${capital(said(best))} is euchred ${pct(theirs.euchred)} of the time, and still loses less.`
+          `${capital(said(best))} is euchred ${pct(theirs.euchred)} of the time, and still ${worth(scored(best)) < 0 ? "loses less" : "comes out ahead"}.`
         );
       }
       return `Not a strong hand, but passing was worse: ${said(best)} makes the point ${pct(makes(theirs))} of the time and is euchred ${pct(theirs.euchred)}${alone}, which still beats what a pass leads to.`;
@@ -362,7 +362,12 @@ function bidInsight(view: PlayerView, chosen: Action, best: Action, values: read
   }
   if (sameSuit && !chosen.alone && best.alone) {
     // Going alone is right when partner's cards would not turn a hand that takes four tricks into one that takes five.
-    const sweeps = `Alone: 4 points ${pct(theirs.loner)} of the time. With ${who.possessive} partner the same hands make 2 points: ${who.possessive} partner can't add a trick here`;
+    // Where they would, the 4 points are what makes up for the times it is only four alone.
+    const swept = mine.march + mine.loner;
+    const sweeps =
+      swept > theirs.loner + 0.05
+        ? `Alone: 4 points ${pct(theirs.loner)} of the time. With ${who.possessive} partner all five tricks come more often, ${pct(swept)} of the time, but make only 2 points`
+        : `Alone: 4 points ${pct(theirs.loner)} of the time. With ${who.possessive} partner the same hands make 2 points: ${who.possessive} partner can't add a trick here`;
     // Nothing to compare when neither way is euchred (as the percentages round).
     if (pct(theirs.euchred) === "0%" && pct(mine.euchred) === "0%") return `${sweeps}, and the hand is all but never euchred either way.`;
     return `${sweeps}. Alone it is euchred ${pct(theirs.euchred)} of the time, against ${pct(mine.euchred)} with ${who.possessive} partner in.`;
@@ -438,7 +443,8 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
         return `${start}The ${trumpName(best, trump)} is the highest trump left and draws what is still out; the ${cardName(chosen)} led first can lose to ${names}.`;
       }
     }
-    if (isTrump(best) && !isTrump(chosen) && makers) {
+    // (With one trump out, or none, there is next to nothing to draw.)
+    if (isTrump(best) && !isTrump(chosen) && makers && trumpOut.length > 1) {
       return `${capital(who.possessive)} side called trump: leading it draws the opponents' trump before they can use it on ${who.possessive} side's good cards.`;
     }
     if (isTrump(chosen) && !isTrump(best) && !makers) {
@@ -531,13 +537,17 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
       return `${capital(who.possessive)} partner's ${cardName(holding)} could still be beaten by the player to come; the ${cardName(best)} would have made the trick safe.`;
     }
   } else {
-    if (!chosenWins && bestWins) return `The ${cardName(best)} would have won this trick${last ? `, and nobody was left to beat it` : ""}.`;
+    if (!chosenWins && bestWins) {
+      if (last) return `The ${cardName(best)} would have won this trick, and nobody was left to beat it.`;
+      return beaters(best).length === 0 ? `The ${cardName(best)} would have won this trick.` : `The ${cardName(best)} would have been winning this trick, with ${list(toCome.map(who.seat))} still to play.`;
+    }
     if (chosenWins && !bestWins) {
       // The top trump takes a trick whenever it is played: no need to spend it where partner may win anyway.
       if (isTrump(chosen) && boss(chosen) && partnerToCome && !isTrump(trick.plays[0]!.card)) {
         const when = toCome.length === 0 ? `, who plays last,` : "";
         return `The ${trumpName(chosen, trump)} is the highest trump left and takes a trick whenever it is played. Throwing the ${cardName(best)} keeps it and gives ${who.possessive} partner${when} the chance to win this trick as well.`;
       }
+      if (beaters(chosen).length > 0) return `The ${cardName(chosen)} could still be beaten here, and was worth more held back for a later trick.`;
       return `Winning this trick cost the ${cardName(chosen)}, which was worth more held back for a later one.`;
     }
     if (chosenWins && bestWins && last && power(chosen) > power(best)) {
@@ -547,6 +557,12 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
   if (chosenWins && bestWins && !last) {
     const risk = overtaken(chosen, `the ${cardName(chosen)}`);
     if (risk) return risk;
+    // The dearer card was no surer to hold than it had to be.
+    if (holder !== partner && isTrump(chosen) && isTrump(best) && power(chosen) > power(best)) {
+      return beaters(best).length === 0
+        ? `The ${trumpName(best, trump)} wins the trick just as surely and keeps the ${trumpName(chosen, trump)} for later.`
+        : `The ${trumpName(best, trump)} takes the lead in this trick too, and keeps the ${trumpName(chosen, trump)}, worth more, for later.`;
+    }
   }
   if (!chosenWins && !bestWins) {
     // Neither takes the trick: what matters is what is kept.

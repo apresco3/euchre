@@ -386,11 +386,13 @@ export class Hud {
       if (seat === 2) {
         // On a phone the chips under the score box reach the middle of the top edge, where the name across
         // the table is, and that name is wide once it carries the suit called: it moves over, clear of them.
-        const chips = this.chips.getBoundingClientRect();
+        // Beside a panel on a phone held sideways the score box itself reaches that far.
         const half = label.offsetWidth / 2;
         const tall = label.offsetHeight / 2;
-        if (chips.width > 0 && y + tall > chips.top / z && y - tall < chips.bottom / z && x - half < chips.right / z + 8) {
-          x = Math.min(bounds.width - half - 6, chips.right / z + 8 + half);
+        for (const box of [this.scoreBox!.getBoundingClientRect(), this.chips.getBoundingClientRect()]) {
+          if (box.width > 0 && y + tall > box.top / z && y - tall < box.bottom / z && x - half < box.right / z + 8) {
+            x = Math.min(bounds.width - half - 6, box.right / z + 8 + half);
+          }
         }
       }
       label.style.left = `${x}px`;
@@ -464,6 +466,8 @@ export class Hud {
     this.trickRows.forEach((row, team) => {
       row.textContent = tricks ? `${tricks[team]} ${tricks[team] === 1 ? "trick" : "tricks"}` : "";
     });
+    // The score box is wider or narrower for it, and the name across the table keeps clear of that.
+    this.placeSeats();
   }
 
   /** Puts the dealer chip on a seat's name; null takes it off every seat (a table with no hand on it). */

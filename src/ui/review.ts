@@ -953,7 +953,7 @@ export class ReviewView {
 
     // What the player did and can work on comes first; the wider game (which arrives later, so nothing above it moves when it does)
     // and the explanation follow.
-    this.renderOthers(x.others, this.othersFailed ? "failed" : x.others.length === 0 && this.review.pending ? "pending" : "done");
+    this.renderOthers(x.others, this.othersFailed ? "failed" : !this.review.pending ? "done" : x.others.length === 0 ? "pending" : "first");
     view.append(this.othersBox);
     const luck = this.luck();
     if (luck) view.append(luck);
@@ -1077,12 +1077,12 @@ export class ReviewView {
    * are analyzed after the player's own moves, so on a review opened early
    * their rows wait ("…") and are filled in when the rest arrives.
    */
-  private renderOthers(others: readonly OtherSeat[], state: "pending" | "done" | "failed"): void {
+  private renderOthers(others: readonly OtherSeat[], state: "pending" | "first" | "done" | "failed"): void {
     const box = this.othersBox;
     box.replaceChildren();
     const waiting = state === "pending";
     const seats: readonly (OtherSeat | { name: string; accuracy: null; lost: null })[] =
-      state === "done" ? others : ([2, 1, 3] as const).filter((seat) => seat !== this.review.seat).map((seat) => ({ name: SEAT_NAMES[seat]!, accuracy: null, lost: null }));
+      state === "done" || state === "first" ? others : ([2, 1, 3] as const).filter((seat) => seat !== this.review.seat).map((seat) => ({ name: SEAT_NAMES[seat]!, accuracy: null, lost: null }));
     box.hidden = seats.length === 0 || state === "failed";
     if (box.hidden) return;
     box.setAttribute("aria-busy", String(waiting));
@@ -1111,6 +1111,8 @@ export class ReviewView {
         "summary-note",
         waiting
           ? `Checking the other players' moves… ${playerPossessive().replace(/^y/, "Y")} review is ready now.`
+          : state === "first"
+          ? "A first look: the other players' moves are still being checked, so their figures can change."
           : "Accuracy, and points given up. Everyone is judged on what they could see.",
       ),
     );
