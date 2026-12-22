@@ -14,7 +14,8 @@ import { feedbackEnabled, feedbackFacts, sendFeedback } from "../launch/feedback
 import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
 import { countPuzzle, nextCount } from "../puzzles/count";
-import { isRight, lessonQuestion, memoryRound } from "../lessons/lessons";
+import { isRight, memoryRound } from "../lessons/lessons";
+import { type PickQuestion, pickHint, pickText, practiceQuestion } from "../lessons/picks";
 import type { Question, WatchedHand } from "../lessons/types";
 import { LESSON_NAMES, ROUND_NAME, explanation, optionText, questionText as lessonText } from "../lessons/words";
 import { EXPLAINERS, type Studied, TAUGHT, type Taught, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, partsText, proofText, turnedUpText } from "./lesson";
@@ -27,6 +28,7 @@ import { type Button, type LookBack, type Table, type View, drawnTable, fit, sho
 import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
 import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
+import { Picker } from "./picker";
 import { reason, why } from "./why";
 
 /** The simple page: a game or a puzzle, one thing to do at a time. */
@@ -830,12 +832,42 @@ function askLesson(id: string, question: Question, top: string): Promise<number>
   });
 }
 
+/** The same for an answer that is put together (picker.ts). As the turned-up card is what is asked for, or the suits, no mark at a name says anything of it. */
+function askPick(id: string, question: PickQuestion, top: string): Promise<Picker> {
+  const picker = new Picker(question);
+  return new Promise((give) => {
+    const nodes = () => [...document.querySelectorAll("#page .buttons button")];
+    // One pick may follow another as fast as it likes: only the tap that brought the question up is not to be one.
+    const tap = (i: number) => {
+      if (Date.now() - lastTap < DOUBLE_TAP) return;
+      picker.pick(i);
+      picker.dress(nodes());
+    };
+    const put = (line: string) => {
+      const check = press("Check", () => (picker.ready ? give(picker) : put(pickHint(question))));
+      const hush = question.pick.type === "card";
+      showTable(tableOf(id, question.hand.state, top, line, { long: true, passed: [], hush, buttons: [...picker.buttons(tap), check], ...(hush ? { called: "\u00a0" } : {}) }));
+      picker.dress(nodes());
+      // Dressed, they take another height than the one the table was fitted to.
+      view!.refit();
+      say(line);
+      focusFirst();
+    };
+    put(pickText(question));
+  });
+}
+
+interface Verdict {
+  readonly right: boolean;
+  readonly text: string;
+  readonly shown: ReturnType<typeof proofCards>;
+}
+const verdictOn = (question: Question, right: boolean): Verdict => ({ right, text: explanation(question), shown: proofCards(question) });
+
 /** Whether it was right and why, with the cards that show it. */
-function showAnswer(id: string, question: Question, top: string, right: boolean, buttons: readonly Button[]): void {
+function showAnswer(id: string, state: HandState, top: string, { right, text, shown: proof }: Verdict, buttons: readonly Button[]): void {
   const title = right ? "That's right." : "Not quite.";
-  const text = explanation(question);
-  const proof = proofCards(question);
-  showLookBack({ id, state: question.hand.state, top, title, good: right, long: true, text, proof, buttons });
+  showLookBack({ id, state, top, title, good: right, long: true, text, proof, buttons });
   const seen = proofText(proof);
   say(`${title} ${text}${seen ? ` ${seen}.` : ""}`);
   focusFirst();
@@ -849,20 +881,22 @@ async function playLesson(name: Taught): Promise<void> {
   let at = unpackLesson(read(key)) ?? newLesson(freshSeed());
   const keep = () => write(key, JSON.stringify(at));
   keep();
-  const question = lessonQuestion({ lesson: name, level: at.asked, seed: at.seed });
+  const question = practiceQuestion({ lesson: name, level: at.asked, seed: at.seed });
   const id = `${name}:${at.seed}`;
   const top = LESSON_NAMES[name];
   if (!(await watchHand(id, question.hand, top, now, name))) return;
-  const right = isRight(question, await askLesson(id, question, top));
+  let verdict: Verdict;
+  if ("pick" in question) verdict = (await askPick(id, question, top)).mark();
+  else verdict = verdictOn(question, isRight(question, await askLesson(id, question, top)));
   if (now !== visit) return;
-  at = answerLesson(at, right);
+  at = answerLesson(at, verdict.right);
   keep();
   const on = () => {
     at = { ...at, seed: (at.seed + 1) >>> 0, asked: at.level, answered: false };
     keep();
     void open();
   };
-  showAnswer(id, question, top, right, [press("Watch again", () => void open(), { quiet: true }), press("Next one", on)]);
+  showAnswer(id, question.hand.state, top, verdict, [press("Watch again", () => void open(), { quiet: true }), press("Next one", on)]);
 }
 
 /** One hand, a question of each kind about it, and how many in a row have been right. */
@@ -886,7 +920,7 @@ async function playMemory(): Promise<void> {
     if (now !== visit) return;
     at = answerMemory(at, right);
     keep();
-    await new Promise<void>((on) => showAnswer(id, question, top, right, [press(n < of ? "Next question" : "See how you did", on)]));
+    await new Promise<void>((on) => showAnswer(id, round.hand.state, top, verdictOn(question, right), [press(n < of ? "Next question" : "See how you did", on)]));
     if (now !== visit) return;
   }
   const { title, text, fine } = memoryText(at);
