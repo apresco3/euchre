@@ -9,6 +9,7 @@ import { type MatchState, applyMatchAction, createMatch, nextHand } from "../eng
 import { actionChar } from "../engine/record";
 import { replayHand } from "../engine/timeline";
 import { observe } from "../engine/view";
+import { countVisit } from "../launch/counts";
 import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
 import { countPuzzle, nextCount } from "../puzzles/count";
@@ -948,3 +949,5 @@ addEventListener("resize", () => {
   resizing = requestAnimationFrame(() => (document.querySelector(".start, .end") ? fit() : view?.refit()));
 });
 resume();
+// One more for today's count of visits (launch/counts.ts), once the page has settled.
+setTimeout(() => void countVisit("simple"), 2000);
