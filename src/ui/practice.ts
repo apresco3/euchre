@@ -151,6 +151,8 @@ export class PracticeView {
   /** Stored puzzles that didn't read back as a position, passed over from then on. */
   private readonly broken = new Set<string>();
   private closed = false;
+  /** What has been up since the set was opened, oldest first (see nextPuzzle). */
+  private shown: string[] = [];
   /** Today's board under the daily puzzle's result, drawn once the result is in. */
   private readonly board = el("div", "practice-board");
   private boardShown = false;
@@ -217,10 +219,11 @@ export class PracticeView {
     let last = this.current?.puzzle.id ?? null;
     // A stored puzzle that doesn't read back (it shouldn't happen) is passed over.
     for (let tries = 0; tries < puzzles.length + 1; tries++) {
-      const puzzle = nextPuzzle(puzzles.filter((p) => !this.broken.has(p.id)), this.progress, last);
+      const puzzle = nextPuzzle(puzzles.filter((p) => !this.broken.has(p.id)), this.progress, last, this.shown);
       if (!puzzle) break;
       try {
         this.current = { puzzle, decision: puzzleDecision(puzzle), state: "asking", picked: null, result: null, counted: false, ratingBefore: this.progress.rating, askedAt: Date.now() };
+        this.shown = [...this.shown.filter((id) => id !== puzzle.id), puzzle.id];
         this.ask();
         return;
       } catch {
