@@ -6,7 +6,7 @@ import { type Action, type Seat, actionEquals, applyAction, legalActions } from 
 import { createMatch } from "../engine/match";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
-import { CATEGORIES, type Category, type PuzzleData, actionToken, categorize, levelOf, optionOf, puzzleState } from "./puzzle";
+import { CATEGORIES, type Category, type PuzzleData, actionToken, categorize, levelOf, optionOf, puzzleDecision, puzzleState } from "./puzzle";
 
 /**
  * Finds puzzles for the practice pack (run by generate.mjs, never by the app). The Expert bots play a
@@ -185,4 +185,61 @@ export function curate(all: readonly Found[], size = 54): PuzzleData[] {
     seenOfKind.set(key, (seenOfKind.get(key) ?? 0) + 1);
   }
   return picked.map((f) => f.puzzle).sort((a, b) => a.level - b.level || turn.get(a)! - turn.get(b)! || CATEGORIES.indexOf(a.cat) - CATEGORIES.indexOf(b.cat));
+}
+
+export interface Recheck {
+  readonly id: string;
+  /** Another player had picked up: the discard is one of the hidden cards. */
+  readonly pickup: boolean;
+  /** Why it would not be taken into the pack today, or null when it would. */
+  readonly fault: string | null;
+  readonly was: Pick<PuzzleData, "best" | "loss" | "err" | "level" | "botFound">;
+  /** The puzzle with its figures worked out afresh: same id, deal, moves, category and routine move. */
+  readonly now: PuzzleData;
+}
+
+/** Another player had picked up and thrown a card before the decision. */
+export function afterPickup(p: PuzzleData): boolean {
+  const spot = puzzleState(p);
+  return spot.phase === "play" && spot.discarded !== null && spot.dealer !== 0;
+}
+
+/**
+ * Scores a puzzle of the pack again, on `deals` fresh deals, as the review now is, and holds it to what
+ * a new one is held to: for when the review's figures have changed under a pack people have progress in.
+ */
+export function recheck(p: PuzzleData, deals = 960): Recheck {
+  const spot = puzzleState(p);
+  const step = p.acts.split(" ").filter(Boolean).length;
+  const obvious = puzzleDecision(p).chosen;
+  const d = reviewDecision(spot, obvious, step, { ...ROLLOUT, samples: deals, maxSamples: deals, maxBidSamples: deals }, mixSeed(p.seed, 11000 + step));
+  const error = d.lossError ?? 0;
+  const botMove = chooseAction(observe(spot, 0), { ...BOT_LEVELS.expert, seed: mixSeed(p.seed, 7000 + step) }).action;
+  const same = interchangeable(observe(spot, 0), d.values.map((v) => v.action));
+  const bestIndex = d.values.findIndex((v) => actionEquals(v.action, d.best));
+  const between = d.values.filter((v, i) => same[i] !== same[bestIndex] && d.bestValue - v.value >= THRESHOLDS.best && d.bestValue - v.value < THRESHOLDS.good);
+  const oldBest = d.values.findIndex((v) => actionToken(v.action) === p.best);
+  const kept = same[oldBest] === same[bestIndex] || d.bestValue - d.values[oldBest]!.value < THRESHOLDS.best;
+  const fault = !kept
+    ? `best is now ${actionToken(d.best)}, ${(d.bestValue - d.values[oldBest]!.value).toFixed(3)} ahead of ${p.best}`
+    : d.loss < MIN_LOSS
+      ? `the routine move is only ${d.loss.toFixed(3)} behind`
+      : d.loss - 2 * error < MIN_SURE_LOSS
+        ? `the gap is not sure: ${d.loss.toFixed(3)} ±${error.toFixed(3)}`
+        : between.length > 0
+          ? `in between: ${between.map((v) => `${actionToken(v.action)} ${(d.bestValue - v.value).toFixed(3)} behind`).join(", ")}`
+          : null;
+  const botValue = d.values.find((v) => actionEquals(v.action, botMove))?.value ?? -Infinity;
+  const botFound = d.bestValue - botValue < THRESHOLDS.best;
+  const now: PuzzleData = {
+    ...p,
+    opts: d.values.map(optionOf),
+    best: kept ? p.best : actionToken(d.best),
+    loss: Math.round(d.loss * 1000) / 1000,
+    err: Math.round(error * 1000) / 1000,
+    deals: d.deals ?? 0,
+    level: levelOf(d.loss, botFound),
+    botFound,
+  };
+  return { id: p.id, pickup: afterPickup(p), fault, was: { best: p.best, loss: p.loss, err: p.err, level: p.level, botFound: p.botFound }, now };
 }

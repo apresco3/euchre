@@ -1,7 +1,7 @@
 import { type Card, type Suit, cardEquals, createDeck, effectiveSuit } from "../engine/cards";
 import { type HandState, type LoggedAction, type Seat, SEATS } from "../engine/hand";
 import { type PlayerView, bidRounds } from "../engine/view";
-import { type BidStyle, type HoldingTable, bidLikelihood } from "./heuristic";
+import { type BidStyle, type HoldingTable, SUIT_BIT, bidLikelihood, cardValue, shapeValue } from "./heuristic";
 import { PLAY_MODELS, type PlayContext, type TrickFacts, playLikelihood, trickFacts } from "./playmodel";
 
 /**
@@ -44,8 +44,6 @@ function playedCards(view: PlayerView): Card[] {
 
 const has = (cards: readonly Card[], card: Card) => cards.some((c) => cardEquals(c, card));
 
-const SUIT_BIT: Record<Suit, number> = { spades: 1, hearts: 2, clubs: 4, diamonds: 8 };
-
 /** A place hidden cards go, before any are dealt. */
 interface SlotPlan {
   readonly owner: Slot["owner"];
@@ -79,6 +77,8 @@ interface DealPlan {
   /** For each card of the pool, the bit of its (effective) suit and how many slots could take it. */
   readonly suitBits: Map<Card, number>;
   readonly fitCounts: Map<Card, number>;
+  /** True when every deal is given the upcard in the dealer's hand: it was picked up, hasn't been played and could still be there. */
+  readonly upcardHeld: boolean;
 }
 
 function planDeal(view: PlayerView, known?: KnownCards): DealPlan {
@@ -105,7 +105,8 @@ function planDeal(view: PlayerView, known?: KnownCards): DealPlan {
   const discardSlot = discardHidden ? { owner: "discard" as const, capacity: 1, voids: new Set<Suit>(), holds: [] as Card[] } : null;
   if (discardSlot) slots.push(discardSlot);
 
-  // A picked-up upcard that hasn't been played is in the dealer's hand (or was discarded).
+  // A picked-up upcard that hasn't been played is in the dealer's hand (or was discarded: see settleDiscard).
+  let upcardHeld = false;
   if (view.pickedUp && view.dealer !== me && !has(played, view.upcard) && !has(pinned, view.upcard)) {
     const dealerSlot = slots.find((s) => s.owner === view.dealer)!;
     const dealerVoid = trump !== null && dealerSlot.voids.has(effectiveSuit(view.upcard, trump));
@@ -113,6 +114,7 @@ function planDeal(view: PlayerView, known?: KnownCards): DealPlan {
     const target = discardSlot && (dealerVoid || dealerSlot.capacity === 0) ? discardSlot : dealerSlot;
     target.holds.push(view.upcard);
     target.capacity--;
+    upcardHeld = target === dealerSlot;
   }
 
   const needed = slots.reduce((n, s) => n + s.capacity, 0);
@@ -121,10 +123,10 @@ function planDeal(view: PlayerView, known?: KnownCards): DealPlan {
   const plans = slots.map((s) => ({ ...s, voidBits: [...s.voids].reduce((bits, suit) => bits | SUIT_BIT[suit], 0) }));
   const suitBits = new Map(pool.map((card) => [card, SUIT_BIT[trump === null ? card.suit : effectiveSuit(card, trump)]]));
   const fitCounts = new Map(pool.map((card) => [card, plans.filter((s) => !(s.voidBits & suitBits.get(card)!)).length]));
-  return { view, pool, slots: plans, anyVoids: plans.some((s) => s.voidBits !== 0), suitBits, fitCounts };
+  return { view, pool, slots: plans, anyVoids: plans.some((s) => s.voidBits !== 0), suitBits, fitCounts, upcardHeld };
 }
 
-/** One random deal of the hidden cards consistent with the view's hard facts. */
+/** One random deal of the hidden cards consistent with the view's hard facts, whatever that makes of the bids, the plays and the dealer's discard. */
 export function sampleDeal(view: PlayerView, rng: () => number, known?: KnownCards): HandState {
   return dealFrom(planDeal(view, known), rng);
 }
@@ -373,6 +375,160 @@ function playWeight(deal: HandState, plays: readonly SeenPlay[], trust: PlayTrus
   return weight;
 }
 
+/**
+ * How a hidden discard is read. A dealer who picks up throws the card that
+ * leaves the best hand, so a deal in which the ace of trump lies under the
+ * deck is not a likely one: left unread, the discard is any unseen card and
+ * the dealer's hand comes out weaker than dealers' hands are (a fifth of the
+ * discards were trump; the bots throw one in a thousand).
+ */
+export interface DiscardTrust {
+  /** Share of throws taken to be any of the six cards alike. */
+  readonly floor: number;
+  /** `floor` seat by seat, for a dealer who throws less like the model (a person). */
+  readonly floors?: readonly (number | undefined)[];
+  /** Whose throws each seat's are read as (DISCARD_SOFTNESS); the Experts' where left out. */
+  readonly styles?: readonly (BidStyle | undefined)[];
+}
+
+/**
+ * How closely each level keeps to the best throw: a card that leaves the
+ * hand worth `gap` less (handValue) than the best throw does goes
+ * e^(−gap / softness) times as often. Cards that leave it worth the same
+ * go equally often. Fitted to the bots' own throws with
+ * scripts/lab/discard.ts (`throws`).
+ */
+export const DISCARD_SOFTNESS: Record<BidStyle, number> = { expert: 0.1, strong: 0.22, casual: 0.24 };
+
+/** What reading the discard needs, worked out once for a view. */
+interface DiscardPlan {
+  readonly dealer: Seat;
+  readonly floor: number;
+  readonly softness: number;
+  /** Value and suit bit of every card the dealer could hold or have thrown. */
+  readonly values: Map<Card, number>;
+  readonly bits: Map<Card, number>;
+  readonly trumpBit: number;
+  /** The same of the cards the dealer has played: they were among the six. */
+  readonly playedValues: readonly number[];
+  readonly playedBits: readonly number[];
+  /** Suits the dealer is out of now. */
+  readonly voidBits: number;
+  /** Cards the caller says the dealer still holds. */
+  readonly pinned: readonly Card[];
+  readonly upcard: Card;
+  readonly upcardHeld: boolean;
+}
+
+/** Null when there is no hidden discard to read. */
+function planDiscard(plan: DealPlan, trust: DiscardTrust | undefined, known?: KnownCards): DiscardPlan | null {
+  const { view } = plan;
+  const { trump, dealer } = view;
+  if (!trust || trump === null || !plan.slots.some((s) => s.owner === "discard")) return null;
+  const bit = (c: Card) => SUIT_BIT[effectiveSuit(c, trump)];
+  const cards = [...plan.pool, ...plan.slots.flatMap((s) => s.holds)];
+  const played = playedBySeat(view)[dealer]!;
+  return {
+    dealer,
+    floor: trust.floors?.[dealer] ?? trust.floor,
+    softness: DISCARD_SOFTNESS[trust.styles?.[dealer] ?? "expert"],
+    values: new Map(cards.map((c) => [c, cardValue(c, trump)])),
+    bits: new Map(cards.map((c) => [c, bit(c)])),
+    trumpBit: SUIT_BIT[trump],
+    playedValues: played.map((c) => cardValue(c, trump)),
+    playedBits: played.map(bit),
+    voidBits: plan.slots.find((s) => s.owner === dealer)!.voidBits,
+    pinned: known?.holds?.[dealer] ?? [],
+    upcard: view.upcard,
+    upcardHeld: plan.upcardHeld,
+  };
+}
+
+/** Scratch space for settleDiscard: values, suit bits and shares of the dealer's six cards, hidden ones first. */
+const sixValues = new Float64Array(6);
+const sixBits = new Int32Array(6);
+const sixShares = new Float64Array(6);
+
+/**
+ * Chooses a deal's discard again from the cards the dealer could have
+ * thrown, and returns the weight that makes the draw a fair one.
+ *
+ * With p(c) the chance that a dealer with these six cards throws c, a deal
+ * whose discard is c should count p(c). The deals that differ only in which
+ * of the dealer's hidden cards is the discard make a family; `open` of its
+ * members fit what is known (a card of a suit the dealer is out of can only
+ * be the discard; a card known to be held can't be). Any one of them stands
+ * for the family here: the discard is drawn from the open members by p, and
+ * the deal weighs the sum of their p, over the number of members the dealing
+ * could have come up with, since that is how often the family is met. That
+ * number leaves out the upcard, which the dealing always puts in the
+ * dealer's hand when it can be there. Six cards whose best throw has since
+ * been played are a dealer who didn't throw it, and weigh next to nothing.
+ */
+function settleDiscard(plan: DiscardPlan, deal: { readonly hands: Card[][]; discarded: Card | null }, rng: () => number): number {
+  const held = deal.hands[plan.dealer]!;
+  const hidden = held.length + 1;
+  const six = hidden + plan.playedValues.length;
+  let total = 0;
+  let trumps = 0;
+  // How many of the six are in each suit, a few bits a suit: suits 1, 2, 4, 8 at shifts 0, 4, 8, 12.
+  let counts = 0;
+  let stray = -1;
+  for (let i = 0; i < six; i++) {
+    const card = i < held.length ? held[i]! : i === held.length ? deal.discarded! : null;
+    const value = card ? plan.values.get(card)! : plan.playedValues[i - hidden]!;
+    const bit = card ? plan.bits.get(card)! : plan.playedBits[i - hidden]!;
+    sixValues[i] = value;
+    sixBits[i] = bit;
+    total += value;
+    if (bit === plan.trumpBit) trumps++;
+    else counts += SUIT_STEP[bit]!;
+    if (card && plan.voidBits & bit) stray = i;
+  }
+  let best = -Infinity;
+  for (let i = 0; i < six; i++) {
+    const bit = sixBits[i]!;
+    const left = bit === plan.trumpBit ? counts : counts - SUIT_STEP[bit]!;
+    const offSuits = (left & 0xf ? 1 : 0) | (left & 0xf0 ? 2 : 0) | (left & 0xf00 ? 4 : 0) | (left & 0xf000 ? 8 : 0);
+    const worth = total - sixValues[i]! + shapeValue(bit === plan.trumpBit ? trumps - 1 : trumps, offSuits);
+    sixShares[i] = worth;
+    if (worth > best) best = worth;
+  }
+  let sum = 0;
+  for (let i = 0; i < six; i++) sum += sixShares[i] = Math.exp((sixShares[i]! - best) / plan.softness);
+  const base = plan.floor / six;
+  const scale = (1 - plan.floor) / sum;
+  let open = 0;
+  let share = 0;
+  let met = 0;
+  for (let i = 0; i < hidden; i++) {
+    const card = i < held.length ? held[i]! : deal.discarded!;
+    if ((stray >= 0 && i !== stray) || (plan.pinned.length > 0 && has(plan.pinned, card))) {
+      sixShares[i] = 0;
+      continue;
+    }
+    share += sixShares[i] = base + scale * sixShares[i]!;
+    open |= 1 << i;
+    if (!plan.upcardHeld || card !== plan.upcard) met++;
+  }
+  let r = rng() * share;
+  let pick = held.length;
+  for (let i = 0; i < hidden; i++) {
+    if (!(open & (1 << i))) continue;
+    pick = i;
+    if ((r -= sixShares[i]!) < 0) break;
+  }
+  if (pick < held.length) {
+    const thrown = held[pick]!;
+    held[pick] = deal.discarded!;
+    deal.discarded = thrown;
+  }
+  return share / met;
+}
+
+/** One card of a suit, by its bit, in settleDiscard's count of the suits. */
+const SUIT_STEP: readonly number[] = [0, 1, 0x10, 0, 0x100, 0, 0, 0, 0x1000];
+
 /** How far the cards played are trusted when weighting deals; see SamplingOptions.plays. */
 export interface PlayTrust {
   readonly floor: number;
@@ -403,6 +559,8 @@ export interface SamplingOptions {
    * Left out, plays count only for the suits they show a player is out of.
    */
   readonly plays?: PlayTrust;
+  /** Read what the dealer threw after picking up, when another player can't see it. Left out, it is any unseen card. */
+  readonly discard?: DiscardTrust;
   /** Cards and voids known beyond what the view shows (a position set up by hand). */
   readonly known?: KnownCards;
   /** Told, once per call, how many candidate deals were drawn and how many evenly weighted ones they were worth. */
@@ -425,17 +583,19 @@ export function effectiveSize(weights: readonly number[]): number {
  * are drawn per returned deal and resampled by weight.
  */
 export function sampleDeals(view: PlayerView, count: number, rng: () => number, options: number | SamplingOptions = 4): HandState[] {
-  const { oversample = 4, spread = 0, maxOversample = 64, trust = FULL_TRUST, plays, known, report } = typeof options === "number" ? ({ oversample: options } as SamplingOptions) : options;
+  const { oversample = 4, spread = 0, maxOversample = 64, trust = FULL_TRUST, plays, discard, known, report } = typeof options === "number" ? ({ oversample: options } as SamplingOptions) : options;
   const candidates: HandState[] = [];
   const weights: number[] = [];
   const seen = plays ? seenPlays(view) : [];
   const plan = planDeal(view, known);
   const bids = planBids(view, trust);
+  const thrown = planDiscard(plan, discard, known);
   const draw = (n: number) => {
     for (let i = 0; i < n; i++) {
       const deal = dealFrom(plan, rng);
       candidates.push(deal);
-      const weight = weighBids(bids, deal);
+      const fair = thrown ? settleDiscard(thrown, deal as HandState & { hands: Card[][]; discarded: Card | null }, rng) : 1;
+      const weight = fair * weighBids(bids, deal);
       weights.push(seen.length > 0 && plays ? weight * playWeight(deal, seen, plays) : weight);
     }
   };

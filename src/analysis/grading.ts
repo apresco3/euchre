@@ -12,9 +12,10 @@
  * expected points. 2: the match score counts (scoreScale.ts). 3: a turned-down card is read by
  * what each seat holds in its suit (ai/holding.ts), and a play about to be flagged gets more deals
  * while they leave it in doubt (AnalysisOptions.maxDoubtSamples; a doubtful bid has since got
- * more as well, which makes the same figures surer and is no new grading).
+ * more as well, which makes the same figures surer and is no new grading). 4: after another player
+ * has picked up, the card they threw is read as a dealer would throw it (SamplingOptions.discard).
  */
-export const GRADING = 3;
+export const GRADING = 4;
 
 /** Whether something kept from a review was made with the grading in use now. */
 export const currentGrading = (mark: unknown): boolean => mark === GRADING;

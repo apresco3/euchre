@@ -94,9 +94,10 @@ export const ALONE_MARGIN = 0;
 /**
  * How the Expert bots deal the hidden cards: round-2 bids read by seat and
  * suit, a fiftieth of every bid taken to say nothing, and the cards the
- * others have played read as well as their bids (see playmodel.ts).
+ * others have played read as well as their bids (see playmodel.ts). A dealer
+ * who picked up is taken to have thrown what a sound dealer throws.
  */
-export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, bySuit: true }, plays: { floor: 0.1 } };
+export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, bySuit: true }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
 
 /**
  * The three bots the difficulty setting picks from. Each is a kind of
@@ -107,7 +108,8 @@ export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, bySuit: 
  * - Strong is a sound club player: it bids with care (32 deals, and never
  *   on a hand nowhere near a call) but reads the bidding in the plain way
  *   (a pass means a weak hand, whatever the suit) and notices who is out of
- *   what while drawing nothing more from the cards played; it plays on 16
+ *   what while drawing nothing more from the cards played (that a dealer
+ *   who picked up won't have thrown trump, it does know); it plays on 16
  *   deals, and now and then misjudges a close card.
  * - Casual plays by feel. It bids by a count of its hand that takes side
  *   aces and kings for more than they are worth and forgets who gets the
@@ -123,7 +125,7 @@ export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, bySuit: 
  */
 export const BOT_LEVELS = {
   casual: { samples: 8, bidding: "rules", habit: 0.5, slip: 0.15, callMargin: 0, aloneMargin: 0, laterBids: "rules", sampling: { oversample: 1, trust: { floor: 1 } } },
-  strong: { samples: 16, bidSamples: 32, passWeak: true, slip: 0.15, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bots", sampling: { trust: { floor: 0 } } },
+  strong: { samples: 16, bidSamples: 32, passWeak: true, slip: 0.15, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bots", sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
   expert: { samples: 96, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bySuit", sampling: EXPERT_SAMPLING },
 } as const satisfies Record<string, Omit<SearchOptions, "seed">>;
 
