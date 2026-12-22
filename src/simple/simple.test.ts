@@ -4,8 +4,8 @@ import { heuristicAction } from "../ai/heuristic";
 import type { Outcomes } from "../ai/search";
 import type { AnalysisMessage, AnalysisRequest } from "../analysis/analysis.worker";
 import { type DecisionReview, type OptionValue, reviewDecision } from "../analysis/analyze";
-import { createDeck, parseCard } from "../engine/cards";
-import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand } from "../engine/hand";
+import { createDeck, effectiveSuit, isLeftBower, isRightBower, parseCard, sameColorSuit } from "../engine/cards";
+import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand, trickWinner, NEW_GAME_RULES, legalActions, scoreHand } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { observe } from "../engine/view";
 import type { PuzzleData } from "../puzzles/types";
@@ -15,10 +15,12 @@ import { OPTIONS, Reviewer } from "./review";
 import { CALLED, GLIDE, waitOrTap } from "./pace";
 import { LESSONS } from "../lessons/types";
 import { lessonQuestion, memoryRound } from "../lessons/lessons";
-import { EXPLAINERS, type MemoryPlace, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, stepLevel, turnedUpText } from "./lesson";
+import { EXPLAINERS, type MemoryPlace, type Part, type Shown, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, partsText, proofCards, stepLevel, turnedUpText } from "./lesson";
 import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
 import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
 import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { WORDS, greenSuits } from "./glossary";
+import { checkStock, stockOf } from "./stock";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
 import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, SEVEN, seatMarks, sevenTrump, sortHand, tricksText } from "./words";
@@ -483,16 +485,39 @@ describe("lessons", () => {
   const some = (n: number) => TAUGHT.flatMap((lesson) => ([1, 2, 3] as const).flatMap((level) => Array.from({ length: n }, (_, seed) => lessonQuestion({ lesson, level, seed }))));
   const key = (c: { rank: string; suit: string }) => c.rank + c.suit[0]!.toUpperCase();
 
+  const rowsOf = (parts: readonly Part[]) => parts.flatMap((p) => (Array.isArray(p) ? [p as readonly Shown[]] : []));
+
   it("explain themselves in a few plain lines, with the right cards", () => {
-    for (const { title, parts } of Object.values(EXPLAINERS)) {
-      const words = [title, ...parts.flatMap((p) => (typeof p === "string" ? [p] : p.map((s) => s.caption ?? "")))].join(" ");
-      expect(words).not.toMatch(/[!\u2013\u2014]|colour/);
-      expect(words.split(" ").length, title).toBeLessThan(70);
+    for (const { title, steps } of Object.values(EXPLAINERS)) {
+      for (const parts of steps) {
+        const words = `${title} ${partsText(parts)}`;
+        expect(words).not.toMatch(/[!\u2013\u2014]|colour|undefined/);
+        expect(words.split(" ").length, title).toBeLessThan(62);
+      }
     }
-    const rows = EXPLAINERS.suits.parts.flatMap((p) => (typeof p === "string" ? [] : [p]));
-    expect(rows.map((r) => r.filter((s) => !s.dim).length)).toEqual([6, 2]);
-    const boss = EXPLAINERS.boss.parts.find((p) => typeof p !== "string")!;
-    expect(typeof boss === "string" ? [] : boss.map((s) => [s.card.rank, !!s.dim, !!s.mark])).toEqual([["A", true, false], ["K", false, true], ["Q", false, false], ["J", false, false]]);
+    const boss = rowsOf(EXPLAINERS.boss.steps[0]!)[0]!;
+    expect(boss.map((s) => [s.card.rank, !!s.dim, !!s.mark])).toEqual([["A", true, false], ["K", false, true], ["Q", false, false], ["J", false, false]]);
+  });
+
+  it("track an off-suit through two tricks that could be played", () => {
+    const [one, two, three, four] = EXPLAINERS.suits.steps.map(rowsOf);
+    expect(one![0]!.map((s) => key(s.card))).toEqual(["AH", "KH", "QH", "JH", "10H", "9H"]);
+    const seat = (s: Shown) => ["You", "Left", "Partner", "Right"].indexOf(s.caption!) as Seat;
+    const plays = (row: readonly Shown[]) => row.map((s) => ({ seat: seat(s), card: s.card }));
+    const [trick, after] = two!;
+    // Round the table from Left, and in every trick the one marked wins.
+    expect(plays(trick!).map((p) => p.seat)).toEqual([1, 2, 3, 0]);
+    for (const row of [trick!, three![0]!, four![0]!]) expect(trickWinner(plays(row), "spades")).toBe(seat(row.find((s) => s.mark)!));
+    const left = after!.filter((s) => !s.dim).map((s) => key(s.card));
+    expect(left).toEqual(["AH", "9H"]);
+    expect([...left, ...trick!.map((s) => key(s.card))].sort()).toEqual(one![0]!.map((s) => key(s.card)).sort());
+    // The winner leads one of the two that are left, both theirs; the others have no hearts to play, and in the last no trump.
+    expect(seat(trick!.find((s) => s.mark)!)).toBe(0);
+    expect([three!, four!].map((r) => key(r[0]![0]!.card))).toEqual(left);
+    expect(plays(three![0]!).map((p) => p.seat)).toEqual([0, 1]);
+    expect(plays(four![0]!).map((p) => p.seat)).toEqual([0, 1, 2, 3]);
+    expect(three![0]!.slice(1).map((s) => effectiveSuit(s.card, "spades"))).toEqual(["spades"]);
+    for (const s of four![0]!.slice(1)) expect(["hearts", "spades"]).not.toContain(effectiveSuit(s.card, "spades"));
   });
 
   it("show the whole of what came before the first trick", () => {
@@ -625,6 +650,146 @@ describe("a note to whoever makes the game", () => {
     expect(attachedText(facts)).toBe("Sent with it: this page, window size (375 × 553), browser (Safari), app version (2026-12-22 abc1234). Not your name.");
     expect(attachedText({ ...facts, version: "" })).not.toMatch(/version/);
     expect([[553, 553], [390, 390], [288, 553], [160, 390], [600, 1024]].map(([seen, whole]) => roomFor(seen!, whole!))).toEqual(["", "", "tight", "tiny", ""]);
+  });
+});
+
+describe("euchre words", () => {
+  const word = (name: string) => WORDS.find((w) => w.word === name)!;
+  const at = (name: string, i = 0) => word(name).cards[i]!.card;
+  const winner = (name: string) => trickWinner(word(name).cards.map((s, seat) => ({ seat: seat as Seat, card: s.card })), "spades");
+
+  it("are each said once, plainly and shortly", () => {
+    expect(new Set(WORDS.map((w) => w.word)).size).toBe(WORDS.length);
+    for (const w of WORDS) {
+      expect(`${w.means} ${w.example}`).not.toMatch(/[!\u2013\u2014]|undefined/);
+      expect(w.means.split(" ").length, w.word).toBeLessThan(22);
+      expect(w.example.split(" ").length, w.word).toBeLessThan(22);
+      expect(w.cards.filter((c) => c.mark).length).toBeLessThan(2);
+    }
+  });
+
+  it("show cards that are what they say", () => {
+    // The card marked as the winner wins.
+    expect(winner("Trick")).toBe(word("Trick").cards.findIndex((c) => c.mark));
+    expect([winner("Trump"), winner("Void")]).toEqual([1, 1]);
+    expect(isRightBower(at("Right bower"), "spades")).toBe(true);
+    expect(isLeftBower(at("Left bower", 1), "spades")).toBe(true);
+    expect(sevenTrump("spades").slice(0, 3)).toEqual(word("Left bower").cards.map((c) => c.card));
+    expect(word("Off-suit").cards.map((c) => effectiveSuit(c.card, "spades"))).toEqual(["hearts", "diamonds", "clubs"]);
+    expect(word("Follow suit").cards.map((c) => c.card.suit)).toEqual(["hearts", "hearts"]);
+    expect(at("Next", 1).suit).toBe(sameColorSuit(at("Next").suit));
+    expect(word("Next").example).toBe("If hearts are turned down, diamonds is next.");
+    expect(word("Green").example).toBe("If hearts are trump, spades and clubs are green.");
+    for (const suit of ["hearts", "diamonds", "spades", "clubs"] as const) {
+      expect(greenSuits(suit)).toHaveLength(2);
+      for (const g of greenSuits(suit)) expect([suit, sameColorSuit(suit)]).not.toContain(g);
+    }
+  });
+
+  it("count points as the game does", () => {
+    const score = (won: number, alone = false) => {
+      const tricks = Array.from({ length: 5 }, (_, i) => ({ leader: 0 as Seat, plays: [], winner: (i < won ? 0 : 1) as Seat }));
+      const r = scoreHand({ maker: 0, alone, tricks });
+      return r.kind === "played" ? [r.scoringTeam, r.points] : [];
+    };
+    expect([score(3), score(4)]).toEqual([[0, 1], [0, 1]]);
+    expect(word("Call trump").example).toMatch(/3 or 4 tricks, your side gets 1 point/);
+    expect([score(5), score(5, true)]).toEqual([[0, 2], [0, 4]]);
+    expect(word("March").example).toMatch(/2 points, or 4 if the caller went alone/);
+    expect(word("Go alone").example).toMatch(/all 5 tricks alone.* 4 points/);
+    expect([score(2), score(0), score(2, true)]).toEqual([[1, 2], [1, 2], [1, 2]]);
+    expect(word("Euchred").example).toMatch(/other side gets 2 points/);
+  });
+
+  it("bid as the game does", () => {
+    const start = dealHand(createDeck(), 0, NEW_GAME_RULES);
+    const up = start.upcard.suit;
+    // Ordered up: its suit is trump, and the dealer has it and has to throw one away.
+    const ordered = applyAction(start, { type: "orderUp", alone: false });
+    expect([ordered.trump, ordered.phase, ordered.turn, ordered.hands[0]!.length]).toEqual([up, "discard", 0, 6]);
+    // Turned down: nobody can call it, and when the others have all passed the dealer has to call something.
+    const down = play(start, pass, pass, pass, pass);
+    expect(legalActions(down).some((a) => a.type === "callTrump" && a.suit === up)).toBe(false);
+    expect(legalActions(down)).toContainEqual(pass);
+    const stuck = play(down, pass, pass, pass);
+    expect(stuck.turn).toBe(0);
+    expect(legalActions(stuck).every((a) => a.type === "callTrump")).toBe(true);
+  });
+});
+
+describe("taking stock before the first trick", () => {
+  /** Hands just called, by the rules, with the first card still to be led. */
+  const called = (n: number): HandState[] =>
+    Array.from({ length: n }, (_, seed) => {
+      let state = createMatch({ seed }).hand;
+      while (state.phase !== "play" && state.phase !== "done") state = applyAction(state, heuristicAction(observe(state, state.turn)));
+      return state;
+    }).filter((s) => s.phase === "play");
+  const same = (a: { rank: string; suit: string }, b: { rank: string; suit: string }) => a.rank === b.rank && a.suit === b.suit;
+
+  it("counts as out what is not in your hand and not known to be out of play, over many hands", () => {
+    const seen = { ownDiscard: 0, upcardTaken: 0, secondRound: 0, jackDown: 0, none: 0 };
+    for (const state of called(3000)) {
+      const trump = state.trump!;
+      const stock = stockOf(state);
+      const mate = { hearts: "diamonds", diamonds: "hearts", spades: "clubs", clubs: "spades" }[trump];
+      const all = createDeck().filter((c) => c.suit === trump || (c.rank === "J" && c.suit === mate));
+      const ordered = state.log.some((e) => e.action.type === "orderUp");
+      // Told by hand: yours, what you threw away, and a turned-up card that nobody has: ordered up with the dealer
+      // sitting out, or turned down, which can be a trump all the same (the jack of the other suit of the color).
+      const lying = !ordered || state.sittingOut === state.dealer;
+      const out = all.filter((c) => !state.hands[0]!.some((h) => same(h, c)) && !(state.dealer === 0 && state.discarded && same(state.discarded, c)) && !(lying && same(state.upcard, c)));
+      expect(stock.seven).toHaveLength(7);
+      expect(stock.out.map((c) => c.rank + c.suit).sort()).toEqual(out.map((c) => c.rank + c.suit).sort());
+      expect(stock.out.length + stock.mine.length + stock.gone.length).toBe(7);
+      expect(checkStock(stock, stock.out).right).toBe(true);
+      if (state.dealer === 0 && state.discarded && all.some((c) => same(c, state.discarded!))) seen.ownDiscard++;
+      if (ordered && state.dealer !== 0 && !lying) {
+        seen.upcardTaken++;
+        expect(stock.out.some((c) => same(c, state.upcard))).toBe(true);
+      }
+      if (!ordered) {
+        seen.secondRound++;
+        if (stock.gone.length > 0) seen.jackDown++;
+      }
+      if (stock.mine.length === 0) seen.none++;
+    }
+    expect(Math.min(seen.upcardTaken, seen.secondRound, seen.none)).toBeGreaterThan(50);
+    expect(seen.jackDown).toBeGreaterThan(5);
+
+  });
+
+  it("knows a trump the dealer threw away for gone", () => {
+    // Six trump for you with the one turned up: one has to go.
+    const start = deal(0, "9C", ["JC JS AC KC QC", "AH QH 9D 10D 9H", "KH JH QD 10H QS", "9S 10S KS AS KD"]);
+    const state = play(start, pass, pass, pass, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("9C") });
+    const stock = stockOf(state);
+    expect(stock.out.map((c) => c.rank)).toEqual(["10"]);
+    expect(stock.gone.map((c) => c.rank)).toEqual(["9"]);
+    expect(checkStock(stock, stock.out).text).toBe("One is out there: 10.");
+    expect(checkStock(stock, cards("10C 9C")).text).toBe("The 9 is out of play.");
+  });
+
+  it("does not depend on where the hidden cards lie", () => {
+    for (const state of called(200)) {
+      const moved = { ...state, hands: [state.hands[0]!, state.hands[2]!, state.hands[3]!, state.hands[1]!] };
+      expect(stockOf(moved).out).toEqual(stockOf(state).out);
+    }
+  });
+
+  it("says it in one plain line, and shows every card where it is", () => {
+    const start = deal(3, "9H", ["JH JD AH KS 9S", "KH QH 9D 10D 9C", "KC JC QD 10C QC", "JS QS AC KD AS"]);
+    const stock = stockOf(play(start, { type: "pass" }, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("AS") }));
+    expect(stock.out.map((c) => c.rank)).toEqual(["K", "Q", "10", "9"]);
+    const right = checkStock(stock, stock.out);
+    expect(right).toMatchObject({ right: true, text: "Four are out there: king, queen, 10 and 9." });
+    expect(right.shown.map((s) => [s.caption, 1 + s.beside!.length])).toEqual([["Out there", 4], ["Yours", 3]]);
+    const wrong = checkStock(stock, cards("KH 10H 9H AH"));
+    expect(wrong).toMatchObject({ right: false, text: "You missed the queen. The ace is in your own hand." });
+    expect(wrong.shown.map((s) => [s.caption, 1 + s.beside!.length, !!s.mark])).toEqual([["Missed", 1, true], ["Out there", 3, false], ["Yours", 3, false]]);
+    expect(checkStock(stock, cards("JH JD AH")).text).toBe("You missed four of them. The right bower, the left bower and the ace are in your own hand.");
+    const none = stockOf({ ...start, phase: "play", trump: "clubs", maker: 1, hands: [cards("KS 9S AH KH QH"), ...start.hands.slice(1)] });
+    expect(checkStock(none, none.seven).text).toBe("You have none, so all seven are out there.");
   });
 });
 

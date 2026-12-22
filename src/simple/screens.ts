@@ -1,7 +1,7 @@
 import { type Card, type Suit, SUITS, cardKey } from "../engine/cards";
 import { type Action, type HandState, type PlayedCard, type Seat, type Trick, SEATS } from "../engine/hand";
 import { cardPicture, cardSvg, suitIcon } from "./cards";
-import type { Explainer, Shown } from "./lesson";
+import type { Part, Shown } from "./lesson";
 import { MAX_CONTACT, MAX_MESSAGE } from "../launch/feedback";
 import type { Mistake } from "./mistake";
 import { type Note, TITLE, roomFor, sendText } from "./note";
@@ -17,6 +17,8 @@ export interface Button {
   readonly suit?: Suit;
   /** An answer that is a card: shown as one, with `text` for its name. */
   readonly card?: Card;
+  /** One of several cards to be picked, picked just now or not: a tap changes that. */
+  readonly picked?: boolean;
   /** A smaller second line: what is chosen now. */
   readonly under?: string;
   /** Not known yet: its place is kept, so that nothing moves under a finger when it comes. */
@@ -90,7 +92,7 @@ export function el(tag: string, className = "", children: (Node | string)[] | st
   return node;
 }
 
-export function button({ text, suit, card, under, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
+export function button({ text, suit, card, picked, under, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
   const node = document.createElement("button");
   node.type = "button";
   if (card) {
@@ -98,6 +100,10 @@ export function button({ text, suit, card, under, waiting, quiet, press }: Butto
     node.innerHTML = cardSvg(card);
     node.setAttribute("aria-label", text);
     node.addEventListener("click", press);
+    if (picked !== undefined) {
+      node.setAttribute("aria-pressed", String(picked));
+      node.addEventListener("click", () => node.setAttribute("aria-pressed", String(node.getAttribute("aria-pressed") !== "true")));
+    }
     return node;
   }
   node.className = quiet ? `${className} quiet` : className;
@@ -194,22 +200,35 @@ export function showNote(first: Note, attached: string, on: { readonly write: (m
   return put;
 }
 
-/** What there is to learn, and apart from it the game that puts it together. */
-export function showList(title: string, lessons: readonly Button[], last: Button, leave: Button): void {
+/** What there is to learn, and apart from it the game that puts it together; over them, the words. */
+export function showList(title: string, words: Button, lessons: readonly Button[], last: Button, leave: Button): void {
   const head = header("", leave);
   head.lastElementChild!.replaceWith(el("h1", "", title));
-  show(el("main", "end list", [head, ...lessons.map((b) => button(b)), button(last, "big last")]));
+  show(el("main", "end list", [head, button(words, "link"), ...lessons.map((b) => button(b)), button(last, "big last")]));
+}
+
+/** All the words at once, each a button to what it means. */
+export function showWords(title: string, words: readonly Button[], leave: Button): void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", title));
+  show(el("main", "end words", [head, el("div", "word-list", words.map((b) => button(b, "word")))]));
 }
 
 /** Cards with what is to be said of each under it. */
 export const shownCards = (cards: readonly Shown[]): HTMLElement[] =>
-  cards.map(({ card, caption, mark, dim }) => el("figure", `shown${mark ? " marked" : ""}${dim ? " gone" : ""}`, [cardPicture(card), ...(caption ? [el("figcaption", "", caption)] : [])]));
+  cards.map(({ card, beside, caption, mark, dim }) => el("figure", `shown${mark ? " marked" : ""}${dim ? " gone" : ""}`, [beside?.length ? el("div", "several", [card, ...beside].map(cardPicture)) : cardPicture(card), ...(caption ? [el("figcaption", "", caption)] : [])]));
 
 /** The screen before a lesson. */
-export function showExplainer({ title, parts }: Explainer, on: Button, leave: Button): void {
+export function showExplainer(title: string, parts: readonly Part[], on: Button, leave: Button): void {
   const head = header("", leave);
   head.lastElementChild!.replaceWith(el("h1", "", title));
-  const body = parts.map((part) => (typeof part === "string" ? el("p", "", part) : el("div", "row", shownCards(part))));
+  const body = parts.map((part) => {
+    if (typeof part === "string") return el("p", "", part);
+    if ("text" in part) return el("p", "trump-is", [icon(part.suit), part.text]);
+    if ("aside" in part) return el("p", "aside", part.aside);
+    if ("point" in part) return el("p", "point", part.point);
+    return el("div", "row", shownCards(part));
+  });
   show(el("main", "end explainer", [head, el("div", "told", body), button(on)]));
 }
 
@@ -316,6 +335,7 @@ function showTable(t: Table, leave: Button): void {
   parts.buttons!.replaceChildren(...buttons.map((b) => button(b)));
   parts.buttons!.hidden = buttons.length === 0;
   parts.buttons!.classList.toggle("cards", !!buttons[0]?.card);
+  parts.buttons!.classList.toggle("picking", buttons[0]?.picked !== undefined);
   parts.buttons!.classList.toggle("many", buttons.length > 2 && !buttons[0]?.card);
 
   parts.hand!.classList.toggle("yours", !!t.tap);
@@ -477,7 +497,8 @@ function fitCards(root: HTMLElement): boolean {
     return c >= LEAST.table && fits();
   }
   if (root.classList.contains("seven") || root.classList.contains("explainer")) {
-    for (let c = MOST; c >= LEAST.look; c -= 2) {
+    // (On a phone on its side six side by side leave something at the edges.)
+    for (let c = innerHeight < 500 && innerWidth > innerHeight ? Math.min(MOST, innerWidth / 7.4) : MOST; c >= LEAST.look; c -= 2) {
       set("--c", c);
       if (fits()) return c >= LEAST.table;
     }
