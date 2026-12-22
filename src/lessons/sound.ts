@@ -62,6 +62,20 @@ export const RULES = {
     if (!held || (v.phase === "bid2" && v.seat === v.dealer && v.rules.stickTheDealer)) return false;
     return held.length < 2 || (held.length === 2 && !held.some((c) => c.rank === "J" || c.rank === "A"));
   },
+  /**
+   * A hand good enough to go alone on, called with partner: whoever watches would take it for one that isn't.
+   * Wide on purpose, as another hand costs nothing: four trump or more with a bower, or three with the
+   * right among them and an off-suit ace, the turned-up card counted for a dealer who takes it.
+   */
+  calledALoner: (v, a) => {
+    if ((a.type !== "callTrump" && a.type !== "orderUp") || a.alone) return false;
+    const trump = a.type === "callTrump" ? a.suit : v.upcard.suit;
+    const held = calledWith(v, a)!;
+    const bowers = held.filter((c) => c.rank === "J");
+    const aces = v.hand.filter((c) => c.rank === "A" && c.suit !== trump).length;
+    if (held.length >= 4) return bowers.length > 0;
+    return held.length === 3 && aces >= 1 && bowers.some((c) => c.suit === trump);
+  },
   /** The first lead is the suit the dealer turned down, with another side suit to lead: a dealer who lets it go is short of it and will trump. */
   ledTurnedDown: (v, a) => {
     const lead = v.tricks.length === 0 && !v.pickedUp ? leading(v, a) : null;
@@ -116,6 +130,8 @@ export function sensibleAction(view: PlayerView): Action {
   const action = heuristicAction(view);
   const wrong = broken(view, action);
   if (wrong.length === 0) return action;
+  // Left as it is: the hand is dropped, not played as something else.
+  if (wrong.includes("calledALoner")) return action;
   if (view.phase === "bid1") return action.type === "pass" ? { type: "orderUp", alone: false } : { type: "pass" };
   if (view.phase === "bid2") {
     const suit = SUITS.find((s) => s !== view.upcard.suit && strong(view.hand, s));
