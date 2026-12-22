@@ -357,6 +357,70 @@ export const questionTables: BatchItem[] = QUESTIONS.flatMap((q) =>
 /** A few of them with the table's bots at full strength, to see what the lighter playouts cost. */
 export const questionsFull: BatchItem[] = QUESTIONS.filter((q) => ["q01", "q04", "q08", "q12"].includes(q.id.slice(0, 3))).map((q) => ({ id: `${q.id}--full`, title: `${q.title} (full-strength playouts)`, position: q.position, options: { only: q.only }, grid: q.pair, deals: 800 }));
 
+/**
+ * Two hands close to each question's (a trump or an off ace more or less),
+ * to show where its answer turns. `hands` replace the question's own.
+ */
+const CLOSE_HANDS: readonly { readonly q: string; readonly pair?: Question["pair"]; readonly only?: Question["only"]; readonly hands: readonly (readonly [string, string])[] }[] = [
+  { q: "q01", hands: [["third-trump", "JS AS 10S 9D 10C"], ["off-ace", "JS AS 9H AD 10C"]] },
+  { q: "q02", hands: [["no-ace", "KS QS 10S 9H 9D"], ["two-aces", "KS QS 10S AH AD"]] },
+  { q: "q03", hands: [["one-trump", "9S 10H AH 9D 10C"], ["no-ace", "9S 10S 9H 9D 10C"]] },
+  { q: "q04", hands: [["good-cross", "JD 10D AS KS 9S"], ["good-cross-thin-next", "9D 10D AS KS 9S"]] },
+  { q: "q05", hands: [["one-trump", "9D 9C KC QS 9S"], ["off-ace", "9D 10D KC QS AS"]] },
+  { q: "q06", hands: [["right-and-ten", "JD 10D KC 10C 9S"], ["right-alone", "JD 10H KC 10C 9S"]] },
+  { q: "q07", hands: [["no-ace", "KS 10S KD 10D 9C"], ["third-spade", "KS 10S 9S KD AC"]] },
+  { q: "q08", hands: [["fourth-trump", "JS AS KS 9S AH"], ["two-aces", "JS AS 9S AH AD"]] },
+  { q: "q09", hands: [["two-aces", "JS JC KS AH AD"], ["fourth-trump", "JS JC KS 10S AH"]] },
+  { q: "q10", hands: [["three-trump", "JS JC AH 9D 10C"], ["no-left-no-ace", "JS KS 10S AH 9D"]] },
+  { q: "q11", hands: [["no-ace", "10S QS KS 9H 9D"], ["two-trump", "QS KS AH 9D 9C"]] },
+  { q: "q12", hands: [["two-trump", "10S 9H QH 10D 9C"], ["two-trump-and-ace", "10S 9H AH 10D 9C"]] },
+  { q: "q13", only: [play("10S"), play("AH"), play("10D")], pair: [play("10S"), play("AH")], hands: [["lower-trump", "10S AH KH 10D 9C"]] },
+  { q: "q13", only: [play("QS"), play("KH"), play("10D")], pair: [play("QS"), play("KH")], hands: [["no-ace", "QS KH 10H 10D 9C"]] },
+];
+
+const question = (id: string): Question => QUESTIONS.find((q) => q.id.startsWith(id))!;
+
+export const questionVariants: BatchItem[] = CLOSE_HANDS.flatMap(({ q: id, hands, only, pair }) => {
+  const q = question(id);
+  return hands.map(([name, hand]) => ({
+    id: `${q.id}--${name}`,
+    title: `${q.title} (${name}: ${hand})`,
+    position: { ...q.position, hand: cards(hand) },
+    options: { only: only ?? q.only, strength: "fast" as const },
+    grid: pair ?? q.pair,
+    deals: 4000,
+  }));
+});
+
+/** The close ones on fresh deals and more of them, and the other pair that turned out to matter (pass or order with both bowers in first seat). */
+export const questionsMore: BatchItem[] = (
+  [["q02"], ["q03"], ["q05"], ["q07", [call("spades"), PASS]], ["q09", [PASS, ORDER]], ["q11"], ["q13"]] as readonly (readonly [string, Question["pair"]?])[]
+).map(([id, pair]) => {
+  const q = question(id);
+  return { id: `${q.id}--more`, title: `${q.title} (10,000 fresh deals)`, position: q.position, options: { only: q.only, strength: "fast" as const }, grid: pair ?? q.pair, deals: 10000, seed: 20261222 };
+});
+
+/** The pair that is close in each of these questions. */
+const CLOSE_PAIRS: readonly (readonly [string, Question["pair"]])[] = [
+  ["q02", [ORDER, PASS]],
+  ["q03", [ORDER, PASS]],
+  ["q05", [call("diamonds"), PASS]],
+  ["q07", [call("spades"), PASS]],
+  ["q11", [ORDER, PASS]],
+];
+
+/** The close ones against each other table on enough fresh deals to tell. */
+export const questionTablesMore: BatchItem[] = CLOSE_PAIRS.flatMap(([id, pair]) => {
+  const q = question(id);
+  return TABLES.map(([name, table]) => ({ id: `${q.id}--${name}-more`, title: `${q.title} (${name} table, 4,000 fresh deals)`, position: { ...q.position, table }, options: { only: q.only, strength: "fast" as const }, grid: pair, deals: 4000, seed: 20261222 }));
+});
+
+/** The questions `questionsFull` leaves out, at full strength: the close ones on more deals. */
+export const questionsFullMore: BatchItem[] = QUESTIONS.filter((q) => !["q01", "q04", "q08", "q12"].includes(q.id.slice(0, 3))).map((q) => {
+  const close = CLOSE_PAIRS.find(([id]) => q.id.startsWith(id));
+  return { id: `${q.id}--full`, title: `${q.title} (full-strength playouts)`, position: q.position, options: { only: q.only }, grid: close ? close[1] : q.id.startsWith("q09") ? [PASS, ORDER] : q.pair, deals: close ? 3000 : 800, seed: 20261222 };
+});
+
 /** The published 10,000-deal spot, at 10,000 deals, with and without stick the dealer. */
 export const spot: BatchItem[] = (["nostick", "stick"] as const).map((rule) => ({
   id: `j-${rule}`,
@@ -393,6 +457,9 @@ export const toTheScore: BatchItem[] = (
   ),
 );
 
+/** The donation that stayed too close to call (the ace and nine of the turned suit), on more fresh deals. */
+export const toTheScoreMore: BatchItem[] = toTheScore.filter((i) => i.id.startsWith("aware-safer-jd")).map((i) => ({ ...i, id: `${i.id}-more`, deals: 10000, seed: 20261222 }));
+
 /**
  * The spots that follow a passed-out round or an earlier pass, again with
  * the round-1 bids read by strength alone (LabOptions.reading), on the same seeds
@@ -417,3 +484,21 @@ export const turnedDown: BatchItem[] = (["cutoffs", "holding"] as const).map((re
   options: { only: leads("JH 10D KC QC KH"), strength: "full" as const, reading },
   deals: 2400,
 }));
+
+/**
+ * The published items of `reread` as the lab reads bids now. The figures in
+ * benchmarks.json, worked.json and defence.json were made while bids were
+ * read by strength alone (`reread` gives them back to the last digit), so
+ * these, on the same seeds and deals, are the ones to set beside them.
+ */
+export const rereadNow: BatchItem[] = reread.filter((i) => !/^q\d/.test(i.id)).map((i) => ({ ...i, id: i.id.replace("--cutoffs", "--holding"), title: i.title.replace("read by strength alone", "read by holding"), options: { ...i.options, reading: "holding" as const } }));
+
+/**
+ * Where two runs disagreed by more than their errors should allow: passing
+ * with both bowers in first seat (ahead on lighter playouts, level at full
+ * strength), and the donation with the ace and nine, each on a third seed.
+ */
+export const settle: BatchItem[] = [
+  ...questionsFullMore.filter((i) => i.id.startsWith("q09")).map((i) => ({ ...i, id: `${i.id}-more`, deals: 6000, seed: 20261223 })),
+  ...toTheScore.filter((i) => i.id.startsWith("aware-safer-jd")).map((i) => ({ ...i, id: `${i.id}-third-seed`, deals: 10000, seed: 20261223 })),
+];
