@@ -72,6 +72,8 @@ export interface ReviewUi {
 }
 
 export interface ReviewOptions {
+  /** The game as it may be sent with a message about its review (gameNote in ui/share.ts); null where it isn't offered. */
+  readonly game?: string | null;
   /** Open on this decision instead of the summary. */
   readonly startAt?: ReviewSpot | null;
   /** The reader's settings from the last time this review was open, kept up to date. */
@@ -1386,7 +1388,7 @@ export class ReviewView {
     }
     if (__ONLINE__ && d.grade !== "forced") {
       const about = moveWords(hand.handNumber, poss(d.seat), d.chosen, d.before);
-      this.detail.append(this.tellUs(() => ({ screen: `review:${moveRef(hand.handNumber, d.seat, d.before)}`, place: `the review, and which move: ${about}`, about, ask: "What looks wrong? What would you do, and why?" })));
+      this.detail.append(this.tellUs(() => ({ screen: `review:${moveRef(hand.handNumber, d.seat, d.before)}`, place: `the review, ${about}`, about, ask: "What looks wrong? What would you do, and why?" })));
     }
     const bot = this.botLine(d, hand);
     if (bot) this.detail.append(bot);
@@ -1418,7 +1420,7 @@ export class ReviewView {
   private tellUs(about: () => FeedbackStart): HTMLButtonElement {
     const link = button("link-btn review-tell", "Does this look wrong? Tell us", () => {
       void import("../launch/feedbackSheet")
-        .then(({ openFeedback }) => openFeedback(about()))
+        .then(({ openFeedback }) => openFeedback({ ...about(), game: this.options.game ?? null }))
         .then(
           () => {
             if (!this.closed && !link.isConnected) (this.tellLink() ?? this.panel).focus({ preventScroll: true });

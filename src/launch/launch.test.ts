@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type Action, legalActions } from "../engine/hand";
+import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
+import { decodeMatch } from "../engine/record";
+import { gameNote } from "../ui/share";
 import { isFirstVisit } from "../ui/settings";
 import { browserFamily, isIosSafari } from "./device";
 import { MAX_MESSAGE, cleanText, newKey, sendFeedback } from "./feedback";
 import { tipFor } from "./install";
-import { moveRef, moveWords } from "./reviewRef";
+import { moveRef, moveWords, refSpot } from "./reviewRef";
 import type { Backend } from "./rpc";
 
 const WEBKIT = "AppleWebKit/605.1.15 (KHTML, like Gecko)";
@@ -105,5 +109,57 @@ describe("the move a message is about", () => {
     expect(moveWords(8, "West's", { type: "callTrump", suit: "hearts", alone: true }, at("bid2"))).toBe("hand 8, West's call alone");
     expect(moveWords(2, "your", { type: "pass" }, at("bid2"))).toBe("hand 2, your pass in round 2");
     expect(moveWords(2, "your", { type: "play", card: { rank: "A", suit: "hearts" } }, at("play", 2))).toBe("hand 2, your card in trick 3");
+  });
+});
+
+/** A game played with any legal move, and the reference and place of every one of them. */
+function anyGame(seed: number, key?: MatchState["key"]) {
+  let match = createMatch({ seed, key });
+  let r = seed;
+  const refs: { ref: string; handNumber: number; step: number }[] = [];
+  while (match.winner === null) {
+    if (match.hand.phase === "done") match = nextHand(match);
+    const options = legalActions(match.hand);
+    r = (r * 1103515245 + 12345) % 2147483648;
+    const action = (options.find((a: Action) => a.type === "pass" && r % 3 > 0) ?? options[r % options.length])!;
+    const [handNumber, before] = [match.handNumber, match.hand];
+    match = applyMatchAction(match, action);
+    const step = before.log.length;
+    const seat = (match.handNumber === handNumber ? match.hand : before).log[step]!.seat;
+    refs.push({ ref: moveRef(handNumber, seat, before), handNumber, step });
+  }
+  return { match, refs };
+}
+
+describe("a game sent with a message", () => {
+  it("is the level and the record of a game link, and reads back as that game", () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const { match, refs } = anyGame(seed);
+      const note = gameNote(match, "strong")!;
+      // The database's own check (20261222040000_feedback_game.sql).
+      expect(note).toMatch(/^[cse][.][A-Za-z0-9_-]+$/);
+      expect(note.length).toBeLessThanOrEqual(800);
+      const back = decodeMatch(note.slice(2));
+      expect(back.scores).toEqual(match.scores);
+      // Every move of it is found again from its reference, lone hands included.
+      for (const { ref, handNumber, step } of refs) expect(refSpot(back, ref), ref).toEqual({ handNumber, step });
+    }
+  });
+  it("is not offered for a game that isn't over or one with a deal key, as every friends' table has", () => {
+    expect(gameNote(createMatch({ seed: 3 }), "strong")).toBeNull();
+    expect(gameNote(anyGame(3, { secret: "A".repeat(22), from: 1 }).match, "strong")).toBeNull();
+  });
+  it("is looked at from the start where the move isn't in it", () => {
+    const { match } = anyGame(5);
+    for (const ref of [null, "", "h99-t1-s0", "h0-t1-s0", "h1-t9-s0", "h1-b2-s7", "h1-t1-s0 ", "<h1-t1-s0>"]) expect(refSpot(match, ref), String(ref)).toBeNull();
+  });
+  it("goes in a value of its own, which a message without one doesn't mention", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const to = { url: "https://db.example", key: "k", fetch: (async (_: string, init: RequestInit) => (bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>), new Response(null, { status: 204 }))) as unknown as typeof fetch };
+    const facts = { screen: "review:h1-t1-s0", version: "", viewport: "1x1", browser: "Other" };
+    await sendFeedback({ message: "x", contact: "", key: newKey(), game: "s.AAAAAAAAAA" }, facts, to);
+    await sendFeedback({ message: "x", contact: "", key: newKey(), game: null }, facts, to);
+    expect(bodies.map((b) => b.p_game)).toEqual(["s.AAAAAAAAAA", undefined]);
+    expect("p_game" in bodies[1]!).toBe(false);
   });
 });

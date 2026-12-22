@@ -97,6 +97,36 @@ textarea.feedback-box {
   text-align: right;
 }
 
+.feedback-game {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 12px;
+  font-size: 14.5px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.feedback-game strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.feedback-game input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.feedback-game-what {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .feedback .feedback-note {
   margin-top: 12px;
   font-size: 13px;
@@ -137,5 +167,12 @@ textarea.feedback-box {
   }
   textarea.feedback-box {
     height: 74px;
+  }
+}
+
+/* A short phone, with the box for the game: less room for the message, so that Send is on the screen too. */
+@media (max-width: 599px) and (max-height: 600px) {
+  .feedback-panel:has(.feedback-game) textarea.feedback-box {
+    height: 72px;
   }
 }

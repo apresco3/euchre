@@ -19,17 +19,19 @@ export interface FeedbackStart {
   readonly about?: string;
   /** What is asked above the box, when it isn't the usual question. */
   readonly ask?: string;
+  /** The game it was opened from (gameNote in ui/share.ts): sent along unless the box for it is unticked. */
+  readonly game?: string | null;
   /** The sheet it was opened from, when there is one to go back to ("Menu"): a way back there, top left. */
   readonly backLabel?: string;
 }
 
 /** What was typed and not sent, by where it was typed: closing the sheet by accident loses nothing. */
-const drafts = new Map<string, FeedbackDraft>();
+const drafts = new Map<string, FeedbackDraft & { readonly include: boolean }>();
 
 export function openFeedback(start: FeedbackStart): Promise<"done" | "back"> {
   return new Promise((resolve) => {
-    const kept = start.about ? start.screen : "";
-    const draft = drafts.get(kept) ?? { message: "", contact: "", key: newKey() };
+    const kept = start.about ? `${start.screen} ${start.game ?? ""}` : "";
+    const draft = drafts.get(kept) ?? { message: "", contact: "", key: newKey(), include: true };
     const facts = feedbackFacts(start.screen);
     const focusBefore = document.activeElement;
 
@@ -91,16 +93,31 @@ export function openFeedback(start: FeedbackStart): Promise<"done" | "back"> {
     problem.setAttribute("role", "alert");
     const send = el("button", "btn primary", "Send");
     send.type = "submit";
-    const note = el("p", "feedback-note", `Sent with it: the screen (${start.place}), window size (${facts.viewport.replace("x", " × ")}), browser (${facts.browser})${facts.version ? ` and app version (${facts.version})` : ""}. Not your name, account or games.`);
+    const include = el("input");
+    include.type = "checkbox";
+    include.checked = draft.include;
+    const withGame = el("label", "feedback-game");
+    if (start.game) {
+      const text = el("span");
+      const move = start.screen.startsWith("review:h");
+      text.append(el("strong", "", "Include this game, so we can look at the hand"), el("span", "feedback-game-what", `The cards and moves of this game, the bots' level${move ? " and which move you're on" : ""}. No names.`));
+      withGame.append(include, text);
+    }
+    const attached = () => (start.game && include.checked ? start.game : null);
+    const note = el("p", "feedback-note");
+    const say = () => {
+      note.textContent = `Sent with it: the screen (${start.place}), window size (${facts.viewport.replace("x", " × ")}), browser (${facts.browser})${facts.version ? ` and app version (${facts.version})` : ""}${attached() ? ". And this game. Not your name or account." : ". Not your name, account or games."}`;
+    };
+    say();
     const row = el("div", "prompt-buttons");
     row.append(send);
-    form.append(messageLabel, message, room, contactLabel, contact, note, problem, row);
+    form.append(messageLabel, message, room, contactLabel, contact, ...(start.game ? [withGame] : []), note, problem, row);
     card.append(head, form);
 
     let sending = false;
     let closed = false;
     const keep = () => {
-      drafts.set(kept, { message: message.value, contact: contact.value, key: draft.key });
+      drafts.set(kept, { message: message.value, contact: contact.value, key: draft.key, include: include.checked });
       const more = MAX_MESSAGE - message.value.length;
       room.textContent = more <= 100 ? `${more} characters left` : "";
     };
@@ -109,6 +126,10 @@ export function openFeedback(start: FeedbackStart): Promise<"done" | "back"> {
       keep();
     });
     contact.addEventListener("input", keep);
+    include.addEventListener("change", () => {
+      say();
+      keep();
+    });
     keep();
 
     const thanks = () => {
@@ -136,13 +157,13 @@ export function openFeedback(start: FeedbackStart): Promise<"done" | "back"> {
       // Not `disabled`, which would drop the focus: the flag above is what stops a second send.
       send.setAttribute("aria-disabled", "true");
       send.textContent = "Sending";
-      message.readOnly = contact.readOnly = true;
-      void sendFeedback({ message: message.value, contact: contact.value, key: draft.key }, facts).then((result) => {
+      message.readOnly = contact.readOnly = include.disabled = true;
+      void sendFeedback({ message: message.value, contact: contact.value, key: draft.key, game: attached() }, facts).then((result) => {
         sending = false;
         if (result === "sent") return thanks();
         send.removeAttribute("aria-disabled");
         send.textContent = "Try again";
-        message.readOnly = contact.readOnly = false;
+        message.readOnly = contact.readOnly = include.disabled = false;
         problem.textContent = RESULT_TEXT[result];
         problem.scrollIntoView({ block: "nearest" });
       });

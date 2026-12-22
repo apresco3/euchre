@@ -1,4 +1,4 @@
-// Checks the access rules of supabase/migrations/20261222020000_launch.sql (feedback and visit counts)
+// Checks the access rules of supabase/migrations/20261222020000_launch.sql and 20261222040000_feedback_game.sql (feedback and visit counts)
 // against a running LOCAL Supabase stack: a signed-out visitor and a guest each try what they should and
 // shouldn't be able to do, and the owner's key reads what came in.
 //
@@ -68,7 +68,16 @@ const note = (over = {}) => ({ p_key: randomUUID(), p_message: "The left bower s
 check("a visitor sends a message", (await call("send_feedback", note({ p_key: sent, p_message: "  First line\nSecond <b>line</b> \n", p_contact: " someone " }))) === 204);
 check("...and again with the same key, which is taken for the same one", (await call("send_feedback", note({ p_key: sent, p_message: "Again" }))) === 204);
 check("a message about an answer, as long as may be", (await call("send_feedback", note({ p_screen: "settle:rule-next", p_message: "é".repeat(1000), p_version: "" }))) === 204);
+const GAME = `s.${"AZaz09-_".repeat(30)}`;
+const withGame = randomUUID();
+check("a message with a game", (await call("send_feedback", note({ p_key: withGame, p_screen: "review:h8-t2-s0", p_game: GAME }))) === 204);
+check("...and with no game said outright", (await call("send_feedback", note({ p_game: null }))) === 204);
 for (const [name, over] of [
+  ["a game with anything else in it", { p_game: `${GAME}<` }],
+  ["a game on two lines", { p_game: `${GAME}\n${GAME}` }],
+  ["a game with an unknown level", { p_game: "x.AAAAAAAAAA" }],
+  ["an empty game", { p_game: "" }],
+  ["a game too long", { p_game: `s.${"A".repeat(799)}` }],
   ["an empty message", { p_message: " \n " }],
   ["no message", { p_message: null }],
   ["a message too long", { p_message: "x".repeat(1001) }],
@@ -100,7 +109,8 @@ if (owner) {
   const notes = (await owner.from("feedback").select("*").order("id")).data ?? [];
   const first = notes.find((n) => n.send_key === sent);
   check("the message is there once, trimmed, as it was typed", notes.filter((n) => n.send_key === sent).length === 1 && first.message === "First line\nSecond <b>line</b>" && first.contact === "someone", JSON.stringify(first));
-  check("a row has nothing in it about who sent it", Object.keys(first).sort().join() === "browser,contact,created_at,id,message,screen,send_key,version,viewport");
+  check("a row has nothing in it about who sent it", Object.keys(first).sort().join() === "browser,contact,created_at,game,id,message,screen,send_key,version,viewport");
+  check("a game is kept as it was sent, and is empty without one", notes.find((n) => n.send_key === withGame)?.game === GAME && first.game === null);
   const counts = (await owner.from("visit_counts").select("*")).data ?? [];
   check("five visits were added to the totals, and none of the refused ones", counts.reduce((n, r) => n + r.visits, 0) - before === 5, JSON.stringify(counts));
   check("...two of them in one row", (counts.find((r) => r.day === day(0) && r.page === "main" && r.since_first === "0")?.visits ?? 0) >= 2);
@@ -110,7 +120,7 @@ if (owner) {
 let status = 204;
 let taken = 0;
 for (let i = 0; i < 45 && status === 204; i++) if ((status = await call("send_feedback", note({ p_message: `Flood ${i}` }))) === 204) taken++;
-check("after 40 messages in an hour the answer is busy", status === 429 && taken <= 38, `${status} after ${taken}`);
+check("after 40 messages in an hour the answer is busy", status === 429 && taken <= 36, `${status} after ${taken}`);
 check("...a message that was stored before still gets its yes", (await call("send_feedback", note({ p_key: sent }))) === 204);
 check("...and visits are still counted", (await call("count_visit", visit())) === 204);
 

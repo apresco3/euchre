@@ -13,7 +13,8 @@ import type { ReviewSpot, ReviewUi } from "./ui/review";
 import { Table3D } from "./table/scene";
 import { celebrate, handMoment } from "./table/moments";
 import { Hud, type PanelButton, TEAM_NAMES, playerIsYou, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
-import { clearSharedLink, readSharedLink } from "./ui/share";
+import { refSpot } from "./launch/reviewRef";
+import { clearSharedLink, gameNote, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, type StoredMatch, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
 import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReviewAccuracy } from "./game/history";
 import { decodeMatch } from "./engine/record";
@@ -534,7 +535,7 @@ function keepMistakes(match: MatchState, review: GameReview, at: number): void {
 let guestName: string | null = null;
 
 /** A game someone shared: look through it, or play the same cards yourself. */
-async function openShared(match: MatchState, name: string | null, linked: BotLevel | null): Promise<void> {
+async function openShared(match: MatchState, name: string | null, linked: BotLevel | null, at: string | null): Promise<void> {
   // The bots the game was played against, when the link says (older links don't: Experts then).
   const level = linked ?? DEFAULT_LEVEL;
   guestName = name ?? "Player";
@@ -548,7 +549,7 @@ async function openShared(match: MatchState, name: string | null, linked: BotLev
   const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
   analysis.setLevel(level);
   const lines = [`${winner} won ${Math.max(a, b)}–${Math.min(a, b)} in ${hands} hands${linked ? ` · ${LEVEL_LABELS[linked]} bots` : ""}`, matchStats(match)];
-  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, level);
+  const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, level, undefined, { startAt: refSpot(match, at) });
   analysis.dispose();
   guestName = null;
   setPlayerName(null);
@@ -732,6 +733,8 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
       (done) =>
         new ReviewView(review, table, hud, HUMAN, done, {
           startAt: at,
+          // Only a game of the player's own against the bots.
+          game: study.own ? gameNote(study.match, study.level) : null,
           ui,
           onWatch: (spot) => (watch = spot),
           botMove: botMoveFor(study),
@@ -793,7 +796,7 @@ async function replayFlow(study: Study): Promise<void> {
  */
 let headerRoute: ((id: string) => void) | null = null;
 /** Whether what is open now was opened from there. */
-let resultUnder = false;
+let resultUnder: { readonly game: string | null } | null = null;
 
 async function matchMenu(
   match: MatchState,
@@ -804,7 +807,7 @@ async function matchMenu(
   level: BotLevel,
   onReview?: (review: GameReview) => void,
   /** `mine`: a game of the player's own against the bots, whose moves can be repeated; `skipped`: its hands that were played for them. */
-  about: { readonly mine?: boolean; readonly skipped?: readonly Skip[]; readonly covered?: readonly CoveredMove[]; /** At a friends' table: a line about playing again there, kept up to date. */ readonly again?: Node } = {},
+  about: { readonly mine?: boolean; readonly skipped?: readonly Skip[]; readonly covered?: readonly CoveredMove[]; /** At a friends' table: a line about playing again there, kept up to date. */ readonly again?: Node; /** A move to open the review on at once (a link that names one). */ readonly startAt?: ReviewSpot | null } = {},
 ): Promise<MatchEndChoice> {
   const study: Study = { match, level, analysis, review: null, onReview, ...(about.skipped?.length ? { skipped: about.skipped } : {}), ...(about.covered?.length ? { covered: about.covered } : {}), own: (about.mine ?? !shared) && !autoplay };
   const mine = about.mine ?? !shared;
@@ -823,6 +826,11 @@ async function matchMenu(
   let reviewed = false;
   const STUDY = "Study this game";
   const PLAY = "Play";
+  if (about.startAt) {
+    await reviewFlow(study, about.startAt);
+    if (study.review) reviewed = true;
+    game.restore();
+  }
   for (;;) {
     // Two groups in fixed places; only the gold moves: to Review first (the replay, for a game someone
     // shared), and once that has been looked at, to the next game.
@@ -851,8 +859,8 @@ async function matchMenu(
     else if (choice.startsWith("header:")) {
       // Stats, Practice, Settings and the rest, from the header or the Menu: they come back here.
       const id = choice.slice(7);
-      resultUnder = true;
-      const outcome = await (id === "menu" ? menuLoop() : runRow(menuRow(id))).finally(() => (resultUnder = false));
+      resultUnder = { game: study.own ? gameNote(match, level) : null };
+      const outcome = await (id === "menu" ? menuLoop() : runRow(menuRow(id))).finally(() => (resultUnder = null));
       if (outcome.newGame) return "new";
       if (outcome.home) {
         // The page hands the table back as it does for Today's deal, and that is to the home page.
@@ -1629,11 +1637,11 @@ registerMenuRow({
   run: async () => ({ back: (await settingsSheet(game.inProgress ? game.level : (waitingGame()?.level ?? null), backLabel())) === "back" }),
 });
 /** What is on the screen under a sheet, for a message about it: a short name to store, and in words. */
-function screenNow(): { screen: string; place: string } {
+function screenNow(): { screen: string; place: string; game?: string | null } {
   if (homePage.shown) return { screen: "home", place: "the home page" };
   if (overlay) return { screen: "over-table", place: "a review, a puzzle or a friends' table" };
   if (todayActive()) return { screen: "today", place: "Today's deal" };
-  return resultUnder ? { screen: "result", place: "a game's result" } : { screen: "table", place: "the game" };
+  return resultUnder ? { screen: "result", place: "a game's result", game: resultUnder.game } : { screen: "table", place: "the game" };
 }
 if (loadFeedback) {
   registerMenuRow({
@@ -1826,7 +1834,7 @@ function begin(): void {
     void need(loadOnline)
       .then((o) => o.openLink(onlineLink))
       .then(resumeOwn);
-  } else if (shared?.ok) void openShared(shared.match, shared.name, shared.level);
+  } else if (shared?.ok) void openShared(shared.match, shared.name, shared.level, shared.at);
   else if (shared) {
     void hud
       .showPanel("This game link doesn't work", ["It may have been cut off when it was copied."], [{ id: "new", label: "New game", primary: true }])

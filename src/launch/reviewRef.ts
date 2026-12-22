@@ -1,4 +1,6 @@
 import type { Action, HandState, Seat } from "../engine/hand";
+import type { MatchState } from "../engine/match";
+import { matchHands } from "../engine/timeline";
 
 /**
  * A move of a reviewed game, for a message about it: the hand, the trick (or the round of bidding, or the
@@ -24,4 +26,18 @@ export function moveWords(handNumber: number, whose: string, chosen: Action, bef
             ? "discard"
             : `card in trick ${before.tricks.length + 1}`;
   return `hand ${handNumber}, ${whose} ${what}`;
+}
+
+/** Where in a game such a reference points: the hand and the step in its log, or null when there is no such move in it. */
+export function refSpot(match: Pick<MatchState, "history" | "hand">, ref: string | null): { readonly handNumber: number; readonly step: number } | null {
+  const parts = /^h(\d{1,2})-(?:b([12])|(d)|t([1-5]))-s([0-3])$/.exec(ref ?? "");
+  if (!parts) return null;
+  const handNumber = Number(parts[1]);
+  const log = matchHands(match as MatchState)[handNumber - 1]?.log ?? [];
+  const seat = Number(parts[5]);
+  const kinds: readonly Action["type"][] = parts[3] ? ["discard"] : parts[4] ? ["play"] : ["pass", "orderUp", "callTrump"];
+  // A seat speaks once in a round, and plays one card to a trick.
+  let nth = Number(parts[2] ?? parts[4] ?? 1);
+  const step = log.findIndex((entry) => entry.seat === seat && kinds.includes(entry.action.type) && --nth === 0);
+  return step < 0 ? null : { handNumber, step };
 }
