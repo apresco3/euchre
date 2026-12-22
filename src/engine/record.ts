@@ -1,6 +1,6 @@
 import { type Card, RANKS, SUITS } from "./cards";
 import { type Action, type Rules, type Seat, actionEquals, legalActions } from "./hand";
-import { type MatchState, applyMatchAction, createMatch, nextHand } from "./match";
+import { type DealKey, KEY_ALPHABET, type MatchState, applyMatchAction, createMatch, nextHand, soundKey } from "./match";
 import { matchHands } from "./timeline";
 
 /**
@@ -12,10 +12,17 @@ import { matchHands } from "./timeline";
  *
  * Layout: version, seed (6 chars), first dealer and rule flags (1 char),
  * points to win (1 char), then one char per action.
+ *
+ * A match with a deal key (engine/match.ts) is version 1: the key (22 chars) and the hand it starts
+ * from (2 chars) stand before the actions. Every other match is still packed as version 0.
  */
 
-const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const ALPHABET = KEY_ALPHABET;
 const VERSION = 0;
+const KEYED = 1;
+/** Characters before the actions, without a key and with one. */
+const HEADER = 9;
+const KEYED_HEADER = HEADER + 24;
 
 const toChar = (n: number) => ALPHABET[n]!;
 function fromChar(c: string): number {
@@ -63,17 +70,26 @@ export function codeAction(n: number): Action {
 export function encodeMatch(match: MatchState): string {
   if (match.winner === null) throw new Error("Only finished matches can be shared");
   const actions = matchHands(match).flatMap((hand) => hand.log.map(({ action }) => toChar(actionCode(action))));
-  return encodeRecord(match.seed, matchHands(match)[0]!.dealer, match.rules, actions.join(""));
+  return encodeRecord(match.seed, matchHands(match)[0]!.dealer, match.rules, actions.join(""), match.key);
 }
 
 /** The record of a match given its parts: `actions` is one character per move (see actionChar). */
-export function encodeRecord(seed: number, firstDealer: Seat, rules: Rules, actions: string): string {
+export function encodeRecord(seed: number, firstDealer: Seat, rules: Rules, actions: string, key?: DealKey | undefined): string {
   if (rules.pointsToWin < 1 || rules.pointsToWin > 63) throw new Error("Unsupported points to win");
-  let out = toChar(VERSION);
+  let out = toChar(key ? KEYED : VERSION);
   for (let i = 5; i >= 0; i--) out += toChar(Math.floor(seed / 2 ** (6 * i)) % 64);
   out += toChar(firstDealer | (rules.stickTheDealer ? 4 : 0));
   out += toChar(rules.pointsToWin);
+  if (key) out += packKey(key);
   return out + actions;
+}
+
+/** A deal key as 24 characters, and back. */
+export const packKey = (key: DealKey): string => key.secret + toChar(key.from >> 6) + toChar(key.from & 63);
+export function unpackKey(text: string): DealKey {
+  const key = { secret: text.slice(0, 22), from: fromChar(text[22] ?? "") * 64 + fromChar(text[23] ?? "") };
+  if (text.length !== 24 || !soundKey(key)) throw new RecordError("Bad key");
+  return key;
 }
 
 /** One move as its character in a record, and back. */
@@ -83,19 +99,23 @@ export const charAction = (char: string): Action => codeAction(fromChar(char));
 /** Rebuilds a finished match, checking every action is legal. Throws RecordError if it isn't a valid record. */
 export function decodeMatch(code: string): MatchState {
   if (code.length < 9) throw new RecordError("Too short");
-  if (fromChar(code[0]!) !== VERSION) throw new RecordError("Made by a newer version");
+  const version = fromChar(code[0]!);
+  if (version !== VERSION && version !== KEYED) throw new RecordError("Made by a newer version");
   let seed = 0;
   for (let i = 1; i <= 6; i++) seed = seed * 64 + fromChar(code[i]!);
   if (seed > 0xffffffff) throw new RecordError("Bad seed");
   const flags = fromChar(code[7]!);
   const pointsToWin = fromChar(code[8]!);
   if (flags > 7 || pointsToWin < 1) throw new RecordError("Bad header");
+  const header = version === KEYED ? KEYED_HEADER : HEADER;
+  const key = version === KEYED ? unpackKey(code.slice(HEADER, KEYED_HEADER)) : undefined;
   let match = createMatch({
     seed,
+    key,
     firstDealer: (flags & 3) as Seat,
     rules: { stickTheDealer: (flags & 4) !== 0, pointsToWin },
   });
-  for (const c of code.slice(9)) {
+  for (const c of code.slice(header)) {
     if (match.winner !== null) throw new RecordError("Moves after the match ended");
     if (match.hand.phase === "done") match = nextHand(match);
     const action = codeAction(fromChar(c));

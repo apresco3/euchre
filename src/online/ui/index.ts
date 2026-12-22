@@ -12,12 +12,14 @@ import { type Account, currentAccount, ensurePlayer, localName, nameIfUnnamed, o
 import { errorText } from "../client";
 import type { OnlineLink } from "../config";
 import { EMAIL_SIGN_IN, readOnlineLink } from "../config";
-import { DELAYS, type Delay, LiveShare, freshToken, loadLiveSettings, saveLiveSettings, watchLive, watchUrl, watcherList } from "../live";
+import { DELAYS, type Delay, LiveShare, type LiveView, freshToken, loadLiveSettings, saveLiveSettings, watchLive, watchUrl, watcherList } from "../live";
+import { newestToShow, packHand } from "../openHands";
 import { type Frame, frameOfMatch } from "../protocol";
 import { TableSession } from "../session";
 import { localChanged, syncNow, syncStatus } from "../sync";
 import { type TableRow, belongsTo, createTable, joinTable } from "../tables";
 import { LiveTable } from "./liveTable";
+import { OpenTable, WAITING_NOTE } from "./openTable";
 
 export { dailyBoard, submitDaily } from "../daily";
 export { mountDailyBoard } from "./leaderboard";
@@ -55,6 +57,12 @@ export interface OnlineContext {
   finished(match: MatchState, level: BotLevel, title: string): Promise<void>;
   /** The solo match on the table right now, or null while something else has the table. */
   soloMatch(): MatchState | null;
+  /**
+   * The solo match being played, made fit to have its finished hands shown with everyone's cards (see
+   * GameController.sealDeals). "seen" when it can't be, its cards having been played before; null when no
+   * game of the player's own is being played (Today's deal, an empty table).
+   */
+  openSolo(): MatchState | "seen" | null;
 }
 
 export interface Online {
@@ -67,6 +75,8 @@ export interface Online {
   /** Something a sync covers was just stored (a finished game, say). */
   syncSoon(): void;
 }
+
+const newMatchId = (): string => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 const TURN_TIMES = [0, 30, 60] as const;
 
@@ -194,21 +204,54 @@ export function startOnline(ctx: OnlineContext): Online {
 
   let live = loadLiveSettings();
   let share: LiveShare | null = null;
-  /** The friend table or watched game on screen, if any: its frames are the ones shared, not the solo game's. */
-  let tableFrame: (() => Frame | null) | null = null;
+  /** The friend table on screen, if any: its game is the one shared, not the solo one. */
+  let sitting: { readonly session: TableSession; readonly frame: () => Frame | null } | null = null;
   let onWatchers: (() => void) | null = null;
+  /** The sheet's line about everyone's cards at this table, while the sheet is open. */
+  let onOpenSaid: (() => void) | null = null;
 
   /**
    * Whether the solo game has been dealt. A page opened on a table or watch link goes straight there, and
    * the match the game holds meanwhile is one nobody has seen: it must not go out to watchers as a game.
    */
   let soloStarted = readOnlineLink() === null;
-  const soloFrame = (): Frame | null => {
-    const match = soloStarted ? ctx.soloMatch() : null;
-    return match ? frameOfMatch(match, [currentAccount()?.name ?? localName(), SEAT_NAMES[1]!, "Partner", SEAT_NAMES[3]!]) : null;
+  const soloNames = () => [currentAccount()?.name ?? localName(), SEAT_NAMES[1]!, "Partner", SEAT_NAMES[3]!];
+  /** What watchers are told a match apart by: made up, since its seed must never leave this browser. */
+  let openId = { seed: -1, id: "" };
+  const shareHand = (match: MatchState, names: readonly string[], me: Seat, since: number): void => {
+    if (openId.seed !== match.seed) openId = { seed: match.seed, id: newMatchId() };
+    share!.setIdle(false);
+    const n = newestToShow(match, since);
+    if (n !== null) share!.pushHand(packHand(match, n, openId.id, names, me));
   };
-  const shareFrame = (frame: Frame | null): void => {
-    if (share && frame) share.push(frame);
+  const shareSolo = (match: MatchState): void => {
+    if (!share) return;
+    if (live.view === "mine") return share.push(frameOfMatch(match, soloNames()));
+    const open = ctx.openSolo();
+    if (open && open !== "seen") shareHand(open, soloNames(), 0, 1);
+    else share.setIdle(true);
+  };
+  /** At a friends' table: this seat's position, or (the host's browser alone knows it) the last finished hand. */
+  const shareTable = (frame: Frame | null): void => {
+    if (!share || !sitting) return;
+    if (live.view === "mine") {
+      if (frame) share.push(frame);
+      return;
+    }
+    const { session } = sitting;
+    const open = session.hosting?.openMatch;
+    if (open) shareHand(open.match, session.names, session.seat, open.since);
+    else share.setIdle(true);
+  };
+  /** Puts where things stand in front of the watchers: sharing has just begun, or what they see has changed. */
+  const shareNow = (): void => {
+    if (sitting) {
+      // The table is asked before anything of the other players is shown (openTable.ts).
+      sitting.session.hosting?.setOpen(live.on && live.view === "open");
+      return shareTable(sitting.frame());
+    }
+    const match = soloStarted ? ctx.soloMatch() : null;
+    if (match) shareSolo(match);
   };
   /** While this device's games are going out, a chip under the score says so: it is easy to forget it was left on. */
   let liveRetry = 0;
@@ -225,10 +268,12 @@ export function startOnline(ctx: OnlineContext): Online {
     const names = share?.watchers ?? [];
     const list = watcherList(names);
     if (names.length === 0) liveOpen = false;
-    liveText.textContent = names.length === 0 ? "Sharing live" : liveOpen ? `${list} watching` : names.length === 1 && names[0] ? `${names[0]} watching` : `${names.length} watching`;
+    const asking = live.view === "open" ? sitting?.session.hosting?.open : undefined;
+    const quiet = asking && !asking.on ? (asking.refused.length > 0 ? "Cards not shown" : "Asking the table") : null;
+    liveText.textContent = quiet ? quiet : names.length === 0 ? "Sharing live" : liveOpen ? `${list} watching` : names.length === 1 && names[0] ? `${names[0]} watching` : `${names.length} watching`;
     liveChip.classList.toggle("open", liveOpen);
     liveChip.setAttribute("aria-expanded", String(liveOpen));
-    liveChip.title = names.length === 0 ? "Nobody is watching yet. Turn sharing off in the Online sheet." : `${list} watching from your seat. Turn sharing off in the Online sheet.`;
+    liveChip.title = names.length === 0 ? "Nobody is watching yet. Turn sharing off in the Online sheet." : `${list} watching${live.view === "open" ? ", one hand behind, with everyone's cards" : " from your seat"}. Turn sharing off in the Online sheet.`;
     // Someone new: the chip gives one soft pulse, and a screen reader hears who it is.
     if (names.length > liveCount) {
       liveChip.classList.remove("joined");
@@ -252,10 +297,13 @@ export function startOnline(ctx: OnlineContext): Online {
       liveChip.remove();
       liveSaid.remove();
     } else (hud.root.querySelector(".corner .chips") ?? hud.root.querySelector(".corner"))?.append(liveChip, liveSaid);
-    if (!live.on) return;
+    if (!live.on) {
+      sitting?.session.hosting?.setOpen(false);
+      return;
+    }
     window.clearTimeout(liveRetry);
     try {
-      share = new LiveShare(live.token, live.delay);
+      share = new LiveShare(live.token, live.delay, live.view);
     } catch {
       // Switched off and straight back on: the channel just left is still closing. Once it has, try again.
       liveRetry = window.setTimeout(applyLive, 600);
@@ -264,17 +312,18 @@ export function startOnline(ctx: OnlineContext): Online {
     share.onWatchers = () => {
       showWatchers();
       onWatchers?.();
+      sitting?.session.hosting?.setWatching(share?.watchers.length ?? 0);
     };
-    shareFrame(tableFrame ? tableFrame() : soloFrame());
+    shareNow();
   };
   if (live.on) applyLive();
 
-  /** The controls for sharing: on or off, how far behind watchers are, and the link. */
+  /** The controls for sharing: on or off, what watchers see, how far behind they are, and the link. */
   function liveControls(): HTMLDivElement {
     const box = el("div", "online-section");
     const toggle = el("label", "setting toggle");
     const text = el("span", "setting-text");
-    text.append(el("span", "setting-name", "Share live"), el("span", "setting-hint", "Anyone with your link watches from your seat. They see your cards, and nobody else's."));
+    text.append(el("span", "setting-name", "Share live"), el("span", "setting-hint", "Anyone with your link can watch. You choose what they see."));
     const input = el("input");
     input.type = "checkbox";
     input.checked = live.on;
@@ -283,8 +332,54 @@ export function startOnline(ctx: OnlineContext): Online {
     const count = el("div", "setting-hint");
     count.setAttribute("role", "status");
     const render = () => {
-      more.hidden = !live.on;
-      if (!live.on) return;
+      const session = sitting?.session ?? null;
+      const guest = session !== null && !session.isHost;
+      const view = segmented<LiveView>("Watchers see", ["mine", "open"], (v) => (v === "mine" ? "Your cards" : "Everyone's cards, one hand behind"), () => live.view, (v) => {
+        if (v === live.view) return;
+        live = { ...live, view: v };
+        saveLiveSettings(live);
+        share?.setView(v);
+        shareNow();
+        showWatchers();
+        render();
+        more.querySelector<HTMLElement>(`[data-key="Watchers see:${v}"]`)?.focus();
+      });
+      view.classList.add("online-live-view");
+      if (guest) {
+        const all = view.querySelector<HTMLButtonElement>('[data-key="Watchers see:open"]')!;
+        all.disabled = true;
+        all.setAttribute("aria-pressed", "false");
+      }
+      view.append(
+        el(
+          "div",
+          "setting-hint",
+          guest
+            ? `Only the host can show everyone's cards.${live.view === "open" ? " Nothing of this table is sent until you pick Your cards." : " Watchers see your cards, and nobody else's."}`
+            : live.view === "mine"
+              ? "They watch from your seat and see your cards, and nobody else's."
+              : "All four hands, face up. A hand is sent only once it is over, so nobody watching can tip anyone off.",
+        ),
+      );
+      const table = el("div", "online-open-said");
+      const sayOpen = () => {
+        const hosting = session?.hosting;
+        const line = (text: string) => el("div", "setting-hint", text);
+        if (!live.on || live.view !== "open" || guest) return table.replaceChildren();
+        if (!hosting) return table.replaceChildren(...(ctx.openSolo() !== "seen" ? [] : [line("The cards of this game have been played before, so none of it is shown this way. Your next new game will be.")]));
+        const { refused, unanswered, on } = hosting.open;
+        if (refused.length > 0) {
+          const again = el("button", "link-btn", "Ask again");
+          again.type = "button";
+          again.addEventListener("click", () => hosting.setOpen(true, true));
+          table.replaceChildren(line(`${watcherList(refused)} said no, so nothing of this table is shown.`), again);
+        } else if (!on) table.replaceChildren(line(`These are the others' cards too, so they are asked first. Waiting for ${watcherList(unanswered)}. Nothing is shown until everyone has said yes.`));
+        else table.replaceChildren(...(session.seats.length > 1 ? [line("Everyone at the table has said yes. They see that it is on, and any of them can stop it.")] : []));
+      };
+      onOpenSaid = sayOpen;
+      sayOpen();
+      // Switched off, only the choice is there: made first, nothing goes out the other way for a moment.
+      if (!live.on) return more.replaceChildren(view);
       const delay = segmented<Delay>("Delay", DELAYS, (d) => (d === 0 ? "None" : d === 60 ? "1 min" : `${d}s`), () => live.delay, (d) => {
         // The same link, and no "stopped sharing" for whoever is watching: only how far behind they are changes.
         live = { ...live, delay: d };
@@ -304,7 +399,7 @@ export function startOnline(ctx: OnlineContext): Online {
       const watchers = () => (count.textContent = share && share.watchers.length > 0 ? `${watcherList(share.watchers)} watching now` : "Nobody is watching yet");
       onWatchers = watchers;
       watchers();
-      more.replaceChildren(linkRow(watchUrl(live.token), "Link to watch this game"), delay, count, fresh);
+      more.replaceChildren(linkRow(watchUrl(live.token), "Link to watch this game"), view, table, ...(live.view === "mine" ? [delay] : []), count, fresh);
     };
     input.addEventListener("change", () => {
       live = { ...live, on: input.checked };
@@ -454,7 +549,7 @@ export function startOnline(ctx: OnlineContext): Online {
       body.append(accountSection(), friendsSection(body));
       if (ctx.soloMatch()) body.append(liveControls());
       const choice = await hud.showPanel("Online", [body], [{ id: "done", label: "Done", primary: true }], { escapeId: "done", className: "settings-panel online-panel" });
-      onWatchers = null;
+      onWatchers = onOpenSaid = null;
       const name = cleanName(body.querySelector<HTMLInputElement>('[data-role="name"]')?.value);
       if (choice === "create") {
         if (await hostTable(name)) borrowed = true;
@@ -507,7 +602,7 @@ export function startOnline(ctx: OnlineContext): Online {
   // --- A friend table --------------------------------------------------------------------------
 
   /** The bar that stands in for the game's menu while a table or a watched game is on screen. */
-  function tableBar(label: string, leaveLabel: string, onLeave: () => void, onShare: (() => void) | null): { set(text: string | null): void; remove(): void } {
+  function tableBar(label: string, leaveLabel: string, onLeave: () => void, onShare: (() => void) | null): { set(text: string | null): void; low(on: boolean): void; remove(): void } {
     const bar = el("div", "online-bar");
     const chip = el("div", "chip online-chip", label);
     chip.setAttribute("role", "status");
@@ -533,10 +628,18 @@ export function startOnline(ctx: OnlineContext): Online {
         chip.textContent = under.textContent = text ?? label;
         under.classList.toggle("quiet", onShare !== null && text === null);
       },
+      // With every hand face up the names and bids come up under the score: there the line goes above the bottom hand.
+      low: (on) => {
+        under.classList.toggle("low", on);
+        document.body.classList.toggle("open-hands", on);
+        // First in the page there, so that a dialog lies over it.
+        if (on) hud.root.prepend(under);
+        else hud.root.querySelector(".corner")?.append(under);
+      },
       remove: () => {
         bar.remove();
         under.remove();
-        document.body.classList.remove("online-live");
+        document.body.classList.remove("online-live", "open-hands");
       },
     };
   }
@@ -692,6 +795,7 @@ export function startOnline(ctx: OnlineContext): Online {
       onLobby: () => {},
       onFrame: (_frame: Frame) => {},
       onNotice: (_text: string | null) => {},
+      onOpen: () => {},
       onClosed: () => {},
     };
     let closed = false;
@@ -699,6 +803,7 @@ export function startOnline(ctx: OnlineContext): Online {
       onLobby: () => handlers.onLobby(),
       onFrame: (frame) => handlers.onFrame(frame),
       onNotice: (text) => handlers.onNotice(text),
+      onOpen: () => handlers.onOpen(),
       onClosed: () => {
         closed = true;
         handlers.onClosed();
@@ -746,18 +851,28 @@ export function startOnline(ctx: OnlineContext): Online {
             body.append(liveControls());
             view.cover();
             await hud.showPanel("Share this game", [body], [{ id: "done", label: "Done", primary: true }], { escapeId: "done", className: "settings-panel online-panel" });
-            onWatchers = null;
+            onWatchers = onOpenSaid = null;
             view.resume();
           };
           const bar = tableBar(`Table ${session.table.code}`, "Leave", () => void confirmLeave(), () => void shareSheet());
-          tableFrame = () => view.current;
+          sitting = { session, frame: () => view.current };
+          const cards = openCards(session);
+          handlers.onOpen = () => {
+            cards.show();
+            if (session.isHost) shareTable(view.current);
+            showWatchers();
+            onOpenSaid?.();
+          };
+          if (live.on) shareNow();
+          session.hosting?.setWatching(share?.watchers.length ?? 0);
+          handlers.onOpen();
           // Until the first position arrives (a moment, or the host's next move for someone joining mid-hand).
           const SITTING = "Taking your seat…";
           hud.setNote(SITTING);
           handlers.onFrame = (frame) => {
             hud.clearNote(SITTING);
             view.push(frame);
-            shareFrame(frame);
+            shareTable(frame);
           };
           handlers.onNotice = (text) => bar.set(text);
           handlers.onClosed = () => done();
@@ -767,7 +882,10 @@ export function startOnline(ctx: OnlineContext): Online {
           done = () => {
             if (ended) return;
             ended = true;
-            tableFrame = null;
+            sitting = null;
+            handlers.onOpen = () => {};
+            cards.remove();
+            showWatchers();
             handlers.onFrame = () => {};
             handlers.onNotice = () => {};
             handlers.onClosed = () => {};
@@ -801,6 +919,72 @@ export function startOnline(ctx: OnlineContext): Online {
     return true;
   }
 
+  /**
+   * For a player who isn't the host: being asked whether everyone's cards may be shown to people watching,
+   * and, while they are, a label with how many are watching that also stops it. Neither is a dialog: a
+   * hand may be in play, and the question waits beside it.
+   */
+  function openCards(session: TableSession): { show(): void; remove(): void } {
+    const chip = el("button", "chip chip-btn online-live-chip online-open-chip");
+    chip.type = "button";
+    const card = el("div", "panel online-ask");
+    card.setAttribute("role", "group");
+    const text = el("p");
+    text.setAttribute("role", "status");
+    const buttons = el("div", "prompt-buttons");
+    card.append(text, buttons);
+    let open = false;
+    const button = (label: string, kind: string, onClick: () => void) => {
+      const b = el("button", `btn ${kind}`, label);
+      b.type = "button";
+      b.addEventListener("click", onClick);
+      return b;
+    };
+    const show = () => {
+      const notice = session.openNotice;
+      const host = session.seats.find((s) => s.user_id === session.table.host_id)?.name ?? "The host";
+      if (!notice?.on) chip.remove();
+      else {
+        chip.textContent = notice.watching === 0 ? "Cards shown after each hand" : `Cards shown after each hand · ${notice.watching}\u00a0watching`;
+        chip.title = `${host} is sharing this table. People watching see everyone's cards once a hand is over.`;
+        if (!chip.isConnected) hud.root.querySelector(".corner .chips")?.append(chip);
+      }
+      chip.setAttribute("aria-expanded", String(open));
+      const asking = notice?.unanswered === true;
+      if (!notice || (!asking && !open)) {
+        open = false;
+        card.remove();
+        return;
+      }
+      const words = asking
+        ? `${host} would like to let people watch this table with everyone's cards, yours too. A hand is shown only once it is over, never while it is played. Is that all right?`
+        : `People watching see everyone's cards, yours too, once a hand is over. ${notice.watching === 0 ? "Nobody is watching now." : notice.watching === 1 ? "One person is watching." : `${notice.watching} people are watching.`}`;
+      if (card.isConnected && text.textContent === words) return;
+      text.textContent = words;
+      card.setAttribute("aria-label", asking ? "The host is asking" : "Sharing with everyone's cards");
+      const close = (yes: boolean | null) => {
+        open = false;
+        if (yes !== null) session.answerOpen(yes);
+        show();
+      };
+      buttons.replaceChildren(
+        ...(asking ? [button("Yes, that's fine", "primary", () => close(true)), button("No", "secondary", () => close(false))] : [button("Keep it on", "primary", () => close(null)), button("Stop showing cards", "secondary", () => close(false))]),
+      );
+      if (!card.isConnected) hud.root.append(card);
+    };
+    chip.addEventListener("click", () => {
+      open = !open;
+      show();
+    });
+    return {
+      show,
+      remove: () => {
+        chip.remove();
+        card.remove();
+      },
+    };
+  }
+
   // --- Watching --------------------------------------------------------------------------------
 
   /** What the player being watched sees this watcher as: a name they chose here, never one from Google. */
@@ -813,20 +997,53 @@ export function startOnline(ctx: OnlineContext): Online {
     clearTable();
     await ctx.open((done) => {
       let over = false;
-      const view = new LiveTable(table, hud, {
-        watching: true,
-        onResultSeen: (frame) => {
-          if (frame.winner !== null) over = true;
-        },
-      });
+      /** What is on the table: the sharer's own seat, or finished hands with everyone's cards. Made when the first of either arrives. */
+      let seat: LiveTable | null = null;
+      let all: OpenTable | null = null;
+      const seatView = (): LiveTable => {
+        if (all) {
+          all.dispose();
+          all = null;
+          bar.low(false);
+          clearTable();
+        }
+        return (seat ??= new LiveTable(table, hud, {
+          watching: true,
+          onResultSeen: (frame) => {
+            if (frame.winner !== null) over = true;
+          },
+        }));
+      };
+      const allView = (): OpenTable => {
+        if (all) return all;
+        if (seat) {
+          seat.dispose();
+          seat = null;
+          over = false;
+          clearTable();
+        }
+        bar.low(true);
+        return (all = new OpenTable(table, hud, (hand) => bar.set(`Watching ${hand.names[0]} · one hand behind`)));
+      };
       const bar = tableBar("Connecting…", "Stop watching", () => finish(), null);
       const stop = watchLive(token, {
         onFrame: (frame, delay) => {
+          const view = seatView();
           hud.setNote("");
           bar.set(`Watching ${frame.names[0]}${delay ? ` · ${delay}s behind` : ""}`);
           view.push(frame);
         },
+        onHand: (hand) => allView().push(hand),
         onWaiting: (reason, delay) => {
+          if (reason === "open" || reason === "idle") {
+            const view = allView();
+            const idle = reason === "idle";
+            if (!view.current) {
+              bar.set(idle ? "Connected" : "Watching · one hand behind");
+              hud.setNote(idle ? "Connected. Nothing of their present game is shown yet…" : WAITING_NOTE);
+            }
+            return;
+          }
           if (over) return;
           const text =
             reason === "connecting"
@@ -839,17 +1056,19 @@ export function startOnline(ctx: OnlineContext): Online {
                     : "Connected. Waiting for their next game…"
                   : "Waiting for the player to come online…";
           bar.set(text);
-          if (!view.current) hud.setNote(text);
+          if (!seat?.current && !all?.current) hud.setNote(text);
         },
       }, watcherName());
       const finish = () => {
         stop();
         bar.remove();
         hud.setNote("");
-        view.dispose();
+        seat?.dispose();
+        all?.dispose();
         done();
       };
-      return { relayout: () => view.relayout(), cardClicked: (key) => view.cardClicked(key), toggleLastTrick: (show) => view.toggleLastTrick(show), pickByIndex: () => {}, leave: finish };
+      const view = () => all ?? seat;
+      return { relayout: () => (view()?.current ? view()!.relayout() : squareDeck()), cardClicked: (key) => view()?.cardClicked(key), toggleLastTrick: (show) => view()?.toggleLastTrick(show), pickByIndex: () => {}, leave: finish };
     });
     clearLinkFromAddress();
   }
@@ -898,7 +1117,7 @@ export function startOnline(ctx: OnlineContext): Online {
     },
     soloChanged(match) {
       soloStarted = true;
-      if (share && !tableFrame) share.push(frameOfMatch(match, [currentAccount()?.name ?? localName(), SEAT_NAMES[1]!, "Partner", SEAT_NAMES[3]!]));
+      if (!sitting) shareSolo(match);
     },
     syncSoon: () => syncSoon(),
   };

@@ -1,4 +1,5 @@
 import type { Seat } from "../engine/hand";
+import type { DealKey } from "../engine/match";
 
 /**
  * What a practice puzzle is and how its kinds are named. Kept apart from the code that rebuilds a
@@ -50,6 +51,8 @@ export interface PuzzleData {
   readonly id: string;
   /** The deal: hand `hand` of the match with this seed, dealt by `dealer`. */
   readonly seed: number;
+  /** The match's deal key, for a mistake from a game that had one (engine/match.ts). */
+  readonly key?: DealKey;
   readonly hand: number;
   readonly dealer: Seat;
   /** The moves made before the decision, by whoever's turn it was. */

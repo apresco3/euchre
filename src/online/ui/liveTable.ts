@@ -23,6 +23,26 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const DEFAULT_SEATS = ["You", "West", "Partner", "East"];
 const SITTING_OUT_NOTE = "Partner is going alone. You sit this hand out.";
 
+/** Puts the names of a game's four players on the table, the sharing or sitting player's first. `mine` is what that seat is called. */
+export function nameTable(hud: Hud, names: readonly string[], mine: string | null): void {
+  setPlayerName(mine);
+  SEAT_NAMES[1] = names[1]!;
+  SEAT_NAMES[2] = names[2]!;
+  SEAT_NAMES[3] = names[3]!;
+  TEAM_NAMES[0] = `${mine ?? "You"} & ${names[2]}`;
+  TEAM_NAMES[1] = `${names[1]} & ${names[3]}`;
+  hud.refreshNames();
+}
+
+/** Gives the seats their usual names back. */
+export function unnameTable(hud: Hud): void {
+  setPlayerName(null);
+  DEFAULT_SEATS.forEach((name, seat) => (SEAT_NAMES[seat] = name));
+  TEAM_NAMES[0] = "You & Partner";
+  TEAM_NAMES[1] = "West & East";
+  hud.refreshNames();
+}
+
 export interface LiveTableOptions {
   /** A player's table: called with each move they make. Left out for a watcher. */
   readonly onAction?: (action: Action, from: Frame) => void;
@@ -92,16 +112,7 @@ export class LiveTable {
   }
 
   private names(frame: Frame): void {
-    const names = frame.names;
-    const mine = this.options.watching ? names[0]! : "You";
-    if (this.options.watching) setPlayerName(names[0]!);
-    else setPlayerName(null);
-    SEAT_NAMES[1] = names[1]!;
-    SEAT_NAMES[2] = names[2]!;
-    SEAT_NAMES[3] = names[3]!;
-    TEAM_NAMES[0] = `${mine} & ${names[2]}`;
-    TEAM_NAMES[1] = `${names[1]} & ${names[3]}`;
-    this.hud.refreshNames();
+    nameTable(this.hud, frame.names, this.options.watching ? frame.names[0]! : null);
   }
 
   private layout(hand: HandState, centerTrick: Trick | null = null): Map<string, Placement> {
@@ -446,10 +457,6 @@ export class LiveTable {
     this.table.setBenched(new Set());
     this.table.setPeekable(new Set());
     this.table.setInteractive(new Set(), null);
-    setPlayerName(null);
-    DEFAULT_SEATS.forEach((name, seat) => (SEAT_NAMES[seat] = name));
-    TEAM_NAMES[0] = "You & Partner";
-    TEAM_NAMES[1] = "West & East";
-    this.hud.refreshNames();
+    unnameTable(this.hud);
   }
 }

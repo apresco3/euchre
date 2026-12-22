@@ -296,6 +296,15 @@ body.replaying .online-live-chip {
     display: block;
     font-size: 12px;
   }
+
+  /* Watching with everyone's cards: opposite the bottom player's name, above their hand. */
+  .online-chip-under.low {
+    position: absolute;
+    right: 10px;
+    bottom: calc(100% - var(--hand-top, 80%) - 8px);
+    max-width: none;
+    white-space: nowrap;
+  }
 }
 
 body.reviewing .online-chip-under,
@@ -449,4 +458,68 @@ body.replaying .online-chip-under {
 
 .online-section .online-email > .btn {
   flex: 1 0 auto;
+}
+
+/* What watchers see: the second choice has more to say than the first. */
+.online-live-view .segmented {
+  grid-template-columns: 2fr 3fr;
+}
+
+.online-live-view .segment:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.online-open-said {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.online-open-said:empty {
+  display: none;
+}
+
+/* The host asks to show everyone's cards: beside the game, not over it, for a hand may be in play. */
+.online-ask {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  box-sizing: border-box;
+  width: min(430px, calc(100vw / var(--ui-scale, 1) - 24px));
+  padding: 12px 16px 14px;
+  background: rgba(18, 22, 20, 0.96);
+  pointer-events: auto;
+}
+
+.online-ask p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* West's tag then stands beside the partner's cards on a phone: a long name gives way before it covers one. */
+@media (max-width: 560px) {
+  body.open-hands .seat[data-place="1"] .seat-name {
+    max-width: 74px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  body.open-hands .seat[data-place="1"] .caller-chip {
+    font-size: 0;
+  }
+
+  body.open-hands .seat[data-place="1"] .caller-chip > * {
+    font-size: 13px;
+  }
+}
+
+.online-open-chip {
+  white-space: normal;
+  line-height: 1.25;
+  border-radius: 12px;
 }

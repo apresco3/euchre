@@ -33,6 +33,7 @@ export function minePuzzles(match: MatchState, review: GameReview, at: number): 
       const puzzle: PuzzleData = {
         id: `m${key}-${hand.handNumber}-${d.step}`,
         seed: match.seed,
+        ...(match.key ? { key: match.key } : {}),
         hand: hand.handNumber,
         dealer: d.before.dealer,
         acts: d.before.log.map((e) => actionToken(e.action)).join(" "),

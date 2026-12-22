@@ -27,3 +27,41 @@ export function shuffle<T>(items: readonly T[], rng: () => number): T[] {
   }
   return out;
 }
+
+/** The ChaCha20 block function (RFC 8439): sixteen 32-bit words from a 256-bit key, a counter and a nonce. */
+export function chachaBlock(key: readonly number[], counter: number, nonce: readonly [number, number, number]): number[] {
+  const start = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574, ...key, counter, ...nonce].map((n) => n >>> 0);
+  const x = [...start];
+  const quarter = (a: number, b: number, c: number, d: number) => {
+    const mix = (to: number, add: number, turn: number, by: number) => {
+      x[to] = (x[to]! + x[add]!) >>> 0;
+      const t = x[turn]! ^ x[to]!;
+      x[turn] = ((t << by) | (t >>> (32 - by))) >>> 0;
+    };
+    mix(a, b, d, 16);
+    mix(c, d, b, 12);
+    mix(a, b, d, 8);
+    mix(c, d, b, 7);
+  };
+  for (let round = 0; round < 10; round++) {
+    quarter(0, 4, 8, 12);
+    quarter(1, 5, 9, 13);
+    quarter(2, 6, 10, 14);
+    quarter(3, 7, 11, 15);
+    quarter(0, 5, 10, 15);
+    quarter(1, 6, 11, 12);
+    quarter(2, 7, 8, 13);
+    quarter(3, 4, 9, 14);
+  }
+  return x.map((n, i) => (n + start[i]!) >>> 0);
+}
+
+/** Random floats in [0, 1) from a secret key: what has been drawn says nothing about the key, nor about any other `stream`. */
+export function createKeyedRng(key: readonly number[], stream: number): () => number {
+  let block: number[] = [];
+  let counter = 0;
+  return () => {
+    if (block.length === 0) block = chachaBlock(key, counter++, [stream, 0, 0]);
+    return block.shift()! / 4294967296;
+  };
+}

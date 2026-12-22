@@ -750,7 +750,7 @@ export function analyzeMatch(
   const total = options.allSeats ? matchHands(match).reduce((n, hand) => n + hand.log.length, 0) : countDecisions(match, seat);
   let done = 0;
   const hands = matchHands(match).map((finished, i) =>
-    analyzeHand({ seed: match.seed, rules: match.rules }, i + 1, finished, seat, options, () => onProgress?.(++done, total), scoresBefore(match, i + 1)),
+    analyzeHand(match, i + 1, finished, seat, options, () => onProgress?.(++done, total), scoresBefore(match, i + 1)),
   );
   return summarize(seat, hands);
 }
@@ -760,7 +760,7 @@ export function analyzeMatch(
  * each can be analyzed as soon as it ends, while the next one is played.
  */
 export function analyzeHand(
-  match: Pick<MatchState, "seed" | "rules">,
+  match: Pick<MatchState, "seed" | "rules" | "key">,
   handNumber: number,
   finished: HandState,
   seat: Seat,

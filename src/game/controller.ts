@@ -2,7 +2,7 @@ import { BotClient } from "../ai/client";
 import { BOT_LEVELS, type BotLevel } from "../ai/search";
 import { cardKey, effectiveSuit } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, ledSuit, legalActions, teamOf } from "../engine/hand";
-import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
+import { type MatchState, applyMatchAction, createMatch, nextHand, sealDeals } from "../engine/match";
 import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
@@ -163,6 +163,23 @@ export class GameController {
     return this.match;
   }
 
+  /**
+   * The match, for showing its finished hands with everyone's cards while it goes on (Share live): from
+   * the next deal on its hands come from a new secret, so that nothing shown says what is still to come.
+   * Null for a match that can't be shown so: its cards have been played before (they can't be changed,
+   * and whoever knows the earlier game knows them), it is a set the whole world plays (Today's deal), or it
+   * is only being looked at.
+   */
+  sealDeals(): MatchState | null {
+    if (!this.playing || this.set || this.same) return null;
+    if (!this.match.key && this.match.winner === null) {
+      this.match = sealDeals(this.match);
+      if (this.undo) this.undo = { ...this.undo, before: { ...this.undo.before, key: this.match.key! } };
+      this.save();
+    }
+    return this.match;
+  }
+
   /** Whether a match is under way that a new game would throw away. */
   get inProgress(): boolean {
     return this.match.winner === null && (this.match.history.length > 0 || this.match.hand.log.length > 0);
@@ -187,7 +204,7 @@ export class GameController {
    * (asked of the page when not given) says which game they were last played in and where to begin.
    */
   async newMatch(same?: MatchState, start: SameStart | undefined = same && this.events.sameCards?.(same)): Promise<void> {
-    let match = same ? createMatch({ seed: same.seed, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer }) : createMatch({ seed: randomSeed() });
+    let match = same ? createMatch({ seed: same.seed, key: same.key, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer }) : createMatch({ seed: randomSeed() });
     let cards = same ? sameCards(match, match.hand.dealer, start?.earlier ?? null) : null;
     // From a later hand: the ones before it as they went last time.
     const later = start?.earlier && (start.from ?? 1) > 1 ? startFrom(start.earlier, start.from!) : null;
