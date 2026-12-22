@@ -1,4 +1,4 @@
-import { type Card, type Rank, type Suit, RANKS, SUITS, effectiveSuit, isLeftBower, isRightBower } from "../engine/cards";
+import { type Card, type Rank, type Suit, RANKS, SUITS, createDeck, effectiveSuit, isLeftBower, isRightBower } from "../engine/cards";
 import { type Action, type HandResult, type HandState, type PlayedCard, type Seat, ledSuit, partnerOf, playableCards, teamOf } from "../engine/hand";
 import type { CountPuzzle } from "../puzzles/count";
 
@@ -34,6 +34,12 @@ export function list(items: readonly string[], joiner = "and"): string {
 
 /** Who dealt, for the top of the table while nobody has called: "Left deals". */
 export const dealsText = (dealer: Seat): string => (dealer === YOU ? "You deal" : `${seatName(dealer)} deals`);
+
+/** What is marked at a seat's name. Your own name is there only for that: the hand in front says it is you. */
+export function seatMarks({ dealer, maker, trump }: Pick<HandState, "dealer" | "maker" | "trump">, seat: Seat): { dealer: boolean; called: boolean; named: boolean } {
+  const called = trump !== null && maker === seat;
+  return { dealer: dealer === seat, called, named: seat !== YOU || dealer === seat || called };
+}
 
 /** "Partner called hearts". */
 export function calledText(state: Pick<HandState, "maker" | "trump" | "alone">): string {
@@ -81,6 +87,19 @@ export function questionText(state: HandState): string {
 export const ALONE_QUESTION = "Go alone, without Partner. Which suit?";
 
 export const COUNT_QUESTION = "Could anyone else still have trump?";
+
+/** What is said with the seven trump, before the first count. */
+export const SEVEN = {
+  title: "The 7 trump",
+  suit: "spades",
+  example: "In this example, spades are trump.",
+  right: ["Right bower", "the strongest"],
+  left: ["Left bower", "the other black jack"],
+  why: "There are 7 trump in every hand. Keeping track of them can make the difference between a good player and a great one.",
+} as const;
+
+/** Every trump there is, strongest first: the jack of the other suit of the same color is the second. */
+export const sevenTrump = (trump: Suit): Card[] => sortHand(createDeck().filter((c) => effectiveSuit(c, trump) === trump), trump);
 
 /** The answer to "Count trump": where the seven are, and what to make of it. */
 export function countText({ played, mine, out, left, best, state }: CountPuzzle): string {

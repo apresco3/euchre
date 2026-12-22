@@ -3,8 +3,9 @@ import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, SEATS } from "../engine/hand";
 import { CARD_H, CARD_W, type HandFrame, type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
 import { type CardMarker, Table3D } from "../table/scene";
+import { GLIDE } from "./pace";
 import { type Button, type LookBack, type Table, type View, announcement, button, el, header, icon, show, textScale, verdictClass, whyNode } from "./screens";
-import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatName, tricksText, trumpName } from "./words";
+import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatMarks, seatName, tricksText, trumpName } from "./words";
 
 /**
  * The game's own table and cards (src/table), with this page's few big words round them. The words have the
@@ -19,6 +20,8 @@ const MOST_TABLE_SCALE = 2.25;
 const LEAST_TABLE_SCALE = 1.2;
 /** How far from your hand (in pixels) what you called may be marked; further off it would seem to be someone else's. */
 const MOST_ASTRAY = 120;
+/** What it takes for a name to lie over a card that is face down, in pixels of being further from its seat. */
+const BACK_COST = 70;
 /** A marked card stands this far out of the hand (scene.ts), and its label sits on top of it. */
 const MARK_LIFT = 0.3;
 /** How far above the bottom of the view the middle of the hand is, in cards' heights: the whole of every card of the fan is seen. */
@@ -26,9 +29,6 @@ const HAND_RISE = 0.7;
 
 const BETTER = 0x2fb866;
 const CHOSEN = 0xf08a24;
-
-/** How long who called trump takes to get from the middle of the table to their name (CALLED in main.ts waits for it). */
-const GLIDE = 450;
 
 /** What is laid out on the table just now. */
 interface Scene {
@@ -82,7 +82,8 @@ export class RealTable implements View {
     parts.hand.setAttribute("role", "group");
     parts.hand.setAttribute("aria-label", "Your cards");
     // (The table's marks keep clear of elements named like this one's children: see Table3D.placeMarks.)
-    this.tags = SEATS.map((seat) => el("div", "seat", [el("span", "seat-name", seatName(seat)), el("span", "call"), el("span", "note")]));
+    this.tags = SEATS.map((seat) => el("div", "seat", [el("span", "seat-name", seatName(seat)), el("span", "call"), el("span", "more", [el("span", "deals", " dealer"), el("span", "note")])]));
+    this.tags[YOU]!.classList.add("mine");
     parts.stage.append(this.canvas, ...this.tags, parts.hand);
     parts.foot.append(parts.line, parts.title, parts.heading, parts.pair, parts.why, parts.situation, parts.buttons);
     this.root = el("main", "real", [el("div", "top", [parts.head, parts.facts]), parts.stage, parts.foot]);
@@ -130,26 +131,30 @@ export class RealTable implements View {
     p.buttons.hidden = buttons.length === 0;
   }
 
-  /** Marks the caller's name with what they called. Your own name is there only for that: the hand in front says it is you. */
-  private markCaller({ maker, trump, alone }: HandState): void {
+  /** Marks the dealer's name, and the caller's with what they called. */
+  private markSeats(state: HandState): void {
+    const { trump, alone } = state;
     for (const seat of SEATS) {
-      const call = this.tags[seat]!.children[1] as HTMLElement;
-      const mine = trump !== null && maker === seat;
+      const tag = this.tags[seat]!;
+      const { dealer, called: mine, named } = seatMarks(state, seat);
+      tag.hidden = !named;
+      tag.classList.toggle("dealer", dealer);
+      tag.querySelector<HTMLElement>(".deals")!.hidden = !dealer;
+      const call = tag.children[1] as HTMLElement;
       call.hidden = !mine;
-      call.replaceChildren(...(mine ? [icon(trump)] : []));
+      call.replaceChildren(...(mine ? [icon(trump!)] : []));
       if (mine) {
         call.setAttribute("role", "img");
         call.setAttribute("aria-label", `called ${trump}${alone ? ", alone" : ""}`);
       }
     }
-    this.tags[YOU]!.hidden = trump === null || maker !== YOU;
   }
 
   private name(turn: Seat | null, taker: Seat | undefined, note: (seat: Seat) => string): void {
     for (const seat of SEATS) {
       const tag = this.tags[seat]!;
       tag.classList.toggle("turn", seat !== YOU && (turn === seat || taker === seat));
-      tag.lastElementChild!.textContent = note(seat);
+      tag.querySelector(".note")!.textContent = note(seat);
     }
   }
 
@@ -166,7 +171,7 @@ export class RealTable implements View {
       why: t.again ?? "",
       buttons: t.buttons ?? [],
     });
-    this.markCaller(t.state);
+    this.markSeats(t.state);
     this.name(t.turn, t.taker, (seat) => (t.out === seat ? "Sitting out" : t.passed.includes(seat) ? "Passed" : ""));
     this.lay({ id: t.id, state: t.state, center: t.center ?? null, markers: new Map() }, t.deal === true);
 
@@ -183,7 +188,7 @@ export class RealTable implements View {
   showLookBack({ top, title, good, long, text, moment, state, id, buttons }: LookBack, back: () => void): void {
     this.back = back;
     this.endAnnouncement();
-    this.markCaller(moment ? moment.mistake.before : state);
+    this.markSeats(moment ? moment.mistake.before : state);
     this.table.setInteractive(new Set(), null);
     this.table.setBenched(new Set());
     this.table.setGlow([]);
@@ -213,7 +218,7 @@ export class RealTable implements View {
     const facts =
       before.trump !== null
         ? progress(before)
-        : [el("span", "deals", before.phase === "bid2" ? `${dealsText(before.dealer)}. ${capital(before.upcard.suit)} is out.` : dealsText(before.dealer))];
+        : [el("span", "deals", dealsText(before.dealer)), ...(before.phase === "bid2" ? [el("span", "", `${capital(before.upcard.suit)} is out.`)] : [])];
     this.say({
       kind: `lookback${moment.right ? " right" : ""}`,
       top,
@@ -378,14 +383,15 @@ export class RealTable implements View {
   /** Where a seat is named. On a small screen Partner is named beside their cards, not beyond them, which leaves the table more height. */
   private anchor(seat: Seat): { x: number; y: number } {
     // Yours is above the left end of your hand.
-    if (seat === YOU) return { x: this.table.project(new THREE.Vector3(-1.9, 0.02, 3)).x, y: this.handTop() - this.tagHeight() / 2 - 10 };
+    if (seat === YOU) return { x: this.table.project(new THREE.Vector3(-1.9, 0.02, 3)).x, y: this.handTop() - (this.tags[YOU]!.offsetHeight || this.tagHeight()) / 2 - 10 };
     if (!this.snug || seat !== 2) return this.table.project(this.table.seatAnchor(seat));
     const { x, y } = this.table.project(new THREE.Vector3(1.05, 0.02, -3.4));
     return { x: x + this.tags[2]!.offsetWidth / 2 + 4, y };
   }
 
+  /** (With the dealer's second line or without it the same, so that the table lies the same whoever deals.) */
   private tagHeight(): number {
-    return this.tags[2]!.offsetHeight || 34;
+    return this.tags[2]!.firstElementChild!.getBoundingClientRect().height + 3 || 34;
   }
 
   /** The table's own frame for the hand, nearer or further so that five cards fill the width without taking more than their share of the height. */
@@ -475,9 +481,16 @@ export class RealTable implements View {
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   }
 
-  /** The names, at their seats, moved along until they cover no card and are wholly on the screen. */
+  /** The names, at their seats, moved along until they cover no card that is face up and are wholly on the screen; one that is face down only where it would take them far off. */
   private placeTags(at: ReadonlyMap<string, Placement>): void {
-    const cards = [...at.values()].filter((p) => (p.scale ?? 1) > 0.01).map((p) => this.box(p));
+    const mine = new Set(this.scene!.state.hands[YOU]!.map(cardKey));
+    const cards: Box[] = [];
+    const backs: Box[] = [];
+    for (const [key, p] of at) {
+      if ((p.scale ?? 1) <= 0.01) continue;
+      const up = mine.has(key) || p.inTrick || (p.position.y < 0.2 && (p.scale ?? 1) > 1);
+      (up ? cards : backs).push(this.box(p));
+    }
     // The words on a marked card need their room too: a name in it would send them off somewhere else.
     const rows = this.markRows();
     if (rows > 0) {
@@ -501,7 +514,7 @@ export class RealTable implements View {
       if (tag.hidden) continue;
       const [tw, th] = [tag.offsetWidth, tag.offsetHeight];
       const p = this.anchor(seat);
-      const free = (x: number, y: number) => !cards.some((c) => c.left < x + tw + 2 && c.right > x - 2 && c.top < y + th + 2 && c.bottom > y - 2);
+      const under = (x: number, y: number) => (c: Box) => c.left < x + tw + 2 && c.right > x - 2 && c.top < y + th + 2 && c.bottom > y - 2;
       const within = (v: number, least: number, most: number) => Math.max(least, Math.min(most, v));
       const start = { x: within(p.x - tw / 2, 6, w - tw - 6), y: within(p.y - th / 2, this.ceiling, h - th - 4) };
       // The nearest place that is free, along the edge rather than in towards the middle. Left's is past the far end of
@@ -512,14 +525,21 @@ export class RealTable implements View {
         for (let dx = -260; dx <= 260; dx += 4) {
           const [tx, ty] = [within(start.x + dx, 6, w - tw - 6), within(start.y + dy, this.ceiling, h - th - 4)];
           const cost = Math.abs(ty - start.y) + 2 * Math.abs(tx - start.x) + (dy !== 0 && dy > 0 !== (seat === 3) ? 3 : 0);
-          if (cost >= least || !free(tx, ty)) continue;
-          [x, y, least] = [tx, ty, cost];
+          if (cost >= least || cards.some(under(tx, ty))) continue;
+          const all = cost + BACK_COST * backs.filter(under(tx, ty)).length;
+          if (all < least) [x, y, least] = [tx, ty, all];
         }
       }
       if (seat === YOU && least > MOST_ASTRAY) {
         // No room for it anywhere near your hand (a very short screen, and marks on the cards): the words at the top say it.
         tag.hidden = true;
-        this.parts.facts.textContent = calledText(this.scene!.state);
+        const { state } = this.scene!;
+        const { dealer, called } = seatMarks(state, YOU);
+        const { facts } = this.parts;
+        if (called) facts.replaceChildren(el("span", "", calledText(state)));
+        // (While the bidding is on it is there already. With someone alone there is room for two things only.)
+        else if (state.trump !== null && facts.children.length > 1) facts.lastElementChild!.remove();
+        if (dealer && state.trump !== null) facts.append(el("span", "deals", dealsText(YOU)));
         continue;
       }
       tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;

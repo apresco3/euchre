@@ -12,19 +12,18 @@ import { observe } from "../engine/view";
 import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
 import { countPuzzle, nextCount } from "../puzzles/count";
+import { CALLED, waitOrTap } from "./pace";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
-import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, PUZZLE_KEY, TELL_KEY, packGame, read, unpackGame, write } from "./save";
-import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showStart } from "./screens";
-import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
+import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, PUZZLE_KEY, TELL_KEY, packGame, read, sawSeven, seenSeven, unpackGame, write } from "./save";
+import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showSeven, showStart } from "./screens";
+import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, SEVEN, sortHand, takesText, tellText, tricksText } from "./words";
 import { reason, why } from "./why";
 
 /** The simple page: a game or a puzzle, one thing to do at a time. */
 
 /** How long things stay up, in milliseconds: slow enough to follow without hurrying. */
 const PACE = { bid: 1300, card: 1000, trick: 2300, good: 1100 } as const;
-/** Who called trump: how long it is up in the middle of the table, and then to get to the caller's name (real.ts takes a little less). */
-const CALLED = { up: 1500, away: 500 } as const;
 /** Tricks to be watched: the wait before the first card of one, and between two cards. */
 const WATCHED = { first: 1000, card: 1200 } as const;
 /** A move is looked at as it is made. This long with nothing said, then "Checking your move", then the game goes on without a word (a bid takes longer to work out than a card). */
@@ -161,10 +160,19 @@ function tableOf(id: string, state: HandState, top: string, line: string, more: 
   };
 }
 
-/** Says who called trump, large in the middle of `table`, and then marks it beside their name. False if the player went elsewhere meanwhile. */
+/** A tap anywhere but on Home, or the key that would be one; not the second half of a double tap on what was there before. */
+function goesOn(event: Event): boolean {
+  if (event.target instanceof Element && event.target.closest("button:not([aria-disabled])")) return false;
+  if (event instanceof KeyboardEvent && (event.repeat || (event.key !== "Enter" && event.key !== " "))) return false;
+  let on = false;
+  once(() => (on = true))();
+  return on;
+}
+
+/** Says who called trump, large in the middle of `table`, and then marks it beside their name; a tap moves it along. False if the player went elsewhere meanwhile. */
 async function showCall(table: Table, now: number): Promise<boolean> {
   showTable({ ...table, announce: true });
-  await wait(CALLED.up);
+  await waitOrTap(CALLED.up, document, goesOn);
   if (now !== visit) return false;
   showTable(table);
   await wait(CALLED.away);
@@ -588,9 +596,10 @@ const without = (hands: readonly (readonly Card[])[], gone: readonly { card: Car
 
 /**
  * Shows what led up to a question: who called trump, the tricks there have been, each staying until the player goes on,
- * and the cards already down in the trick that is on. `long`: see Table. False if the player went elsewhere meanwhile.
+ * and the cards already down in the trick that is on. `long`: see Table; `aside`: something to look at meanwhile, given
+ * what brings the table back. False if the player went elsewhere meanwhile.
  */
-async function leadUp(id: string, state: HandState, top: string, now: number, long = false): Promise<boolean> {
+async function leadUp(id: string, state: HandState, top: string, now: number, long = false, aside?: (back: () => void) => Button): Promise<boolean> {
   const tricks = [...state.tricks, ...(state.trick?.plays.length ? [state.trick] : [])];
   /** The hand with the tricks before `i` finished, and `down` on the table. Everyone holds what they will play later. */
   const at = (i: number, down: readonly PlayedCard[]): HandState => {
@@ -612,8 +621,11 @@ async function leadUp(id: string, state: HandState, top: string, now: number, lo
     const taken = takesText(trick.winner!);
     say(`${trick.plays.map(playText).join(". ")}. ${taken}`);
     await new Promise<void>((on) => {
-      showTable(tableOf(id, { ...at(i + 1, []), trick: null }, top, taken, { plays: trick.plays, center: trick, taker: trick.winner!, asking: false, long, buttons: [press("Next", on)] }));
-      focusFirst();
+      const put = () => {
+        showTable(tableOf(id, { ...at(i + 1, []), trick: null }, top, taken, { plays: trick.plays, center: trick, taker: trick.winner!, asking: false, long, buttons: [press("Next", on)], again: aside?.(put) }));
+        focusFirst();
+      };
+      put();
     });
     if (now !== visit) return false;
   }
@@ -653,20 +665,38 @@ async function playPuzzle(earlier = true): Promise<void> {
 
 /* ---------- Count trump ---------- */
 
+/** The seven trump, before the first count and whenever they are asked for. `on` goes to where the player was going. */
+function showSevenTrump(text: string, on: () => void): void {
+  showSeven(press(text, on), back);
+  fit();
+  say(`${SEVEN.title}. ${SEVEN.example} ${SEVEN.why}`);
+  focusFirst();
+}
+const sevenAgain = (put: () => void): Button => press(SEVEN.title, () => showSevenTrump("Go back", put));
+
 /** A hand the player called, a few tricks of it, and whether anyone else could still have trump. */
 async function playCount(): Promise<void> {
   const now = go("count");
+  if (!seenSeven()) {
+    return showSevenTrump("Start", () => {
+      sawSeven();
+      void playCount();
+    });
+  }
   if (!(await tableReady(now))) return;
   const puzzle = countPuzzle(Number(read(COUNT_KEY) ?? NaN) >>> 0) ?? nextCount(crypto.getRandomValues(new Uint32Array(1))[0]!);
   write(COUNT_KEY, String(puzzle.seed));
   const { state } = puzzle;
   const id = `count:${puzzle.seed}`;
   const top = "Count trump";
-  if (!(await leadUp(id, state, top, now, true))) return;
+  if (!(await leadUp(id, state, top, now, true, sevenAgain))) return;
   const answer = await new Promise<boolean>((give) => {
-    showTable(tableOf(id, state, top, COUNT_QUESTION, { turn: YOU, long: true, buttons: [press("Yes", () => give(true)), press("No, all gone", () => give(false))] }));
-    say(COUNT_QUESTION);
-    focusFirst();
+    const put = () => {
+      showTable(tableOf(id, state, top, COUNT_QUESTION, { turn: YOU, long: true, buttons: [press("Yes", () => give(true)), press("No, all gone", () => give(false))], again: sevenAgain(put) }));
+      say(COUNT_QUESTION);
+      focusFirst();
+    };
+    put();
   });
   if (now !== visit) return;
   const right = answer === puzzle.left;
@@ -706,7 +736,7 @@ addEventListener("popstate", () => {
 function start(): void {
   visit++;
   write(HERE_KEY, null, session);
-  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Count trump", () => void playCount())], press(`Corrections: ${tellText(tell).toLowerCase()}`, chooseTell));
+  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Count trump", () => void playCount())], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }));
   fit();
   focusFirst();
 }
