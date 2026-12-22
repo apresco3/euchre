@@ -4,7 +4,7 @@ import type { Seat } from "../engine/hand";
 import { drawCardBack, drawCardFace } from "./cardArt";
 import { type FxCard, TableFx } from "./effects";
 import { CARD_H, CARD_W, type HandFrame, type Placement, revealedHands, seatDir } from "./layout";
-import { type CardMarker, type LabelPlace, labelFor, placeLabels, ringMesh } from "./markers";
+import { type CardMarker, type LabelPlace, glowDepth, glowMesh, labelFor, placeLabels, ringMesh } from "./markers";
 
 export type { CardMarker };
 
@@ -47,6 +47,7 @@ class CardObject {
   fxScale = 0;
   /** The outline and the label of a card marked out in a review (see markers.ts); null on every other card. */
   ring: THREE.Mesh | null = null;
+  glow: THREE.Mesh | null = null;
   label: HTMLElement | null = null;
   readonly card: Card;
 
@@ -542,11 +543,12 @@ export class Table3D {
     const dimmed = markers.size > 0 ? new Set(dim) : new Set<string>();
     for (const [key, obj] of this.cards) {
       const marker = markers.get(key);
-      if (obj.ring) {
-        obj.group.remove(obj.ring);
-        (obj.ring.material as THREE.Material).dispose();
-        obj.ring = null;
+      for (const mesh of [obj.ring, obj.glow]) {
+        if (!mesh) continue;
+        obj.group.remove(mesh);
+        (mesh.material as THREE.Material).dispose();
       }
+      obj.ring = obj.glow = null;
       obj.label?.remove();
       obj.label = null;
       obj.frontMat.color.setHex(marker === undefined && dimmed.has(key) ? 0xb4b4b4 : 0xffffff);
@@ -556,6 +558,8 @@ export class Table3D {
       if (!marker) continue;
       obj.ring = ringMesh(marker);
       obj.group.add(obj.ring);
+      obj.glow = glowMesh(marker);
+      if (obj.glow) obj.group.add(obj.glow);
       if (marker.label) {
         obj.label = labelFor(marker);
         this.marks.append(obj.label);
@@ -749,6 +753,7 @@ export class Table3D {
       obj.group.scale.setScalar(obj.baseScale * (1 + obj.pop + obj.fxScale));
       obj.group.position.copy(obj.basePos).add(this.up).add(obj.fxOffset);
       const onTable = obj.basePos.y < 0.6;
+      if (obj.glow) obj.glow.position.z = glowDepth(onTable);
       if (obj.front.castShadow !== onTable) obj.group.traverse((m) => (m.castShadow = onTable));
       obj.group.quaternion.copy(obj.baseQuat);
     }

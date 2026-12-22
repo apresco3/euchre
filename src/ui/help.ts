@@ -132,6 +132,7 @@ function content(lab: boolean): HTMLDivElement {
         ["Ahead of your turn", "A card or key picked early waits and is played when your turn comes, if it is legal then. Pick the card again to take it back"],
         ["Take back", "For about a second after you play a card, and only until the next player has played: tap the card again, or press Backspace. In games against the bots; Settings turns it off"],
         [keys("F"), "On cards you have played before (Play these cards): Same as last time takes the rest of the hand from that game, while your moves in it are the same and the bots are the same level; otherwise Finish this hand for me has an Expert bot play your seat. The cards go by, a line says how it came out, and Play it instead on that line takes it back for a few seconds. Pick a hand, or Play these cards from a later hand under a result, starts further in. A game with a skipped hand is practice: not in Stats, nothing counted, and the review marks those hands Skipped. Not offered while the game is shared live"],
+        [keys("R"), "On cards you have played before: Redo this hand goes back to its deal, with the score as it was. Before your first move in a hand it is Redo last hand, which goes back one. Such a game is practice too"],
         [keys("Esc"), "Close a dialog"],
       ]),
     ),

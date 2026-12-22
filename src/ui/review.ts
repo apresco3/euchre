@@ -180,7 +180,7 @@ const SEAT_ORDER: readonly Seat[] = [0, 2, 1, 3];
 /** One seat's decisions in a hand: the reviewed player's own, or another seat's where the analysis covered it. */
 /** The mark on a hand that was not simply played: the moves made for the player are not graded as theirs. */
 function skippedTag(skip: NonNullable<HandReview["skipped"]>): HTMLElement {
-  const tag = el("span", "hand-skipped", skip.how === "retry" ? "Replayed" : "Skipped");
+  const tag = el("span", "hand-skipped", skip.how === "retry" || skip.how === "redo" ? "Replayed" : "Skipped");
   tag.title = skippedNote(skip);
   return tag;
 }
@@ -946,7 +946,7 @@ export class ReviewView {
       }
       // Open the hand at its costliest move, or its first.
       const row = button("handrow", content, () => this.open(target));
-      row.setAttribute("aria-label", `Hand ${hand.handNumber}${hand.skipped ? (hand.skipped.how === "retry" ? ", replayed" : ", skipped") : ""}: ${handSummary(hand)}. Gave up ${points(lost)} points. Open in the review.`);
+      row.setAttribute("aria-label", `Hand ${hand.handNumber}${hand.skipped ? (hand.skipped.how === "retry" || hand.skipped.how === "redo" ? ", replayed" : ", skipped") : ""}: ${handSummary(hand)}. Gave up ${points(lost)} points. Open in the review.`);
       hands.append(row);
     });
     view.append(hands);

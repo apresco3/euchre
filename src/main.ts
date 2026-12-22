@@ -272,6 +272,7 @@ async function pickHand(earlier: Earlier): Promise<number | null> {
 }
 
 hud.skipButton.addEventListener("click", () => void game.skipHand());
+hud.redoButton.addEventListener("click", () => game.redo());
 hud.jumpButton.addEventListener("click", async () => {
   const earlier = game.earlier;
   if (game.skipsHeld && !hud.modalOpen) return game.saySkipsHeld();
@@ -1678,6 +1679,7 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key.toLowerCase() === "l") game.toggleLastTrick(true);
   // In a game on cards played before: the rest of the hand as last time, or finished for you.
   else if (e.key.toLowerCase() === "f") void game.skipHand();
+  else if (e.key.toLowerCase() === "r") game.redo();
   else if (e.key >= "1" && e.key <= "6" && e.key.length === 1) game.pickByIndex(Number(e.key) - 1);
   // A bid key pressed before the bidding reaches you waits for your turn (the prompt has its own keys once it is up).
   else if (e.key.length === 1 && "poshcd".includes(e.key.toLowerCase())) game.queueBidKey(e.key.toLowerCase());

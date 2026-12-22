@@ -10,7 +10,7 @@ import { emptyProgressState, unratedReason, withUnrated } from "../progress/stor
 import { skipLine } from "../ui/skipText";
 import { botSeed } from "./botSeed";
 import { deserializeMatch, serializeMatch } from "./save";
-import { type Earlier, deserializeSameCards, earlierHands, handRestart, playedOn, restAsBefore, sameCards, sameMatch, serializeSameCards, skipKind, startFrom, withSkip, withoutSkipped, worstGrades } from "./skip";
+import { type Earlier, deserializeSameCards, earlierHands, handRestart, playedOn, redoFrom, redoHand, restAsBefore, sameCards, sameMatch, serializeSameCards, skipKind, startFrom, withSkip, withoutSkipped, worstGrades } from "./skip";
 
 const YOU: Seat = 0;
 const SEED = 20261221;
@@ -187,6 +187,26 @@ describe("skipping hands on cards played before", () => {
     expect(playedOn(EARLIER, 2, 0, hands[2]!)).toBeNull();
     expect(playedOn(EARLIER, hands.length, 0, hands.at(-1)!)).toBeNull();
     expect(playedOn(EARLIER, hands.length + 1, 0, hands.at(-1)!)).toBeNull();
+  });
+
+  it("goes back to the deal of this hand once you have moved in it, else of the one before, as often as you like", () => {
+    const start = startFrom(EARLIER, 3)!;
+    // Hand 3 just dealt, the bots perhaps moved, you not: back to hand 2, the score as it was.
+    const two = redoFrom(start.same, start.match)!;
+    expect(two.match).toEqual(startFrom(EARLIER, 2)!.match);
+    expect(two.same.skipped).toEqual([{ hand: 1, from: 0, how: "same" }, { hand: 2, from: 0, how: "redo" }]);
+    expect(skipKind(two.same, two.match, "casual")).toBe("same");
+    // Played on to your first move and past it: this hand again.
+    let at = two.match;
+    while (!at.hand.log.some((e) => e.seat === YOU)) at = applyMatchAction(at, at.hand.turn === YOU ? steady(at) : botMove(at, "casual"));
+    expect(redoHand(at)).toBe(2);
+    expect(redoFrom(two.same, at)).toEqual(two);
+    // And from there to the first hand, before which there is nothing.
+    const one = redoFrom(two.same, two.match)!;
+    expect(one.match).toEqual(createMatch({ seed: SEED }));
+    expect(one.same.skipped).toEqual([{ hand: 1, from: 0, how: "redo" }]);
+    expect(redoFrom(one.same, one.match)).toBeNull();
+    expect(deserializeSameCards(serializeSameCards(one.same))).toEqual(one.same);
   });
 
   it("survives a reload part-way: the earlier game and the skipped hands are kept beside the saved match", () => {

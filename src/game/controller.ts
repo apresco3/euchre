@@ -15,7 +15,7 @@ import { skipLine } from "../ui/skipText";
 import { botSeed } from "./botSeed";
 import { attachTableText, describeTable } from "../ui/tableText";
 import { saveMatch } from "./save";
-import { type Earlier, type SameCards, type SkipKind, handRestart, legalMatch, loadSameCards, restAsBefore, sameCards, saveSameCards, skipKind, startFrom, withSkip } from "./skip";
+import { type Earlier, type SameCards, type SkipKind, handRestart, legalMatch, loadSameCards, redoFrom, redoHand, restAsBefore, sameCards, saveSameCards, skipKind, startFrom, withSkip } from "./skip";
 
 /** Runs a match: deals, asks you or the bots for each move, and animates the table. */
 
@@ -326,12 +326,12 @@ export class GameController {
     const same = this.same;
     if (!same?.earlier || this.skipShown === null) return false;
     if (this.match.hand.log.some((e) => e.seat === HUMAN)) return false;
-    return this.match.history.every((_, i) => same.skipped.some((s) => s.hand === i + 1 && s.from === 0 && s.how !== "retry"));
+    return this.match.history.every((_, i) => same.skipped.some((s) => s.hand === i + 1 && s.from === 0 && s.how !== "retry" && s.how !== "redo"));
   }
 
   /** Said when a skip is asked for while the game is shared live. */
   saySkipsHeld(): void {
-    this.hud.showSkipLine("Hands can't be skipped while you're sharing live. Turn off Share live in Online first.", null, 5000);
+    this.hud.showSkipLine("Hands can't be skipped or redone while you're sharing live. Turn off Share live in Online first.", null, 5000);
   }
 
   /**
@@ -416,6 +416,37 @@ export class GameController {
     if (!this.alive(gen)) return false;
     this.quietEnd = true;
     void this.run(gen, false);
+    return true;
+  }
+
+  /** Which hand "Redo" would go back to, in a game whose hands can be skipped. */
+  private get redoShown(): "this" | "last" | null {
+    const hand = this.skipShown === null ? null : redoHand(this.match);
+    return hand === null ? null : hand === this.match.handNumber ? "this" : "last";
+  }
+
+  /**
+   * Back to the deal of the hand on the table, or of the one before when you haven't moved in this one
+   * (the button beside the skip button, or R): the same cards, with the score as it was. Such a game is
+   * practice, like one with a skipped hand. Returns whether it went back.
+   */
+  redo(): boolean {
+    if (this.hud.modalOpen || this.holds > 0 || this.redoShown === null) return false;
+    if (this.skipsHeld) {
+      this.saySkipsHeld();
+      return false;
+    }
+    const back = redoFrom(this.same!, this.match);
+    if (!back) return false;
+    this.hud.cancelBid();
+    this.hud.setNote("");
+    this.hud.hideLastTrick();
+    this.hud.hideSkipLine();
+    const gen = this.begin(back.match, this.matchLevel, null, back.same);
+    this.save();
+    if (!this.settings.autoplay) saveSameCards(back.same);
+    this.hud.showSkipLine(`Hand ${back.match.handNumber} again. Practice, not counted.`, null, 2500);
+    void this.run(gen, true);
     return true;
   }
 
@@ -742,7 +773,7 @@ export class GameController {
       this.hud.setTurn(null);
     }
     const skip = this.skipShown;
-    this.hud.setSkip(skip === null ? null : skip === "same" ? "Same as last time" : "Finish this hand for me", this.jumpShown, skip === "same" ? "As last time" : "Finish for me");
+    this.hud.setSkip(skip === null ? null : skip === "same" ? "Same as last time" : "Finish this hand for me", this.jumpShown, skip === "same" ? "As last time" : "Finish for me", skip === null ? null : this.redoShown);
     // Nothing is in words either while nothing has been dealt; a hand being skipped is said once, at its end.
     if (this.idling) describeTable(null);
     else if (!this.skipping) describeTable(hand, HUMAN, { scores: counted.scores, counted: counted.tricks.length });

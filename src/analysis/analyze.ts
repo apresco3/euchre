@@ -175,7 +175,7 @@ export interface HandReview {
    * on were made for them, as in an earlier game on the same cards ("same") or by a bot ("bot"), and are
    * not among `decisions`.
    */
-  readonly skipped?: { readonly from: number; readonly how: "same" | "bot" | "retry" };
+  readonly skipped?: { readonly from: number; readonly how: "same" | "bot" | "retry" | "redo" };
 }
 
 /** How one seat played over the match. */

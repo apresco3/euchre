@@ -197,6 +197,8 @@ export class Hud {
   /** In a game on cards played before: has the rest of the hand played for you (see GameController.skipHand). */
   readonly skipButton = el("button", "skip-btn");
   /** Beside it at the start of such a game: opens the list of hands to start from. */
+  /** Goes back to the deal of this hand, or of the one before when you haven't moved in it. */
+  readonly redoButton = el("button", "skip-btn redo-btn");
   readonly jumpButton = el("button", "skip-btn jump-btn", "Pick a hand");
   private readonly skipBar = el("div", "skip-bar");
   private readonly skipLine = el("div", "skip-line");
@@ -299,8 +301,11 @@ export class Hud {
     this.jumpButton.type = "button";
     this.jumpButton.title = "Start these cards from a later hand";
     this.skipBar.setAttribute("role", "group");
-    this.skipBar.setAttribute("aria-label", "Skip ahead");
-    this.skipBar.append(this.skipButton, this.jumpButton);
+    this.skipBar.setAttribute("aria-label", "Skip or redo a hand");
+    this.redoButton.type = "button";
+    this.redoButton.hidden = true;
+    this.redoButton.setAttribute("aria-keyshortcuts", "R");
+    this.skipBar.append(this.skipButton, this.redoButton, this.jumpButton);
     this.skipBar.hidden = true;
     this.skipLine.setAttribute("role", "status");
     this.skipLine.hidden = true;
@@ -566,9 +571,16 @@ export class Hud {
 
   /**
    * The quiet button beside your hand that plays the rest of the hand for you (null: none), and whether
-   * the list of hands to start from is offered with it.
+   * the list of hands to start from is offered with it. `redo`: which hand can be gone back to.
    */
-  setSkip(label: string | null, jump = false, short = label): void {
+  setSkip(label: string | null, jump = false, short = label, redo: "this" | "last" | null = null): void {
+    const again = redo === "last" ? "Redo last hand" : "Redo this hand";
+    if (redo && this.redoButton.getAttribute("aria-label") !== again) {
+      this.redoButton.replaceChildren(el("span", "skip-full", again), el("span", "skip-short", "Redo"));
+      this.redoButton.setAttribute("aria-label", again);
+      this.redoButton.title = `${again} from the deal (R)`;
+    }
+    this.redoButton.hidden = redo === null || label === null;
     if (label !== null && this.skipButton.getAttribute("aria-label") !== label) {
       // The short form is for a phone on which your name's line has no room for the whole of it (see fitSkip).
       this.skipButton.replaceChildren(el("span", "skip-full", label), el("span", "skip-short", short ?? label));
@@ -594,7 +606,8 @@ export class Hud {
     const touches = () => bar.getBoundingClientRect().left < you.getBoundingClientRect().right + 8;
     if (!touches()) return;
     bar.classList.add("no-jump");
-    if (touches()) bar.classList.add("short");
+    if (!touches()) return;
+    bar.classList.add("short");
   }
 
   /**
