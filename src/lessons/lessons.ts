@@ -1,20 +1,22 @@
-import { heuristicAction } from "../ai/heuristic";
 import { type HandState, type Seat, applyAction } from "../engine/hand";
 import { createMatch } from "../engine/match";
 import { createRng, mixSeed, shuffle } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { countPuzzle } from "../puzzles/count";
 import { type Answer, type Draft, draftsOf, fateOf } from "./questions";
+import { plainlyWrong, sensibleAction } from "./sound";
 import { type AskType, type Asked, type Lesson, type Level, type Opening, type Question, type WatchedHand, YOU } from "./types";
 
 /**
  * Card-memory lessons: the player watches the tricks of a hand from their own seat, one at a time, then
  * answers from memory. Which card has been turned up, who is out of a suit, what is the highest one left.
  *
- * Hands are dealt from a seed and played by the rule bot, as in puzzles/count.ts, until one has a question
+ * Hands are dealt from a seed and played by the rule bot, set right where it is
+ * plainly wrong (sound.ts), as in puzzles/count.ts, until one has a question
  * with the answer wished for. The wish is drawn first, from the seed alone, so that every answer comes up
- * about as often as the others. What a hand can be asked is worked out from the player's view of it
- * (questions.ts), so neither the question nor its being asked says anything of the cards not seen.
+ * about as often as the others. Hands with something plainly wrong in
+ * them all the same are passed over. What a hand can be asked is worked out from the player's view of it
+ * (questions.ts), so the question says nothing of the cards not seen, beyond everyone having played sensibly.
  */
 
 /** Tricks watched before the question. (Count trump keeps to its own two or three: see `countHand`.) */
@@ -62,8 +64,9 @@ function answersOf(ask: AskType, level: Level): Weights<Answer> {
 }
 
 /**
- * The hand `seed` deals, played until `tricks` are over. Null when the player sits it out, or when it is not
- * called the way `called` wants it: that is asked before the first lead, so as not to play it for nothing.
+ * The hand `seed` deals, played until `tricks` are over. Null when the player sits it out, when someone
+ * makes a move that is plainly wrong (sound.ts), or when it is not called the way `called` wants it: that is asked
+ * before the first lead, so as not to play it for nothing.
  */
 export function watchHand(seed: number, tricks: number, called?: (state: HandState) => boolean): HandState | null {
   let state = createMatch({ seed }).hand;
@@ -73,7 +76,10 @@ export function watchHand(seed: number, tricks: number, called?: (state: HandSta
       if (state.sittingOut === YOU || (called && !called(state))) return null;
       begun = true;
     }
-    state = applyAction(state, heuristicAction(observe(state, state.turn)));
+    const view = observe(state, state.turn);
+    const action = sensibleAction(view);
+    if (plainlyWrong(view, action)) return null;
+    state = applyAction(state, action);
   }
   return state.phase === "play" ? state : null;
 }

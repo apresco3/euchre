@@ -1,10 +1,10 @@
-import { heuristicAction } from "../ai/heuristic";
 import { knownVoids } from "../ai/sampler";
 import { unseenCards } from "../analysis/reasons";
 import { type Card, cardStrength, effectiveSuit } from "../engine/cards";
 import { type HandState, type Seat, SEATS, applyAction } from "../engine/hand";
 import { createMatch } from "../engine/match";
 import { observe } from "../engine/view";
+import { plainlyWrong, sensibleAction } from "../lessons/sound";
 
 /**
  * Count trump: a hand you called, a few tricks in, and one question: could anyone else still have trump?
@@ -33,14 +33,18 @@ export interface CountPuzzle {
   readonly best: boolean;
 }
 
-/** The question that comes of the deal `seed`, or null if it makes none. */
+/** The question that comes of the deal `seed`, or null if it makes none, or if someone at the table does something plainly wrong (lessons/sound.ts). */
 export function countPuzzle(seed: number): CountPuzzle | null {
   let state = createMatch({ seed }).hand;
   // Two tricks or three, so that how many to watch is not known beforehand.
   const tricks = 2 + (seed % 2);
   while (state.phase !== "done" && state.tricks.length < tricks) {
     if (state.maker !== null && (state.maker !== YOU || state.alone)) return null;
-    state = applyAction(state, heuristicAction(observe(state, state.turn)));
+    const view = observe(state, state.turn);
+    const action = sensibleAction(view);
+    // A hand someone plays foolishly teaches nothing: another seed has a better one.
+    if (plainlyWrong(view, action)) return null;
+    state = applyAction(state, action);
   }
   if (state.phase !== "play" || state.turn !== YOU || state.trick?.plays.length) return null;
   const trump = state.trump!;
