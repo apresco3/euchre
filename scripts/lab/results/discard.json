@@ -1,0 +1,156 @@
+{
+ "id": "q13-lead-trump-to-third-seat-call",
+ "title": "First to act after partner (third seat) ordered the 9♠ to the dealer, holding Q♠ A♥ K♥ 10♦ 9♣: lead the trump, the ace, or low",
+ "deals": 10000,
+ "seed": 7,
+ "asSampled": {
+  "discardIsTrump": 0.2155,
+  "discardIsOffAce": 0.1202,
+  "dealersTrumps": 1.8156,
+  "options": [
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "spades",
+      "rank": "Q"
+     }
+    },
+    "points": {
+     "mean": 0.7403,
+     "error": 0.0142
+    },
+    "behindBest": {
+     "mean": 0,
+     "error": 0
+    }
+   },
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "hearts",
+      "rank": "A"
+     }
+    },
+    "points": {
+     "mean": 0.5987,
+     "error": 0.0129
+    },
+    "behindBest": {
+     "mean": 0.1416,
+     "error": 0.0104
+    }
+   },
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "diamonds",
+      "rank": "10"
+     }
+    },
+    "points": {
+     "mean": 0.4889,
+     "error": 0.0134
+    },
+    "behindBest": {
+     "mean": 0.2514,
+     "error": 0.0103
+    }
+   },
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "clubs",
+      "rank": "9"
+     }
+    },
+    "points": {
+     "mean": 0.4589,
+     "error": 0.0135
+    },
+    "behindBest": {
+     "mean": 0.2814,
+     "error": 0.0106
+    }
+   }
+  ]
+ },
+ "chosenAgain": {
+  "discardIsTrump": 0.0001,
+  "discardIsOffAce": 0.0005,
+  "dealersTrumps": 2.031,
+  "options": [
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "spades",
+      "rank": "Q"
+     }
+    },
+    "points": {
+     "mean": 0.5401,
+     "error": 0.0151
+    },
+    "behindBest": {
+     "mean": 0,
+     "error": 0
+    }
+   },
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "hearts",
+      "rank": "A"
+     }
+    },
+    "points": {
+     "mean": 0.364,
+     "error": 0.0137
+    },
+    "behindBest": {
+     "mean": 0.1761,
+     "error": 0.0109
+    }
+   },
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "diamonds",
+      "rank": "10"
+     }
+    },
+    "points": {
+     "mean": 0.2639,
+     "error": 0.0142
+    },
+    "behindBest": {
+     "mean": 0.2762,
+     "error": 0.0111
+    }
+   },
+   {
+    "action": {
+     "type": "play",
+     "card": {
+      "suit": "clubs",
+      "rank": "9"
+     }
+    },
+    "points": {
+     "mean": 0.2436,
+     "error": 0.0143
+    },
+    "behindBest": {
+     "mean": 0.2965,
+     "error": 0.0111
+    }
+   }
+  ]
+ }
+}

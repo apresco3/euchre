@@ -3,7 +3,7 @@ import { parseCard } from "../../src/engine/cards";
 import { type Action, actionEquals } from "../../src/engine/hand";
 import { encodePosition } from "../../src/lab/code";
 import type { LabOptions } from "../../src/lab/evaluate";
-import { CHUNK_DEALS, type GridCell, type LabChunk, compare, prepare, runChunk, scoreGrid, summarize } from "../../src/lab/evaluate";
+import { CHUNK_DEALS, type Comparison, type GridCell, type LabChunk, type LabResult, compare, prepare, runChunk, scoreGrid, summarize } from "../../src/lab/evaluate";
 import type { LabPosition } from "../../src/lab/position";
 
 /**
@@ -130,13 +130,34 @@ export async function run({ spec, out, shard = 0, shards = 1, deals, only }: Run
   }
 }
 
-/** Reads a folder of kept playouts into one file of results, in the order of the list. */
-export async function collect({ spec, dir, out }: { spec: string; dir: string; out: string }): Promise<void> {
+/**
+ * A result with what can be worked out again from the kept playouts left out,
+ * for a long list: the grid keeps its gaps and verdicts, not each option's
+ * own chance of winning nor the errors; comparisons lose their histograms,
+ * and options that weren't scored their empty figures. `more` goes on to
+ * the size of the gap at each score (its verdicts stay) and the errors of
+ * the shares.
+ */
+function slimmed(row: Record<string, unknown>, more: boolean): Record<string, unknown> {
+  const result = row.result as LabResult;
+  const grid = row.grid as Record<string, unknown> | undefined;
+  const bare = (c: Comparison) => ({ ...c, histogram: undefined });
+  return {
+    ...row,
+    result: { ...result, options: result.options.map((o) => (o.scored ? (more ? { ...o, outcomeErrors: undefined } : o) : { action: o.action, scored: false })), riskTrade: result.riskTrade && bare(result.riskTrade), againstBest: result.againstBest.map(bare) },
+    grid: grid && { ...grid, about: undefined, gapError: undefined, firstWin: undefined, secondWin: undefined, ...(more ? { gap: undefined } : {}) },
+  };
+}
+
+/** Reads a folder of kept playouts into one file of results, in the order of the list; `slim=1` leaves out what a long list can do without, `slim=2` more still. */
+export async function collect({ spec, dir, out, slim = 0 }: { spec: string; dir: string; out: string; slim?: number }): Promise<void> {
   const specs = (await import("./specs")) as unknown as Record<string, readonly BatchItem[]>;
   const rows: unknown[] = [];
   for (const item of specs[spec] ?? []) {
     const file = `${dir}/${item.id}.json`;
-    if (existsSync(file)) rows.push(readItem(item, JSON.parse(readFileSync(file, "utf8")) as StoredRun));
+    if (!existsSync(file)) continue;
+    const row = readItem(item, JSON.parse(readFileSync(file, "utf8")) as StoredRun);
+    rows.push(slim ? slimmed(row, slim > 1) : row);
   }
   writeFileSync(out, "[\n" + rows.map((r) => JSON.stringify(r)).join(",\n") + "\n]\n");
   console.log(`${rows.length} results -> ${out}`);

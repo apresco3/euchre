@@ -1,6 +1,8 @@
-import { parseCard } from "../../src/engine/cards";
+import { type Card, parseCard } from "../../src/engine/cards";
+import type { Action } from "../../src/engine/hand";
 import { evaluatePosition, prepare, samplePlayouts, replayPlayout } from "../../src/lab/evaluate";
 import type { LabPosition } from "../../src/lab/position";
+import type { BatchItem } from "./batch";
 
 const cards = (s: string) => s.split(" ").map(parseCard);
 
@@ -20,4 +22,33 @@ export function go({ deals = 64, strength = "fast", place = 1, hand = "JS AS 9H 
       console.log(`  sample: ${s.outcome} (${(100 * s.share).toFixed(0)}%), ${s.points} points, ${s.log.length} moves, replays to ${states[states.length - 1]!.phase}`);
     }
   }
+}
+
+const SIGNS: Record<string, string> = { spades: "♠", hearts: "♥", clubs: "♣", diamonds: "♦" };
+const short = (c: Card) => c.rank + SIGNS[c.suit]!;
+
+/**
+ * Typical playouts of each option of a listed position, written out bid by
+ * bid and trick by trick, to check by eye that a result makes sense:
+ * `node scripts/lab/run.mjs scripts/lab/try.ts watch spec=questions id=q09 count=3`.
+ */
+export async function watch({ spec, id, count = 3, looked = 48, option }: { spec: string; id: string; count?: number; looked?: number; option?: number }): Promise<void> {
+  const items = ((await import("./specs")) as unknown as Record<string, readonly BatchItem[]>)[spec] ?? [];
+  const item = items.find((i) => i.id.startsWith(id));
+  if (!item) throw new Error(`Nothing called ${id} in ${spec}`);
+  const job = prepare(item.position, { ...item.options, seed: item.seed ?? 1 });
+  console.log(item.title);
+  const said = (a: Action) => (a.type === "play" || a.type === "discard" ? `${a.type === "discard" ? "discards " : ""}${short(a.card)}` : a.type === "pass" ? "pass" : `${a.type === "orderUp" ? "orders" : a.suit}${a.alone ? " alone" : ""}`);
+  const seat = (s: number, dealer: number) => `S${((s - dealer + 3) % 4) + 1}`;
+  job.actions.forEach((action, i) => {
+    if (!job.played[i] || (option !== undefined && option !== i)) return;
+    console.log(`\n=== ${i}: ${said(action)}`);
+    for (const s of samplePlayouts(job, i, count, looked)) {
+      const states = replayPlayout(s);
+      console.log(`-- ${s.outcome} (${Math.round(100 * s.share)}%), ${s.points} points; ${s.hands.map((h, k) => ({ at: seat(k, s.dealer), h })).sort((a, b) => a.at.localeCompare(b.at)).map(({ at, h }) => `${at}: ${h.map(short).join(" ")}`).join(" | ")} | up ${short(s.upcard)}, buried ${s.kitty.map(short).join(" ")}`);
+      const moves = s.log.map((l) => ({ at: seat(l.seat, s.dealer), a: l.action }));
+      console.log("   " + moves.filter((m) => m.a.type !== "play").map((m) => `${m.at} ${said(m.a)}`).join(", "));
+      for (const trick of states[states.length - 1]!.tricks) console.log("   " + trick.plays.map((p) => `${seat(p.seat, s.dealer)} ${short(p.card)}`).join("  "));
+    }
+  });
 }
