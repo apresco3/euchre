@@ -1,0 +1,43 @@
+== two-and-ace
+40000 deals; order 0.698 ±0.007
+pass, dealer "bot" 0.575 ±0.009  order minus pass 0.123 ±0.008  our lone march 8.3%
+pass, dealer "always" 0.761 ±0.008  order minus pass -0.062 ±0.007  our lone march 8.2%
+pass, dealer "eager" 0.743 ±0.008  order minus pass -0.045 ±0.007  our lone march 8.7%
+third seat calls 0.1%
+dealer holds 0 trump beside the right: 23.6%  passes 100%, alone 0%;  order minus pass 0.361 ±0.020; always 0.361 ±0.020
+dealer holds 1 trump beside the right: 46.6%  passes 31%, alone 1%;  order minus pass 0.392 ±0.010; always -0.006 ±0.008
+dealer holds 2 trump beside the right: 25.6%  passes 0%, alone 48%;  order minus pass -0.426 ±0.011; always -0.427 ±0.011
+dealer holds 3 trump beside the right: 4.0%  passes 0%, alone 67%;  order minus pass -0.774 ±0.029; always -0.774 ±0.029
+dealer holds 4 trump beside the right: 0.2%  passes 0%, alone 100%;  order minus pass -2.000 ±0.000; always -2.000 ±0.000
+== two-no-ace
+15000 deals; order 0.319 ±0.012
+pass, dealer "bot" 0.366 ±0.015  order minus pass -0.047 ±0.012  our lone march 9.6%
+pass, dealer "always" 0.481 ±0.015  order minus pass -0.163 ±0.012  our lone march 9.6%
+pass, dealer "eager" 0.484 ±0.015  order minus pass -0.165 ±0.012  our lone march 9.8%
+third seat calls 0.2%
+dealer holds 0 trump beside the right: 23.9%  passes 99%, alone 0%;  order minus pass 0.052 ±0.030; always 0.052 ±0.030
+dealer holds 1 trump beside the right: 46.2%  passes 26%, alone 3%;  order minus pass 0.247 ±0.018; always -0.001 ±0.016
+dealer holds 2 trump beside the right: 25.8%  passes 0%, alone 59%;  order minus pass -0.524 ±0.019; always -0.525 ±0.019
+dealer holds 3 trump beside the right: 4.0%  passes 0%, alone 74%;  order minus pass -0.887 ±0.043; always -0.887 ±0.043
+dealer holds 4 trump beside the right: 0.1%  passes 0%, alone 100%;  order minus pass -2.000 ±0.000; always -2.000 ±0.000
+== left-and-two-aces
+15000 deals; order 1.387 ±0.006
+pass, dealer "bot" 1.306 ±0.010  order minus pass 0.082 ±0.010  our lone march 5.0%
+pass, dealer "always" 1.399 ±0.009  order minus pass -0.012 ±0.009  our lone march 5.0%
+pass, dealer "eager" 1.389 ±0.010  order minus pass -0.002 ±0.009  our lone march 5.3%
+third seat calls 0.2%
+dealer holds 0 trump beside the right: 23.6%  passes 100%, alone 0%;  order minus pass 0.274 ±0.031; always 0.274 ±0.031
+dealer holds 1 trump beside the right: 46.3%  passes 32%, alone 0%;  order minus pass 0.206 ±0.012; always 0.004 ±0.007
+dealer holds 2 trump beside the right: 25.7%  passes 0%, alone 20%;  order minus pass -0.179 ±0.014; always -0.179 ±0.014
+dealer holds 3 trump beside the right: 4.2%  passes 0%, alone 56%;  order minus pass -0.679 ±0.046; always -0.679 ±0.046
+dealer holds 4 trump beside the right: 0.1%  passes 0%, alone 100%;  order minus pass -2.000 ±0.000; always -2.000 ±0.000
+== three
+15000 deals; order 1.028 ±0.009
+pass, dealer "bot" 0.335 ±0.015  order minus pass 0.693 ±0.014  our lone march 6.1%
+pass, dealer "always" 0.592 ±0.014  order minus pass 0.436 ±0.012  our lone march 6.1%
+pass, dealer "eager" 0.574 ±0.014  order minus pass 0.454 ±0.012  our lone march 6.2%
+third seat calls 0.1%
+dealer holds 0 trump beside the right: 35.0%  passes 99%, alone 0%;  order minus pass 1.489 ±0.026; always 1.489 ±0.026
+dealer holds 1 trump beside the right: 48.0%  passes 28%, alone 3%;  order minus pass 0.522 ±0.016; always -0.013 ±0.009
+dealer holds 2 trump beside the right: 15.9%  passes 0%, alone 60%;  order minus pass -0.438 ±0.024; always -0.441 ±0.023
+dealer holds 3 trump beside the right: 1.1%  passes 0%, alone 70%;  order minus pass -0.715 ±0.094; always -0.715 ±0.094
