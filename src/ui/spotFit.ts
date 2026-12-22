@@ -10,11 +10,17 @@ import type { Hud } from "./hud";
  *
  * The stylesheet (spotFit.css) does the laying out from two lengths this sets on the body: where the
  * table ends (`--spot-top`) and how tall the docked buttons are (`--spot-dock`). Every other screen
- * (desktop, a phone on its side, the game itself) is left as it was.
+ * (desktop, the game itself) is left as it was; a phone on its side only has the buttons moved (SPOT_SIDE).
  */
 
 /** An upright phone: the condition the rest of the interface uses for one. */
 export const SPOT_PHONE = "(max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8)";
+
+/**
+ * A phone on its side: the table has just over half the width, and bid buttons over it would cover the
+ * upcard, a name and a bid. They go at the foot of the panel beside it, as they do under it upright.
+ */
+export const SPOT_SIDE = "(max-height: 480px) and (min-aspect-ratio: 3/2)";
 
 /** How long the table takes to make room for the panel, or to take it back. */
 const MOVE_MS = 240;
@@ -30,6 +36,7 @@ export type SpotMode = "ask" | "hold" | "rest";
 export class SpotFit {
   private mode: SpotMode | "off" = "off";
   private readonly media = window.matchMedia(SPOT_PHONE);
+  private readonly sideways = window.matchMedia(SPOT_SIDE);
   private readonly prompt: HTMLElement | null;
   private readonly watch: ResizeObserver | null;
   /** How much of the screen's height is under the table now, and where that is heading. */
@@ -109,7 +116,7 @@ export class SpotFit {
 
   private clear(): void {
     const body = document.body;
-    body.classList.remove("spot-fit", "spot-asking", "spot-bid");
+    body.classList.remove("spot-fit", "spot-asking", "spot-bid", "spot-side");
     body.style.removeProperty("--spot-top");
     body.style.removeProperty("--spot-dock");
   }
@@ -130,6 +137,11 @@ export class SpotFit {
     return height;
   }
 
+  /** How tall the bid buttons are; 0 while there are none. */
+  private docked(): number {
+    return this.prompt?.classList.contains("show") ? this.prompt.offsetHeight : 0;
+  }
+
   private apply(smooth: boolean): void {
     if (this.mode === "off") return;
     // Stepped aside (a what-if over a retry, a missed puzzle over a Rush's results): the screen is another's.
@@ -142,13 +154,18 @@ export class SpotFit {
         this.top = -1;
         this.table.resize();
       }
+      const side = this.sideways.matches;
+      document.body.classList.toggle("spot-side", side);
+      if (side) document.body.style.setProperty("--spot-dock", `${this.docked()}px`);
+      else document.body.style.removeProperty("--spot-dock");
       return;
     }
     const body = document.body;
     const screen = window.innerHeight;
+    body.classList.remove("spot-side");
     body.classList.add("spot-fit");
     body.classList.toggle("spot-asking", this.mode !== "rest");
-    const dock = this.prompt?.classList.contains("show") ? this.prompt.offsetHeight : 0;
+    const dock = this.docked();
     body.classList.toggle("spot-bid", dock > 0);
     body.style.setProperty("--spot-dock", `${dock}px`);
     let target = this.target;

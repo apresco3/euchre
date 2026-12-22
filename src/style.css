@@ -1184,7 +1184,8 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   display: none;
 }
 
-@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
+/* (On its side a phone has the width, but the partner's name and bid stand under the row.) */
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8), (max-width: 1000px) and (max-height: 480px) {
   .hud .menu .btn.wide-only {
     display: none;
   }
@@ -1785,7 +1786,7 @@ kbd {
 
 @media (max-height: 480px) and (min-aspect-ratio: 3/2) {
   .sheet {
-    width: min(640px, calc(100vw - 80px));
+    width: min(640px, calc(90vw - 42px));
   }
   .sheet-scroll {
     max-height: calc(100dvh - 104px);

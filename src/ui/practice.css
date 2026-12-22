@@ -460,6 +460,12 @@
   }
 }
 
+@container (max-width: 400px) {
+  .exit-header h2 ~ .practice-meta .practice-rating {
+    display: none;
+  }
+}
+
 .exit-up {
   display: inline-flex;
   align-items: center;

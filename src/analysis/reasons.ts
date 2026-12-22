@@ -313,6 +313,8 @@ const isCall = (a: Action): a is Extract<Action, { type: "orderUp" | "callTrump"
 
 /** A call euchred this often is not one to describe as a strong hand, even when it is the best bid. */
 const SHAKY_CALL = 0.3;
+/** A call euchred less often than this wasn't made on too thin a hand, even where passing was better. */
+const THIN_CALL = 0.25;
 
 function bidInsight(view: PlayerView, chosen: Action, best: Action, values: readonly ActionValue[], who: Voice): string | null {
   const scored = (a: Action) => values.find((v) => actionEquals(v.action, a));
@@ -325,7 +327,7 @@ function bidInsight(view: PlayerView, chosen: Action, best: Action, values: read
     const alone = best.alone ? `, and takes all five alone ${pct(theirs.loner)} of the time` : "";
     // A call that loses points on average, or is euchred often, is best only because passing is worse: say what passing lets in.
     const worth = (v: OptionValue | undefined) => v?.points ?? v?.value ?? 0;
-  const shaky = worth(scored(best)) < 0 || theirs.euchred >= SHAKY_CALL;
+    const shaky = worth(scored(best)) < 0 || theirs.euchred >= SHAKY_CALL;
     if (shaky && mine) {
       const theyCall = mine.oppEuchred + mine.oppOne + mine.oppMarch + mine.oppLoner;
       const theyMake = mine.oppOne + mine.oppMarch + mine.oppLoner;
@@ -342,6 +344,13 @@ function bidInsight(view: PlayerView, chosen: Action, best: Action, values: read
   }
   if (isCall(chosen) && !isCall(best)) {
     if (!mine) return null;
+    if (mine.euchred < THIN_CALL && theirs) {
+      // The hand is good enough to call; what a pass leads to is better still.
+      const calls = `${capital(said(chosen))} makes the point ${pct(makes(mine))} of the time, but passing is worth more`;
+      if (theirs.loner > mine.loner + 0.15) return `${calls}: ${who.possessive} side goes on to take all five alone ${pct(theirs.loner)} of the time.`;
+      if (theirs.oppEuchred > 0.3) return `${calls}: the other side then calls and is euchred ${pct(theirs.oppEuchred)} of the time.`;
+      return `${calls}.`;
+    }
     return `This hand was too thin to call: ${said(chosen)} is euchred ${pct(mine.euchred)} of the time, which costs more than passing does.`;
   }
   if (!isCall(chosen) || !isCall(best) || !mine || !theirs) return null;

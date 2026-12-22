@@ -9,7 +9,7 @@ import { type Progress, gameKey, loadPractice, overall } from "../puzzles/store"
 import { BADGES, type Badge, type BadgeContext, type BadgeProgress, type ReviewFacts, badgeOf, earned, matchFacts, nextBadges } from "./badges";
 import { matchHeadline } from "./coach";
 import { type Goal, goalsMet, weekGoals } from "./goals";
-import { type ActivityKind, type HabitsState, PUZZLES_A_DAY, type Streak, absorbed, loadHabits, saveHabits, streakOf, withActivity, withBest } from "./habits";
+import { type ActivityKind, type HabitsState, PUZZLES_A_DAY, type Streak, absorbed, countedUpTo, loadHabits, markCounted, saveHabits, streakOf, withActivity, withBest } from "./habits";
 import { type SkillProfile, type WeekRecap, pruneSkillGames, skillProfile, skillTally, weekRecap, withSkillGame } from "./skills";
 import { PROVISIONAL_GAMES } from "./rating";
 import { type ProgressState, type RushMode, loadProgressState, saveProgressState, unratedReason, withBadges, withGame, withPuzzleDay, withRush, withUnrated } from "./store";
@@ -304,9 +304,11 @@ function clearedAt(): number {
  */
 function habitsNow(now: Date): HabitsState {
   const stored = loadHabits();
-  const sources = { history: loadHistory(), daily: loadDaily(), puzzleDays: loadProgressState().days };
+  const history = loadHistory();
+  const sources = { history, counted: countedUpTo(stored), daily: loadDaily(), puzzleDays: loadProgressState().days };
   const next = withBest(absorbed(stored, sources), dayOf(now));
   if (next !== stored) saveHabits(next);
+  markCounted(history);
   return next;
 }
 

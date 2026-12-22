@@ -258,3 +258,27 @@
     color: #f0705c;
   }
 }
+
+/* A phone on its side: the buttons at the foot of the panel beside the table (SPOT_SIDE in spotFit.ts). */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  body.retrying.spot-side .review-panel {
+    bottom: var(--spot-dock, 0px);
+  }
+
+  body.retrying.spot-side .hud .prompt {
+    position: absolute;
+    inset: auto 0 0 auto;
+    transform: none;
+    box-sizing: border-box;
+    width: var(--review-w);
+    max-width: none;
+    padding: 6px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    background: #171a18;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}
