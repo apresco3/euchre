@@ -6,7 +6,7 @@ import { createRng, mixSeed, shuffle } from "../../src/engine/rng";
 import { observe } from "../../src/engine/view";
 import { bidPosition, bidStrength } from "../../src/ai/heuristic";
 import { BOT_LEVELS, type BotLevel, chooseAction } from "../../src/ai/search";
-import { CHUNK_DEALS, type LabChunk, type LabJob, type LabOptions, compare, prepare, runChunk, scoreGrid, summarize } from "../../src/lab/evaluate";
+import { CHUNK_DEALS, type LabChunk, type LabJob, type LabOptions, prepare, runChunk, summarize } from "../../src/lab/evaluate";
 import { LAB_DEALER, type LabPosition, type Place } from "../../src/lab/position";
 import { describe } from "../../src/lab/testing";
 import { ORDER, PASS, call } from "./batch";
@@ -31,11 +31,20 @@ function playOut(job: LabJob, deals: number): LabChunk[] {
   return chunks;
 }
 
-/** The gap between two options at every score, cut down to what a report needs: mean and error, in ten-thousandths. */
-function gapGrid(job: LabJob, chunks: LabChunk[], first: number, second: number): { mean: number[][]; error: number[][] } {
-  const grid = scoreGrid(job, chunks, first, second);
-  return { mean: grid.map((row) => row.map((c) => Math.round(c.mean * 1e4))), error: grid.map((row) => row.map((c) => Math.round(c.error * 1e4))) };
+/**
+ * Every deal's hand points for each option, one digit a deal (points + 4),
+ * the same deals in the same order for all of them. Everything a report
+ * needs (gaps, errors, the chance of winning at any score, one half of the
+ * deals against the other) can be worked out from it; `inflate` is what the
+ * errors are to be multiplied by where the deals were not evenly weighted.
+ */
+function perDeal(job: LabJob, chunks: LabChunk[], options: number[]): { points: string[]; inflate: number } {
+  const digits = (i: number) => chunks.map((c) => c.points[job.sameAs[i]!]!.map((p) => p + 4).join("")).join("");
+  const r = summarize(job, chunks);
+  return { points: options.map(digits), inflate: round4(Math.sqrt(r.deals / Math.max(1, r.effectiveDeals))) };
 }
+
+const indexOf = (job: LabJob, action: Action) => job.actions.findIndex((a) => actionEquals(a, action));
 
 interface SweepArgs {
   readonly first?: number;
@@ -48,8 +57,19 @@ interface SweepArgs {
   readonly jack?: number;
   /** donation: the place of the player thinking of donating, 1 or 3. */
   readonly place?: number;
+  /** 1: everyone in the playouts plays to the score `us`–`them` (the figures are then good for that score only). */
   readonly aware?: number;
+  readonly us?: number;
+  readonly them?: number;
+  /** Any number but 0 plays the same positions on other deals. */
+  readonly salt?: number;
 }
+
+/** The deals' seed, how hard the playouts think, and the score they are played to. */
+const labOptions = ({ strength = "fast", aware = 0, salt = 0 }: SweepArgs, seed: number): LabOptions => ({ seed: salt ? mixSeed(seed, salt) : seed, strength, ...(aware ? { scoreAware: true } : {}) });
+const scoreOf = ({ us, them }: SweepArgs): { score?: [number, number] } => (us === undefined || them === undefined ? {} : { score: [us, them] });
+/** What was asked for beyond the ordinary run, written on every row. */
+const run = ({ strength = "fast", aware = 0, us, them, salt = 0 }: SweepArgs) => ({ strength, ...(aware ? { aware: `${us}-${them}` } : {}), ...(salt ? { salt } : {}) });
 
 /**
  * Ordering the upcard to the opposing dealer on a hand that has no business
@@ -57,7 +77,8 @@ interface SweepArgs {
  * a bot would think of ordering on their merits (strength 5.5 or more) are
  * left out, since ordering those is not a donation.
  */
-export function donation({ first = 1, seeds = 50, out, deals = 120, strength = "fast", level = "expert", jack, place = 1 }: SweepArgs): void {
+export function donation(args: SweepArgs): void {
+  const { first = 1, seeds = 50, out, deals = 120, level = "expert", jack, place = 1 } = args;
   for (let seed = first; seed < first + seeds; seed++) {
     const deck = shuffle(createDeck(), createRng(mixSeed(seed, 0xd07a7e)));
     const hand = deck.slice(0, 5);
@@ -67,8 +88,8 @@ export function donation({ first = 1, seeds = 50, out, deals = 120, strength = "
     const trump = upcard.suit;
     const strengthHere = bidStrength(hand, trump, { seat, dealer: LAB_DEALER, upcard, round: 1 });
     if (strengthHere >= 5.5) continue;
-    const position: LabPosition = { position: place as Place, upcard, hand, ...(level === "expert" ? {} : { table: tableOf(level) }) };
-    const job = prepare(position, { seed, strength, only: [PASS, ORDER] } satisfies LabOptions);
+    const position: LabPosition = { position: place as Place, upcard, hand, ...scoreOf(args), ...(level === "expert" ? {} : { table: tableOf(level) }) };
+    const job = prepare(position, { ...labOptions(args, seed), only: [PASS, ORDER] });
     const chunks = playOut(job, deals);
     const r = summarize(job, chunks);
     const [passed, ordered] = [r.options[0]!, r.options[1]!];
@@ -91,14 +112,15 @@ export function donation({ first = 1, seeds = 50, out, deals = 120, strength = "
         deals: r.deals,
         passPoints: round4(passed.points.mean),
         orderPoints: round4(ordered.points.mean),
-        cost: compare(job, chunks, 1, 0).points.mean,
-        costError: round4(compare(job, chunks, 1, 0).points.error),
+        handStrength: round4(strengthHere),
         orderEuchred: round4(ordered.outcomes.euchred),
         // After a pass: how often the other side goes alone and sweeps, makes a march, and how often your side ends up scoring.
         passOppLoner: round4(passed.outcomes.oppLoner),
         passOppMarch: round4(passed.outcomes.oppMarch),
         passScores: round4(passed.scores),
-        gap: gapGrid(job, chunks, 1, 0),
+        ...run(args),
+        // Passing, then ordering up.
+        ...perDeal(job, chunks, [0, 1]),
       }) + "\n",
     );
   }
@@ -114,21 +136,15 @@ function expertHand(seed: number, salt: number): HandState[] {
   return states;
 }
 
-/** The better of some options on the first half of the chunks, so that the second half can measure it without the flattery of having been picked. */
-function pickOnFirstHalf(job: LabJob, chunks: LabChunk[], among: number[]): number {
-  const r = summarize(job, chunks.slice(0, Math.floor(chunks.length / 2)));
-  return among.reduce((best, i) => (r.options[i]!.points.mean > r.options[best]!.points.mean ? i : best), among[0]!);
-}
-
-const secondHalf = (chunks: LabChunk[]): LabChunk[] => chunks.slice(Math.floor(chunks.length / 2)).map((c, i) => ({ ...c, index: i }));
-
 /**
  * "Partner named trump and it hasn't been led: lead trump." The first time
  * in a hand that the maker's partner is on lead with a choice between a
- * trump and something else, no trump having been led: the best trump lead
- * against the best other lead.
+ * trump and something else, no trump having been led: every lead played out
+ * on the same deals (the report picks the best trump and the best other lead
+ * on one half of the deals and measures them on the other half).
  */
-export function leadTrump({ first = 1, seeds = 50, out, deals = 96, strength = "fast" }: SweepArgs): void {
+export function leadTrump(args: SweepArgs): void {
+  const { first = 1, seeds = 50, out, deals = 96 } = args;
   for (let seed = first; seed < first + seeds; seed++) {
     const states = expertHand(seed, 0xf1);
     const spot = states.find((s) => {
@@ -140,13 +156,11 @@ export function leadTrump({ first = 1, seeds = 50, out, deals = 96, strength = "
     });
     if (!spot) continue;
     const trump = spot.trump!;
-    const job = prepare(describe(spot), { seed, strength });
+    const at = describe(spot);
+    const job = prepare(at, labOptions(args, seed));
     const chunks = playOut(job, deals);
-    const isTrump = (a: Action) => a.type === "play" && effectiveSuit(a.card, trump) === trump;
-    const all = job.actions.map((_, i) => i);
-    const bestTrump = pickOnFirstHalf(job, chunks, all.filter((i) => isTrump(job.actions[i]!)));
-    const bestOther = pickOnFirstHalf(job, chunks, all.filter((i) => !isTrump(job.actions[i]!)));
-    const gap = compare(job, secondHalf(chunks), bestTrump, bestOther).points;
+    const led = states[states.indexOf(spot) + 1]!;
+    const expertLed = led.log[led.log.length - 1]!.action.type === "play" ? led.log[led.log.length - 1]!.action : null;
     const mine = spot.hands[spot.turn]!;
     const call = spot.log.find((e) => e.action.type === "orderUp" || e.action.type === "callTrump")!;
     appendFileSync(
@@ -161,11 +175,14 @@ export function leadTrump({ first = 1, seeds = 50, out, deals = 96, strength = "
         trump,
         trumps: mine.filter((c) => effectiveSuit(c, trump) === trump).length,
         bower: mine.some((c) => c.rank === "J" && effectiveSuit(c, trump) === trump),
-        trumpLead: cardKey((job.actions[bestTrump] as Extract<Action, { type: "play" }>).card),
-        otherLead: cardKey((job.actions[bestOther] as Extract<Action, { type: "play" }>).card),
-        gain: round4(gap.mean),
-        error: round4(gap.error),
-        deals: chunks.length * CHUNK_DEALS,
+        position: at,
+        // What the Expert that played the hand led here.
+        expert: expertLed && expertLed.type === "play" ? cardKey(expertLed.card) : "",
+        // Every card in hand, in the order of `points`; cards that are the same move share their figures.
+        leads: job.actions.map((a) => (a.type === "play" ? cardKey(a.card) : "")),
+        sameAs: job.sameAs,
+        ...run(args),
+        ...perDeal(job, chunks, job.actions.map((_, i) => i)),
       }) + "\n",
     );
   }
@@ -174,21 +191,28 @@ export function leadTrump({ first = 1, seeds = 50, out, deals = 96, strength = "
 /**
  * "A suit is turned down and first to act holds the jack of the other suit
  * of its colour: name that suit." Random such hands: naming next against
- * passing, in points and at every score.
+ * passing, and the hand's strongest other suit beside them. Hands on which an
+ * Expert would have ordered up in round 1 are left out (they
+ * would not have been passed, so the question never comes up).
  */
-export function nextWithJack({ first = 1, seeds = 50, out, deals = 96, strength = "fast" }: SweepArgs): void {
+export function nextWithJack(args: SweepArgs): void {
+  const { first = 1, seeds = 50, out, deals = 96 } = args;
   for (let seed = first; seed < first + seeds; seed++) {
     const deck = shuffle(createDeck(), createRng(mixSeed(seed, 0xf5)));
     const upcard = deck[5]!;
     const next = sameColorSuit(upcard.suit);
     const hand = deck.slice(0, 5);
     if (!hand.some((c) => c.rank === "J" && c.suit === next)) continue;
-    const position: LabPosition = { position: 1, round: 2, upcard, hand };
-    const bid = call(next);
-    const job = prepare(position, { seed, strength, only: [PASS, bid] });
+    const dealt = dealHand(deck, LAB_DEALER);
+    // The deck's first five cards must be the hand of the first to act.
+    if (keys(dealt.hands[0]!) !== keys(hand) && !hand.every((c) => dealt.hands[0]!.some((d) => cardKey(d) === cardKey(c)))) throw new Error("The deal doesn't start with the first to act");
+    if (chooseAction(observe(dealt, 0), { ...BOT_LEVELS.expert, seed: mixSeed(seed, 0xf5) }).action.type !== "pass") continue;
+    const position: LabPosition = { position: 1, round: 2, upcard, hand, ...scoreOf(args) };
+    const value = (s: Suit) => bidStrength(hand, s, { seat: 0, dealer: LAB_DEALER, upcard, round: 2 });
+    const other = SUITS.filter((s) => s !== next && s !== upcard.suit).reduce((a, b) => (value(b) > value(a) ? b : a));
+    const job = prepare(position, { ...labOptions(args, seed), only: [PASS, call(next), call(other)] });
     const chunks = playOut(job, deals);
-    const [pass, named] = [job.actions.findIndex((a) => actionEquals(a, PASS)), job.actions.findIndex((a) => actionEquals(a, bid))];
-    const gap = compare(job, chunks, named, pass);
+    const [pass, named, green] = [indexOf(job, PASS), indexOf(job, call(next)), indexOf(job, call(other))];
     const r = summarize(job, chunks);
     appendFileSync(
       out,
@@ -198,11 +222,15 @@ export function nextWithJack({ first = 1, seeds = 50, out, deals = 96, strength 
         upcard: cardKey(upcard),
         next,
         nextCards: hand.filter((c) => effectiveSuit(c, next) === next).length,
-        strength: round4(bidStrength(hand, next, { seat: 0, dealer: LAB_DEALER, upcard, round: 2 })),
-        gain: round4(gap.points.mean),
-        error: round4(gap.points.error),
+        handStrength: round4(value(next)),
+        other,
+        otherStrength: round4(value(other)),
         euchred: round4(r.options[named]!.outcomes.euchred),
+        march: round4(r.options[named]!.outcomes.march),
         deals: r.deals,
+        ...run(args),
+        // Passing, naming next, naming the other suit.
+        ...perDeal(job, chunks, [pass, named, green]),
       }) + "\n",
     );
   }
@@ -214,7 +242,8 @@ export function nextWithJack({ first = 1, seeds = 50, out, deals = 96, strength 
  * calling line): the best call against the pass, in points and in the
  * chance of winning with the other side on 9.
  */
-export function callAtNine({ first = 1, seeds = 50, out, deals = 96, strength = "fast" }: SweepArgs): void {
+export function callAtNine(args: SweepArgs): void {
+  const { first = 1, seeds = 50, out, deals = 96 } = args;
   for (let seed = first; seed < first + seeds; seed++) {
     const states = expertHand(seed, 0xf2);
     const spot = states.find((s, i) => {
@@ -226,11 +255,11 @@ export function callAtNine({ first = 1, seeds = 50, out, deals = 96, strength = 
     });
     if (!spot) continue;
     const { action, strength: handStrength } = bestCall(spot);
-    const job = prepare(describe(spot), { seed, strength, only: [PASS, action] });
+    const at = describe(spot, scoreOf(args));
+    const job = prepare(at, { ...labOptions(args, seed), only: [PASS, action] });
     const chunks = playOut(job, deals);
-    const [pass, named] = [job.actions.findIndex((a) => actionEquals(a, PASS)), job.actions.findIndex((a) => actionEquals(a, action))];
-    const gap = compare(job, chunks, named, pass);
-    const grid = gapGrid(job, chunks, named, pass);
+    const [pass, named] = [indexOf(job, PASS), indexOf(job, action)];
+    const r = summarize(job, chunks);
     appendFileSync(
       out,
       JSON.stringify({
@@ -240,14 +269,15 @@ export function callAtNine({ first = 1, seeds = 50, out, deals = 96, strength = 
         hand: keys(spot.hands[spot.turn]!),
         upcard: cardKey(spot.upcard),
         call: action,
-        strength: round4(handStrength),
-        points: round4(gap.points.mean),
-        pointsError: round4(gap.points.error),
-        // Chance of winning, call minus pass, with the other side on 9 and your own side on 0 … 9; and at 0–0.
-        atNine: grid.mean.map((row) => row[9]!),
-        atNineError: grid.error.map((row) => row[9]!),
-        level: grid.mean[0]![0]!,
-        deals: chunks.length * CHUNK_DEALS,
+        handStrength: round4(handStrength),
+        position: at,
+        // After a call: made or euchred; after a pass: how often the other side then makes a call.
+        callEuchred: round4(r.options[named]!.outcomes.euchred),
+        passTheyMake: round4(r.options[pass]!.outcomes.oppOne + r.options[pass]!.outcomes.oppMarch + r.options[pass]!.outcomes.oppLoner),
+        deals: r.deals,
+        ...run(args),
+        // Passing, then calling.
+        ...perDeal(job, chunks, [pass, named]),
       }) + "\n",
     );
   }
