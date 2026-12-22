@@ -6,14 +6,13 @@ import type { GameRating } from "../progress/store";
 import { type DailyResult, type Day, dayLabel, dayNumber, dayOf } from "../puzzles/daily";
 import { CATEGORY_LABELS, type Category } from "../puzzles/types";
 import type { TodayStatus } from "../today/index";
+import { LEVEL_LABELS } from "./settings";
 
 /**
  * What the home page says, worked out from what the game already keeps (no storage, no page: see
  * home.ts for both). Everything here is a fact about the player's own record, and a thing with no
  * record behind it is left out rather than shown as a zero or a dash: a new player's page is short.
  */
-
-export const LEVEL_NAMES: Record<BotLevel, string> = { casual: "Casual", strong: "Strong", expert: "Expert" };
 
 export interface HomeInput {
   readonly now: Date;
@@ -60,14 +59,16 @@ export interface HomeModel {
   /** "Dec 21". */
   readonly day: string;
   readonly challenges: readonly [HomeChallenge, HomeChallenge];
-  readonly last: { readonly entry: HistoryEntry; readonly title: string; readonly detail: string; readonly action: string; readonly won: boolean } | null;
+  readonly last: { readonly entry: HistoryEntry; readonly title: string; readonly detail: string; readonly won: boolean } | null;
   /** One thing to practice, from the reviews: the kind of decision that gives up the most. */
   readonly suggestion: { readonly text: string; readonly action: string; readonly set: Category } | null;
-  /** "offer": the quiet line about signing in; "in": signed in; null: nothing to say. */
-  readonly account: "offer" | "in" | null;
+  /** Whether the row of places has "Friends" (the online part is built in). */
+  readonly friends: boolean;
+  /** Whether the quiet line about signing in is shown. */
+  readonly signIn: boolean;
 }
 
-/** Each kind of decision as it reads at the end of "the most to gain in …". */
+/** Each kind of decision as it reads after "Most to gain:". */
 const SKILL_WORDS: Record<SkillKind, string> = {
   order: "ordering up",
   name: "naming trump",
@@ -87,7 +88,11 @@ const SERIES_MAX = 20;
 
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n)}`;
 
-export function greetingFor(now: Date, name: string | null): string {
+/** The stand-ins the game itself uses for someone who hasn't given a name. */
+const NO_NAME = /^(player|guest)( ?\d+)?$/i;
+
+export function greetingFor(now: Date, given: string | null): string {
+  const name = given && !NO_NAME.test(given) ? given : null;
   const hour = now.getHours();
   const part = hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 17 ? "afternoon" : "evening";
   // Alone, "Evening" is curt; with a name it is how a friend says it.
@@ -133,14 +138,15 @@ export function homeModel(input: HomeInput): HomeModel {
   const { now, streak, rating, history } = input;
   const today = dayOf(now);
   const last = history[0] ?? null;
+  const mistakes = last?.mistakes;
   const fresh = history.length === 0 && streak.best === 0 && streak.current === 0 && rating.games === 0 && !input.game && input.today.state === "new" && !input.daily;
   const away = input.lastPlayed ? dayNumber(today) - dayNumber(input.lastPlayed) : 0;
   const welcome = fresh ? "The cards are shuffled. Pull up a chair." : away >= AWAY_DAYS ? "Good to see you again." : null;
 
   const game = input.game;
   const play = game
-    ? { label: `Continue \u00b7 ${game.scores[0]}\u2013${game.scores[1]}`, detail: `${LEVEL_NAMES[game.level]} bots \u00b7 hand ${game.hand}`, resumes: true }
-    : { label: "Play", detail: `${LEVEL_NAMES[input.level]} bots`, resumes: false };
+    ? { label: `Continue \u00b7 ${game.scores[0]}\u2013${game.scores[1]}`, detail: `${LEVEL_LABELS[game.level]} bots \u00b7 hand ${game.hand}`, resumes: true }
+    : { label: "Play", detail: `${LEVEL_LABELS[input.level]} bots`, resumes: false };
 
   const work = input.skills.work;
   return {
@@ -160,11 +166,17 @@ export function homeModel(input: HomeInput): HomeModel {
           entry: last,
           won: last.won,
           title: `${last.won ? "Won" : "Lost"} ${last.scores[0]}\u2013${last.scores[1]}`,
-          detail: [last.accuracy === undefined ? null : `${Math.round(last.accuracy)}% accuracy`, `${LEVEL_NAMES[last.level]} bots`, whenText(last.at, now)].filter(Boolean).join(" \u00b7 "),
-          action: last.accuracy === undefined ? "Review" : "Open review",
+          detail: [
+            mistakes !== undefined ? (mistakes === 0 ? "No mistakes" : mistakes === 1 ? "1 mistake" : `${mistakes} mistakes`) : last.accuracy === undefined ? null : `${Math.round(last.accuracy)}% accuracy`,
+            `${LEVEL_LABELS[last.level]} bots`,
+            whenText(last.at, now),
+          ]
+            .filter(Boolean)
+            .join(" \u00b7 "),
         }
       : null,
-    suggestion: work ? { text: `Your reviews find the most to gain in ${SKILL_WORDS[work.kind]}.`, action: `${CATEGORY_LABELS[work.practice]} puzzles`, set: work.practice } : null,
-    account: !input.online.built ? null : input.online.signedIn ? "in" : history.length > 0 && !input.online.dismissed ? "offer" : null,
+    suggestion: work ? { text: `Most to gain: ${SKILL_WORDS[work.kind]}.`, action: `${CATEGORY_LABELS[work.practice]} puzzles`, set: work.practice } : null,
+    friends: input.online.built,
+    signIn: input.online.built && !input.online.signedIn && !input.online.dismissed && history.length > 0,
   };
 }

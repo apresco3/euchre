@@ -173,7 +173,8 @@ export class GameController {
     // A set's bots are the same for everyone.
     if (this.set || this.inProgress || this.match.winner !== null || this.matchLevel === this.settings.botLevel) return;
     this.matchLevel = this.settings.botLevel;
-    this.save();
+    // On an empty table there is nothing to keep, and a game waiting to be continued may be what is stored.
+    if (!this.idling) this.save();
   }
 
   /**
@@ -558,7 +559,7 @@ export class GameController {
 
   /**
    * An empty table between games: the deck squared up in front of the dealer, nothing dealt, the score
-   * at nothing. What is there while the start card asks what to do (see main.ts); a deal starts from it.
+   * at nothing. What is there behind the home page (see main.ts); a deal starts from it.
    */
   clearTable(): void {
     this.generation++;
@@ -569,7 +570,8 @@ export class GameController {
     this.dropSkipUndo();
     this.skipping = false;
     this.quietEnd = false;
-    this.match = createMatch({ seed: randomSeed() });
+    // The deck stands across the table, clear of what the home page says over the near half.
+    this.match = createMatch({ seed: randomSeed(), firstDealer: 2 });
     this.matchLevel = this.settings.botLevel;
     this.picking = null;
     this.clearQueue();
@@ -587,7 +589,7 @@ export class GameController {
   /** The whole deck in one pile in front of the dealer: where a deal starts from. */
   private deck(hand: HandState): Map<string, Placement> {
     const deck = new Map<string, Placement>();
-    [...hand.hands.flat(), hand.upcard, ...hand.kitty].forEach((card, i) => deck.set(cardKey(card), deckPlacement(hand.dealer, 23 - i)));
+    [...hand.hands.flat(), hand.upcard, ...hand.kitty].forEach((card, i) => deck.set(cardKey(card), deckPlacement(hand.dealer, 23 - i, this.idling ? 3 : undefined)));
     return deck;
   }
 

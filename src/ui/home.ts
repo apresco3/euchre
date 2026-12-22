@@ -8,8 +8,9 @@ import { dayKey, dayNumber, dayOf, loadDaily } from "../puzzles/daily";
 import type { Category } from "../puzzles/types";
 import { todayStatus } from "../today/index";
 import { type Hud, el } from "./hud";
-import { type HomeChallenge, type HomeInput, type HomeModel, LEVEL_NAMES, homeModel } from "./homeData";
-import { menuIcon } from "./menu";
+import { type HomeChallenge, type HomeInput, type HomeModel, homeModel } from "./homeData";
+import { menuIcon, menuRow } from "./menu";
+import { LEVEL_LABELS } from "./settings";
 import { NAME_KEY, cleanName } from "./share";
 
 /**
@@ -282,7 +283,7 @@ export class HomePage {
     group.setAttribute("aria-label", model.play.resumes ? "Bots for a new game" : "Bots");
     for (const level of Object.keys(BOT_LEVELS) as BotLevel[]) {
       const b = this.button("home-seg-btn", `level-${level}`, () => this.actions.setLevel(level));
-      b.textContent = LEVEL_NAMES[level];
+      b.textContent = LEVEL_LABELS[level];
       b.setAttribute("aria-pressed", String(level === model.level));
       group.append(b);
     }
@@ -336,7 +337,7 @@ export class HomePage {
     const text = el("span", "home-row-text");
     text.append(el("span", "home-row-name", last.title), el("span", "home-row-note", last.detail));
     const state = el("span", "home-row-state");
-    state.append(el("span", "home-row-status", last.action), icon(CHEVRON, 14, "home-row-go"));
+    state.append(el("span", "home-row-status", "Review"), icon(CHEVRON, 14, "home-row-go"));
     row.append(text, state);
     section.append(title, row);
     if (model.suggestion) {
@@ -353,31 +354,30 @@ export class HomePage {
   private more(model: HomeModel): HTMLElement {
     const nav = el("nav", "home-more");
     nav.setAttribute("aria-label", "More to do");
+    // The header or the Menu has all of them, Stats included; here are the four to pick up on a whim.
     const places: [HomePlace, string][] = [
       ["practice", "Practice"],
-      ["rush", "Puzzle Rush"],
-      ["lab", "Hand lab"],
-      ["stats", "Stats"],
+      ["rush", "Rush"],
+      ["lab", "Lab"],
+      model.friends ? ["online", "Friends"] : ["stats", "Stats"],
     ];
-    if (model.account !== null) places.splice(3, 0, ["online", "Friends"]);
+    const full: Partial<Record<HomePlace, string>> = { rush: "Puzzle Rush", lab: "Hand lab", online: "Play with friends" };
     for (const [place, name] of places) {
       const b = this.button("home-place", place, () => this.actions.open(place));
-      b.textContent = name;
-      if (place === "online") b.setAttribute("aria-label", "Play with friends");
+      const row = menuRow(place);
+      if (row) b.append(icon(row.icon, 20, "home-place-icon"));
+      b.append(el("span", "", name));
+      if (full[place]) b.setAttribute("aria-label", full[place]);
       nav.append(b);
     }
     return nav;
   }
 
   private account(model: HomeModel): HTMLElement[] {
-    if (model.account === null) return [];
+    if (!model.signIn) return [];
     const line = el("p", "home-account");
-    if (model.account === "in") {
-      line.append(icon(TICK, 13, "home-account-tick"), "Signed in: your games are kept on every device");
-      return [line];
-    }
     const go = this.button("home-link", "account", () => this.actions.open("online"));
-    go.textContent = "Keep your games on every device";
+    go.textContent = "Sign in to keep your games on every device";
     const no = this.button("home-dismiss", "account-no", () => {
       try {
         localStorage.setItem(ACCOUNT_OFFER_KEY, "no");
