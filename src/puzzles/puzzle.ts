@@ -2,7 +2,7 @@ import { type DecisionReview, type OptionValue, type ScoreReading, gradeFor } fr
 import type { Outcomes } from "../ai/search";
 import { type Suit, cardKey, parseCard } from "../engine/cards";
 import { type Action, type HandState, actionEquals, applyAction, dealHand, teamOf } from "../engine/hand";
-import { deckFor } from "../engine/match";
+import { deckFor, soundKey } from "../engine/match";
 
 /**
  * A practice puzzle: one decision of South's, with what every option is worth (expected hand points,
@@ -58,8 +58,8 @@ export function scoreOf(m: ScoreReading): PuzzleScore {
 }
 
 /** The hand just before a puzzle's decision. Throws if its moves don't replay as a legal hand. */
-export function puzzleState(p: Pick<PuzzleData, "seed" | "hand" | "dealer" | "acts">): HandState {
-  let s = dealHand(deckFor(p.seed, p.hand), p.dealer);
+export function puzzleState(p: Pick<PuzzleData, "seed" | "key" | "hand" | "dealer" | "acts">): HandState {
+  let s = dealHand(deckFor(p.seed, p.hand, soundKey(p.key) ? p.key : undefined), p.dealer);
   for (const token of p.acts.split(" ")) if (token) s = applyAction(s, parseAction(token));
   return s;
 }

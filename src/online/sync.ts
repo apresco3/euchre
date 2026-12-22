@@ -108,12 +108,12 @@ const toRow = (e: HistoryEntry, user: string) => ({
   score_them: e.scores[1],
   won: e.won,
   accuracy: e.accuracy ?? null,
-  // Which grading the accuracy was made with travels inside the tally: the table has no column for it.
-  tally: e.accuracy !== undefined && e.grading ? { ...e.tally, g: e.grading } : e.tally,
+  // Which grading the accuracy was made with, and the mistakes it counted, travel inside the tally: the table has no column for them.
+  tally: e.accuracy !== undefined && e.grading ? { ...e.tally, g: e.grading, ...(e.mistakes === undefined ? {} : { m: e.mistakes }) } : e.tally,
 });
 
 function fromRows(rows: readonly GameRow[]): HistoryEntry[] {
-  const entries = rows.map((r) => ({ at: Number(r.at), code: r.code, level: r.level, scores: [r.score_us, r.score_them], won: r.won, ...(r.accuracy === null ? {} : { accuracy: Math.round(r.accuracy * 10) / 10, grading: (r.tally as { g?: unknown } | null)?.g }), tally: r.tally }));
+  const entries = rows.map((r) => ({ at: Number(r.at), code: r.code, level: r.level, scores: [r.score_us, r.score_them], won: r.won, ...(r.accuracy === null ? {} : { accuracy: Math.round(r.accuracy * 10) / 10, grading: (r.tally as { g?: unknown } | null)?.g, mistakes: (r.tally as { m?: unknown } | null)?.m }), tally: r.tally }));
   // The same checks as for the stored history: a malformed row is dropped.
   return parseHistory(JSON.stringify({ v: 1, entries }));
 }

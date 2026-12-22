@@ -24,8 +24,8 @@ export interface CardMarker {
 const SPREAD = 1.3;
 const SIZE = 256;
 
-/** The outline as a picture: white, to be coloured by its material. A ring on the card's edge, and a glow fading away outside it. */
-function ringCanvas(thin: boolean): HTMLCanvasElement {
+/** The outline, or the glow that fades away outside it, as a picture: white, to be coloured by its material. */
+function ringCanvas(part: "thick" | "thin" | "glow"): HTMLCanvasElement {
   const c = document.createElement("canvas");
   const w = SIZE;
   const h = Math.round((SIZE * (CARD_H * SPREAD)) / (CARD_W * SPREAD));
@@ -43,7 +43,7 @@ function ringCanvas(thin: boolean): HTMLCanvasElement {
     ctx.roundRect(x - grow, y - grow, cw + 2 * grow, ch + 2 * grow, r + grow);
   };
   ctx.strokeStyle = "#fff";
-  if (!thin) {
+  if (part === "glow") {
     // The glow: a few wide, faint strokes, each a little further out.
     for (let k = 6; k >= 1; k--) {
       ctx.globalAlpha = 0.11;
@@ -51,9 +51,9 @@ function ringCanvas(thin: boolean): HTMLCanvasElement {
       path(cw * 0.03);
       ctx.stroke();
     }
+    return c;
   }
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = cw * (thin ? 0.035 : 0.075);
+  ctx.lineWidth = cw * (part === "thin" ? 0.035 : 0.075);
   path(ctx.lineWidth / 2 - cw * 0.012);
   ctx.stroke();
   // Nothing is drawn over the card's face.
@@ -63,15 +63,34 @@ function ringCanvas(thin: boolean): HTMLCanvasElement {
   return c;
 }
 
-let textures: { thick: THREE.Texture; thin: THREE.Texture } | null = null;
+const textures = new Map<string, THREE.Texture>();
 let geometry: THREE.PlaneGeometry | null = null;
+
+function part(name: "thick" | "thin" | "glow", color: number, how: THREE.MeshBasicMaterialParameters): THREE.Mesh {
+  let map = textures.get(name);
+  if (!map) textures.set(name, (map = new THREE.CanvasTexture(ringCanvas(name))));
+  geometry ??= new THREE.PlaneGeometry(CARD_W * SPREAD, CARD_H * SPREAD);
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, color, transparent: true, toneMapped: false, ...how }));
+}
+
+/**
+ * The glow around a marked card, added to its group like the outline; none for a thin one. In a hand it
+ * lies behind every card of it (see glowDepth), so it lights the table and never tints a neighbour's face.
+ */
+export function glowMesh(marker: CardMarker): THREE.Mesh | null {
+  if (marker.thin) return null;
+  const mesh = part("glow", marker.color, { depthWrite: false });
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+/** How far behind its card a glow lies: past a whole hand's cards, or just under one that lies on the felt. */
+export const glowDepth = (onTable: boolean): number => (onTable ? -0.002 : -0.06);
 
 /** The outline for one card, to be added to the card's own group (it then moves, lifts and turns with it). */
 export function ringMesh(marker: CardMarker): THREE.Mesh {
-  textures ??= { thick: new THREE.CanvasTexture(ringCanvas(false)), thin: new THREE.CanvasTexture(ringCanvas(true)) };
-  geometry ??= new THREE.PlaneGeometry(CARD_W * SPREAD, CARD_H * SPREAD);
-  const material = new THREE.MeshBasicMaterial({ map: marker.thin ? textures.thin : textures.thick, color: marker.color, transparent: true, depthWrite: false, toneMapped: false });
-  const mesh = new THREE.Mesh(geometry, material);
+  // It hides what is behind it like a card does, so where two outlines meet the nearer card's is the one seen.
+  const mesh = part(marker.thin ? "thin" : "thick", marker.color, { depthWrite: true, alphaTest: 0.4 });
   // Just off the face, so that it is drawn over the card's own edge and never fights it for depth.
   mesh.position.z = 0.004;
   mesh.renderOrder = 2;

@@ -3,6 +3,7 @@ import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { cardKey } from "../engine/cards";
+import { EXPERT_HOLDING } from "./holding";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { type ActionValue, BOT_LEVELS, type BotLevel, CALL_MARGIN, type LeafValues, type Outcomes, type SearchOptions, chooseAction } from "./search";
 import { DoubleDummy, makerTricksSoFar, positionOf } from "./solver";
@@ -130,9 +131,11 @@ export const BID_SAMPLES = 12;
  * hands, not a few likely ones repeated, and the bid model is not taken
  * as gospel; see SamplingOptions. The cards the others have played are read
  * as the Expert bots read them, so a play an Expert makes on such a reading
- * is not marked down by a review that knows less than the bot did.
+ * is not marked down by a review that knows less than the bot did. Round-1
+ * bids are read by what a seat holds in the turned-up suit as well
+ * (HoldingTable), which the bots do not do.
  */
-export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true }, plays: { floor: 0.1 } };
+export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true, holding: EXPERT_HOLDING }, plays: { floor: 0.1 } };
 
 /** Ways a hand can end, in the order of the fields of Outcomes; 8 is a hand thrown in. */
 export const OUTCOME_KEYS = ["euchred", "makerOne", "march", "loner", "oppEuchred", "oppOne", "oppMarch", "oppLoner"] as const satisfies readonly (keyof Outcomes)[];

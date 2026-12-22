@@ -1,6 +1,6 @@
 import type { Grade } from "../analysis/analyze";
 import type { HandState } from "../engine/hand";
-import type { Earlier, EarlierHand, SkipKind } from "../game/skip";
+import type { Earlier, EarlierHand, Skip, SkipKind } from "../game/skip";
 import { earlierHands } from "../game/skip";
 import { SEAT_NAMES, SUIT_NAMES, el, playerIsYou, suitSpan } from "./hud";
 
@@ -23,8 +23,18 @@ export function skipLine(handNumber: number, hand: HandState, scores: readonly n
   return `Hand ${handNumber}, ${how === "same" ? "as last time" : "finished for you"}: ${skipResult(hand)} · ${scores[0]}–${scores[1]}`;
 }
 
+/** Under the result of a game that is practice: why it isn't counted. */
+export function practiceNote(skipped: readonly Skip[]): string {
+  const tried = skipped.find((s) => s.how === "retry");
+  const n = skipped.filter((s) => s.how === "same" || s.how === "bot").length;
+  const why = tried ? `you carried on from hand ${tried.hand} of an earlier game` : n === 0 ? "you went back and played a hand again" : `${n === 1 ? "1 hand was" : `${n} hands were`} skipped`;
+  return `Practice: ${why}, so this game isn't kept in Stats or counted for your rating, badges or goals.`;
+}
+
 /** What the review says on a hand that was skipped. */
-export function skippedNote(skip: { readonly from: number; readonly how: SkipKind }): string {
+export function skippedNote(skip: { readonly from: number; readonly how: Skip["how"] }): string {
+  if (skip.how === "redo") return "You went back and played this hand again: this is the last go";
+  if (skip.how === "retry") return "Played on from a moment of the earlier game: your moves from there are graded";
   const how = skip.how === "same" ? "played as last time" : "finished by a bot in your seat";
   return skip.from > 0 ? `Skipped part-way: the rest was ${how}` : `Skipped: ${how}`;
 }

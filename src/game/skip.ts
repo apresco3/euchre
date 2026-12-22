@@ -25,13 +25,17 @@ import { isBotLevel } from "./save";
 /** How the rest of a hand was played for you: as in the earlier game, or by a bot in your seat. */
 export type SkipKind = "same" | "bot";
 
-/** A hand of the game on the table that was not played to its end by you. */
+/** A hand of the game on the table that is not simply one you played: played for you, or played on from a moment of the earlier game. */
 export interface Skip {
   /** The hand's number (1-based). */
   readonly hand: number;
-  /** The moves of the hand before this one are yours; from it on they were made for you. */
+  /**
+   * The moves of the hand before this one are yours; from it on they were made for you. For "retry"
+   * (see playedOn) it is the other way round: up to it the earlier game's, from it on yours. A "redo"
+   * (see redoFrom) is all yours, from the deal, on another go.
+   */
   readonly from: number;
-  readonly how: SkipKind;
+  readonly how: SkipKind | "retry" | "redo";
 }
 
 /** The game these cards were last played in. */
@@ -86,7 +90,28 @@ export function skipKind(same: SameCards | null, match: MatchState, level: BotLe
 
 /** The match with the hand on the table as it was dealt: where "Play it instead" goes back to. */
 export function handRestart(match: MatchState, scores: readonly [number, number]): MatchState {
-  return { ...match, scores, winner: null, hand: dealHand(deckFor(match.seed, match.handNumber), match.hand.dealer, match.rules) };
+  return { ...match, scores, winner: null, hand: dealHand(deckFor(match.seed, match.handNumber, match.key), match.hand.dealer, match.rules) };
+}
+
+/** The hand "Redo" goes back to: the one on the table once `you` have moved in it, else the one before. Null when there is none. */
+export function redoHand(match: MatchState, you: Seat = 0): number | null {
+  if (match.winner !== null || match.hand.phase === "done") return null;
+  const n = match.hand.log.some((e) => e.seat === you) ? match.handNumber : match.handNumber - 1;
+  return n >= 1 ? n : null;
+}
+
+/** The game gone back to the deal of that hand, with the score it had then; what followed is forgotten. */
+export function redoFrom(same: SameCards, match: MatchState): { match: MatchState; same: SameCards } | null {
+  const n = redoHand(match);
+  if (n === null) return null;
+  const history = match.history.slice(0, n - 1);
+  const scores: [number, number] = [0, 0];
+  for (const { result } of history) if (result?.kind === "played") scores[result.scoringTeam] += result.points;
+  const dealer = matchHands(match)[n - 1]!.dealer;
+  return {
+    match: { ...match, handNumber: n, history, scores, winner: null, hand: dealHand(deckFor(match.seed, n, match.key), dealer, match.rules) },
+    same: withSkip({ ...same, skipped: same.skipped.filter((s) => s.hand < n) }, { hand: n, from: 0, how: "redo" }),
+  };
 }
 
 /** `same` with a hand marked as skipped (once: a hand skipped again after "Play it instead" keeps the later mark). */
@@ -106,7 +131,7 @@ export function startableHands(earlier: Earlier): number {
 export function startFrom(earlier: Earlier, from: number): { match: MatchState; same: SameCards } | null {
   const before = matchHands(earlier.match);
   const firstDealer = before[0]!.dealer;
-  let match = createMatch({ seed: earlier.match.seed, rules: earlier.match.rules, firstDealer });
+  let match = createMatch({ seed: earlier.match.seed, rules: earlier.match.rules, firstDealer, key: earlier.match.key });
   let same = sameCards(match, firstDealer, earlier);
   if (!Number.isInteger(from) || from < 1 || from > before.length) return null;
   for (let n = 1; n < from; n++) {
@@ -116,6 +141,25 @@ export function startFrom(earlier: Earlier, from: number): { match: MatchState; 
     match = nextHand(match);
   }
   return { match, same };
+}
+
+/**
+ * The game carried on from a playout ("Play it out from here", then "Carry on the game"): the hands
+ * before it as they went, hand `handNumber` as it was played out from move `step` to `end`, and the
+ * next hand dealt. Null when there is no next hand, because the playout ended the match, and when
+ * `end` isn't a finished hand of these cards.
+ */
+export function playedOn(earlier: Earlier, handNumber: number, step: number, end: HandState): { match: MatchState; same: SameCards } | null {
+  const start = startFrom(earlier, handNumber);
+  if (!start) return null;
+  let match = start.match;
+  for (const { action } of end.log) {
+    const legal = match.hand.phase === "done" ? null : legalMatch(match.hand, action);
+    if (!legal) return null;
+    match = applyMatchAction(match, legal);
+  }
+  if (match.hand.phase !== "done" || match.winner !== null) return null;
+  return { match: nextHand(match), same: withSkip(start.same, { hand: handNumber, from: step, how: "retry" }) };
 }
 
 /** One hand of the earlier game, for the list a later start is picked from. */
@@ -162,7 +206,7 @@ export function withoutSkipped(review: GameReview, skipped: readonly Skip[], sum
   const hands = review.hands.map((hand): HandReview => {
     const skip = skipped.find((s) => s.hand === hand.handNumber);
     if (!skip) return hand;
-    const decisions = hand.decisions.filter((d) => d.step < skip.from);
+    const decisions = hand.decisions.filter((d) => (skip.how === "retry" || skip.how === "redo" ? d.step >= skip.from : d.step < skip.from));
     return { ...hand, decisions, pointsLost: decisions.reduce((n, d) => n + d.loss, 0), skipped: { from: skip.from, how: skip.how } };
   });
   return { ...summarize(review.seat, hands), ...(review.pending ? { pending: true } : {}) };
@@ -201,7 +245,7 @@ export function deserializeSameCards(text: string | null): SameCards | null {
     if (!raw || raw.v !== VERSION || !Number.isInteger(raw.seed) || ![0, 1, 2, 3].includes(raw.firstDealer as number) || !Array.isArray(raw.skipped)) return null;
     const skipped: Skip[] = [];
     for (const s of raw.skipped as Partial<Skip>[]) {
-      if (!s || !Number.isInteger(s.hand) || s.hand! < 1 || !Number.isInteger(s.from) || s.from! < 0 || (s.how !== "same" && s.how !== "bot")) return null;
+      if (!s || !Number.isInteger(s.hand) || s.hand! < 1 || !Number.isInteger(s.from) || s.from! < 0 || (s.how !== "same" && s.how !== "bot" && s.how !== "retry" && s.how !== "redo")) return null;
       skipped.push({ hand: s.hand!, from: s.from!, how: s.how });
     }
     let earlier: Earlier | null = null;

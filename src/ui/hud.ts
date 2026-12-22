@@ -121,17 +121,6 @@ export interface PanelOptions {
 
 export type PanelTone = "good" | "bad" | "plain";
 
-/** A button on the card of an empty table (see Hud.showStart). */
-export interface StartButton {
-  readonly id: string;
-  readonly label: string;
-  readonly primary?: boolean;
-  /** A line under the name: where you stand in it. */
-  readonly note?: string;
-  /** Something here is waiting today: a gold dot. */
-  readonly waiting?: boolean;
-}
-
 /** How long the bid buttons ignore a tap when they come up under a finger that has just tapped. */
 const TAP_GUARD_MS = 230;
 /** A tap counts as "just now" for this long before the buttons appear. */
@@ -208,6 +197,8 @@ export class Hud {
   /** In a game on cards played before: has the rest of the hand played for you (see GameController.skipHand). */
   readonly skipButton = el("button", "skip-btn");
   /** Beside it at the start of such a game: opens the list of hands to start from. */
+  /** Goes back to the deal of this hand, or of the one before when you haven't moved in it. */
+  readonly redoButton = el("button", "skip-btn redo-btn");
   readonly jumpButton = el("button", "skip-btn jump-btn", "Pick a hand");
   private readonly skipBar = el("div", "skip-bar");
   private readonly skipLine = el("div", "skip-line");
@@ -228,7 +219,8 @@ export class Hud {
   /** When the last tap or click anywhere began or ended, and until when the bid buttons are deaf to one (see askBid). */
   private lastPointer = -Infinity;
   private bidGuardUntil = 0;
-  private readonly startCard = el("div", "panel start-card");
+  /** Told when the table is taken for something (see dismiss): the home page steps aside. */
+  onDismiss: () => void = () => {};
   /** The chips under the score box: the card turned down, and "Last trick". */
   private readonly chips = el("div", "chips");
   private seatPoints: readonly { x: number; y: number }[] = [];
@@ -305,18 +297,20 @@ export class Hud {
       },
       true,
     );
-    this.startCard.hidden = true;
     this.skipButton.type = "button";
     this.jumpButton.type = "button";
     this.jumpButton.title = "Start these cards from a later hand";
     this.skipBar.setAttribute("role", "group");
-    this.skipBar.setAttribute("aria-label", "Skip ahead");
-    this.skipBar.append(this.skipButton, this.jumpButton);
+    this.skipBar.setAttribute("aria-label", "Skip or redo a hand");
+    this.redoButton.type = "button";
+    this.redoButton.hidden = true;
+    this.redoButton.setAttribute("aria-keyshortcuts", "R");
+    this.skipBar.append(this.skipButton, this.redoButton, this.jumpButton);
     this.skipBar.hidden = true;
     this.skipLine.setAttribute("role", "status");
     this.skipLine.hidden = true;
     this.root.append(this.skipBar, this.skipLine);
-    this.root.append(corner, this.trumpBox, this.menu, ...this.seats, ...this.bubbles, this.prompt, this.note, this.startCard, this.peek, this.overlay);
+    this.root.append(corner, this.trumpBox, this.menu, ...this.seats, ...this.bubbles, this.prompt, this.note, this.peek, this.overlay);
     parent.append(this.root);
   }
 
@@ -342,55 +336,10 @@ export class Hud {
   dismiss(): void {
     this.closeModal();
     this.closePrompt();
-    this.closeStart();
+    this.onDismiss();
     this.hideLastTrick();
     this.hideSkipLine();
     this.setNote("");
-  }
-
-  /**
-   * The card on an empty table when there is no game to go back to: what to do first, one tap each.
-   * Not a dialog: the header stays in use beside it. Resolves with the button pressed; taken down
-   * unanswered (like the bid prompt) when something else puts cards on the table.
-   */
-  showStart(title: string, buttons: readonly StartButton[]): Promise<string> {
-    return new Promise((resolve) => {
-      this.closeStart();
-      const card = this.startCard;
-      card.setAttribute("role", "group");
-      card.setAttribute("aria-label", title);
-      const row = el("div", "start-buttons");
-      for (const b of buttons) {
-        const node = el("button", `btn ${b.primary ? "primary" : "secondary"} start-btn`);
-        node.type = "button";
-        const text = el("span", "start-btn-text");
-        text.append(el("span", "start-btn-name", b.label));
-        if (b.note) text.append(el("span", "start-btn-note", b.note));
-        node.append(text);
-        if (b.waiting) {
-          const dot = el("span", "wait-dot");
-          dot.setAttribute("aria-hidden", "true");
-          node.append(dot);
-        }
-        node.addEventListener("click", () => {
-          this.closeStart();
-          resolve(b.id);
-        });
-        row.append(node);
-      }
-      card.append(el("div", "start-title", title), row);
-      card.hidden = false;
-      if (!this.modalOpen) (row.querySelector(".primary") as HTMLButtonElement | null)?.focus();
-    });
-  }
-
-  get startShown(): boolean {
-    return !this.startCard.hidden;
-  }
-
-  private closeStart(): void {
-    this.startCard.hidden = true;
-    this.startCard.replaceChildren();
   }
 
   /** Places seat labels and bubbles at these screen points. */
@@ -622,9 +571,16 @@ export class Hud {
 
   /**
    * The quiet button beside your hand that plays the rest of the hand for you (null: none), and whether
-   * the list of hands to start from is offered with it.
+   * the list of hands to start from is offered with it. `redo`: which hand can be gone back to.
    */
-  setSkip(label: string | null, jump = false, short = label): void {
+  setSkip(label: string | null, jump = false, short = label, redo: "this" | "last" | null = null): void {
+    const again = redo === "last" ? "Redo last hand" : "Redo this hand";
+    if (redo && this.redoButton.getAttribute("aria-label") !== again) {
+      this.redoButton.replaceChildren(el("span", "skip-full", again), el("span", "skip-short", "Redo"));
+      this.redoButton.setAttribute("aria-label", again);
+      this.redoButton.title = `${again} from the deal (R)`;
+    }
+    this.redoButton.hidden = redo === null || label === null;
     if (label !== null && this.skipButton.getAttribute("aria-label") !== label) {
       // The short form is for a phone on which your name's line has no room for the whole of it (see fitSkip).
       this.skipButton.replaceChildren(el("span", "skip-full", label), el("span", "skip-short", short ?? label));
@@ -650,7 +606,8 @@ export class Hud {
     const touches = () => bar.getBoundingClientRect().left < you.getBoundingClientRect().right + 8;
     if (!touches()) return;
     bar.classList.add("no-jump");
-    if (touches()) bar.classList.add("short");
+    if (!touches()) return;
+    bar.classList.add("short");
   }
 
   /**

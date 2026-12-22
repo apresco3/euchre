@@ -93,3 +93,21 @@ describe("the trick in the middle", () => {
     expect(inTrick.sort()).toEqual(s.trick!.plays.map((p) => cardKey(p.card)).sort());
   });
 });
+
+describe("your hand", () => {
+  it("lays every card in front of the one on its left, however the cards lean back from the view", () => {
+    // The hand's own lean (Table3D.handFrame), and none; five cards and the dealer's six.
+    for (const lean of [-0.22, 0]) {
+      const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean);
+      const front = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion);
+      const dealt = dealHand(deckFor(7, 1), 0);
+      const picked = applyAction({ ...dealt, turn: 0 }, { type: "orderUp", alone: false });
+      for (const s of [dealt, picked]) {
+        const layout = layoutTable(s, 0, { hand: { ...frame, quaternion } });
+        const cards = s.hands[0]!.map((c) => layout.get(cardKey(c))!.position).sort((a, b) => a.x - b.x);
+        const depth = cards.map((p) => p.dot(front));
+        for (let i = 1; i < depth.length; i++) expect(depth[i]! - depth[i - 1]!).toBeGreaterThan(0.005);
+      }
+    }
+  });
+});

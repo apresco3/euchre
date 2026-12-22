@@ -17,6 +17,8 @@ function markSeen(): void {
   }
 }
 
+declare const __ONLINE__: boolean;
+
 function section(title: string, ...content: (string | Node)[]): HTMLElement {
   const node = el("section", "help-section");
   node.append(el("h3", "", title));
@@ -130,19 +132,20 @@ function content(lab: boolean): HTMLDivElement {
         ["Ahead of your turn", "A card or key picked early waits and is played when your turn comes, if it is legal then. Pick the card again to take it back"],
         ["Take back", "For about a second after you play a card, and only until the next player has played: tap the card again, or press Backspace. In games against the bots; Settings turns it off"],
         [keys("F"), "On cards you have played before (Play these cards): Same as last time takes the rest of the hand from that game, while your moves in it are the same and the bots are the same level; otherwise Finish this hand for me has an Expert bot play your seat. The cards go by, a line says how it came out, and Play it instead on that line takes it back for a few seconds. Pick a hand, or Play these cards from a later hand under a result, starts further in. A game with a skipped hand is practice: not in Stats, nothing counted, and the review marks those hands Skipped. Not offered while the game is shared live"],
+        [keys("R"), "On cards you have played before: Redo this hand goes back to its deal, with the score as it was. Before your first move in a hand it is Redo last hand, which goes back one. Such a game is practice too"],
         [keys("Esc"), "Close a dialog"],
       ]),
     ),
     section(
       "Getting around",
-      "On a phone, Menu in the top corner lists the Daily puzzle, Practice, Puzzle Rush, the Hand lab, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
-      "Every sheet and every puzzle is left the same way: Close in its top right corner goes back to the table, and where it was opened from somewhere else (the Menu, the Practice sheet, a Rush's results), the way back there is in its top left. The gold button at the bottom right is always the way forward. On an empty table, a card offers a deal, the Daily puzzle or a Puzzle Rush.",
+      "On a phone, Menu in the top corner lists Home, the Daily puzzle, Practice, Puzzle Rush, the Hand lab, Stats, How to play and Settings, each with where you stand in it; New game is last. On a wider screen the same places are buttons in the header, and a gold dot marks a day's puzzle you haven't played. They stay in reach when a game ends.",
+      "Every sheet and every puzzle is left the same way: Close in its top right corner goes back to the table, and where it was opened from somewhere else (the Menu, the Practice sheet, a Rush's results), the way back there is in its top left. The gold button at the bottom right is always the way forward. Home leaves a game in progress as it is: Continue there picks it up at the same card.",
     ),
     section(
       "After the game",
       "Nothing is hinted while you play. When the game ends, Review game grades every bid, discard and play you made, and Watch replay shows the whole game again with all hands face up. In the review's Moves tab, You, Partner, West and East switch whose moves are listed, and the table turns so that you sit in that player's seat, their hand in front of you: the bots are graded the same way, on what each could see. With another player picked, Retry this move lets you play their mistakes from their chair too. Retry mistakes puts each of your inaccuracies, mistakes and blunders back on the table to play again, and tells you at once how the new move rates.",
       "The review deals the cards you couldn't see many different ways and plays every option you had to the end on each, with the same bots you sat with. The number beside an option is your team's average score for the hand over those deals; the grade is how far your move fell short of the best one. The result of the hand is never used, so a sound play that lost still grades well.",
-      "Play it out from here puts a finished hand back to a moment of it, with the same cards in every hand, and lets you play on: from any step of the replay, from any of your own moves in the review, and with the move you have just tried in a retry. You play your seat; the other three are bots of the level the game was played at, each seeing only its own cards, and they answer the same moves the same way every time, so what changes comes from what you changed. Undo takes back your last move as often as you like, and Try another way starts again from the moment. At the end the hand is set beside what happened in the game and your earlier tries of the spot. It counts for nothing and is kept nowhere: not for your rating, your history, your badges or your streak. One playout is one way the cards could fall, not the grade: where the review has expected points for your move they are shown beside the result, and they are the measure. Today's deal can be played out once you have finished the day's four hands.",
+      "Play it out from here puts a finished hand back to a moment of it, with the same cards in every hand, and lets you play on: from any step of the replay, from any of your own moves in the review, and with the move you have just tried in a retry. You play your seat; the other three are bots of the level the game was played at, each seeing only its own cards, and they answer the same moves the same way every time, so what changes comes from what you changed. Undo takes back your last move as often as you like, and Try another way starts again from the moment. At the end the hand is set beside what happened in the game and your earlier tries of the spot. In a game of your own, Carry on the game then keeps that hand and deals the next one, so you can play the rest of the game from there (and skip hands you know): that game is practice. Otherwise a playout counts for nothing and is kept nowhere: not for your rating, your history, your badges or your streak. One playout is one way the cards could fall, not the grade: where the review has expected points for your move they are shown beside the result, and they are the measure. Today's deal can be played out once you have finished the day's four hands.",
       rows("help-rows help-keys", [
         [keys("←", "→"), "Review: previous or next move. Replay: one move back or forward"],
         [keys("↑", "↓"), "Previous or next hand"],
@@ -154,6 +157,15 @@ function content(lab: boolean): HTMLDivElement {
         [keys("Esc"), "Close the review or the replay"],
       ]),
     ),
+    ...(__ONLINE__
+      ? [
+          section(
+            "Share live",
+            "Online has a switch that gives you a link; whoever has it can watch your game, and a label under the score says who is watching. You choose what they see. Your cards: your seat as you play, up to a minute behind if you like. Everyone's cards, one hand behind: all four hands face up, but only once a hand is over. Nothing about the hand being played leaves your browser, so nobody watching can tip a player off, however slow the hand is.",
+            "At a friends' table only the host can show everyone's cards, and everybody sitting there is asked first. While it is on they see a label saying so, and any of them can stop it from there. Today's deal is never shown to people watching, and with everyone's cards neither is a game on cards you have played before.",
+          ),
+        ]
+      : []),
     section(
       "Rating and badges",
       "Every game you finish against the bots moves your game rating. It starts at 1000; a Casual table is rated 1000, Strong 1300 and Expert 1600, so beating stronger bots is worth more and losing to them costs less. The first ten games move it faster. A game on cards you have already seen (Play these cards, after your own game or one someone shared) is not rated.",

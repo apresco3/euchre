@@ -299,296 +299,301 @@
   }
  },
  "noStick": {
-  "hands": 150,
+  "hands": 12000,
   "leaderDealing": {
    "0-0": {
-    "win": 52.49,
-    "error": 0.43
+    "win": 51.69,
+    "error": 0.05
    },
    "9-9": {
-    "win": 71.33,
-    "error": 2.93
+    "win": 66.32,
+    "error": 0.34
    },
    "8-8": {
-    "win": 57.97,
-    "error": 1.39
+    "win": 55.14,
+    "error": 0.16
    },
    "6-6": {
-    "win": 54.37,
-    "error": 0.74
+    "win": 53.01,
+    "error": 0.08
    },
    "9-6": {
-    "win": 91.67,
-    "error": 1.12
+    "win": 88.97,
+    "error": 0.15
    },
    "9-7": {
-    "win": 85.49,
-    "error": 1.4
+    "win": 82.4,
+    "error": 0.16
    },
    "8-6": {
-    "win": 78.85,
-    "error": 1.32
+    "win": 76,
+    "error": 0.15
    },
    "9-5": {
-    "win": 94.38,
-    "error": 0.84
+    "win": 92.48,
+    "error": 0.11
    },
    "9-8": {
-    "win": 76.68,
-    "error": 1.93
+    "win": 72.56,
+    "error": 0.23
    },
    "7-2": {
-    "win": 91.24,
-    "error": 0.96
+    "win": 89.14,
+    "error": 0.11
    },
    "6-4": {
-    "win": 73.05,
-    "error": 1.06
+    "win": 70.77,
+    "error": 0.11
    },
    "3-1": {
-    "win": 68.35,
-    "error": 0.87
+    "win": 66.5,
+    "error": 0.09
    },
    "1-0": {
-    "win": 59.87,
-    "error": 0.61
+    "win": 58.56,
+    "error": 0.06
    },
    "4-4": {
-    "win": 53.34,
-    "error": 0.58
+    "win": 52.26,
+    "error": 0.06
    },
    "5-5": {
-    "win": 53.83,
-    "error": 0.67
+    "win": 52.63,
+    "error": 0.07
    },
    "7-7": {
-    "win": 55.43,
-    "error": 1
+    "win": 53.62,
+    "error": 0.1
    }
   },
   "leaderNotDealing": {
    "0-0": {
-    "win": 47.51,
-    "error": 0.43
+    "win": 48.31,
+    "error": 0.05
    },
    "9-9": {
-    "win": 28.67,
-    "error": 2.93
+    "win": 33.68,
+    "error": 0.34
    },
    "8-8": {
-    "win": 42.03,
-    "error": 1.39
+    "win": 44.86,
+    "error": 0.16
    },
    "6-6": {
-    "win": 45.63,
-    "error": 0.74
+    "win": 46.99,
+    "error": 0.08
    },
    "9-6": {
-    "win": 83.33,
-    "error": 1.68
+    "win": 82,
+    "error": 0.18
    },
    "9-7": {
-    "win": 78.21,
-    "error": 1.45
+    "win": 76.65,
+    "error": 0.15
    },
    "8-6": {
-    "win": 71.52,
-    "error": 1.46
+    "win": 70.82,
+    "error": 0.16
    },
    "9-5": {
-    "win": 91.74,
-    "error": 0.84
+    "win": 90.24,
+    "error": 0.1
    },
    "9-8": {
-    "win": 61.48,
-    "error": 2.06
+    "win": 62.05,
+    "error": 0.22
    },
    "7-2": {
-    "win": 88.08,
-    "error": 1
+    "win": 86.71,
+    "error": 0.11
    },
    "6-4": {
-    "win": 66.59,
-    "error": 0.79
+    "win": 66.33,
+    "error": 0.08
    },
    "3-1": {
-    "win": 63.16,
-    "error": 0.6
+    "win": 62.93,
+    "error": 0.06
    },
    "1-0": {
-    "win": 54.84,
-    "error": 0.42
+    "win": 55.14,
+    "error": 0.05
    },
    "4-4": {
-    "win": 46.66,
-    "error": 0.58
+    "win": 47.74,
+    "error": 0.06
    },
    "5-5": {
-    "win": 46.17,
-    "error": 0.67
+    "win": 47.37,
+    "error": 0.07
    },
    "7-7": {
-    "win": 44.57,
-    "error": 1
+    "win": 46.38,
+    "error": 0.1
    }
   },
-  "pointWorth": 8.99,
+  "pointWorth": 8.54,
   "dealing": [
-   52.49,
-   45.16,
-   37.59,
-   30.02,
-   22.73,
-   16.09,
-   10.37,
-   5.84,
-   2.61,
-   0.78,
-   59.87,
-   52.64,
-   44.88,
-   36.84,
-   28.79,
-   21.09,
-   14.16,
-   8.39,
-   3.92,
-   1.27,
-   67.32,
+   51.69,
+   44.86,
+   37.79,
+   30.7,
+   23.79,
+   17.39,
+   11.68,
+   7.01,
+   3.4,
+   1.17,
+   58.56,
+   51.79,
+   44.55,
+   37.07,
+   29.51,
+   22.2,
+   15.46,
+   9.69,
+   4.9,
+   1.8,
+   65.57,
+   59.07,
+   51.92,
+   44.22,
+   36.16,
+   28.14,
+   20.23,
+   13.29,
+   7.2,
+   2.74,
+   72.48,
+   66.5,
+   59.65,
+   52.07,
+   43.75,
+   35.07,
+   26.26,
+   17.96,
+   10.12,
+   4.4,
+   79.07,
+   73.85,
+   67.61,
    60.45,
-   52.82,
-   44.56,
-   35.92,
-   27.36,
-   19.08,
-   11.92,
-   6.05,
-   2.01,
-   74.56,
-   68.35,
-   61.14,
-   53.05,
-   44.13,
-   34.81,
-   25.45,
-   16.68,
-   8.82,
-   3.44,
-   81.3,
-   76.01,
-   69.57,
-   62.04,
-   53.34,
-   43.67,
-   33.41,
-   23.33,
-   13.23,
-   5.5,
-   87.24,
-   83.03,
-   77.73,
-   71.09,
-   63.02,
-   53.83,
-   42.72,
-   31.79,
-   19.79,
-   8.26,
-   92.14,
-   89.13,
-   85.07,
-   79.9,
-   73.05,
-   64.51,
-   54.37,
-   42.63,
-   28.48,
-   16.67,
-   95.81,
-   93.95,
-   91.24,
-   87.56,
-   82.43,
-   75.54,
-   65.89,
-   55.43,
-   39.67,
-   21.79,
-   98.26,
-   97.33,
-   96,
-   93.84,
-   90.73,
-   86.67,
-   78.85,
-   71.33,
-   57.97,
-   38.52,
-   99.54,
-   99.25,
-   98.73,
-   98.06,
-   96.64,
-   94.38,
-   91.67,
-   85.49,
-   76.68,
-   71.33
+   52.26,
+   43.29,
+   33.67,
+   24.31,
+   14.55,
+   6.72,
+   85.06,
+   80.75,
+   75.44,
+   68.98,
+   61.27,
+   52.63,
+   42.22,
+   32.2,
+   20.78,
+   9.76,
+   90.25,
+   87,
+   82.75,
+   77.53,
+   70.77,
+   62.65,
+   53.01,
+   42.27,
+   29.18,
+   18,
+   94.36,
+   92.18,
+   89.14,
+   85.17,
+   79.79,
+   72.95,
+   63.49,
+   53.62,
+   39.14,
+   23.35,
+   97.39,
+   96.2,
+   94.53,
+   91.99,
+   88.46,
+   83.98,
+   76,
+   68.37,
+   55.14,
+   37.95,
+   99.19,
+   98.74,
+   98,
+   97.07,
+   95.16,
+   92.48,
+   88.97,
+   82.4,
+   72.56,
+   66.32
   ],
   "byCaller": [
    {
     "place": "S1",
-    "callsShareOfHands": 21.3,
-    "round1": 6,
-    "round2": 15.3,
-    "made": 71.9,
-    "euchred": 28.1,
-    "march": 3.1,
-    "aloneShareOfCalls": 12.5,
-    "loneSweepsOfLoneCalls": 25,
-    "loneSweepsShareOfHands": 0.67
+    "callsShareOfHands": 24.7,
+    "round1": 3.4,
+    "round2": 21.3,
+    "made": 74.3,
+    "euchred": 25.7,
+    "march": 12.2,
+    "aloneShareOfCalls": 14,
+    "loneSweepsOfLoneCalls": 39.1,
+    "loneSweepsShareOfHands": 1.35
    },
    {
     "place": "S2",
-    "callsShareOfHands": 27.3,
-    "round1": 22.7,
-    "round2": 4.7,
-    "made": 92.7,
-    "euchred": 7.3,
-    "march": 26.8,
-    "aloneShareOfCalls": 9.8,
-    "loneSweepsOfLoneCalls": 75,
-    "loneSweepsShareOfHands": 2
+    "callsShareOfHands": 26.9,
+    "round1": 20.2,
+    "round2": 6.7,
+    "made": 86.7,
+    "euchred": 13.3,
+    "march": 23.5,
+    "aloneShareOfCalls": 7.2,
+    "loneSweepsOfLoneCalls": 45.7,
+    "loneSweepsShareOfHands": 0.88
    },
    {
     "place": "S3",
-    "callsShareOfHands": 8,
-    "round1": 5.3,
-    "round2": 2.7,
-    "made": 75,
-    "euchred": 25,
-    "march": 16.7,
-    "aloneShareOfCalls": 0,
-    "loneSweepsOfLoneCalls": 0,
-    "loneSweepsShareOfHands": 0
+    "callsShareOfHands": 6.6,
+    "round1": 3.8,
+    "round2": 2.8,
+    "made": 81,
+    "euchred": 19,
+    "march": 14.6,
+    "aloneShareOfCalls": 4.8,
+    "loneSweepsOfLoneCalls": 50,
+    "loneSweepsShareOfHands": 0.16
    },
    {
     "place": "S4",
-    "callsShareOfHands": 43.3,
-    "round1": 43.3,
-    "round2": 0,
-    "made": 87.7,
-    "euchred": 12.3,
-    "march": 10.8,
-    "aloneShareOfCalls": 24.6,
-    "loneSweepsOfLoneCalls": 31.3,
-    "loneSweepsShareOfHands": 3.33
+    "callsShareOfHands": 41.4,
+    "round1": 41.1,
+    "round2": 0.3,
+    "made": 85.1,
+    "euchred": 14.9,
+    "march": 9.7,
+    "aloneShareOfCalls": 26.3,
+    "loneSweepsOfLoneCalls": 42.4,
+    "loneSweepsShareOfHands": 4.63
    }
   ],
-  "thrownIn": 0,
+  "thrownIn": 0.42,
   "loneSweeps": {
-   "dealingSide": 5.33,
-   "otherSide": 0.67
+   "dealingSide": 5.51,
+   "otherSide": 1.51
+  },
+  "loneSweepsJackUp": {
+   "hands": 2040,
+   "dealingSide": 8.24,
+   "otherSide": 0.54
   }
  },
  "matchesFromForcedScores": {

@@ -5,7 +5,7 @@ import type { MatchState } from "../engine/match";
 import { actionCode } from "../engine/record";
 import type { Account } from "./auth";
 import { TableHost } from "./host";
-import { type Frame, type PrivateHand, type PublicState, READY_CODE, buildFrame, localMatch, stepsIn } from "./protocol";
+import { type Frame, OPEN_NO_CODE, OPEN_YES_CODE, type OpenNotice, type PrivateHand, type PublicState, READY_CODE, buildFrame, localMatch, stepsIn } from "./protocol";
 import { type SeatRow, TableFeed, type TableRow, closeTable, leaveSeat, seatNames, sendIntent, takeSeat, updateTable } from "./tables";
 
 /**
@@ -20,6 +20,8 @@ export interface SessionEvents {
   onFrame(frame: Frame): void;
   /** A line about the connection or the host, or null when all is well. */
   onNotice(text: string | null): void;
+  /** Showing everyone's cards: who has agreed (the host), what is asked or shown (everyone else, see `openNotice`). */
+  onOpen(): void;
   /** The table is gone (the host closed it, or this player was removed). */
   onClosed(): void;
 }
@@ -42,6 +44,10 @@ export class TableSession {
   private closed = false;
   /** Set once the match is over: the whole match from this player's chair. */
   finished: MatchState | null = null;
+  /** Not the host: what this player has said to the host showing everyone's cards, and to which asking. */
+  private openAnswer: boolean | null = null;
+  private openAsk = "";
+  private openShown = "";
   private finishedWaiters: (() => void)[] = [];
 
   constructor(
@@ -103,6 +109,7 @@ export class TableSession {
           this.trouble = message;
           this.note();
         },
+        onOpen: () => this.events.onOpen(),
       });
     }
     this.feed.start();
@@ -122,7 +129,10 @@ export class TableSession {
     }
     this.table = row;
     // The host's own game is ahead of what it has written; everyone else follows the row.
-    if (!this.isHost && row.state) this.pub = row.state;
+    if (!this.isHost && row.state) {
+      this.pub = row.state;
+      this.readOpen(row.state.open);
+    }
     this.events.onLobby();
     this.refresh();
   }
@@ -212,6 +222,53 @@ export class TableSession {
   ready(handNumber: number): void {
     if (this.host) this.host.hostReady(handNumber);
     else void sendIntent(this.table.id, handNumber, 0, READY_CODE).catch(() => {});
+  }
+
+  // --- Showing everyone's cards to people watching ----------------------------------------------
+
+  /** The host's side of it (openTable.ts); null at anyone else's browser. */
+  get hosting(): TableHost | null {
+    return this.host;
+  }
+
+  /** What the host asks of this player, or tells them: `unanswered` until they have said yes or no. Null when there is nothing. */
+  get openNotice(): (OpenNotice & { readonly unanswered: boolean }) | null {
+    const open = this.isHost ? undefined : this.pub?.open;
+    if (!open || (!open.on && this.openAnswer !== null)) return null;
+    return { ...open, unanswered: !open.on };
+  }
+
+  /** This player's word on it: a yes, or a no (which also stops it once it is on). */
+  answerOpen(yes: boolean): void {
+    const open = this.pub?.open;
+    if (!open || this.isHost) return;
+    this.openAnswer = yes;
+    this.openAsk = open.ask;
+    this.events.onOpen();
+    this.sendOpenAnswer();
+  }
+
+  private sendOpenAnswer(): void {
+    const ask = this.openAsk;
+    sendIntent(this.table.id, this.pub?.handNumber ?? 0, 0, this.openAnswer ? OPEN_YES_CODE : OPEN_NO_CODE).catch(() => {
+      // It didn't get through: said again when the table is next read.
+      if (this.openAsk === ask) this.openAsk = "";
+    });
+  }
+
+  private readOpen(open: OpenNotice | undefined): void {
+    if (open && open.ask !== this.openAsk) {
+      // Asked anew: by a host whose page was reloaded (the answer stands), or on purpose after a no.
+      if (this.openAnswer === false && open.again) this.openAnswer = null;
+      if (this.openAnswer !== null) {
+        this.openAsk = open.ask;
+        this.sendOpenAnswer();
+      }
+    }
+    const now = JSON.stringify(open ?? null);
+    if (now === this.openShown) return;
+    this.openShown = now;
+    this.events.onOpen();
   }
 
   // --- The lobby -------------------------------------------------------------------------------

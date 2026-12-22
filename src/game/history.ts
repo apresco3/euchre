@@ -52,6 +52,8 @@ export interface HistoryEntry {
    * takes the new figure.
    */
   readonly grading?: number;
+  /** Mistakes and blunders that review found; none on a review from before they were counted here. */
+  readonly mistakes?: number;
   readonly tally: Tally;
 }
 
@@ -141,6 +143,7 @@ export function parseHistory(text: string | null): HistoryEntry[] {
         won: raw.won,
         ...(accuracy === undefined ? {} : { accuracy }),
         ...(accuracy !== undefined && count(raw.grading) && raw.grading > 0 ? { grading: raw.grading } : {}),
+        ...(accuracy !== undefined && count(raw.mistakes) ? { mistakes: raw.mistakes } : {}),
         tally: Object.fromEntries(TALLY_KEYS.map((k) => [k, t[k]])) as unknown as Tally,
       });
     }
@@ -179,16 +182,16 @@ export function recordMatch(match: MatchState, level: BotLevel, at = Date.now())
 }
 
 /**
- * Notes your accuracy from a finished review against that match in the history.
+ * Notes your accuracy (and how many mistakes) from a finished review against that match in the history.
  * Does nothing for a match that isn't listed (a shared game, say).
  */
-export function recordReviewAccuracy(match: MatchState, accuracy: number): void {
+export function recordReviewAccuracy(match: MatchState, accuracy: number, mistakes?: number): void {
   try {
     const code = encodeMatch(match);
     const entries = loadHistory();
     const rounded = Math.round(accuracy * 10) / 10;
-    if (!Number.isFinite(rounded) || !entries.some((e) => e.code === code && (e.accuracy !== rounded || e.grading !== GRADING))) return;
-    storeHistory(entries.map((e) => (e.code === code ? { ...e, accuracy: Math.max(0, Math.min(100, rounded)), grading: GRADING } : e)));
+    if (!Number.isFinite(rounded) || !entries.some((e) => e.code === code && (e.accuracy !== rounded || e.grading !== GRADING || (mistakes !== undefined && e.mistakes !== mistakes)))) return;
+    storeHistory(entries.map((e) => (e.code === code ? { ...e, accuracy: Math.max(0, Math.min(100, rounded)), grading: GRADING, ...(mistakes === undefined ? {} : { mistakes }) } : e)));
   } catch {
     // Nothing to do.
   }

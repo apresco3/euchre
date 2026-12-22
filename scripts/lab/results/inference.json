@@ -1,0 +1,157 @@
+{
+ "passedOutRoundTenOfHeartsUp": {
+  "spot": "S1 holds JD 9D 9H KC 9C, 10H turned down by everyone; diamonds would be trump",
+  "unit": "percent of deals",
+  "weighed": {
+   "deals": 20000,
+   "s3TrumpCount": [
+    14.3,
+    40.2,
+    34.6,
+    9.9,
+    0.9,
+    0
+   ],
+   "leftBower": {
+    "S2": 25,
+    "S3": 36.1,
+    "S4": 11.4,
+    "buried": 27.5
+   },
+   "aceOfTrump": {
+    "S2": 27.7,
+    "S3": 28.1,
+    "S4": 28.1,
+    "buried": 16.1
+   },
+   "candidates": 1280000,
+   "keptShare": 64.3
+  },
+  "played": {
+   "deals": 2476,
+   "s3TrumpCount": [
+    14.9,
+    38.4,
+    36.3,
+    9.6,
+    0.6,
+    0.1
+   ],
+   "leftBower": {
+    "S2": 18.5,
+    "S3": 41.5,
+    "S4": 10.6,
+    "buried": 29.3
+   },
+   "aceOfTrump": {
+    "S2": 26.7,
+    "S3": 27.2,
+    "S4": 31.2,
+    "buried": 14.9
+   },
+   "tried": 6000,
+   "reachedRound2": 41.3,
+   "errorNote": "about \u00b11.0 on each share"
+  }
+ },
+ "passedOutRoundJackOfHeartsUp": {
+  "spot": "S1 holds JD 9D 9H KC 9C, JH turned down by everyone; diamonds would be trump",
+  "unit": "percent of deals",
+  "weighed": {
+   "deals": 20000,
+   "s3TrumpCount": [
+    27,
+    47.9,
+    22.1,
+    2.9,
+    0.1,
+    0
+   ],
+   "leftBower": "turned down",
+   "aceOfTrump": {
+    "S2": 28.2,
+    "S3": 28.9,
+    "S4": 25.5,
+    "buried": 17.3
+   },
+   "candidates": 1280000,
+   "keptShare": 48.3
+  },
+  "played": {
+   "deals": 1599,
+   "s3TrumpCount": [
+    31.2,
+    45.8,
+    20.8,
+    2.3,
+    0,
+    0
+   ],
+   "leftBower": "turned down",
+   "aceOfTrump": {
+    "S2": 26.9,
+    "S3": 25.8,
+    "S4": 31.6,
+    "buried": 15.7
+   },
+   "tried": 6000,
+   "reachedRound2": 26.7,
+   "errorNote": "about \u00b11.3 on each share"
+  }
+ },
+ "defenceSpot": {
+  "S2 names hearts": {
+   "expertLeadsOver": 24,
+   "expertLeads": {
+    "9D": 12,
+    "AS": 7,
+    "QD": 1,
+    "JH": 4
+   },
+   "dealerSpadeCountPercent": {
+    "readingTheBidding": [
+     43.4,
+     48.6,
+     7.5,
+     0.5,
+     0,
+     0
+    ],
+    "ignoringTheBidding": [
+     23,
+     46.7,
+     25.7,
+     4.5,
+     0.2,
+     0
+    ]
+   }
+  },
+  "the stuck dealer names hearts": {
+   "expertLeadsOver": 24,
+   "expertLeads": {
+    "AS": 15,
+    "9D": 8,
+    "JH": 1
+   },
+   "dealerSpadeCountPercent": {
+    "readingTheBidding": [
+     50.6,
+     44.3,
+     5,
+     0.1,
+     0,
+     0
+    ],
+    "ignoringTheBidding": [
+     23,
+     46.7,
+     25.7,
+     4.5,
+     0.2,
+     0
+    ]
+   }
+  }
+ }
+}

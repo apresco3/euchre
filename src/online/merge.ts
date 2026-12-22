@@ -39,8 +39,8 @@ export function mergeHistory(local: readonly HistoryEntry[], remote: readonly Hi
     // a review made with a later grading (HistoryEntry.grading) standing over one made with an earlier.
     const mark = (e: HistoryEntry) => (e.accuracy === undefined ? 0 : (e.grading ?? 1));
     const from = mark(entry) > mark(have) ? entry : mark(have) > mark(entry) ? have : (entry.accuracy ?? 0) > (have.accuracy ?? 0) ? entry : have;
-    const { accuracy: _, grading: __, ...rest } = have;
-    byCode.set(entry.code, { ...rest, at: Math.min(have.at, entry.at), ...(from.accuracy === undefined ? {} : { accuracy: from.accuracy }), ...(from.grading === undefined ? {} : { grading: from.grading }) });
+    const { accuracy: _, grading: __, mistakes: ___, ...rest } = have;
+    byCode.set(entry.code, { ...rest, at: Math.min(have.at, entry.at), ...(from.accuracy === undefined ? {} : { accuracy: from.accuracy }), ...(from.grading === undefined ? {} : { grading: from.grading }), ...(from.mistakes === undefined ? {} : { mistakes: from.mistakes }) });
   }
   const all = [...byCode.values()].sort((a, b) => b.at - a.at);
   const upload = all.filter((e) => {

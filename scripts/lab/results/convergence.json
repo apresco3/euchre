@@ -1,0 +1,28 @@
+[
+ {
+  "question": "q01-thin-first-seat-order",
+  "runs": 40,
+  "deals": 200,
+  "pooledGap": -0.427,
+  "spreadBetweenRuns": 0.1116,
+  "statedError": 0.1299,
+  "ratio": 0.8592,
+  "pooledWinGap": -0.0302,
+  "spreadWin": 0.0078,
+  "statedWinError": 0.009,
+  "intervalsCoveringPooled": 0.975
+ },
+ {
+  "question": "q04-next-or-cross-first-seat",
+  "runs": 40,
+  "deals": 200,
+  "pooledGap": 1.0318,
+  "spreadBetweenRuns": 0.1935,
+  "statedError": 0.1527,
+  "ratio": 1.2674,
+  "pooledWinGap": 0.0716,
+  "spreadWin": 0.0134,
+  "statedWinError": 0.0106,
+  "intervalsCoveringPooled": 0.85
+ }
+]

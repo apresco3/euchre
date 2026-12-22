@@ -187,6 +187,7 @@ export class PracticeView {
     private readonly exits: Exits = {},
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
+    this.spot.dock(this.panel);
     this.progress = loadPractice().progress;
     this.panel.setAttribute("aria-label", "Practice");
     this.panel.dataset.mode = "retry";
@@ -229,6 +230,7 @@ export class PracticeView {
     }
     this.current = null;
     this.spot.disarm();
+    this.spot.rest();
     this.render();
   }
 

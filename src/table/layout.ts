@@ -235,13 +235,17 @@ function layoutHumanHand(cards: Card[], place: Place, frame: HandFrame, rise = 0
   const n = cards.length;
   // The dealer's six cards, on a phone held upright, are fanned as wide as five: the view is only that wide there.
   const spacing = n > 5 ? 0.64 - (0.64 - (0.64 * 4) / (n - 1)) * (frame.tall ?? 0) : 0.64;
+  // The cards lean back a little from the view, so "up" and "in front" are the cards' own, not the view's:
+  // measured along the view, the fan's drop toward its ends put the right-hand cards behind their neighbours.
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(frame.quaternion);
+  const front = new THREE.Vector3(0, 0, 1).applyQuaternion(frame.quaternion);
   cards.forEach((card, i) => {
     const t = i - (n - 1) / 2;
     const pos = frame.center
       .clone()
       .add(frame.right.clone().multiplyScalar(t * spacing))
-      .add(frame.up.clone().multiplyScalar(rise - t * t * 0.02))
-      .add(frame.toward.clone().multiplyScalar(i * 0.006));
+      .add(up.clone().multiplyScalar(rise - t * t * 0.02))
+      .add(front.clone().multiplyScalar(i * 0.006));
     const q = frame.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_Z, -t * 0.05));
     place(card, pos, q);
   });
@@ -311,9 +315,9 @@ function layoutSittingOut(seat: Seat, cards: readonly Card[], place: Place): voi
   });
 }
 
-/** Where the deck sits before the deal: in front of the dealer. */
-export function deckPlacement(dealer: Seat, index: number): Placement {
-  const pos = seatDir(dealer).clone().multiplyScalar(2.2);
+/** Where the deck sits before the deal: in front of the dealer, `out` from the middle. */
+export function deckPlacement(dealer: Seat, index: number, out = 2.2): Placement {
+  const pos = seatDir(dealer).clone().multiplyScalar(out);
   pos.y = 0.01 + index * 0.006;
   return { position: pos, quaternion: lying(SEAT_YAW[dealer]!, false) };
 }

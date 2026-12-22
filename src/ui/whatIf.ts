@@ -12,6 +12,7 @@ import { type Hud, SEAT_NAMES, SUIT_NAMES, el, getUiScale, playerIsYou, suitSpan
 import { actionLabel, againIcon, byScore, cardLabel, scoreOf, winOf, winShown } from "./review";
 import { playSound } from "./sound";
 import { handHeadline } from "./summary";
+import { SpotFit } from "./spotFit";
 import { describeTable } from "./tableText";
 import { type Figures, evenNote, figuresNote, momentOf, signedPoints } from "./whatIfText";
 
@@ -120,6 +121,11 @@ export interface WhatIfOptions {
   /** The bots' level in words ("Casual"). */
   readonly levelName: string;
   readonly choose: Chooser;
+  /**
+   * For a game of the player's own: whether there is a hand to go on to after a playout that ended like
+   * this, and what goes on to it. That resolves with whether it will: then everything here closes.
+   */
+  readonly carryOn?: { readonly possible: (end: HandState) => boolean; readonly go: (end: HandState) => Promise<boolean> };
   /** Called once it has closed: `all` when Close was pressed, which leaves what it was opened over too. */
   readonly onClose: (all: boolean) => void;
 }
@@ -130,6 +136,8 @@ export class WhatIfView {
   private readonly meta = el("div", "practice-meta");
   private readonly live = el("div", "sr-only");
   private readonly chip = el("div", "chip whatif-chip");
+  /** On an upright phone: the bid buttons under the panel and the table fitted to what is left (see spotFit.ts). */
+  private readonly fit: SpotFit;
   private readonly branch: WhatIfBranch;
   private readonly spot: WhatIfSpot;
   private readonly table: Table3D;
@@ -169,6 +177,7 @@ export class WhatIfView {
     this.spot = spot;
     this.table = table;
     this.hud = hud;
+    this.fit = new SpotFit(table, hud, this.panel);
     this.seat = spot.seat;
     this.first = options.first ?? null;
     this.branch = new WhatIfBranch(spot, options.choose);
@@ -238,6 +247,7 @@ export class WhatIfView {
       console.error(error);
       this.failed = true;
       this.render();
+      this.fit.set("rest");
     }
   }
 
@@ -245,6 +255,8 @@ export class WhatIfView {
   private async yourMove(hand: HandState): Promise<Action> {
     const first = this.first;
     this.first = null;
+    // Nothing on the screen moves while a move is made for the player or by a bot; it is fitted afresh when one is asked for.
+    this.fit.set("hold");
     if (first && legalActions(hand).some((a) => actionEquals(a, first))) {
       await sleep(450 * this.table.speed);
       return first;
@@ -264,6 +276,7 @@ export class WhatIfView {
         const legal = legalActions(hand);
         const suits = [...new Set(legal.flatMap((a) => (a.type === "callTrump" ? [a.suit] : [])))];
         void this.hud.askBid({ round: hand.phase === "bid1" ? 1 : 2, dealer: hand.dealer, suits, canPass: legal.some((a) => a.type === "pass"), upcard: hand.upcard, seat: this.seat }).then(answer);
+        this.fit.set("ask");
         return;
       }
       const legal = new Map(legalActions(hand).flatMap((a) => (a.type === "play" || a.type === "discard" ? [[cardKey(a.card), a] as const] : [])));
@@ -272,14 +285,17 @@ export class WhatIfView {
       if (hand.phase === "discard") {
         // The note goes where the "Picking it up" bubble is.
         this.hud.hideBid(this.seat);
-        this.hud.setNote(DISCARD_NOTE);
+        // (On an upright phone the panel right under the hand says it, and the table stays clear.)
+        this.hud.setNote(this.fit.phone ? "" : DISCARD_NOTE);
       }
+      this.fit.set("ask");
     });
   }
 
   /** A bot's move, after the time a player would take over it (less for one it has given to this line before). */
   private async botMove(hand: HandState): Promise<Action> {
     const started = performance.now();
+    this.fit.set("hold");
     const action = await this.branch.botMove();
     const benched = hand.sittingOut === this.seat && hand.trump !== null;
     const usual = (hand.phase === "play" ? 650 : 900) * this.table.speed * (benched ? 0.5 : 1);
@@ -329,6 +345,7 @@ export class WhatIfView {
     const end = this.branch.state;
     this.ended = rememberTry(this.spot, end, this.branch.yourMoves);
     this.render();
+    this.fit.set("rest");
     const was = playedOf(this.spot);
     this.say(`This time: ${handHeadline(end).headline}, ${signedPoints(pointsFor(end, this.seat))}. In the game: ${handHeadline(was).headline}, ${signedPoints(pointsFor(was, this.seat))}. One playout is one way the cards could fall.`);
     if (this.view.contains(document.activeElement) || document.activeElement === document.body) this.view.focus({ preventScroll: true });
@@ -386,7 +403,7 @@ export class WhatIfView {
     const picking = this.picking;
     if (!picking || picking.legal.has(key) || !hand.hands[this.seat]!.some((c) => cardKey(c) === key)) return;
     this.table.shake(key);
-    this.hud.flashNote(followNote(hand, this.seat), hand.phase === "discard" ? DISCARD_NOTE : "");
+    this.hud.flashNote(followNote(hand, this.seat), hand.phase === "discard" && !this.fit.phone ? DISCARD_NOTE : "");
   }
 
   /** The number keys: the card in that place in the hand, as in the game. */
@@ -411,7 +428,9 @@ export class WhatIfView {
   relayout(): void {
     if (this.closed) return;
     this.placePrompt();
-    void this.table.sync(this.layout(this.branch.state, this.center), { instant: true });
+    // While the table itself is changing size (see spotFit.ts) the cards follow it without a jump.
+    const glide = this.fit.moving && this.table.speed > 0;
+    void this.table.sync(this.layout(this.branch.state, this.center), glide ? { duration: 90 / this.table.speed } : { instant: true });
   }
 
   // The table
@@ -654,6 +673,15 @@ export class WhatIfView {
       notes.append(el("p", "whatif-honest", evenNote(faith)));
       body.append(notes);
 
+      const carry = this.options.carryOn;
+      if (carry) {
+        const next = el("div", "whatif-carry");
+        const can = carry.possible(end);
+        next.append(el("p", "", can ? "Keep this hand and play on from it. Practice: not counted." : "This hand ends the game, so there is nothing to carry on with."));
+        if (can) next.append(button("btn secondary", "Carry on the game", () => void this.carryOn(end)));
+        table.after(next);
+      }
+
       const again = button("btn secondary", [againIcon(), "Try another way"], () => this.restart());
       again.title = "Back to the start of this what-if (R)";
       const done = button("btn primary retry-next forward", back, () => this.close());
@@ -711,6 +739,13 @@ export class WhatIfView {
     if (hadFocus) view.focus({ preventScroll: true });
   }
 
+  /** The playout becomes the player's game: whoever opened this puts it on the table once everything has closed. */
+  private async carryOn(end: HandState): Promise<void> {
+    if (this.closed || !(await this.options.carryOn?.go(end)) || this.closed) return;
+    this.all = true;
+    this.close();
+  }
+
   // Leaving
 
   /**
@@ -723,6 +758,7 @@ export class WhatIfView {
     this.gen++;
     this.disarm();
     window.removeEventListener("keydown", this.keyHandler);
+    this.fit.release();
     this.panel.remove();
     this.chip.remove();
     document.body.classList.remove("reviewing", "retrying", "practicing", "whatif");

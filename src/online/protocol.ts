@@ -13,7 +13,7 @@ import {
   applyAction,
   isLegal,
 } from "../engine/hand";
-import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
+import { type DealKey, type MatchState, applyMatchAction, createMatch, newDealKey, nextHand, sealDeals } from "../engine/match";
 import { actionChar, charAction, decodeMatch, encodeRecord } from "../engine/record";
 import { matchHands } from "../engine/timeline";
 import { type PlayerView, observe } from "../engine/view";
@@ -23,11 +23,11 @@ import { type PlayerView, observe } from "../engine/view";
  * unit tested (protocol.test.ts); tables.ts and host.ts carry these messages over Supabase.
  *
  * Who knows what:
- *   - The host's browser runs the real match. It alone holds the seed, and since every deal comes
- *     from the seed, it alone can work out every hand.
+ *   - The host's browser runs the real match. It alone holds the seed and the secret every hand is
+ *     dealt from (DealKey in engine/match.ts), so it alone can work out every hand.
  *   - Everyone gets the PublicState: what a person standing at the table could see.
  *   - Each player also gets their own PrivateHand, and nobody else's.
- *   - When the match is over the seed is published, so everyone can replay and review it.
+ *   - When the match is over both are published, so everyone can replay and review it.
  * A player's browser never receives a hidden card, so reading its memory gives nothing away. The
  * host's browser does hold them: a host who opens the developer tools can see every hand.
  *
@@ -49,10 +49,24 @@ export interface PublicState {
   readonly result: HandResult | null;
   /** Once the match is over: what it takes to replay it. */
   readonly final?: FinalRecord;
+  /** The host asks to show, or is showing, everyone's cards to people watching (see openTable.ts). */
+  readonly open?: OpenNotice;
+}
+
+/** What the players are told about the host sharing the table with everyone's cards. */
+export interface OpenNotice {
+  /** Names this time of asking, so an answer given once isn't asked for again. */
+  readonly ask: string;
+  /** The host has asked again after a no. */
+  readonly again?: true;
+  /** Everyone seated has said yes: hands that are over are being shown. */
+  readonly on: boolean;
+  readonly watching: number;
 }
 
 export interface FinalRecord {
   readonly seed: number;
+  readonly key?: DealKey;
   readonly firstDealer: Seat;
   readonly rules: Rules;
   /** One character per move (engine/record.ts). */
@@ -89,6 +103,9 @@ export interface Intent {
 
 /** The code a player sends to say they have seen a hand's result and are ready for the next deal. */
 export const READY_CODE = 63;
+/** A player's answer to the host asking to show everyone's cards. A host on an older version ignores both. */
+export const OPEN_YES_CODE = 62;
+export const OPEN_NO_CODE = 61;
 
 // ---------------------------------------------------------------------------------------------
 // Turning the table.
@@ -139,14 +156,22 @@ export class TableGame {
 
   private constructor(public match: MatchState) {}
 
-  static create(seed: number, rules: Rules = DEFAULT_RULES): TableGame {
-    return new TableGame(createMatch({ seed, rules }));
+  static create(seed: number, rules: Rules = DEFAULT_RULES, key?: DealKey): TableGame {
+    return new TableGame(createMatch({ seed, rules, key }));
+  }
+
+  /**
+   * A new match for a table: every hand of it dealt from a secret, so that the cards a player has seen
+   * say nothing about the ones to come (a seed alone could be found from them by trying them all).
+   */
+  static start(): TableGame {
+    return TableGame.create(crypto.getRandomValues(new Uint32Array(1))[0]!, DEFAULT_RULES, newDealKey(1));
   }
 
   /** Picks a match back up from the seed and the moves so far; null if they don't make a legal match. */
-  static restore(seed: number, firstDealer: Seat, actions: string, rules: Rules = DEFAULT_RULES): TableGame | null {
+  static restore(seed: number, firstDealer: Seat, actions: string, rules: Rules = DEFAULT_RULES, key?: DealKey): TableGame | null {
     try {
-      let match = createMatch({ seed, rules, firstDealer });
+      let match = createMatch({ seed, rules, firstDealer, key });
       for (const char of actions) {
         if (match.winner !== null) return null;
         if (match.hand.phase === "done") match = nextHand(match);
@@ -164,6 +189,11 @@ export class TableGame {
 
   get seed(): number {
     return this.match.seed;
+  }
+
+  /** From the next deal on, hands come from a secret that finished hands don't give away (engine/match.ts). */
+  seal(): void {
+    this.match = sealDeals(this.match);
   }
 
   /** Goes up with every move and every deal. */
@@ -229,7 +259,7 @@ export class TableGame {
       winner: match.winner,
       view,
       result: match.hand.result,
-      ...(match.winner === null ? {} : { final: { seed: match.seed, firstDealer: this.firstDealer, rules: match.rules, actions: this.actions } }),
+      ...(match.winner === null ? {} : { final: { seed: match.seed, ...(match.key ? { key: match.key } : {}), firstDealer: this.firstDealer, rules: match.rules, actions: this.actions } }),
     };
   }
 
@@ -287,7 +317,7 @@ export function frameOfMatch(match: MatchState, names: readonly string[]): Frame
 /** The finished match as the player in table seat `me` saw it: they are South, their team is team 0. */
 export function localMatch(final: FinalRecord, me: Seat): MatchState | null {
   try {
-    return decodeMatch(encodeRecord(final.seed, toLocal(final.firstDealer, me), final.rules, final.actions));
+    return decodeMatch(encodeRecord(final.seed, toLocal(final.firstDealer, me), final.rules, final.actions, final.key));
   } catch {
     return null;
   }

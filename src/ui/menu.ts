@@ -21,6 +21,8 @@ export interface MenuOutcome {
   readonly back?: boolean;
   /** A new game was asked for. */
   readonly newGame?: boolean;
+  /** The home page was asked for. */
+  readonly home?: boolean;
 }
 
 export interface MenuRow {
@@ -45,7 +47,7 @@ export interface MenuRow {
 }
 
 /** The places rows go. Leave gaps: a new row picks a number between two of these. */
-export const MENU_ORDER = { daily: 10, today: 20, practice: 30, rush: 40, lab: 45, stats: 50, online: 60, help: 70, settings: 80, newGame: 1000 } as const;
+export const MENU_ORDER = { home: 0, daily: 10, today: 20, practice: 30, rush: 40, lab: 45, stats: 50, online: 60, help: 70, settings: 80, newGame: 1000 } as const;
 
 const rows = new Map<string, MenuRow>();
 const listeners = new Set<() => void>();
