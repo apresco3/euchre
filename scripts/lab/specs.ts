@@ -559,3 +559,19 @@ export const settleTurns: BatchItem[] = [
   ).map(([name, hand]): BatchItem => ({ id: `thin-order--${name}`, title: `Settle it: thin-order (${name}: ${hand})`, position: { position: 1, upcard: parseCard("10S"), hand: cards(hand) }, options: { only: [PASS, ORDER], strength: "fast" }, grid: [ORDER, PASS], deals: 4000, seed: SETTLE_SEED + 4 })),
   ...questionVariants.filter((i) => !i.id.startsWith("q01")).map((i) => ({ ...i, seed: SETTLE_SEED + 4 })),
 ];
+
+/**
+ * Leading the suit the dealer turned down (scripts/lab/turnedDown.ts): S1 holds
+ * two lone aces and no trump after S3 names spades, the ace of the
+ * turned-down hearts against the ace of clubs. Chosen as a clear case, not an
+ * average one; with the Q♥ turned down instead the gap is much smaller.
+ */
+const TURNED_DOWN_HAND = "AH AC KD 10D 9D";
+const turnedDownSpot = (up: string) => ({ position: 1 as const, upcard: parseCard(up), hand: cards(TURNED_DOWN_HAND), bids: [...passes(6), call("spades")] });
+const TURNED_DOWN_PAIR = [play("AH"), play("AC")] as const;
+export const turnedDownLead: BatchItem[] = [
+  { id: "turned-down-lead", title: `S3 named spades after the J♥ was turned down; S1 leads from ${TURNED_DOWN_HAND}`, position: turnedDownSpot("JH"), options: { only: leads(TURNED_DOWN_HAND), strength: "fast" }, grid: TURNED_DOWN_PAIR, deals: 10000, seed: 20261225 },
+  ...TABLES.slice(0, 2).map(([name, table]): BatchItem => ({ id: `turned-down-lead--${name}`, title: `The same (${name} table)`, position: { ...turnedDownSpot("JH"), table }, options: { only: leads(TURNED_DOWN_HAND), strength: "fast" }, grid: TURNED_DOWN_PAIR, deals: 4000, seed: 20261226 })),
+  { id: "turned-down-lead--full", title: "The same (full-strength playouts)", position: turnedDownSpot("JH"), options: { only: leads(TURNED_DOWN_HAND) }, grid: TURNED_DOWN_PAIR, deals: 1200, seed: 20261227 },
+  { id: "turned-down-lead--queen", title: "The same hand with the Q♥ turned down", position: turnedDownSpot("QH"), options: { only: leads(TURNED_DOWN_HAND), strength: "fast" }, grid: TURNED_DOWN_PAIR, deals: 10000, seed: 20261228 },
+];
