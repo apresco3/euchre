@@ -277,7 +277,11 @@ body.replaying .online-live-chip {
 }
 
 @media (max-width: 560px) {
-  /* Kept inside the 150px the score box leaves free, however long the names in it. */
+  /* Two buttons beside the score, which stops short of them however long the names in it. */
+  body.online-live .corner {
+    max-width: calc(100vw - 164px);
+  }
+
   .online-bar {
     gap: 6px;
   }
@@ -499,6 +503,15 @@ body.replaying .online-chip-under {
   font-size: 14px;
   line-height: 1.4;
   text-wrap: pretty;
+}
+
+/* A player on either side with a long name: it stops short of the card turned up in the middle. */
+@media (max-width: 520px) {
+  .seat:is([data-place="1"], [data-place="3"]) .seat-name {
+    max-width: calc(50vw - 100px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* West's tag then stands beside the partner's cards on a phone: a long name gives way before it covers one. */

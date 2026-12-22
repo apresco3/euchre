@@ -129,10 +129,13 @@ export class LiveTable {
     const to = stepsIn(next.view);
     if (!prev || prev.names.join("\n") !== next.names.join("\n")) this.names(next);
 
-    // The position moved on: whatever was being asked no longer stands.
-    if (this.asking && (!sameHand || to !== from)) this.stopAsking();
+    // The same position with other cards in your hand: another seat's, or a correction from the host.
+    const otherCards = sameHand && to === from && prev.view.hand.map(cardKey).join() !== next.view.hand.map(cardKey).join();
 
-    if (!sameHand || to < from) {
+    // The position moved on: whatever was being asked no longer stands.
+    if (this.asking && (!sameHand || to !== from || otherCards)) this.stopAsking();
+
+    if (!sameHand || to < from || otherCards) {
       // A new hand (or a jump back, which only a correction from the host can cause).
       if (this.resultOpen) this.closeResult();
       const { hidden } = imagine(next, null);

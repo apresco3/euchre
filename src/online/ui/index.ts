@@ -8,6 +8,7 @@ import type { Table3D } from "../../table/scene";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, choosePanel, el } from "../../ui/hud";
 import { LEVEL_LABELS } from "../../ui/settings";
 import { MAX_NAME, cleanName } from "../../ui/share";
+import { describeTable } from "../../ui/tableText";
 import { type Account, currentAccount, ensurePlayer, localName, nameIfUnnamed, onAccount, rememberName, setDisplayName, signInWithEmail, signInWithGoogle, signOut, startAuth } from "../auth";
 import { errorText } from "../client";
 import type { OnlineLink } from "../config";
@@ -57,6 +58,8 @@ export interface OnlineContext {
   finished(match: MatchState, level: BotLevel, title: string): Promise<void>;
   /** The solo match on the table right now, or null while something else has the table. */
   soloMatch(): MatchState | null;
+  /** Whether that match is only what the table holds behind the home page: nobody has been dealt it. */
+  soloIdle(): boolean;
   /**
    * The solo match being played, made fit to have its finished hands shown with everyone's cards (see
    * GameController.sealDeals). "seen" when it can't be, its cards having been played before; null when no
@@ -251,7 +254,8 @@ export function startOnline(ctx: OnlineContext): Online {
       return shareTable(sitting.frame());
     }
     const match = soloStarted ? ctx.soloMatch() : null;
-    if (match) shareSolo(match);
+    // Shared from the home page: watchers wait for the game that is played, and aren't shown the one behind it.
+    if (match && !(live.view === "mine" && ctx.soloIdle())) shareSolo(match);
   };
   /** While this device's games are going out, a chip under the score says so: it is easy to forget it was left on. */
   let liveRetry = 0;
@@ -657,6 +661,7 @@ export function startOnline(ctx: OnlineContext): Online {
     table.setGlow([]);
     table.setBenched(new Set());
     table.setInteractive(new Set(), null);
+    describeTable(null);
     squareDeck();
   }
 

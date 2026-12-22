@@ -368,6 +368,7 @@ const loadOnline = __ONLINE__
         takeTable: () => game.show(game.current),
         open,
         soloMatch: () => (overlay || todayActive() ? null : game.current),
+        soloIdle: () => game.idle,
         openSolo: () => (todayActive() || game.idle ? null : (game.sealDeals() ?? "seen")),
         async finished(match, level, title) {
           if (!autoplay) recordMatch(match, level);
