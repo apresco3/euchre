@@ -1,0 +1,865 @@
+/*
+ * The simple page. One rule above the rest: nothing small, nothing that scrolls. Sizes are in --t, the
+ * phone's own text size as a factor (set in screens.ts, with the cards' sizes --c and --h).
+ */
+:root {
+  --t: 1;
+  --text: calc(20px * var(--t));
+  --large: calc(24px * var(--t));
+  --huge: calc(44px * var(--t));
+  --cream: #fbf7ec;
+  --ink: #16201a;
+  --green: #1c5c36;
+  --deep: #124227;
+  --yellow: #ffd84a;
+  --red: #b8121f;
+  --gap: 8px;
+  color-scheme: light;
+}
+@media (min-width: 700px) and (min-height: 600px) {
+  :root {
+    --text: calc(24px * var(--t));
+    --large: calc(30px * var(--t));
+    --huge: calc(64px * var(--t));
+    --gap: 14px;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--cream);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  font: 600 var(--text) / 1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+#page,
+main {
+  height: 100%;
+}
+main {
+  overflow: hidden;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px);
+}
+h1,
+h2,
+p,
+figure {
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+.heard-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.probe {
+  position: absolute;
+  visibility: hidden;
+  font-size: medium;
+}
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  .probe {
+    font: -apple-system-body;
+  }
+}
+.noscript {
+  position: fixed;
+  inset: 45% 0 auto;
+  text-align: center;
+}
+
+/* ---------- Buttons ---------- */
+
+button {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.big,
+.back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.big {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 3px solid var(--ink);
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: var(--large);
+  box-shadow: 0 3px 0 rgb(0 0 0 / 35%);
+}
+/* The other thing that can be done, where one of the two is the usual one. */
+.big.quiet {
+  background: #fff;
+}
+.back {
+  min-height: 60px;
+  padding: 6px 18px;
+  border: 3px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  font-size: var(--text);
+}
+.big:active,
+.back:active {
+  transform: translateY(2px);
+  box-shadow: none;
+  background: #ffe88f;
+}
+button:focus-visible {
+  outline: 5px solid #0b57d0;
+  outline-offset: 2px;
+}
+.buttons {
+  display: flex;
+  gap: 10px;
+}
+.suit {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  vertical-align: -0.2em;
+}
+.red {
+  fill: var(--red);
+  color: var(--red);
+}
+.black {
+  fill: #111;
+  color: #111;
+}
+
+/* ---------- Start, and the end of a game ---------- */
+
+.start,
+.end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  background: var(--green);
+  color: #fff;
+}
+.start h1,
+.end h1 {
+  font-size: var(--huge);
+  line-height: 1.1;
+  text-align: center;
+  margin-bottom: 12px;
+}
+.start .big,
+.end .big {
+  flex: none;
+  width: min(100%, 420px);
+  min-height: 96px;
+  font-size: calc(var(--large) * 1.15);
+  color: var(--ink);
+}
+.end header {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: calc(env(safe-area-inset-left) + 10px);
+}
+
+/* ---------- The top of every other screen ---------- */
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--ink);
+}
+.score {
+  font-size: var(--large);
+  font-weight: 700;
+  text-align: right;
+}
+
+/* ---------- The drawn table: only where the real one cannot be shown ---------- */
+
+.table:not(.real) {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto auto / 100%;
+  gap: var(--gap);
+}
+div.facts {
+  display: grid;
+  gap: 2px;
+}
+.called,
+.tricks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  min-height: 1.25em;
+}
+.table:not(.real) .called,
+.lookback:not(.real) .called {
+  display: block;
+}
+.called .suit {
+  margin-right: 8px;
+}
+div.facts .called {
+  font-size: var(--large);
+  font-weight: 700;
+  line-height: 1.15;
+}
+.moment .called .suit {
+  padding: 2px;
+  border-radius: 6px;
+  background: #fff;
+}
+.line {
+  display: grid;
+  place-content: center;
+  /* Two lines' room whatever it says, so that the table under it stays where it is. */
+  min-height: calc(2.4em + 12px);
+  margin-top: 4px;
+  /* Plain words, in no box: only what can be pressed looks as if it could be. */
+  padding: 6px 10px;
+  font-size: var(--large);
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+.line.yours {
+  font-weight: 700;
+}
+/* Praise for a move: a tick and the words, in green. */
+.line.good {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #17753c;
+  font-weight: 800;
+}
+.line.good::before {
+  content: "";
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  border-radius: 50%;
+  background: #1f9d55
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 78% no-repeat;
+}
+.felt {
+  overflow: hidden;
+  display: grid;
+  grid-template: 1fr 1fr / 1fr 1fr 1fr;
+  grid-template-areas: "left partner right" "left you right";
+  place-items: center;
+  border-radius: 18px;
+  background: var(--green);
+  color: #fff;
+  min-height: 0;
+}
+.seat {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.partner {
+  grid-area: partner;
+}
+.left {
+  grid-area: left;
+}
+.right {
+  grid-area: right;
+}
+.you {
+  grid-area: you;
+}
+.name {
+  padding: 0 8px;
+  border-radius: 8px;
+  line-height: 1.25;
+}
+.turn .name {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.card {
+  display: block;
+  width: var(--c);
+  aspect-ratio: 100 / 140;
+}
+.face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-weight: 700;
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+.space {
+  display: grid;
+  place-content: center;
+  width: var(--c);
+  height: calc(var(--c) * 1.4);
+}
+.note {
+  width: auto;
+  max-width: 5em;
+  text-align: center;
+  line-height: 1.1;
+}
+.seat .card {
+  border-radius: 8%;
+}
+.takes .name {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.takes .card {
+  outline: 5px solid var(--yellow);
+  outline-offset: 1px;
+}
+.loses .card {
+  filter: brightness(0.75);
+}
+.middle {
+  display: none;
+}
+/* While a question is up the middle has the turned-up card, and the names stand round it. */
+.asking .felt {
+  grid-template: auto minmax(0, 1fr) auto / 1fr auto 1fr;
+  grid-template-areas: "partner partner partner" "left middle right" "you you you";
+  padding: 4px 0;
+}
+.asking .middle {
+  display: grid;
+  grid-area: middle;
+  min-width: var(--c);
+}
+.asking .partner {
+  display: flex;
+  gap: 2px;
+}
+.asking .you {
+  display: none;
+}
+.asking .space {
+  width: auto;
+  height: auto;
+}
+.table:not(.real) > .buttons.many {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.hand {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  gap: 6px;
+  padding: 10px 4px 2px;
+  min-height: calc(var(--h) * 1.4 + 12px);
+}
+.hand .card {
+  width: var(--h);
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 8%;
+  transition: transform 0.15s;
+}
+.hand.yours .card:not(.dim) {
+  transform: translateY(-8px);
+  outline: 4px solid #e0a800;
+}
+.hand .card:focus-visible {
+  outline: 5px solid #0b57d0 !important;
+}
+.hand .dim {
+  filter: brightness(0.62);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seat .card {
+    animation: put-down 0.22s ease-out;
+  }
+  .partner {
+    --from: 0, -40px;
+  }
+  .left {
+    --from: -40px, 0;
+  }
+  .right {
+    --from: 40px, 0;
+  }
+  .you {
+    --from: 0, 40px;
+  }
+  @keyframes put-down {
+    from {
+      opacity: 0;
+      transform: translate(var(--from));
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---------- Looking back at a hand or a puzzle ---------- */
+
+.lookback:not(.real) {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / 100%;
+  gap: var(--gap);
+  text-align: center;
+}
+.lookback:not(.real) h1 {
+  font-size: var(--large);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.lookback:not(.real) h2 {
+  font-size: var(--text);
+  font-weight: 700;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 6px;
+  min-height: 0;
+}
+.short .body {
+  justify-content: center;
+}
+.text {
+  font-size: calc(var(--large) * 1.1);
+  text-wrap: balance;
+}
+.moment {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 8px 4px;
+  border-radius: 14px;
+  background: var(--green);
+  color: #fff;
+}
+.row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.row figure {
+  display: grid;
+  justify-items: center;
+  min-width: calc(4.2em);
+}
+.row .card {
+  width: var(--c);
+}
+.verdict {
+  display: grid;
+  gap: 6px;
+}
+.pair {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+.side {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.side .card {
+  width: calc(var(--c) * 1.45);
+}
+.said {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--c) * 1.1);
+  padding: 8px 16px;
+  border: 3px solid #8d8a80;
+  border-radius: 12px;
+  background: #fff;
+  font-size: var(--large);
+}
+.better .card {
+  border-radius: 8%;
+  outline: 5px solid #1f9d50;
+}
+.better .said {
+  border: 5px solid #1f9d50;
+}
+.why {
+  text-wrap: pretty;
+}
+
+/* A phone on its side: what is said on the left, the cards on the right. */
+@media (orientation: landscape) and (max-height: 499px) {
+  :root {
+    --gap: 6px;
+  }
+  .table:not(.real) {
+    grid-template: minmax(0, 1fr) auto auto / minmax(250px, 36%) minmax(0, 1fr);
+    grid-template-areas: "facts felt" "facts buttons" "facts hand";
+    column-gap: 12px;
+  }
+  div.facts {
+    grid-area: facts;
+    align-content: space-between;
+  }
+  div.facts .line {
+    min-height: calc(3.5em + 12px);
+  }
+  .felt {
+    grid-area: felt;
+    grid-template: 1fr / repeat(4, 1fr);
+    grid-template-areas: "left partner right you";
+  }
+  .table:not(.real) > .buttons {
+    grid-area: buttons;
+  }
+  .table:not(.real) > .buttons.many {
+    display: flex;
+    gap: 6px;
+  }
+  .table:not(.real) > .buttons.many .big {
+    padding: 6px 4px;
+    font-size: var(--text);
+    gap: 4px;
+  }
+  .table:not(.real) > .hand {
+    grid-area: hand;
+    padding-top: 8px;
+  }
+  .lookback:not(.real) {
+    grid-template: auto minmax(0, 1fr) auto / 100%;
+  }
+  .lookback:not(.real) header {
+    grid-area: 1 / 1;
+  }
+  .lookback:not(.real) h1 {
+    grid-area: 1 / 1;
+    align-self: center;
+    justify-self: center;
+    max-width: calc(100% - 420px);
+  }
+  .body {
+    display: grid;
+    grid-template: auto 1fr / 1fr 1.1fr;
+    column-gap: 14px;
+    align-items: center;
+  }
+  .body h2 {
+    grid-column: 1 / 3;
+  }
+  .short .body {
+    grid-template: 1fr / 1fr;
+  }
+}
+/* A laptop: the same, with the moment and the reason side by side. */
+@media (min-width: 1000px) and (min-height: 500px) {
+  .table:not(.real),
+  .lookback:not(.real) {
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  /* Room for bigger cards: trump and the tricks go up between Back and the score. */
+  div.facts {
+    grid-template: auto auto auto / 1fr;
+  }
+  div.facts header {
+    grid-area: 1 / 1 / 3 / 1;
+  }
+  div.facts .called {
+    grid-area: 1 / 1;
+    justify-self: center;
+  }
+  div.facts .tricks {
+    grid-area: 2 / 1;
+    justify-self: center;
+  }
+  .table:not(.real) > .buttons,
+  .lookback:not(.real) > .buttons {
+    width: min(100%, 760px);
+    justify-self: center;
+  }
+  .body {
+    display: grid;
+    grid-template: auto 1fr / 1fr 1fr;
+    column-gap: 28px;
+    align-items: center;
+  }
+  .body h2 {
+    grid-column: 1 / 3;
+  }
+  .short .body {
+    grid-template: 1fr / 1fr;
+  }
+}
+@media (min-width: 700px) and (min-height: 600px) and (max-width: 999px) {
+  .lookback:not(.real) .body {
+    justify-content: space-evenly;
+  }
+}
+
+/* ---------- The game's own table (real.ts) ---------- */
+
+.real {
+  /* Read by real.ts: 1 where the words stand in a column beside the table. */
+  --wide: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0;
+  background: radial-gradient(ellipse at 50% 35%, #2a2b27 0%, #121311 60%, #0a0a09 100%);
+  color: #fff;
+  text-align: center;
+}
+.stage {
+  position: absolute;
+  overflow: hidden;
+}
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.real header {
+  color: inherit;
+}
+.top,
+.foot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.real h1,
+.real h2 {
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.real h1 {
+  font-size: var(--large);
+}
+.real h2 {
+  font-size: var(--text);
+  color: var(--yellow);
+}
+.real p.facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+  text-shadow: 0 1px 4px #000;
+}
+.real .called {
+  display: block;
+  min-height: 0;
+  font-size: inherit;
+}
+.real .called .suit {
+  margin-right: 7px;
+  padding: 2px;
+  border-radius: 6px;
+  background: #fff;
+}
+.real .line {
+  margin: 0;
+  color: #fff;
+  text-shadow: 0 1px 4px #000;
+}
+.real .line.good {
+  color: #8cf0b4;
+}
+.real > .foot > .buttons.many {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.pair {
+  gap: 2px 26px;
+  flex-wrap: wrap;
+}
+.real .pair p {
+  font-size: var(--large);
+  line-height: 1.15;
+}
+.pair .better b {
+  color: #7be3a2;
+}
+.short .why {
+  font-size: var(--large);
+  padding: 8px 0;
+  text-wrap: balance;
+}
+.real .seat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  padding: 1px 10px 2px;
+  border-radius: 10px;
+  background: rgb(12 14 12 / 78%);
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.real .seat.turn {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.real .seat .note {
+  display: inline;
+}
+.real .seat .note:not(:empty)::before {
+  content: ": ";
+}
+.real .hand {
+  position: absolute;
+  inset: 0;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  pointer-events: none;
+}
+.real .hand button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: default;
+}
+.real .hand.yours button {
+  pointer-events: auto;
+}
+.real .hand.yours button:not(.dim) {
+  cursor: pointer;
+}
+.real .hand button.dim {
+  filter: none;
+}
+/* The words on a marked card (src/table/markers.ts), and the layer they are in. */
+.card-marks {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.card-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2px 9px 3px;
+  border-radius: 8px 8px 2px 2px;
+  font-size: var(--text);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
+}
+
+@media (min-height: 780px) and (orientation: portrait) {
+  /* Room for the buttons all through a hand, so that the table stays where it is when they come and go. */
+  .real.table .foot::after {
+    content: "";
+    height: 64px;
+  }
+  .real.table .foot:has(.buttons:not([hidden]))::after {
+    display: none;
+  }
+}
+@media (orientation: landscape) {
+  .real,
+  .real.table,
+  .real.lookback {
+    --wide: 1;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(290px, 34vw, 460px);
+    max-width: none;
+    margin: 0;
+    gap: 10px;
+  }
+  .real .top {
+    grid-area: 1 / 2;
+    gap: 10px;
+  }
+  .real .foot {
+    grid-area: 2 / 2;
+    align-self: center;
+    gap: 12px;
+  }
+  .real p.facts {
+    flex-direction: column;
+    align-items: center;
+  }
+  .real .buttons {
+    width: 100%;
+  }
+}
+@media (orientation: landscape) and (max-height: 499px) {
+  .real,
+  .real.table,
+  .real.lookback {
+    gap: 4px;
+  }
+  .real .top,
+  .real .foot {
+    gap: 5px;
+  }
+  .real .foot {
+    align-self: end;
+  }
+  .real.lookback {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 43vw);
+  }
+  .real h1,
+  .real .big {
+    font-size: var(--text);
+  }
+  .real .big {
+    gap: 5px;
+    padding: 6px;
+  }
+}

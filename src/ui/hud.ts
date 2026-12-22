@@ -189,6 +189,9 @@ export class Hud {
   private readonly trumpBox = el("div", "panel trump-box");
   private readonly prompt = el("div", "prompt");
   private readonly note = el("div", "note");
+  private timeLeft: number | null = null;
+  /** The countdown in words, for a screen reader. */
+  private readonly timeSaid = el("span", "seat-place-said");
   private readonly overlay = el("div", "overlay");
   private readonly peek = el("div", "peek");
   private readonly turnedDown = el("div", "chip turned-down");
@@ -233,6 +236,8 @@ export class Hud {
     const corner = el("div", "corner");
     const score = el("div", "panel score-box");
     this.scoreBox = score;
+    this.timeSaid.setAttribute("role", "status");
+    this.root.append(this.timeSaid);
     score.append(this.scoreTitle);
     TEAM_NAMES.forEach((name, team) => {
       const row = el("div", `score-row team-${team}`);
@@ -386,11 +391,13 @@ export class Hud {
       if (seat === 2) {
         // On a phone the chips under the score box reach the middle of the top edge, where the name across
         // the table is, and that name is wide once it carries the suit called: it moves over, clear of them.
-        const chips = this.chips.getBoundingClientRect();
+        // Beside a panel on a phone held sideways the score box itself reaches that far.
         const half = label.offsetWidth / 2;
         const tall = label.offsetHeight / 2;
-        if (chips.width > 0 && y + tall > chips.top / z && y - tall < chips.bottom / z && x - half < chips.right / z + 8) {
-          x = Math.min(bounds.width - half - 6, chips.right / z + 8 + half);
+        for (const box of [this.scoreBox!.getBoundingClientRect(), this.chips.getBoundingClientRect()]) {
+          if (box.width > 0 && y + tall > box.top / z && y - tall < box.bottom / z && x - half < box.right / z + 8) {
+            x = Math.min(bounds.width - half - 6, box.right / z + 8 + half);
+          }
         }
       }
       label.style.left = `${x}px`;
@@ -464,6 +471,8 @@ export class Hud {
     this.trickRows.forEach((row, team) => {
       row.textContent = tricks ? `${tricks[team]} ${tricks[team] === 1 ? "trick" : "tricks"}` : "";
     });
+    // The score box is wider or narrower for it, and the name across the table keeps clear of that.
+    this.placeSeats();
   }
 
   /** Puts the dealer chip on a seat's name; null takes it off every seat (a table with no hand on it). */
@@ -487,6 +496,30 @@ export class Hud {
       s.querySelector(".seat-place-said")!.textContent = tag !== null && dealer !== null ? `, ${placeSpoken(dealer, seat)}` : "";
       (s.querySelector(".dealer-chip") as HTMLElement).title = seatNumbersOn() ? "Dealer (S4, last to speak)" : "Dealer";
     });
+    this.placeSeats();
+  }
+
+  /** The last seconds of a timed move, on the name of the player at the bottom; null when there is nothing to count. */
+  setTimeLeft(seconds: number | null): void {
+    if (seconds === this.timeLeft) return;
+    const started = this.timeLeft === null;
+    this.timeLeft = seconds;
+    const tag = this.seats[0]!;
+    tag.classList.toggle("time-short", seconds !== null);
+    let clock = tag.querySelector<HTMLElement>(".time-left");
+    if (seconds === null) clock?.remove();
+    else {
+      if (!clock) {
+        clock = el("span", "time-left");
+        tag.append(clock);
+      }
+      clock.textContent = `${seconds}s left`;
+      // Said once, not every second.
+      clock.setAttribute("aria-hidden", "true");
+      if (started || (seconds > 0 && seconds <= 3)) playSound("tick");
+      if (started) this.timeSaid.textContent = `${seconds} seconds left to move`;
+    }
+    if (seconds === null) this.timeSaid.textContent = "";
     this.placeSeats();
   }
 
@@ -538,7 +571,7 @@ export class Hud {
       const chip = s.querySelector(".caller-chip") as HTMLElement;
       const called = trump !== null && seat === maker;
       s.classList.toggle("caller", called);
-      chip.replaceChildren(...(called ? [suitSpan(trump), alone ? "alone" : "called"] : []));
+      chip.replaceChildren(...(called ? [suitSpan(trump), alone ? "alone" : el("span", "caller-word", "called")] : []));
       if (called) chip.setAttribute("aria-label", `called ${SUIT_NAMES[trump]}${alone ? ", alone" : ""}`);
       else chip.removeAttribute("aria-label");
     });

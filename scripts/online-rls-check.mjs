@@ -2,9 +2,9 @@
 // three guests (a host, a player and a stranger) each try to read and write what they should and shouldn't.
 //
 //   npx supabase start && npx supabase db reset
-//   node scripts/online-rls-check.mjs            (reads the address and anon key from .env.local)
+//   node scripts/online-rls-check.mjs            (reads the address and anon key from .env.local, or the environment)
 //
-// It only ever talks to the address in .env.local; never point that at the real project for this.
+// It only ever talks to that address; never point that at the real project for this.
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
@@ -14,6 +14,7 @@ const env = Object.fromEntries(
     .filter((line) => line.includes("="))
     .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1).trim()]),
 );
+Object.assign(env, process.env);
 const url = env.VITE_SUPABASE_URL;
 const key = env.VITE_SUPABASE_ANON_KEY ?? env.VITE_SUPABASE_PUBLISHABLE_KEY;
 if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url ?? "")) throw new Error("This check is for a local stack only.");
@@ -104,6 +105,32 @@ check("the host reads the asks, stamped with who asked", asks.length === 1 && as
 const late = await stranger.client.rpc("join_table", { p_code: table.code, p_name: "Late" });
 check("someone can join a bot's seat mid-game", !late.error);
 check("...and gets no cards until the host deals to them", ((await stranger.client.from("table_hands").select("user_id")).data ?? []).length === 0);
+
+// Leaving in the middle of a game: the seat (2) is theirs to come back to, though 1 is free as well.
+const seatOf = async (who) => ((await host.client.from("table_seats").select("seat").eq("table_id", table.id).eq("user_id", who.id)).data ?? [])[0]?.seat;
+const leave = (who) => who.client.from("table_seats").delete().eq("table_id", table.id).eq("user_id", who.id);
+const lateSeat = await seatOf(stranger);
+await leave(stranger);
+await leave(player);
+check("a player who left can't come back to another seat", !(await player.client.rpc("join_table", { p_code: table.code, p_name: "Player", p_seat: 3 })).error && (await seatOf(player)) === 2);
+await leave(player);
+const taker = await guest();
+check("someone else can take a seat that was left", !(await taker.client.rpc("join_table", { p_code: table.code, p_name: "Taker", p_seat: 2 })).error && (await seatOf(taker)) === 2);
+check("...and whoever left it is then not given another", /taken your seat/.test((await player.client.rpc("join_table", { p_code: table.code, p_name: "Player" })).error?.message ?? ""));
+check("nobody can read who left", (await player.client.from("table_left").select("*")).error !== null);
+await leave(taker);
+check("...until it is free again", !(await player.client.rpc("join_table", { p_code: table.code, p_name: "Player" })).error && (await seatOf(player)) === 2);
+check("someone who joined late comes back to their own seat too", !(await stranger.client.rpc("join_table", { p_code: table.code, p_name: "Late" })).error && (await seatOf(stranger)) === lateSeat);
+
+// Play again: the host puts the finished table back in its lobby; the seats stay, and who left the last game is forgotten.
+await leave(player);
+await host.client.from("tables").update({ status: "done" }).eq("id", table.id);
+await stranger.client.from("tables").update({ status: "lobby", state: null }).eq("id", table.id);
+check("a player can't set up the next game", (await host.client.from("tables").select("status").eq("id", table.id).single()).data?.status === "done");
+check("nobody new joins a finished game", (await player.client.rpc("join_table", { p_code: table.code, p_name: "Player" })).error !== null);
+check("the host puts the table back in its lobby", !(await host.client.from("tables").update({ status: "lobby", state: null }).eq("id", table.id)).error);
+check("...with everyone where they sat", (await seatOf(stranger)) === lateSeat);
+check("whoever left the last game may take any free seat in the next", !(await player.client.rpc("join_table", { p_code: table.code, p_name: "Player", p_seat: 3 })).error && (await seatOf(player)) === 3);
 
 // Sync rows.
 const game = { code: "A".repeat(40), at: Date.now(), level: "strong", score_us: 10, score_them: 4, won: true, tally: {} };

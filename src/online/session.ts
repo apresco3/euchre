@@ -2,6 +2,7 @@ import type { BotLevel } from "../ai/search";
 import type { Card } from "../engine/cards";
 import type { Action, Seat } from "../engine/hand";
 import type { MatchState } from "../engine/match";
+import { type CoveredMove, coveredIn } from "../game/covered";
 import { actionCode } from "../engine/record";
 import type { Account } from "./auth";
 import { TableHost } from "./host";
@@ -44,6 +45,8 @@ export class TableSession {
   private closed = false;
   /** Set once the match is over: the whole match from this player's chair. */
   finished: MatchState | null = null;
+  /** Its moves that a bot made in this player's chair. */
+  covered: CoveredMove[] = [];
   /** Not the host: what this player has said to the host showing everyone's cards, and to which asking. */
   private openAnswer: boolean | null = null;
   private openAsk = "";
@@ -116,7 +119,7 @@ export class TableSession {
     await this.feed.refresh();
     if (this.host && this.table.status !== "lobby") {
       this.host.setSeats(this.seats);
-      await this.host.resume();
+      await this.host.resume(this.table.state?.covered);
     }
   }
 
@@ -167,6 +170,7 @@ export class TableSession {
     if (!pub || this.closed || this.table.status === "lobby") return;
     if (pub.final && !this.finished) {
       this.finished = localMatch(pub.final, this.seat);
+      if (this.finished && pub.covered) this.covered = coveredIn(this.finished, pub.covered);
       for (const done of this.finishedWaiters.splice(0)) done();
     }
     const waiting = this.pendingMove;

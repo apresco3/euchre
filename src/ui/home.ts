@@ -2,7 +2,7 @@ import "./home.css";
 import { BOT_LEVELS, type BotLevel } from "../ai/search";
 import type { Card } from "../engine/cards";
 import { CLEARED_KEY, type HistoryEntry, loadHistory } from "../game/history";
-import { absorbed, keyDay, loadHabits, streakOf } from "../progress/habits";
+import { absorbed, countedUpTo, keyDay, loadHabits, streakOf } from "../progress/habits";
 import { pruneSkillGames, skillProfile } from "../progress/skills";
 import { loadProgressState } from "../progress/store";
 import { dayKey, dayNumber, dayOf, loadDaily } from "../puzzles/daily";
@@ -76,7 +76,8 @@ export function readHome(from: { level: BotLevel; game: HomeInput["game"]; onlin
   const daily = loadDaily();
   const progress = loadProgressState();
   // The same days the Stats screen counts: those the rest of the game knows of are read in (see progress/index.ts).
-  const habits = absorbed(loadHabits(), { history, daily, puzzleDays: progress.days });
+  const kept = loadHabits();
+  const habits = absorbed(kept, { history, counted: countedUpTo(kept), daily, puzzleDays: progress.days });
   const cleared = Number(stored(CLEARED_KEY)) || 0;
   let lastPlayed = null;
   for (const key of Object.keys(habits.days)) {

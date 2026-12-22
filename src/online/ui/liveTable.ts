@@ -51,11 +51,23 @@ export interface LiveTableOptions {
   readonly onResultSeen?: (frame: Frame) => void;
   /** Play the viewer's last card of a hand for them. */
   readonly autoPlayLast?: () => boolean;
+  /** Seconds the viewer has for a move before a bot makes it; 0 for no limit. */
+  readonly turnSeconds?: () => number;
   /** A watcher's table: whose game this is, so the bottom seat carries their name rather than "You". */
   readonly watching?: boolean;
   /** Development aid (`?autoplay`): the viewer's moves are picked at random and result panels are skipped. */
   readonly autoplay?: boolean;
 }
+
+/** The countdown shows for this long at the end of the time for a move. */
+const WARN_SECONDS = 10;
+
+/** How many moves the bottom seat has made in a hand. */
+const ownMoves = ({ view }: Frame): number =>
+  view.bids.filter((e) => e.seat === 0).length + (view.discarded ? 1 : 0) + [...view.tricks, ...(view.trick ? [view.trick] : [])].reduce((n, t) => n + t.plays.filter((p) => p.seat === 0).length, 0);
+
+/** Whether the bottom seat moved between two positions of the same hand. */
+const botMoved = (before: Frame, after: Frame): boolean => before.handNumber === after.handNumber && ownMoves(after) > ownMoves(before);
 
 export class LiveTable {
   private frame: Frame | null = null;
@@ -73,6 +85,11 @@ export class LiveTable {
   private resultSeen = 0;
   /** While another dialog has the screen (see `cover`): results wait for it to close. */
   private covered = false;
+  /** When the viewer's time for a move runs out, and the position it is for. */
+  private clock: { readonly position: string; readonly ends: number } | null = null;
+  private clockTimer = 0;
+  /** Positions the viewer's own moves led to: any other move in their seat was a bot's. */
+  private readonly own = new WeakSet<Frame>();
 
   constructor(
     private readonly table: Table3D,
@@ -89,8 +106,32 @@ export class LiveTable {
   /** The next position to show. They are shown in order, each animated from the one before. */
   push(frame: Frame): void {
     if (this.disposed) return;
+    this.startClock(frame);
     this.queue.push(frame);
     void this.pump();
+  }
+
+  /**
+   * The time for a move counts from when the position arrives, not from when its animation ends. The host
+   * waits a little longer than this (host.ts), so a move made at the last second still counts.
+   */
+  private startClock(frame: Frame): void {
+    const seconds = this.options.onAction ? (this.options.turnSeconds?.() ?? 0) : 0;
+    const { view } = frame;
+    const position = `${frame.handNumber}:${stepsIn(view)}`;
+    if (this.clock?.position === position) return;
+    window.clearInterval(this.clockTimer);
+    this.clock = null;
+    this.hud.setTimeLeft(null);
+    // Coming back to a move that was already being waited for: how much of the time is gone isn't known.
+    const joined = this.frame === null && this.queue.length === 0 && stepsIn(view) > 0;
+    if (seconds <= 0 || joined || frame.winner !== null || view.phase === "done" || view.turn !== 0) return;
+    const clock = { position, ends: Date.now() + seconds * 1000 };
+    this.clock = clock;
+    this.clockTimer = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((clock.ends - Date.now()) / 1000));
+      this.hud.setTimeLeft(left <= WARN_SECONDS && this.asking === position ? left : null);
+    }, 200);
   }
 
   get current(): Frame | null {
@@ -129,10 +170,14 @@ export class LiveTable {
     const to = stepsIn(next.view);
     if (!prev || prev.names.join("\n") !== next.names.join("\n")) this.names(next);
 
-    // The position moved on: whatever was being asked no longer stands.
-    if (this.asking && (!sameHand || to !== from)) this.stopAsking();
+    // The same position with other cards in your hand: another seat's, or a correction from the host.
+    const otherCards = sameHand && to === from && prev.view.hand.map(cardKey).join() !== next.view.hand.map(cardKey).join();
 
-    if (!sameHand || to < from) {
+    const covered = prev !== null && this.options.onAction !== undefined && !this.own.has(next) && botMoved(prev, next);
+    // The position moved on: whatever was being asked no longer stands.
+    if (this.asking && (!sameHand || to !== from || otherCards)) this.stopAsking();
+
+    if (!sameHand || to < from || otherCards) {
       // A new hand (or a jump back, which only a correction from the host can cause).
       if (this.resultOpen) this.closeResult();
       const { hidden } = imagine(next, null);
@@ -167,6 +212,7 @@ export class LiveTable {
       }
     }
     if (this.disposed) return;
+    if (covered) this.hud.flashNote((this.options.turnSeconds?.() ?? 0) > 0 ? "Time’s up: a bot played for you" : "You were away: a bot played", "", 4000);
     if (next.view.phase === "done" && this.resultSeen !== next.handNumber && this.resultOpen !== next.handNumber && !this.covered) void this.showResult(next);
   }
 
@@ -289,7 +335,9 @@ export class LiveTable {
       this.asking = null;
       this.options.onAction!(action, frame);
       // Shown at once; the host's confirmation of the same position changes nothing on screen.
-      this.push(afterOwnMove(frame, hand, action));
+      const after = afterOwnMove(frame, hand, action);
+      this.own.add(after);
+      this.push(after);
     };
     if (this.options.autoplay) {
       const legal = legalActions(hand);
@@ -318,7 +366,8 @@ export class LiveTable {
     }
     const note = hand.phase === "discard" ? "Choose a card to discard" : "";
     if (note) this.hud.hideBid(0 as Seat);
-    this.hud.setNote(note);
+    // (Otherwise a note that goes away by itself, that a bot has just played for you, stays its time.)
+    if (note) this.hud.setNote(note);
     const choose = (key: string) => {
       this.picking = null;
       this.table.setInteractive(new Set(), null);
@@ -449,6 +498,8 @@ export class LiveTable {
   dispose(): void {
     this.disposed = true;
     this.queue = [];
+    window.clearInterval(this.clockTimer);
+    this.hud.setTimeLeft(null);
     endCelebration();
     this.stopAsking();
     this.hud.dismiss();

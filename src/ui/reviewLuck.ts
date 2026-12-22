@@ -173,7 +173,7 @@ export function luckSection(split: LuckSplit, options: LuckSectionOptions): HTML
   const whose = voice.name ? `${voice.name}'s` : "your";
   note.textContent =
     `An estimate, in points for ${whose} side. Play is the expected points each player gave up over their decisions (the opponents' count for ${whose} side), counted so that sampling noise leans neither way, so it can differ a little from the figures above; the cards are the rest of the result. ` +
-    `Good to about half a point${split.settling ? "; close decisions are still being checked, so it may shift a little" : ""}.`;
+    `Good to about half a point${split.settling ? "; moves are still being checked, so it can change" : ""}.`;
   box.append(note);
   return box;
 }

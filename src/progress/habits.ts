@@ -135,10 +135,35 @@ export function withActivity(state: HabitsState, kind: ActivityKind, day: Day): 
   return { ...state, tries: kind === "puzzle" ? tries : state.tries, days: newest({ ...state.days, [key]: had | BITS[kind] }, HABIT_DAYS_KEPT) };
 }
 
+const COUNTED_KEY = "euchre.habitsCounted";
+
+/** The moment up to which games in the history have had their day counted on this device; 0 when none have (or the days are gone). */
+export function countedUpTo(state: HabitsState): number {
+  if (Object.keys(state.days).length === 0) return 0;
+  try {
+    const at = Number(localStorage.getItem(COUNTED_KEY));
+    return Number.isFinite(at) && at > 0 ? at : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Notes that the days of these games are in the state just saved. */
+export function markCounted(history: readonly HistoryEntry[]): void {
+  try {
+    const newestGame = history.reduce((at, e) => Math.max(at, e.at), 0);
+    if (newestGame > (Number(localStorage.getItem(COUNTED_KEY)) || 0)) localStorage.setItem(COUNTED_KEY, String(newestGame));
+  } catch {
+    // Storage unavailable or full: they are simply read again next time.
+  }
+}
+
 /** What the rest of the game already keeps, for days to be read from (see `absorbed`). */
 export interface HabitSources {
   readonly history: readonly HistoryEntry[];
   readonly daily: DailyLog;
+  /** Games up to this moment have had their day counted already (see `countedUpTo`). */
+  readonly counted?: number;
   /** Puzzles solved at the first move, by day (progress/store.ts). */
   readonly puzzleDays: Readonly<Record<string, number>>;
 }
@@ -147,7 +172,8 @@ export interface HabitSources {
  * The state with every day the rest of the game knows of counted in: the days games in the history
  * ended on, the days the daily puzzle was answered, and days with a few puzzles solved. That is how
  * someone who has been playing all along doesn't start at zero, and it is safe to do again and again.
- * A game's day is read with the device's present time zone; nothing better is known about it.
+ * A game's day is read with the device's present time zone, once: read again after a journey it could
+ * fall on the day before or after, and count that one too.
  */
 export function absorbed(state: HabitsState, sources: HabitSources): HabitsState {
   const days: Record<string, number> = { ...state.days };
@@ -159,7 +185,7 @@ export function absorbed(state: HabitsState, sources: HabitSources): HabitsState
     changed = true;
   };
   for (const e of sources.history) {
-    add(dayKey(dayOf(new Date(e.at))), BITS.game);
+    if (e.at > (sources.counted ?? 0)) add(dayKey(dayOf(new Date(e.at))), BITS.game);
   }
   for (const key of Object.keys(sources.daily)) if (keyDay(key)) add(key, BITS.daily);
   for (const [key, n] of Object.entries(sources.puzzleDays)) if (n >= PUZZLES_A_DAY && keyDay(key)) add(key, BITS.puzzle);

@@ -11,7 +11,8 @@
  * own mistakes as puzzles. 1 (or no mark): every move graded on plain
  * expected points. 2: the match score counts (scoreScale.ts). 3: a turned-down card is read by
  * what each seat holds in its suit (ai/holding.ts), and a play about to be flagged gets more deals
- * while they leave it in doubt (AnalysisOptions.maxDoubtSamples).
+ * while they leave it in doubt (AnalysisOptions.maxDoubtSamples; a doubtful bid has since got
+ * more as well, which makes the same figures surer and is no new grading).
  */
 export const GRADING = 3;
 

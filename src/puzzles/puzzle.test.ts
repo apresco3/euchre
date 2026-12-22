@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { THRESHOLDS, interchangeable } from "../analysis/analyze";
 import { type Action, actionEquals, legalActions } from "../engine/hand";
+import { insightFor } from "../analysis/reasons";
 import { observe } from "../engine/view";
 import { CATEGORIES, type PuzzleData, actionToken, categorize, parseAction, puzzleDecision, puzzleState } from "./puzzle";
 import packText from "./pack.json?raw";
@@ -74,5 +75,21 @@ describe("the practice pack", () => {
       if (same[i] !== same[best]) expect(gap < THRESHOLDS.best || gap >= THRESHOLDS.good, `${v.action.type} is ${gap.toFixed(3)} behind`).toBe(true);
     });
     expect(p.cat).toBe(categorize(s, d.best, d.chosen));
+  });
+});
+
+describe("why a call was wrong", () => {
+  it("calls a hand too thin only when it is euchred often", () => {
+    let strong = 0;
+    for (const p of PACK) {
+      const d = puzzleDecision(p);
+      for (const v of d.values) {
+        const text = insightFor(observe(d.before, d.seat), v.action, d.best, d.values);
+        if (d.best.type !== "pass" || !text || !v.outcomes) continue;
+        expect(text.includes("too thin"), `${p.id}: ${text}`).toBe(v.outcomes.euchred >= 0.25);
+        if (!text.includes("too thin")) strong++;
+      }
+    }
+    expect(strong).toBeGreaterThan(0);
   });
 });

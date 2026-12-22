@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { createRng } from "../engine/rng";
-import { deserializeMatch, savedLevel, serializeMatch } from "./save";
+import { deserializeMatch, loadFinishedMatch, loadSavedMatch, saveMatch, savedLevel, serializeMatch } from "./save";
 
 /** Plays `steps` random legal actions (dealing new hands as needed), stopping early if the match ends. */
 function playRandom(seed: number, steps: number): MatchState {
@@ -44,5 +44,22 @@ describe("saved matches", () => {
     expect(deserializeMatch(JSON.stringify(saved))).toBeNull();
     expect(deserializeMatch("not json")).toBeNull();
     expect(deserializeMatch('{"v":1,"seed":1,"firstDealer":0,"rules":{},"actions":[null]}')).toBeNull();
+  });
+});
+
+describe("the last card of a match", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the finished match at once, before its result has been shown", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    saveMatch(playRandom(5, 40), "strong");
+    expect(loadSavedMatch()).not.toBeNull();
+    expect(loadFinishedMatch()).toBeNull();
+    const over = playRandom(5, 5000);
+    expect(over.winner).not.toBeNull();
+    saveMatch(over, "strong");
+    expect(loadSavedMatch()).toBeNull();
+    expect(loadFinishedMatch()).toMatchObject({ level: "strong", match: { winner: over.winner, scores: over.scores } });
   });
 });

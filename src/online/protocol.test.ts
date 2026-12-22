@@ -4,7 +4,9 @@ import { type Action, type Seat, SEATS, legalActions, teamOf } from "../engine/h
 import { deckFor } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { decodeMatch, encodeMatch } from "../engine/record";
+import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
+import { coveredIn } from "../game/covered";
 import { type Frame, type Hidden, type PrivateHand, type PublicState, TableGame, afterOwnMove, buildFrame, imagine, imaginedState, localMatch, soundFrame, stepsIn, toLocal } from "./protocol";
 
 const NAMES = ["Ann", "Bo", "Cy", "Di"];
@@ -262,5 +264,37 @@ describe("drawing the cards a player can't see", () => {
     expect(soundFrame({ ...frame, view: { ...frame.view, hand: [frame.view.hand[0], frame.view.hand[0]] } })).toBe(false);
     expect(soundFrame({ ...frame, view: { ...frame.view, upcard: { suit: "stars", rank: "9" } } })).toBe(false);
     expect(createDeck().length).toBe(24);
+  });
+});
+
+describe("moves a bot makes for a player", () => {
+  it("are told apart after the match, from every chair and across a reload of the host", () => {
+    let game = TableGame.create(77);
+    const by: { seat: Seat; n: number }[] = [];
+    for (let n = 0; !game.over; ) {
+      if (game.turn === null) {
+        game.deal();
+        continue;
+      }
+      const seat = game.turn;
+      const cover = n % 7 === 3;
+      if (cover) by.push({ seat, n });
+      game.play(legalActions(game.match.hand)[0]!, cover);
+      n++;
+      if (n === 40) game = TableGame.restore(game.seed, game.firstDealer, game.actions, undefined, undefined, wire(game.publicState()).covered)!;
+    }
+    const pub = wire(game.publicState());
+    expect(pub.covered).toEqual(by.map((b) => b.n));
+    for (const seat of SEATS) {
+      const match = localMatch(pub.final!, seat)!;
+      const mine = coveredIn(match, pub.covered!);
+      expect(mine.length).toBe(by.filter((b) => b.seat === seat).length);
+      const hands = matchHands(match);
+      for (const m of mine) expect(hands[m.hand - 1]!.log[m.step]!.seat).toBe(0);
+    }
+  });
+
+  it("are not in the public state when there are none", () => {
+    expect("covered" in TableGame.create(5).publicState()).toBe(false);
   });
 });

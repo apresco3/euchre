@@ -205,6 +205,16 @@ describe("starting from what is already kept", () => {
     expect(streakOf(s, TODAY).days.map((d) => d.did)).toEqual(["", "", "puzzles", "the daily puzzle", "a game", "a game, the daily puzzle", ""]);
     expect(absorbed(s, sources)).toBe(s);
   });
+
+  it("reads a game's day once: not again, a day later, after a flight east", () => {
+    const at = noon(ago(1));
+    const s = absorbed(emptyHabits(), { history: [entry(at)], daily: {}, puzzleDays: {} });
+    // As that game's moment reads in a time zone where it is already the next day.
+    const there = { history: [entry(at + 13 * 3600_000)], daily: {}, puzzleDays: {} };
+    expect(Object.keys(absorbed(s, there).days)).toHaveLength(2);
+    expect(absorbed(s, { ...there, counted: at + 13 * 3600_000 })).toBe(s);
+    expect(Object.keys(absorbed(s, { history: [...there.history, entry(noon(TODAY) + 20 * 3600_000)], counted: at + 13 * 3600_000, daily: {}, puzzleDays: {} }).days)).toHaveLength(2);
+  });
 });
 
 describe("merging two devices' days", () => {
