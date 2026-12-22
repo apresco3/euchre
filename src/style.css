@@ -2821,27 +2821,38 @@ button.recap-trick.selected {
   outline-offset: 2px;
 }
 
+/* In the corner under the menu (its top and its widest are set in hud.ts): the one place with neither cards,
+   names nor bids on it. Over your hand it stood on the bid buttons, and so on the upcard and East. */
 .skip-line {
   position: absolute;
-  left: 50%;
-  bottom: calc(100% - var(--hand-edge, 78%) + 14px);
-  transform: translateX(-50%);
+  right: 16px;
+  top: 64px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0 10px;
-  padding: 6px 14px;
-  border-radius: 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 12px;
   background: rgba(18, 22, 20, 0.92);
   border: 1px solid var(--line);
   font-size: 14px;
   line-height: 1.35;
-  max-width: calc(100vw - 24px);
+  max-width: 240px;
   width: max-content;
   box-sizing: border-box;
-  text-align: center;
+  text-align: left;
+  text-wrap: balance;
   pointer-events: auto;
+}
+
+.skip-line.left {
+  right: auto;
+  left: 8px;
+}
+
+/* In line with the words above it, whatever room it has around it for a finger. */
+.skip-line .link-btn {
+  margin: 0 -6px;
 }
 
 .skip-line.flash {
@@ -2854,7 +2865,7 @@ button.recap-trick.selected {
   }
 }
 
-/* Your name over your hand (a phone held upright): the button goes on the name's line, at the other edge; the line goes above the name. */
+/* Your name over your hand (a phone held upright): the button goes on the name's line, at the other edge. */
 .hud.name-above .skip-bar {
   bottom: auto;
   top: var(--hand-top, 80%);
@@ -2864,8 +2875,20 @@ button.recap-trick.selected {
   align-items: center;
 }
 
-.hud.name-above .skip-line {
-  bottom: calc(100% - var(--hand-top, 80%) + 24px);
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8), (max-height: 540px) {
+  .skip-line:not(.left) {
+    right: 8px;
+  }
+  .skip-line {
+    padding: 5px 10px;
+    font-size: 13px;
+    line-height: 1.25;
+    gap: 1px;
+  }
+  .skip-line .link-btn {
+    padding: 3px 6px;
+    font-size: 13px;
+  }
 }
 
 .skip-bar[inert],

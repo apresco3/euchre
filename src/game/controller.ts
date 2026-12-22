@@ -11,6 +11,7 @@ import type { Table3D } from "../table/scene";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, suitSpan } from "../ui/hud";
 import { playSound } from "../ui/sound";
 import { handSummary } from "../ui/summary";
+import { upcardEdge } from "../ui/bidRoom";
 import { skipLine } from "../ui/skipText";
 import { botSeed } from "./botSeed";
 import { attachTableText, describeTable } from "../ui/tableText";
@@ -815,7 +816,7 @@ export class GameController {
       // Kept on the table at no size (a card can't be taken off it), so a deal grows it from there.
       return window.matchMedia(IDLE_DECK).matches ? deck : new Map([...deck].map(([key, at]) => [key, { ...at, scale: 0.001 }]));
     }
-    return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
+    return layoutTable(hand, HUMAN, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true, upcardEdge: upcardEdge(this.table, this.hud, hand) });
   }
 
   /** Re-lays the table instantly, e.g. after the window changes size. */

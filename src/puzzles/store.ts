@@ -166,16 +166,23 @@ export function overall(progress: Progress): CategoryTally {
 }
 
 /**
- * The puzzle to put up next from a set: one never answered (the pack is in order of difficulty),
- * else one last got wrong, else the one answered least often. Never the one just shown, if there is another.
+ * The puzzle to put up next from a set: one never answered (the pack is in order of difficulty), else
+ * one last got wrong, else the one answered least often. Never the one just shown, if there is another.
+ * `shown` is what has been up since the set was opened, oldest first: those come round again only after
+ * the rest, the longest ago first, so that skipping goes on through the set and then starts over.
  */
-export function nextPuzzle(puzzles: readonly PuzzleData[], progress: Progress, last: string | null): PuzzleData | null {
+export function nextPuzzle(puzzles: readonly PuzzleData[], progress: Progress, last: string | null, shown: readonly string[] = []): PuzzleData | null {
   const pool = puzzles.length > 1 ? puzzles.filter((p) => p.id !== last) : puzzles;
   const record = (p: Pick<PuzzleData, "id">) => progress.done[p.id];
+  const since = new Map(shown.map((id, i) => [id, i]));
+  /** -1 for one that hasn't been up, else the higher the more lately it was. */
+  const ago = (p: Pick<PuzzleData, "id">) => since.get(p.id) ?? -1;
+  const open = pool.filter((p) => record(p)?.last !== true);
   return (
-    pool.find((p) => !record(p)) ??
-    pool.find((p) => record(p)!.last === false) ??
-    [...pool].sort((a, b) => record(a)!.n - record(b)!.n)[0] ??
+    open.find((p) => ago(p) < 0 && !record(p)) ??
+    open.find((p) => ago(p) < 0) ??
+    [...open].sort((a, b) => ago(a) - ago(b))[0] ??
+    [...pool].sort((a, b) => ago(a) - ago(b) || record(a)!.n - record(b)!.n)[0] ??
     null
   );
 }

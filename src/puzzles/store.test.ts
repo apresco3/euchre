@@ -89,6 +89,26 @@ describe("the next puzzle", () => {
     expect(nextPuzzle(set, p, "a")?.id).toBe("b");
   });
 
+  it("goes on through the set when puzzles are skipped, then starts over", () => {
+    const four = ["a", "b", "c", "d"].map((id) => puzzle(id));
+    const skipping = (p: ReturnType<typeof emptyProgress>, times: number) => {
+      let shown: string[] = [];
+      const ids: string[] = [];
+      for (let i = 0; i < times; i++) {
+        const next = nextPuzzle(four, p, shown.at(-1) ?? null, shown)!.id;
+        shown = [...shown.filter((id) => id !== next), next];
+        ids.push(next);
+      }
+      return ids.join("");
+    };
+    expect(skipping(emptyProgress(), 9)).toBe("abcdabcda");
+    // Solved ones are left out while others are open; one got wrong comes after those never answered.
+    const some = withResult(withResult(emptyProgress(), four[0]!, false), four[2]!, true);
+    expect(skipping(some, 6)).toBe("bdabda");
+    // With everything solved it goes round them all.
+    expect(skipping(four.reduce((p, x) => withResult(p, x, true), emptyProgress()), 8)).toBe("abcdabcd");
+  });
+
   it("copes with a set of one or none", () => {
     expect(nextPuzzle([], emptyProgress(), null)).toBeNull();
     expect(nextPuzzle([set[0]!], emptyProgress(), "a")?.id).toBe("a");
