@@ -10,6 +10,7 @@ import { actionChar } from "../engine/record";
 import { replayHand } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { countVisit } from "../launch/counts";
+import { feedbackEnabled, feedbackFacts, sendFeedback } from "../launch/feedback";
 import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
 import { countPuzzle, nextCount } from "../puzzles/count";
@@ -18,10 +19,11 @@ import type { Question, WatchedHand } from "../lessons/types";
 import { LESSON_NAMES, ROUND_NAME, explanation, optionText, questionText as lessonText } from "../lessons/words";
 import { EXPLAINERS, type Studied, TAUGHT, type Taught, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, proofText, turnedUpText } from "./lesson";
 import { CALLED, waitOrTap } from "./pace";
+import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written } from "./note";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
 import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, PUZZLE_KEY, TELL_KEY, lessonKey, packGame, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
-import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showScore, showSeven, showStart } from "./screens";
+import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showScore, showSeven, showStart } from "./screens";
 import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
 import { reason, why } from "./why";
 
@@ -875,11 +877,12 @@ function go(to: Place): number {
 }
 
 /** The Home button. Everything is kept as it goes along, so there is nothing to lose. */
-const home = press("Home", () => {
+function goHome(): void {
   if (depth() === 0) return start();
   homeward = true;
   history.go(-depth());
-});
+}
+const home = press("Home", goHome);
 /** Set while Home is on its way back through the phone's history: wherever that comes out, it is the start. */
 let homeward = false;
 /** In a lesson: to the list of them, the same as the phone's own Back. */
@@ -902,7 +905,7 @@ function start(): void {
   visit++;
   place = null;
   write(HERE_KEY, null, session);
-  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }));
+  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), feedbackEnabled ? press(TITLE, writeNote) : undefined);
   fit();
   focusFirst();
 }
@@ -931,6 +934,37 @@ function chooseTell(): void {
   fit();
   say(title);
   focusFirst();
+}
+
+/** What is being written to whoever makes the game, for as long as the page is open: going elsewhere loses none of it. */
+let note: Note = newNote();
+
+function writeNote(): void {
+  if (depth() === 0) deeper();
+  const now = ++visit;
+  const facts = feedbackFacts("simple:start");
+  const send = async () => {
+    const next = pressedSend(note);
+    if (!next) return;
+    note = next;
+    putNote(note);
+    if (!note.sending) return document.querySelector<HTMLElement>(".note-page textarea")?.focus();
+    const result = await sendFeedback(note.draft, facts);
+    note = answered(note, result);
+    // Sent while the player was off somewhere else, there is nothing to show; come back to meanwhile, there is.
+    if (!document.querySelector(".note-page")) return;
+    if (result !== "sent") return putNote(note);
+    visit++;
+    showEnd("Thank you.", [press("Done", goHome)], home);
+    fit();
+    say("Thank you.");
+    focusFirst();
+  };
+  const putNote = (n: Note) => now === visit ? put(n) : writeNote();
+  const put = showNote(note, attachedText(facts), { write: (more) => (note = written(note, more)) && put(note), send: () => void send() }, home);
+  fit();
+  say(TITLE);
+  if (byKeyboard) document.querySelector<HTMLElement>(".note-page textarea")?.focus();
 }
 
 /** After a reload: back to the table that was up. */

@@ -293,6 +293,127 @@ button:focus-visible {
   }
 }
 
+/* ---------- A note to whoever makes the game ---------- */
+
+/* Under the boxes of the start, and no box itself. */
+.link {
+  min-height: 48px;
+  padding: 4px 20px;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* (As high as what can be seen of it over the phone's keyboard: showNote.) */
+.end.note-page {
+  position: fixed;
+  flex-flow: column;
+  top: 0;
+  left: 0;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.note-page header {
+  position: static;
+  width: 100%;
+}
+.end.note-page h1 {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  color: #fff;
+  font-size: var(--large);
+}
+.note-page form {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 620px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.field {
+  display: grid;
+  gap: 3px;
+}
+.field.message {
+  flex: 0 1 300px;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.field textarea,
+.field input {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.field :focus-visible {
+  outline: 4px solid var(--yellow);
+  outline-offset: 0;
+}
+.attached {
+  line-height: 1.2;
+}
+.problem {
+  color: var(--yellow);
+}
+.problem:empty {
+  display: none;
+}
+.end.note-page .big {
+  flex: none;
+  width: min(100%, 420px);
+  align-self: center;
+  min-height: 64px;
+}
+.big[aria-disabled] {
+  opacity: 0.6;
+}
+/* With the keyboard up: what is being written, and Send. */
+.note-page[data-room="tight"] :is(header, .attached),
+.note-page[data-room="tight"]:has(.problem:not(:empty)) .field span,
+.note-page[data-room="tiny"] :is(header, .attached, .field span),
+.note-page[data-room="tiny"]:not(.reaching) .contact,
+.note-page[data-room="tiny"].reaching .message {
+  display: none;
+}
+.note-page[data-room="tight"]:has(.problem:not(:empty)) .message {
+  grid-template-rows: minmax(0, 1fr);
+}
+.note-page[data-room="tight"] form {
+  gap: 6px;
+}
+.end.note-page[data-room="tight"] .big {
+  min-height: 52px;
+}
+.note-page[data-room="tiny"] form {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 170px;
+  gap: 6px 12px;
+  width: 100%;
+}
+.end.note-page[data-room="tiny"] .big {
+  grid-area: 1 / 2;
+  width: 100%;
+  min-height: 48px;
+}
+.note-page[data-room="tiny"] .field {
+  grid-template-rows: minmax(0, 1fr);
+}
+.note-page[data-room="tiny"] .problem {
+  grid-area: 2 / 1 / 3 / 3;
+}
+
 /* ---------- Lessons ---------- */
 
 /* The list: five even boxes, the one that puts it all together set apart. */
@@ -1259,14 +1380,14 @@ h1.good {
     gap: 16px;
   }
   .start .big,
-  .end:not(.seven, .list, .explainer) .big {
+  .end:not(.seven, .list, .explainer, .note-page) .big {
     min-height: 84px;
   }
   /* A question over three choices stays clear of Home. */
-  .end:not(.seven, .list, .explainer) {
+  .end:not(.seven, .list, .explainer, .note-page) {
     gap: 16px;
   }
-  .end:not(.seven, .list, .explainer) h1 {
+  .end:not(.seven, .list, .explainer, .note-page) h1 {
     font-size: calc(var(--large) * 1.3);
   }
 }
@@ -1307,8 +1428,26 @@ h1.good {
     grid-template-columns: repeat(2, minmax(0, 340px));
     justify-content: center;
   }
-  .start h1 {
+  /* The box on the left, the rest beside it. */
+  .note-page form {
+    display: grid;
+    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 20px;
+    width: 100%;
+  }
+  .note-page:not([data-room="tiny"]) .message {
+    grid-area: 1 / 1 / 5 / 2;
+  }
+  .note-page:not([data-room="tiny"]) .big {
+    grid-area: 4 / 2;
+    align-self: end;
+  }
+  .start h1,
+  .start .link {
     grid-column: 1 / 3;
+  }
+  .start .link {
+    justify-self: center;
   }
   .end.list {
     display: grid;
@@ -1364,5 +1503,14 @@ h1.good {
     flex: 1;
     padding: 0;
     font-size: var(--large);
+  }
+}
+/* Lower still, the boxes of the start give a little. */
+@media (orientation: landscape) and (max-height: 349px) {
+  .start {
+    gap: 8px;
+  }
+  .start .big {
+    min-height: 76px;
   }
 }

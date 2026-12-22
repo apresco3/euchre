@@ -2,7 +2,9 @@ import { type Card, type Suit, SUITS, cardKey } from "../engine/cards";
 import { type Action, type HandState, type PlayedCard, type Seat, type Trick, SEATS } from "../engine/hand";
 import { cardPicture, cardSvg, suitIcon } from "./cards";
 import type { Explainer, Shown } from "./lesson";
+import { MAX_CONTACT, MAX_MESSAGE } from "../launch/feedback";
 import type { Mistake } from "./mistake";
+import { type Note, TITLE, roomFor, sendText } from "./note";
 import { SEVEN, YOU, calledText, capital, cardName, dealsText, sayText, seatMarks, seatName, sevenTrump, sortHand } from "./words";
 
 /**
@@ -117,8 +119,8 @@ export function show(screen: HTMLElement): void {
   page().replaceChildren(screen);
 }
 
-export function showStart(buttons: readonly Button[], setting: Button): void {
-  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting")]));
+export function showStart(buttons: readonly Button[], setting: Button, link?: Button): void {
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting"), ...(link ? [button(link, "link")] : [])]));
 }
 
 /** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
@@ -129,6 +131,67 @@ export const whyNode = (why: string | Button): HTMLElement => el("p", "why", typ
 
 export function showEnd(title: string, buttons: readonly Button[], leave: Button): void {
   show(el("main", "end", [header("", leave), el("h1", "", title), ...buttons.map((b) => button(b))]));
+}
+
+/** A box to write in, a line for how to be reached, what goes with it, and Send. Gives what puts a changed note on it. */
+export function showNote(first: Note, attached: string, on: { readonly write: (more: { message?: string; contact?: string }) => void; readonly send: () => void }, leave: Button): (note: Note) => void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", TITLE));
+  const message = document.createElement("textarea");
+  message.maxLength = MAX_MESSAGE;
+  message.value = first.draft.message;
+  message.addEventListener("input", () => on.write({ message: message.value }));
+  const contact = document.createElement("input");
+  contact.type = "text";
+  contact.maxLength = MAX_CONTACT;
+  contact.value = first.draft.contact;
+  contact.autocomplete = "off";
+  contact.autocapitalize = "off";
+  contact.spellcheck = false;
+  contact.addEventListener("input", () => on.write({ contact: contact.value }));
+  const field = (label: string, input: HTMLElement, className: string) => el("label", `field ${className}`, [el("span", "", label), input]);
+  const problem = el("p", "problem");
+  problem.setAttribute("role", "alert");
+  const send = button({ text: "", press: () => undefined });
+  send.type = "submit";
+  const form = el("form", "", [field("What works? What is confusing?", message, "message"), field("How to reach you (optional)", contact, "contact"), el("p", "attached", attached), problem, send]) as HTMLFormElement;
+  form.noValidate = true;
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    on.send();
+  });
+  const root = el("main", "end note-page", [head, form]);
+  // Which of the two stays where there is room for one only.
+  for (const input of [message, contact]) input.addEventListener("focus", () => root.classList.toggle("reaching", input === contact));
+
+  // The phone's keyboard lies over the page without making it any smaller: the page is kept to what can be seen.
+  const seen = window.visualViewport;
+  const keepInSight = () => {
+    if (!root.isConnected) {
+      seen?.removeEventListener("resize", keepInSight);
+      seen?.removeEventListener("scroll", keepInSight);
+      return;
+    }
+    // (Magnified with two fingers, it is for the player to move about in.)
+    if (!seen || seen.scale > 1.01) return;
+    root.style.height = `${seen.height}px`;
+    root.style.top = `${seen.offsetTop}px`;
+    root.dataset.room = roomFor(seen.height, innerHeight);
+  };
+  const put = (note: Note) => {
+    message.readOnly = contact.readOnly = note.sending;
+    if (problem.textContent !== note.problem) problem.textContent = note.problem;
+    send.textContent = sendText(note);
+    // (Not `disabled`, which would drop the focus.)
+    if (note.sending) send.setAttribute("aria-disabled", "true");
+    else send.removeAttribute("aria-disabled");
+  };
+  show(root);
+  seen?.addEventListener("resize", keepInSight);
+  seen?.addEventListener("scroll", keepInSight);
+  keepInSight();
+  put(first);
+  return put;
 }
 
 /** What there is to learn, and apart from it the game that puts it together. */

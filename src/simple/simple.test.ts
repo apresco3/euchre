@@ -16,6 +16,8 @@ import { CALLED, GLIDE, waitOrTap } from "./pace";
 import { LESSONS } from "../lessons/types";
 import { lessonQuestion, memoryRound } from "../lessons/lessons";
 import { EXPLAINERS, type MemoryPlace, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, stepLevel, turnedUpText } from "./lesson";
+import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
+import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
 import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
@@ -576,6 +578,53 @@ describe("lessons", () => {
     expect(unpackMemory(JSON.stringify({ ...memory, level: 1 }))).toBeNull();
     expect(unpackMemory(JSON.stringify({ ...memory, right: 9 }))).toBeNull();
     expect(LESSONS).toEqual(["count", ...TAUGHT]);
+  });
+});
+
+describe("a note to whoever makes the game", () => {
+  const facts = { screen: "simple:start", version: "2026-12-22 abc1234", viewport: "375x553", browser: "Safari" };
+
+  it("is sent once however often Send is pressed, and not when there is nothing in it", () => {
+    const empty = pressedSend(written(newNote(), { message: "  \n" }))!;
+    expect(empty).toMatchObject({ sending: false, problem: "Write a few words first." });
+    const going = pressedSend(written(empty, { message: "Nice" }))!;
+    expect(going).toMatchObject({ sending: true, problem: "" });
+    expect(sendText(going)).toBe("Sending");
+    expect(pressedSend(going)).toBeNull();
+    expect(written(going, { message: "Other" })).toBe(going);
+  });
+
+  it("keeps its words and its key when it does not go through, and begins anew once it has", async () => {
+    let note = written(newNote(), { message: "Nice", contact: "me" });
+    const { key } = note.draft;
+    const asked: Record<string, unknown>[] = [];
+    for (const status of [500, 429, 0, 204]) {
+      note = pressedSend(note)!;
+      const to = {
+        url: "https://stub.test",
+        key: "public",
+        fetch: ((_: string, init: RequestInit) => {
+          asked.push(JSON.parse(init.body as string) as Record<string, unknown>);
+          return status ? Promise.resolve(new Response(null, { status })) : Promise.reject(new TypeError("no answer"));
+        }) as typeof fetch,
+      };
+      const result = await sendFeedback(note.draft, facts, to);
+      note = answered(note, result);
+      if (result === "sent") break;
+      expect(note).toMatchObject({ sending: false, problem: RESULT_TEXT[result], draft: { message: "Nice", contact: "me", key } });
+      expect(sendText(note)).toBe("Try again");
+    }
+    expect(asked).toHaveLength(4);
+    expect(new Set(asked.map((a) => a.p_key))).toEqual(new Set([key]));
+    expect(asked[0]).toMatchObject({ p_message: "Nice", p_contact: "me", p_screen: "simple:start", p_viewport: "375x553", p_browser: "Safari" });
+    expect(note.draft).toMatchObject({ message: "", contact: "" });
+    expect(note.draft.key).not.toBe(key);
+  });
+
+  it("says what goes with it, and makes do with the room over a keyboard", () => {
+    expect(attachedText(facts)).toBe("Sent with it: this page, window size (375 × 553), browser (Safari), app version (2026-12-22 abc1234). Not your name.");
+    expect(attachedText({ ...facts, version: "" })).not.toMatch(/version/);
+    expect([[553, 553], [390, 390], [288, 553], [160, 390], [600, 1024]].map(([seen, whole]) => roomFor(seen!, whole!))).toEqual(["", "", "tight", "tiny", ""]);
   });
 });
 
