@@ -17,6 +17,9 @@ import { foundText, inListOrder, labNote, optionLines, questionGroups, ruleFound
  * out in settleModel.ts. Nothing is played out here: a hand can be taken to the lab for that.
  */
 
+/** Whether the online part, which takes the messages, is built in. */
+declare const __ONLINE__: boolean;
+
 /** An answer as it was left for the lab, to come back to. */
 interface SettlePlace {
   readonly id: string;
@@ -238,6 +241,7 @@ class SettleView {
     const card = el("div", `lab-answer${answer.sure === "close" ? " lab-answer-close" : ""}`);
     card.append(sureMark(answer.sure), el("p", "settle-a", answer.answer), el("p", "settle-why", answer.why));
     left.append(card);
+    if (__ONLINE__) left.append(button("link-btn settle-disagree", "Disagree? Tell us", () => void this.disagree(answer), "disagree"));
     if (answer.turns.length > 0) {
       const turns = el("div", "lab-block");
       const list = el("ul", "settle-turns");
@@ -424,6 +428,17 @@ class SettleView {
       box.append(related);
     }
     return [box];
+  }
+
+  private async disagree(answer: SettleAnswer): Promise<void> {
+    if (!__ONLINE__) return;
+    try {
+      const { openFeedback } = await import("../launch/feedbackSheet");
+      if (!this.closed) await openFeedback({ screen: `settle:${answer.id}`, place: "this answer", about: answer.question });
+    } catch (error) {
+      // Its files didn't download: the link is still there to try again.
+      console.error(error);
+    }
   }
 
   private toLab(answer: SettleHandAnswer, code: string, figures: SettleFigures | undefined): void {

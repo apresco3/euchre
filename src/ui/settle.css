@@ -224,6 +224,13 @@
   text-wrap: pretty;
 }
 
+.settle .settle-disagree {
+  align-self: flex-start;
+  justify-self: start;
+  min-height: 44px;
+  margin: -6px 0 -8px -6px;
+}
+
 .settle-turns {
   margin: 0;
   padding-left: 18px;
