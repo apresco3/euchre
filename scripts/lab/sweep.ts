@@ -17,7 +17,7 @@ import { tableOf } from "./specs";
  * modest number of deals: the answer is in the average and the spread over
  * positions, not in any one of them. Every function appends one JSON line
  * per position to `out`, so shards can run side by side and be read
- * together (scripts/lab/report.ts).
+ * together (scripts/lab/rules.ts).
  *
  *   node scripts/lab/shards.mjs procs=3 shards=6 per=100 -- scripts/lab/sweep.ts donation out=<dir>/donation-{i}.jsonl jack=1
  */
@@ -53,6 +53,8 @@ interface SweepArgs {
   readonly deals?: number;
   readonly strength?: "fast" | "full";
   readonly level?: BotLevel;
+  /** leadTrump: 1 looks only at S1's opening lead when S3 has ordered the upcard into the dealer's hand (about 1 deal in 40). */
+  readonly s3order?: number;
   /** donation: 1 keeps only deals with a jack turned up, 0 only those without. */
   readonly jack?: number;
   /** donation: the place of the player thinking of donating, 1 or 3. */
@@ -127,9 +129,9 @@ export function donation(args: SweepArgs): void {
 }
 
 /** A hand from `seed` dealt by the lab's dealer and bid and played by Expert bots, with every position on the way. */
-function expertHand(seed: number, salt: number): HandState[] {
+function expertHand(seed: number, salt: number, enough: (s: HandState) => boolean = () => false): HandState[] {
   const states = [dealHand(deckFor(seed, salt), LAB_DEALER)];
-  for (let k = 0; states[states.length - 1]!.phase !== "done"; k++) {
+  for (let k = 0; states[states.length - 1]!.phase !== "done" && !enough(states[states.length - 1]!); k++) {
     const s = states[states.length - 1]!;
     states.push(applyAction(s, chooseAction(observe(s, s.turn), { ...BOT_LEVELS.expert, seed: mixSeed(mixSeed(seed, salt), k) }).action));
   }
@@ -144,9 +146,11 @@ function expertHand(seed: number, salt: number): HandState[] {
  * on one half of the deals and measures them on the other half).
  */
 export function leadTrump(args: SweepArgs): void {
-  const { first = 1, seeds = 50, out, deals = 96 } = args;
+  const { first = 1, seeds = 50, out, deals = 96, s3order = 0 } = args;
   for (let seed = first; seed < first + seeds; seed++) {
-    const states = expertHand(seed, 0xf1);
+    // For S3's order only the bidding matters, and one card after it (what the Expert led).
+    const states = expertHand(seed, 0xf1, (s) => s3order === 1 && s.phase === "play" && (s.maker !== 2 || s.log.some((e) => e.action.type === "play") || s.log.some((e) => e.action.type === "callTrump")));
+    if (s3order === 1 && !states.some((s) => s.phase === "play" && s.maker === 2 && s.log.some((e) => e.action.type === "orderUp"))) continue;
     const spot = states.find((s) => {
       if (s.phase !== "play" || s.alone || s.trick!.plays.length > 0 || s.turn !== partnerOf(s.maker!)) return false;
       const trump = s.trump!;
