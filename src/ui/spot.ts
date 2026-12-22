@@ -4,6 +4,7 @@ import { type Card, cardEquals, cardKey, createDeck } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
 import { bidLabel, followNote } from "../game/controller";
 import { type Placement, deckPlacement, layoutTable, seatDir, sortHand, turnedState } from "../table/layout";
+import { upcardEdge } from "./bidRoom";
 import type { CardMarker, Table3D } from "../table/scene";
 import { type Hud, getUiScale } from "./hud";
 import { SpotFit } from "./spotFit";
@@ -58,7 +59,7 @@ export function clearKitty(layout: Map<string, Placement>, s: HandState, upcardF
  * (the name tags follow: see Table3D.setBottom). Unless every hand is shown, what is face up is that
  * hand, the trick in play, and the upcard, whether still on the kitty, turned down, or in the dealer's hand.
  */
-export function seenLayout(table: Table3D, real: HandState, _human: Seat, bottom: Seat, showAll: boolean, centerTrick: Trick | null = null): Map<string, Placement> {
+export function seenLayout(table: Table3D, real: HandState, _human: Seat, bottom: Seat, showAll: boolean, centerTrick: Trick | null = null, upcardEdge?: number): Map<string, Placement> {
   table.setBottom(bottom);
   table.setRevealed(showAll);
   const hand = table.handFrame();
@@ -68,7 +69,7 @@ export function seenLayout(table: Table3D, real: HandState, _human: Seat, bottom
   // The trick shown in the middle is told from the piles by being the same object: find its turned twin.
   const won = centerTrick ? real.tricks.indexOf(centerTrick) : -1;
   const center = centerTrick === null ? null : won >= 0 ? s.tricks[won]! : turnedState({ ...real, trick: centerTrick }, bottom).trick;
-  const out = layoutTable(s, human, { hand, revealAll: showAll, centerTrick: center });
+  const out = layoutTable(s, human, { hand, revealAll: showAll, centerTrick: center, upcardEdge });
   if (showAll) return clearKitty(out, s, true);
   const key = cardKey(s.upcard);
   const dealerHolds = s.hands[s.dealer]!.some((c) => cardEquals(c, s.upcard));
@@ -232,7 +233,7 @@ export class SpotTable {
 
   private layout(s: HandState, center: Trick | null = null): Map<string, Placement> {
     // From the chair of whoever's move it is: the player's own, or another seat's in a review's retry.
-    return seenLayout(this.table, s, this.human, this.decision?.seat ?? this.human, false, center);
+    return seenLayout(this.table, s, this.human, this.decision?.seat ?? this.human, false, center, upcardEdge(this.table, this.hud, s));
   }
 
   /** Centers the bid buttons and notes over the table, which is narrower than the window beside a panel. */

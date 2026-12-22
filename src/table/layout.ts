@@ -101,6 +101,8 @@ export interface LayoutOptions {
   readonly revealAll?: boolean;
   /** While you sit out a partner's lone hand, sink your cards half off the bottom of the view. */
   readonly lowerSittingOut?: boolean;
+  /** How near the viewer (as z on the table) the upcard's near edge may come: the bid buttons start there. */
+  readonly upcardEdge?: number | undefined;
 }
 
 /**
@@ -198,6 +200,8 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
   if (upcardLoose && state.phase === "bid1") {
     const pos = seatDir(state.dealer).clone().multiplyScalar(0.55 * tableScale);
     pos.y = 0.03;
+    // It moves up out of the bid buttons' way, though never into partner's cards.
+    if (options.upcardEdge !== undefined) pos.z = Math.min(pos.z, Math.max(-1.2, options.upcardEdge - (CARD_H * tableScale) / 2));
     place(state.upcard, pos, lying(0, true), tableScale);
   } else if (upcardLoose && away) {
     place(state.upcard, awayPos.clone().setY(0.04), lying(SEAT_YAW[state.dealer]!, false), 0.001);

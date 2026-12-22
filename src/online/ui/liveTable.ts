@@ -4,6 +4,7 @@ import { bidLabel, followNote } from "../../game/controller";
 import { type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../../table/layout";
 import { celebrate, endCelebration, handMoment } from "../../table/moments";
 import type { Table3D } from "../../table/scene";
+import { upcardEdge } from "../../ui/bidRoom";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, setPlayerName } from "../../ui/hud";
 import { playSound } from "../../ui/sound";
 import { handSummary } from "../../ui/summary";
@@ -117,7 +118,7 @@ export class LiveTable {
 
   private layout(hand: HandState, centerTrick: Trick | null = null): Map<string, Placement> {
     this.table.setBottom(0);
-    return layoutTable(hand, 0, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true });
+    return layoutTable(hand, 0, { hand: this.table.handFrame(), centerTrick, lowerSittingOut: true, upcardEdge: upcardEdge(this.table, this.hud, hand) });
   }
 
   private async show(next: Frame, hurry: boolean): Promise<void> {

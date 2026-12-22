@@ -297,6 +297,14 @@ export class Table3D {
     return this.project(f.center.clone().add(f.up.clone().multiplyScalar(CARD_H / 2))).y;
   }
 
+  /** How near the viewer (z, on the felt in the middle) a screen y is: the other way round from project. */
+  depthAt(y: number): number {
+    this.camera.updateMatrixWorld();
+    const eye = this.camera.position;
+    const ray = new THREE.Vector3(0, 1 - (2 * y) / this.canvas.clientHeight, 0.5).unproject(this.camera).sub(eye);
+    return ray.y >= 0 ? -Infinity : eye.z - (ray.z * eye.y) / ray.y;
+  }
+
   /** Screen position (CSS pixels) of a point on the table. */
   project(point: THREE.Vector3): { x: number; y: number } {
     this.camera.updateMatrixWorld();

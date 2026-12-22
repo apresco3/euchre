@@ -111,3 +111,17 @@ describe("your hand", () => {
     }
   });
 });
+
+describe("the upcard", () => {
+  it("moves up clear of the bid buttons when you deal, and only as far as partner's cards allow", () => {
+    const s = dealHand(deckFor(7, 1), 0);
+    const near = (upcardEdge?: number) => {
+      const at = layoutTable(s, 0, { upcardEdge }).get(cardKey(s.upcard))!;
+      return at.position.z + (CARD_H * (at.scale ?? 1)) / 2;
+    };
+    const usual = near();
+    expect(near(usual + 1)).toBeCloseTo(usual);
+    expect(near(usual - 0.5)).toBeCloseTo(usual - 0.5);
+    expect(near(-Infinity)).toBeGreaterThan(-1);
+  });
+});

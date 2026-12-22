@@ -5,6 +5,7 @@ import { type Action, type HandState, type Seat, type Trick, actionEquals, legal
 import { bidLabel, followNote } from "../game/controller";
 import { type Chooser, type Try, WhatIfBranch, type WhatIfSpot, difference, faithOf, lastCard, playedOf, pointsFor, rememberTry, tricksFor, triesOf } from "../game/whatIf";
 import { type Placement, layoutTable, sortHand } from "../table/layout";
+import { upcardEdge } from "./bidRoom";
 import { endCelebration } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { exitHeader } from "./exits";
@@ -439,7 +440,7 @@ export class WhatIfView {
     // Played from the player's own chair, the other hands face down: the replay may have had them face up.
     this.table.setBottom(this.seat);
     this.table.setRevealed(false);
-    return layoutTable(hand, this.seat, { hand: this.table.handFrame(), centerTrick: center, lowerSittingOut: true });
+    return layoutTable(hand, this.seat, { hand: this.table.handFrame(), centerTrick: center, lowerSittingOut: true, upcardEdge: upcardEdge(this.table, this.hud, hand) });
   }
 
   /** Centers the bid buttons and notes over the table, which is narrower than the window beside the panel. */

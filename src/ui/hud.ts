@@ -637,16 +637,20 @@ export class Hud {
     this.skipLine.querySelector("button")?.remove();
   }
 
-  /** The line sits where notes do, just above your hand; while the bid buttons are there it stands on top of them. */
+  /** The line sits in the corner under the menu (and the trump, once there is one), no wider than leaves partner's name clear. */
   private placeSkipLine(): void {
     if (this.skipLine.hidden) return;
-    const shown = this.prompt.classList.contains("show") && this.prompt.getClientRects().length > 0;
-    if (!shown) {
-      this.skipLine.style.bottom = "";
-      return;
-    }
-    const top = this.prompt.getBoundingClientRect().top - this.root.getBoundingClientRect().top;
-    this.skipLine.style.bottom = `${Math.round((this.root.getBoundingClientRect().height - top) / uiScale + 4)}px`;
+    const root = this.root.getBoundingClientRect();
+    const shown = (node: HTMLElement) => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden";
+    // On a phone held sideways East's cards start just under the trump: the line goes under the score instead.
+    const left = root.height < 540 && root.width > root.height && shown(this.trumpBox) && this.scoreBox !== null;
+    const over = left ? [this.scoreBox!, ...(this.chips.children as HTMLCollectionOf<HTMLElement>)] : [this.menu, this.trumpBox];
+    const above = over.filter(shown).map((node) => node.getBoundingClientRect().bottom);
+    this.skipLine.style.top = `${Math.round((Math.max(0, ...above) - root.top) / uiScale + 8)}px`;
+    this.skipLine.classList.toggle("left", left);
+    const partner = this.seats[(this.bottom + 2) % 4]!;
+    const room = shown(partner) ? (root.right - partner.getBoundingClientRect().right) / uiScale - 16 : 240;
+    this.skipLine.style.maxWidth = `${Math.round(Math.max(110, Math.min(left ? 215 : 240, room)))}px`;
   }
 
   hideSkipLine(): void {
@@ -715,6 +719,32 @@ export class Hud {
     if (!target || this.prompt.offsetParent === null) return false;
     target.click();
     return true;
+  }
+
+  /**
+   * Screen y of the top of the first round's bid buttons: where they are, or, while they aren't up, where
+   * they will be. The upcard is laid clear of it from the deal on, so it needn't move when they come.
+   */
+  bidTop(): number {
+    const { prompt } = this;
+    if (prompt.classList.contains("show")) return prompt.getBoundingClientRect().top;
+    // Laid out for a moment as askBid makes them, and gone again before anything is drawn.
+    const row = el("div", "prompt-buttons");
+    row.dataset.count = "2";
+    row.append(el("button", "btn secondary", "Pass"), el("button", "btn secondary", "Pick it up alone"));
+    const alone = el("div", "alone-toggle");
+    const text = el("span", "alone-text");
+    text.append(el("span", "alone-name", "Go alone"), el("span", "alone-hint", "Partner sits out · 4 points for all five"));
+    alone.append(text, el("span", "alone-switch"));
+    const title = el("div", "prompt-title");
+    title.append("Pick up the ", cardText({ rank: "10", suit: "hearts" }), "?");
+    const was = [...prompt.childNodes];
+    prompt.replaceChildren(title, el("div", "prompt-sub", "Hearts would be trump"), row, alone);
+    prompt.classList.add("show");
+    const { top } = prompt.getBoundingClientRect();
+    prompt.classList.remove("show");
+    prompt.replaceChildren(...was);
+    return top;
   }
 
   /** Shows the bid buttons and resolves with your choice. Each button has a key: P, O, the suit's initial; A for alone. */
