@@ -236,6 +236,10 @@ describe("puzzles", () => {
     const ids = PUZZLES.map((p) => p.id);
     expect(puzzleAt(null)).toBe(0);
     expect(puzzleAt("gone")).toBe(0);
+    // One taken out of the pack leaves its place to the one put in for it.
+    const heir = PUZZLES.findIndex((p) => p.was !== undefined);
+    expect(heir).toBeGreaterThan(0);
+    expect(puzzleAt(PUZZLES[heir]!.was!)).toBe(heir);
     expect(puzzleAt(ids[3]!)).toBe(3);
     expect(puzzleAt(ids.at(-1)!, 1)).toBe(0);
     const bad = [{ ...PUZZLES[0]!, acts: "XX" }, {} as PuzzleData, PUZZLES[1]!];

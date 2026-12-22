@@ -1,0 +1,32 @@
+{
+ "expert": {
+  "deals": 40000,
+  "pickedUp": 26787,
+  "changed": 3273,
+  "better": 1756,
+  "worse": 1517,
+  "pointsAHand": {
+   "mean": 0.0075,
+   "error": 0.0017
+  },
+  "pointsAHandPickedUp": {
+   "mean": 0.0113,
+   "error": 0.0025
+  }
+ },
+ "strong": {
+  "deals": 80000,
+  "pickedUp": 56091,
+  "changed": 10266,
+  "better": 5133,
+  "worse": 5133,
+  "pointsAHand": {
+   "mean": 0.001,
+   "error": 0.0015
+  },
+  "pointsAHandPickedUp": {
+   "mean": 0.0014,
+   "error": 0.0022
+  }
+ }
+}

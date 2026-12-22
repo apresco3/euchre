@@ -1,0 +1,102 @@
+{
+ "rules": {
+  "games": 16,
+  "accuracyWas": 88.3052,
+  "accuracyNow": 88.4738,
+  "lossShift": {
+   "mean": -0.0009,
+   "error": 0.0012
+  },
+  "afterAnothersPickup": {
+   "decisions": 224,
+   "gradeChanged": 0.1473,
+   "intoOrOutOfAMistake": 0.0134,
+   "bestMoveChanged": 0.1429,
+   "lossWas": 0.0182,
+   "lossNow": 0.0197
+  },
+  "everythingElse": {
+   "decisions": 425,
+   "gradeChanged": 0.0259,
+   "intoOrOutOfAMistake": 0.0071,
+   "bestMoveChanged": 0.0141,
+   "lossWas": 0.0817,
+   "lossNow": 0.08
+  }
+ },
+ "expert": {
+  "games": 16,
+  "accuracyWas": 98.7321,
+  "accuracyNow": 98.9741,
+  "lossShift": {
+   "mean": -0.0016,
+   "error": 0.001
+  },
+  "afterAnothersPickup": {
+   "decisions": 206,
+   "gradeChanged": 0.1311,
+   "intoOrOutOfAMistake": 0.0243,
+   "bestMoveChanged": 0.1214,
+   "lossWas": 0.0147,
+   "lossNow": 0.0096
+  },
+  "everythingElse": {
+   "decisions": 469,
+   "gradeChanged": 0.0384,
+   "intoOrOutOfAMistake": 0.0043,
+   "bestMoveChanged": 0.0277,
+   "lossWas": 0.0124,
+   "lossNow": 0.0122
+  }
+ },
+ "random": {
+  "games": 8,
+  "accuracyWas": 36.3248,
+  "accuracyNow": 37.3998,
+  "lossShift": {
+   "mean": -0.0043,
+   "error": 0.0012
+  },
+  "afterAnothersPickup": {
+   "decisions": 118,
+   "gradeChanged": 0.1525,
+   "intoOrOutOfAMistake": 0.0339,
+   "bestMoveChanged": 0.1017,
+   "lossWas": 0.0929,
+   "lossNow": 0.0827
+  },
+  "everythingElse": {
+   "decisions": 145,
+   "gradeChanged": 0.0759,
+   "intoOrOutOfAMistake": 0.0207,
+   "bestMoveChanged": 0.0345,
+   "lossWas": 0.3634,
+   "lossNow": 0.3632
+  }
+ },
+ "rules, the same review on other deals": {
+  "games": 8,
+  "accuracyWas": 90.9873,
+  "accuracyNow": 90.3087,
+  "lossShift": {
+   "mean": 0.0026,
+   "error": 0.0027
+  },
+  "afterAnothersPickup": {
+   "decisions": 103,
+   "gradeChanged": 0.1068,
+   "intoOrOutOfAMistake": 0,
+   "bestMoveChanged": 0.1165,
+   "lossWas": 0.0172,
+   "lossNow": 0.0184
+  },
+  "everythingElse": {
+   "decisions": 190,
+   "gradeChanged": 0.1211,
+   "intoOrOutOfAMistake": 0.0211,
+   "bestMoveChanged": 0.0842,
+   "lossWas": 0.0675,
+   "lossNow": 0.0708
+  }
+ }
+}

@@ -2,7 +2,7 @@
 //
 //   node src/puzzles/generate.mjs scan <firstSeed> <count> <out.jsonl> [all|cards|discards]   # find puzzles; one JSON line each
 //   node src/puzzles/generate.mjs pack <found.jsonl>... [--size 54]      # choose the pack from what was found
-//   node src/puzzles/generate.mjs recheck <out.jsonl> [all] [shard/shards] [deals]   # score the pack again (left out `all`: only spots after another player picked up)
+//   node src/puzzles/generate.mjs recheck <out.jsonl> [all] [shard/shards] [deals] [pack.json]   # score the pack again (left out `all`: only spots after another player picked up)
 //
 // `scan` is slow (each of South's decisions is reviewed, the promising ones on hundreds of deals); run
 // several at once over different seed ranges. The TypeScript is loaded through Vite, so nothing is built.
@@ -42,7 +42,7 @@ try {
     const [out, ...rest] = args;
     const [shard, shards] = (rest.find((a) => a.includes("/")) ?? "0/1").split("/").map(Number);
     const deals = Number(rest.find((a) => /^\d+$/.test(a)) ?? 960);
-    const pack = JSON.parse(readFileSync(here + "pack.json", "utf8")).filter((p) => rest.includes("all") || gen.afterPickup(p));
+    const pack = JSON.parse(readFileSync(rest.find((a) => a.endsWith(".json")) ?? here + "pack.json", "utf8")).filter((p) => rest.includes("all") || gen.afterPickup(p));
     for (const [i, p] of pack.entries()) {
       if (i % shards !== shard) continue;
       const r = gen.recheck(p, deals);
