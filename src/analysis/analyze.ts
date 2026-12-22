@@ -273,6 +273,8 @@ export interface AnalysisOptions {
   readonly maxDoubtSamples?: number;
   /** Most deals to spend on a bid. Defaults to `maxSamples`. */
   readonly maxBidSamples?: number;
+  /** As `maxDoubtSamples`, for a bid. Defaults to `maxBidSamples`. */
+  readonly maxBidDoubtSamples?: number;
   /** Deals each player samples for their own plays during a rollout. */
   readonly playerSamples?: number;
   /** Deals each player samples for their own bids during a rollout. */
@@ -329,12 +331,13 @@ export const DEFAULT_ANALYSIS: AnalysisOptions = {
   maxSamples: 160,
   maxDoubtSamples: 800,
   maxBidSamples: 400,
+  maxBidDoubtSamples: 1200,
   playerSamples: 16,
   bidSamples: 16,
   exactTricks: 2,
   allSeats: true,
   dealPlayouts: DEAL_PLAYOUTS,
-  others: { samples: 24, maxSamples: 48, maxDoubtSamples: 48, maxBidSamples: 72 },
+  others: { samples: 24, maxSamples: 48, maxDoubtSamples: 48, maxBidSamples: 72, maxBidDoubtSamples: 72 },
 };
 
 /** With a bot level given and nobody named as the person at the table, the reviewed seat is the person. */
@@ -601,7 +604,8 @@ export function reviewInStages(
   // 160 deals know a loss to about ±0.09, and the line for an Inaccuracy is 0.12: a play as good as the best one
   // would be flagged one time in five. One that is about to be, and may be fine, gets more deals first, and goes
   // on getting them until it is clear either way: stopping as soon as it looked fine would let real slips off.
-  const doubtCap = bidding ? base : Math.max(base, options.maxDoubtSamples ?? base);
+  // (A bid is known less well still: 400 deals leave it ±0.1, and of the bids flagged in doubt about four in ten were fine.)
+  const doubtCap = Math.max(base, (bidding ? options.maxBidDoubtSamples : options.maxDoubtSamples) ?? base);
   const capFor = (v: Verdict) => (v.doubtful && (v.loss >= THRESHOLDS.good || evaluator.deals > base) ? doubtCap : base);
 
   // Keep dealing until the grade is clear or the budget runs out. (Work taken up again starts from the verdict it stopped at.)

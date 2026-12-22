@@ -547,8 +547,8 @@ function dailyRow(): HTMLElement {
   const text = el("span", "practice-set-text");
   const note = today ? (today.solved ? "Solved first try. A new one tomorrow" : "Missed today. A new one tomorrow") : "One puzzle a day, the same for everyone. Not played yet";
   text.append(el("span", "practice-set-name", `Daily puzzle · ${dayLabel(day)}`), el("span", "practice-set-note", note));
-  const count = el("span", "practice-set-count", streak > 0 ? `🔥 ${streak}` : today ? (today.solved ? "✓" : "✗") : "Play");
-  count.title = streak > 0 ? `${streak}-day streak: days in a row you played something` : "";
+  const count = el("span", "practice-set-count", !today ? "Play" : streak > 0 ? `🔥 ${streak}` : today.solved ? "✓" : "✗");
+  count.title = today && streak > 0 ? `${streak}-day streak: days in a row you played something` : "";
   b.append(text, count);
   b.setAttribute("aria-label", `Daily puzzle, ${dayLabel(day)}: ${note}${streak > 0 ? `. ${streak}-day streak` : ""}`);
   b.addEventListener("click", () => choosePanel(b, "set:daily"));

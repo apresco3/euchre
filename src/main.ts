@@ -892,7 +892,11 @@ async function statsLoop(): Promise<boolean> {
         ],
         { escapeId: "keep" },
       );
-      if (sure === "clear") clearHistory();
+      if (sure === "clear") {
+        clearHistory();
+        // The game whose result is still up went too: a reload mustn't bring it back and count it again.
+        clearFinishedMatch();
+      }
       continue;
     }
     const study = studies.get(choice.entry.code) ?? studyOf(choice.entry, await need(loadAnalysis));
@@ -1065,7 +1069,8 @@ let cameFromGame = false;
 
 /** Whether you have made a move in a match: one you haven't is no game to come back to. */
 function playerMoved(match: MatchState): boolean {
-  return [...match.history, match.hand].some((hand) => hand.log.some((entry) => entry.seat === HUMAN));
+  // (Cards asked for again are a choice made already: "Play these cards" is gone back to before a move in it.)
+  return loadSameCards(match) !== null || [...match.history, match.hand].some((hand) => hand.log.some((entry) => entry.seat === HUMAN));
 }
 
 /** The game of yours that waits under the home page to be continued, if there is one. */
@@ -1118,8 +1123,22 @@ function home(): void {
   refreshDots();
 }
 
+/** The result, review and replay of a match that is over, and then what is chosen there. */
+function showFinished({ match, level }: StoredMatch): void {
+  game.show(match);
+  void afterMatch(match, level, false).then((choice) => (choice === "leave" ? undefined : game.newMatch(choice === "rematch" ? match : undefined)));
+}
+
+/** Leaving a match whose last trick is still on the table: its result comes up at once instead, so it isn't lost. */
+function resultFirst(): boolean {
+  if (atHome || !game.ending) return false;
+  showFinished({ match: game.current, level: game.level });
+  return true;
+}
+
 /** Home was asked for from the game on the table, which is saved after every move and waits there as it is. */
 function goHome(): void {
+  if (resultFirst()) return;
   if (!atHome) cameFromGame = game.current.winner === null;
   home();
 }
@@ -1326,6 +1345,7 @@ async function askNewGame(): Promise<void> {
     leaveToday();
     return resumeOwn();
   }
+  if (resultFirst()) return;
   if (game.inProgress || waitingGame()) {
     const resume = game.pause();
     const choice = await hud.showPanel(
@@ -1719,8 +1739,7 @@ function begin(): void {
   } else if (saved && playerMoved(saved.match)) void game.resume(saved.match, saved.level);
   else if (finished) {
     // The page was closed on a finished game: back to its result, review and replay.
-    game.show(finished.match);
-    void afterMatch(finished.match, finished.level, false).then((choice) => (choice === "leave" ? undefined : game.newMatch(choice === "rematch" ? finished.match : undefined)));
+    showFinished(finished);
   } else if (autoplay) void game.newMatch();
   else if (firstVisit) {
     // A new player answers one question, which picks the bots to start against, and the cards are dealt.

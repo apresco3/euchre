@@ -584,9 +584,27 @@ export class Table3D {
   private readonly edge = new THREE.Vector3();
   private readonly side = new THREE.Vector3();
 
+  private nudged = 0;
+
+  /** The name beside the bottom hand gives way to a marked card standing up out of it, whose corner it would cover. */
+  private nudgeName(cards: readonly { left: number; top: number }[]): void {
+    if (cards.length === 0 && this.nudged === 0) return;
+    const tag = document.querySelector<HTMLElement>('.seat[data-place="0"]');
+    if (!tag) return;
+    const r = tag.getBoundingClientRect();
+    const scale = tag.offsetWidth > 0 ? r.width / tag.offsetWidth : 1;
+    const [left, right] = [r.left - this.nudged * scale, r.right - this.nudged * scale];
+    let by = 0;
+    for (const c of cards) if (c.left > left && c.left < right + 6 && r.bottom > c.top) by = Math.min(by, c.left - 6 - right);
+    by = Math.max(by, Math.min(0, 6 - left)) / scale;
+    if (Math.abs(by - this.nudged) < 0.5) return;
+    this.nudged = by;
+    tag.style.translate = by === 0 ? "" : `${by}px 0`;
+  }
+
   /** Sets every label on its card's top edge as the card is drawn now. */
   private placeMarks(): void {
-    if (!this.marks || this.marks.childElementCount === 0) return;
+    if (!this.marks || this.marks.childElementCount === 0) return this.nudgeName([]);
     const places: LabelPlace[] = [];
     for (const obj of this.cards.values()) {
       if (!obj.label) continue;
@@ -602,6 +620,7 @@ export class Table3D {
     // The labels' layer lies exactly over the canvas, wherever a panel has left it.
     const box = this.canvas.getBoundingClientRect();
     Object.assign(this.marks.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    this.nudgeName(places.map((p) => ({ left: box.left + p.x - p.width / 2, top: box.top + p.y })));
     const tags = [...document.querySelectorAll<HTMLElement>(".seat-name")].flatMap((name) => {
       const r = name.parentElement!.getBoundingClientRect();
       return r.width > 0 ? [{ left: r.left - box.left, top: r.top - box.top, w: r.width, h: r.height }] : [];

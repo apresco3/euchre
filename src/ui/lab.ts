@@ -46,6 +46,7 @@ import {
   signed,
   whereIs,
   winChanceReady,
+  midSentence,
 } from "./labModel";
 import { seenLayout } from "./spot";
 import { cardName, describeTable } from "./tableText";
@@ -1143,9 +1144,9 @@ export class LabView {
         bars.append(col);
       }
       two.append(
-        el("h4", "lab-h2", `${view.first} minus ${view.second.toLowerCase()}`),
+        el("h4", "lab-h2", `${view.first} minus ${midSentence(view.second)}`),
         gap,
-        el("p", "lab-small", `Deal by deal, how many points ${view.first.toLowerCase()} did better (+) or worse (−) than ${view.second.toLowerCase()}. The two came out differently on ${view.differ} of deals.`),
+        el("p", "lab-small", `Deal by deal, how many points ${midSentence(view.first)} did better (+) or worse (−) than ${midSentence(view.second)}. The two came out differently on ${view.differ} of deals.`),
         bars,
       );
       parts.push(two);
@@ -1202,7 +1203,7 @@ export class LabView {
       this.lastGrid = now;
     }
     const cells = this.gridCache;
-    block.append(el("p", "lab-small", `Change in your chance of winning the game: ${first.toLowerCase()} instead of ${second.toLowerCase()}, in percentage points. Your score down the side, theirs across the top.`));
+    block.append(el("p", "lab-small", `Change in your chance of winning the game: ${midSentence(first)} instead of ${midSentence(second)}, in percentage points. Your score down the side, theirs across the top.`));
     const table = el("table", "lab-grid");
     table.append(el("caption", "lab-sr", `Change in chance of winning, ${first} minus ${second}, at every score. Rows are your score, columns theirs.`));
     const thead = el("thead");
@@ -1539,7 +1540,7 @@ class DealView {
     this.where.textContent = `${this.option} · sample ${this.sample + 1} of ${this.samples.length} · ${percent(sample.share, 0)} end this way`;
     const text: (string | Node)[] = [];
     const name = (seat: Seat) => SEAT_NAMES[seat]!;
-    if (this.index === sample.given) text.push(`The decision: ${name(this.me)} to act. Step forward to see ${this.option.toLowerCase()} played out.`);
+    if (this.index === sample.given) text.push(`The decision: ${name(this.me)} to act. Step forward to see ${midSentence(this.option)} played out.`);
     else if (state.phase === "done") text.push(`${sampleLine(sample)}.`);
     else if (this.index === 0) text.push(`${name(state.dealer)} deals. Turned up: `, cardText(state.upcard));
     else {

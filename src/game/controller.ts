@@ -121,6 +121,10 @@ export class GameController {
   /** Type-ahead: the card you picked (by click or number key) before it was your turn; played when the turn comes, if it is legal then. */
   private queuedCard: string | null = null;
   /** Type-ahead for the bid keys: the last one pressed while the others were still bidding in this round. */
+  /** The match's result has been handed to the page (see `ending`). */
+  private resultUp = false;
+  /** The cards are on their way out: a bid key pressed now waits, even when you speak first. */
+  private dealing = false;
   private queuedBid: { key: string; phase: HandState["phase"] } | null = null;
   /** Moves the bots have made in a row since you last had one. */
   private botStreak = 0;
@@ -257,6 +261,7 @@ export class GameController {
     this.idling = false;
     this.plays++;
     this.playing = true;
+    this.resultUp = this.dealing = false;
     this.set = set;
     endCelebration();
     this.picking = null;
@@ -271,6 +276,11 @@ export class GameController {
     this.matchLevel = level;
     this.notify(this.events.onMatchStart);
     return gen;
+  }
+
+  /** Whether the match is over and its last trick is still on the table: the result comes up in a moment. */
+  get ending(): boolean {
+    return this.playing && this.set === null && this.match.winner !== null && !this.resultUp && !this.settings.autoplay;
   }
 
   private save(): void {
@@ -410,7 +420,8 @@ export class GameController {
     await this.table.sync(this.layout(this.match.hand), still ? { instant: true } : { duration: 200 });
     if (!this.alive(gen)) return false;
     const over = this.match.winner !== null;
-    this.skipUndo = over ? null : { restart, hand: number, same };
+    // Finished by an Expert, the hand has shown how it can go: played after all, it is practice as a hand redone is.
+    this.skipUndo = over ? null : { restart, hand: number, same: kind === "same" ? same : withSkip(same, { hand: number, from: 0, how: "redo" }) };
     this.hud.showSkipLine(skipLine(number, this.match.hand, this.match.scores, kind), over ? null : () => void this.playInstead(), SKIP_LINE_MS);
     // The cards as they ended, for a moment, before they are gathered for the next deal.
     await sleep(still ? 300 : 650 * Math.min(1, this.table.speed));
@@ -575,7 +586,7 @@ export class GameController {
   queueBidKey(key: string): void {
     const hand = this.match.hand;
     if (this.settings.autoplay || this.match.winner !== null || this.picking) return;
-    if ((hand.phase !== "bid1" && hand.phase !== "bid2") || hand.turn === HUMAN) return;
+    if ((hand.phase !== "bid1" && hand.phase !== "bid2") || (hand.turn === HUMAN && !this.dealing)) return;
     // Only keys the prompt will have: Pass and Order up in the first round, Pass and the three other suits in the second.
     const suits = hand.phase === "bid2" ? ["spades", "hearts", "clubs", "diamonds"].filter((s) => s !== hand.upcard.suit).map((s) => s[0]) : ["o"];
     if (key !== "p" && !suits.includes(key)) return;
@@ -703,10 +714,14 @@ export class GameController {
           return;
         }
         if (this.match.winner !== null) {
+          // Not behind a sheet that was opened while the last trick lay there: Home in it still finds the match ending.
+          while (this.holds > 0) await new Promise<void>((resume) => this.waiting.push(resume));
+          if (!this.alive(gen)) return;
           this.hud.lastTrickButton.hidden = true;
           if (!this.settings.autoplay && !quiet) celebrate("match", { table: this.table, won: this.match.winner === teamOf(HUMAN) });
           const play = this.plays;
           const ended = this.match;
+          this.resultUp = true;
           const choice = await this.onMatchOver(ended);
           // The result's menu may have shown other games on the table meanwhile (Stats, a puzzle): the choice
           // still stands unless something else has been dealt since.
@@ -838,6 +853,7 @@ export class GameController {
     this.notify(this.events.onChange);
     this.notify(this.set?.dealt);
     this.clearQueue();
+    this.dealing = true;
     this.botStreak = 0;
     this.hud.clearBids();
     this.refreshHud();
@@ -849,6 +865,7 @@ export class GameController {
     const order = dealOrder(hand);
     const delays = new Map([...order].map(([k, i]) => [k, i * 70]));
     await this.table.sync(this.layout(hand), { delays, duration: 380 });
+    if (this.alive(gen)) this.dealing = false;
   }
 
   private humanAction(hand: HandState): Promise<Action> {

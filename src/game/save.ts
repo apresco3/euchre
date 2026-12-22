@@ -89,11 +89,16 @@ export function savedLevel(text: string): BotLevel {
   }
 }
 
-/** Storage can be unavailable (private browsing, full quota); the game goes on without saving. */
+/**
+ * Storage can be unavailable (private browsing, full quota); the game goes on without saving. With its last
+ * card a match becomes the one that just ended, there and then: the page may be closed before its result is up.
+ */
 export function saveMatch(match: MatchState, level: BotLevel): void {
   try {
-    if (match.winner !== null) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, serializeMatch(match, level));
+    if (match.winner !== null) {
+      saveFinishedMatch(match, level);
+      localStorage.removeItem(KEY);
+    } else localStorage.setItem(KEY, serializeMatch(match, level));
   } catch {
     // Nothing to do.
   }

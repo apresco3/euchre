@@ -518,7 +518,7 @@ export function answer(result: LabResult, context: OptionContext): Answer {
   const t = result.riskTrade;
   if (t && distinct(result, t.first, t.second)) {
     // The option that wins most games is not the one that scores most points.
-    const detail = `${name(t.first)} against ${name(t.second).toLowerCase()}: ${signed(t.points.mean)} ± ${t.points.error.toFixed(2)} points a hand, ${gap(t.win)}, over ${deals}.`;
+    const detail = `${name(t.first)} against ${midSentence(name(t.second))}: ${signed(t.points.mean)} ± ${t.points.error.toFixed(2)} points a hand, ${gap(t.win)}, over ${deals}.`;
     if (t.win.verdict === "first") {
       const cost = t.points.verdict === "second" ? `it costs ${Math.abs(t.points.mean).toFixed(Math.abs(t.points.mean) < 0.095 ? 2 : 1)} points on average but` : "about level on points, and it";
       return { kind: "trade", pick: t.first, pair: [t.first, t.second], headline: `${name(t.first)}: ${cost} wins ${games(t.win.mean)} more games from ${score}.`, detail };
@@ -527,22 +527,27 @@ export function answer(result: LabResult, context: OptionContext): Answer {
       kind: "close",
       pick: -1,
       pair: [t.first, t.second],
-      headline: `Too close to call from ${score}: ${name(t.second).toLowerCase()} scores a little more, ${name(t.first).toLowerCase()} may win a little more often.`,
+      headline: `Too close to call from ${score}: ${midSentence(name(t.second))} scores a little more, ${midSentence(name(t.first))} may win a little more often.`,
       detail: `${detail} More deals may separate them.`,
     };
   }
-  const detail = `Against ${name(c.second).toLowerCase()}: ${signed(c.points.mean)} ± ${c.points.error.toFixed(2)} points a hand, ${gap(c.win)}, over ${deals}.`;
+  const detail = `Against ${midSentence(name(c.second))}: ${signed(c.points.mean)} ± ${c.points.error.toFixed(2)} points a hand, ${gap(c.win)}, over ${deals}.`;
   if (c.win.verdict === "first") {
     const more = c.points.verdict === "first" ? ` and scores ${Math.abs(c.points.mean).toFixed(2)} more points a hand` : "";
-    return { kind: "clear", pick: c.first, pair: [c.first, c.second], headline: `${name(c.first)}: it wins ${games(c.win.mean)} more games than ${name(c.second).toLowerCase()} from ${score}${more}.`, detail };
+    return { kind: "clear", pick: c.first, pair: [c.first, c.second], headline: `${name(c.first)}: it wins ${games(c.win.mean)} more games than ${midSentence(name(c.second))} from ${score}${more}.`, detail };
   }
   return {
     kind: "close",
     pick: -1,
     pair: [c.first, c.second],
-    headline: `Too close to call between ${name(c.first).toLowerCase()} and ${name(c.second).toLowerCase()} from ${score}.`,
+    headline: `Too close to call between ${midSentence(name(c.first))} and ${midSentence(name(c.second))} from ${score}.`,
     detail: `${detail} ${c.win.error < 0.004 ? "They are as good as equal." : "More deals may separate them."}`,
   };
+}
+
+/** An option's name inside a sentence: "Play J♣" is "play J♣" there (the card keeps its capital). */
+export function midSentence(name: string): string {
+  return name.charAt(0).toLowerCase() + name.slice(1);
 }
 
 /**
@@ -554,9 +559,9 @@ export function answerByPoints(result: LabResult, context: OptionContext, c: Com
   const deals = `${count(result.deals)} deals`;
   const best = result.bestByPoints;
   if (!c) return { kind: "only", pick: best, pair: [best, -1], headline: `${name(best)} is the only real choice here.`, detail: `It scores ${signed(result.options[best]!.points.mean)} points a hand on average (${deals}).` };
-  const detail = `Against ${name(c.second).toLowerCase()}: ${signed(c.points.mean)} ± ${c.points.error.toFixed(2)} points a hand over ${deals}.`;
-  if (c.points.verdict === "first") return { kind: "clear", pick: c.first, pair: [c.first, c.second], headline: `${name(c.first)}: it scores ${Math.abs(c.points.mean).toFixed(2)} more points a hand than ${name(c.second).toLowerCase()}.`, detail };
-  return { kind: "close", pick: -1, pair: [c.first, c.second], headline: `Too close to call between ${name(c.first).toLowerCase()} and ${name(c.second).toLowerCase()} on points.`, detail: `${detail} More deals may separate them.` };
+  const detail = `Against ${midSentence(name(c.second))}: ${signed(c.points.mean)} ± ${c.points.error.toFixed(2)} points a hand over ${deals}.`;
+  if (c.points.verdict === "first") return { kind: "clear", pick: c.first, pair: [c.first, c.second], headline: `${name(c.first)}: it scores ${Math.abs(c.points.mean).toFixed(2)} more points a hand than ${midSentence(name(c.second))}.`, detail };
+  return { kind: "close", pick: -1, pair: [c.first, c.second], headline: `Too close to call between ${midSentence(name(c.first))} and ${midSentence(name(c.second))} on points.`, detail: `${detail} More deals may separate them.` };
 }
 
 export interface CompareView {

@@ -316,7 +316,8 @@ export class SpotTable {
     if (action.type === "pass" || action.type === "orderUp" || action.type === "callTrump") this.hud.showBid(d.seat, bidLabel(action, d.seat === s.dealer));
     // The card laid is marked out with a label that says what it is: colour is never the only sign.
     const marks = new Map<string, CardMarker>();
-    if ((action.type === "play" || action.type === "discard") && tint !== null) {
+    // (A card thrown away is out of sight: a label for it would lie over the cards kept.)
+    if (action.type === "play" && tint !== null) {
       const fine = tint === 0x2f8f2f;
       const mark: CardMarker = actionEquals(action, d.best) ? { color: 0x74d455, sign: "★", label: "Best" } : fine ? { color: 0x74d455, sign: "✓", label: "Good" } : { color: tint, label: "Not the best" };
       marks.set(cardKey(action.card), mark);
