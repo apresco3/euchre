@@ -126,6 +126,8 @@ export class RushView {
     options: { exits?: Exits; autoStart?: boolean } = {},
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
+    // On an upright phone the table keeps one size for the whole run, bidding or card play, asked or judged.
+    this.spot.dock(this.panel, true);
     this.hud.clearBids();
     this.run = startRun(mode);
     this.panel.setAttribute("aria-label", "Puzzle Rush");
@@ -160,6 +162,7 @@ export class RushView {
     this.run = startRun(this.mode);
     this.queue = rushOrder(this.pack, rng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0));
     this.phase = "running";
+    document.body.classList.add("rush-live");
     this.startedAt = performance.now();
     this.deadline = this.startedAt + RUSH_SECONDS * 1000;
     if (this.mode === "timed") this.ticker = window.setInterval(() => this.tick(), 200);
@@ -256,8 +259,10 @@ export class RushView {
     if (this.phase !== "running") return;
     this.stopTimers();
     this.phase = "over";
+    document.body.classList.remove("rush-live");
     if (reason !== "strikes") this.run = finish(this.run, reason === "time" ? "time" : "cleared");
     this.spot.disarm();
+    this.spot.rest();
     // Nobody is to move any more (the clock can run out on a puzzle still being asked).
     this.hud.setTurn(null);
     this.current = null;
@@ -401,6 +406,7 @@ export class RushView {
     this.closed = true;
     this.stopTimers();
     this.phase = "over";
+    document.body.classList.remove("rush-live");
     this.spot.release();
     window.removeEventListener("keydown", this.keyHandler);
     this.panel.remove();

@@ -1,0 +1,260 @@
+/* A spot on an upright phone (a puzzle, a Rush, a retry, a what-if): see spotFit.ts, which sets
+   --spot-top (where the table ends and the panel begins) and --spot-dock (the height of the bid
+   buttons docked at the foot of the screen), and the body's spot-fit / spot-asking / spot-bid. */
+
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
+  body.reviewing.retrying.spot-fit #table {
+    height: var(--spot-top, 56vh);
+  }
+  body.retrying.spot-fit .review-panel {
+    top: var(--spot-top, 56vh);
+    bottom: var(--spot-dock, 0px);
+    overflow: hidden;
+  }
+
+  /* The bid buttons: off the table, across the foot of the screen under the panel, as one sheet with it. */
+  /* (Placed in the HUD, which is the whole screen: a fixed box would read as hidden to the bid keys.) */
+  body.spot-fit .hud .prompt {
+    position: absolute;
+    inset: auto 0 0 0;
+    transform: none;
+    width: auto;
+    max-width: none;
+    padding: 2px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+    border: 0;
+    border-radius: 0;
+    background: #171a18;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  /* (As tall with a card named in it as without: the buttons under it stay where they are from one bid to the next.) */
+  body.spot-fit .hud .prompt-title {
+    min-height: 27px;
+    font-size: 16.5px;
+    line-height: 27px;
+  }
+  body.spot-fit .hud .prompt-sub {
+    margin-top: -5px;
+  }
+  body.spot-fit .hud .prompt .alone-toggle {
+    margin-top: 0;
+  }
+
+  /* While a move is asked for the panel is as small as what it must say: its top line with the buttons
+     beside it, then a line or two. What the table itself now shows uncovered (the upcard, the bids,
+     who deals) isn't said twice; it is all back with the answer. */
+  body.spot-asking .review-panel > .review-retry {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 8px;
+    padding: 5px 12px 7px;
+  }
+  body.spot-asking .review-retry > .retry-body {
+    display: contents;
+  }
+  body.spot-asking .retry-body > * {
+    grid-column: 1 / -1;
+  }
+  body.spot-asking .retry-body > .retry-top {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 34px;
+    margin-bottom: 0;
+  }
+  body.spot-asking .review-retry > .retry-actions {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  body.spot-asking .review-retry > .retry-actions .btn {
+    padding: 6px 10px;
+  }
+  body.spot-asking .retry-top > .practice-kind {
+    white-space: nowrap;
+  }
+  /* (How many are solved, which retry this is: beside the buttons there is room for it only on a wide phone.) */
+  @media (max-width: 419px) {
+    body.spot-asking .review-panel:not(.rush-panel) .retry-top > .detail-count {
+      display: none;
+    }
+  }
+  /* A very short screen: the box of tricks closes up, clear of the name across the table. */
+  @media (max-height: 600px) {
+    body.spot-fit .score-box {
+      padding: 3px 6px;
+    }
+    body.spot-fit .score-box.tricks-only .score-row .tricks {
+      margin-left: 6px;
+    }
+    body.spot-fit .score-box .score-row {
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    body.spot-fit .score-box .score-row .points {
+      font-size: 14px;
+      line-height: 1.2;
+    }
+  }
+  /* A short screen: the header closes up to its buttons. */
+  @media (max-height: 700px) {
+    body.spot-asking .review-panel > .review-header {
+      padding-top: 3px;
+      padding-bottom: 3px;
+    }
+    body.spot-asking .review-panel > .review-retry {
+      padding-top: 3px;
+      padding-bottom: 5px;
+    }
+  }
+  /* (Still there for a screen reader, which is also told the table in words: see tableText.ts.) */
+  body.spot-asking .retry-body > :is(.detail-context, .retry-keys, .whatif-terms),
+  body.spot-asking.spot-bid .retry-body > .retry-ask {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* On a very short screen a bid in a what-if needs the room of these too: the buttons name the card
+     turned down, and what was done in the game is told again at the end. */
+  @media (max-height: 600px) {
+    body.whatif.spot-asking.spot-bid .retry-body > .retry-was {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    body.whatif.spot-asking.spot-bid .hud .turned-down {
+      display: none;
+    }
+  }
+  body.spot-asking .retry-body > .detail-where {
+    margin-bottom: 0;
+  }
+  body.spot-asking .retry-body > .retry-was {
+    margin: 3px 0 0;
+  }
+  body.spot-asking .retry-body > .retry-ask {
+    margin-top: 6px;
+    padding: 6px 10px;
+  }
+  body.spot-asking .retry-body > .retry-tally {
+    margin: 4px 0 0;
+  }
+  body.spot-asking .retry-body > .whatif-sofar {
+    margin: 5px 0 0;
+  }
+
+  /* Pass and three suits keep to one row here, the full width of the screen: a row less of buttons is a
+     row more of table. Where that leaves no room for a suit's sign beside its name, the sign goes above it. */
+  body.spot-fit .hud .prompt .prompt-buttons[data-count="4"] {
+    grid-auto-flow: column;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  body.spot-fit .hud .prompt .prompt-buttons[data-count="4"] .btn {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 14.5px;
+  }
+  @media (max-width: 419px) {
+    body.spot-fit .hud .prompt .prompt-buttons[data-count="4"] .btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      font-size: 13px;
+      line-height: 1.15;
+    }
+    body.spot-fit .hud .prompt .prompt-buttons[data-count="4"] .btn .suit {
+      font-size: 16px;
+      line-height: 1;
+    }
+  }
+
+  /* Puzzle Rush: one size for the whole run. The panel is as tall as its two lines and the tallest set
+     of bid buttons, which are laid over its lower part; a card-play puzzle has its one line there, and
+     the verdict takes the same place. Nothing moves from one puzzle to the next, or when one is judged. */
+  body.rush-live.spot-fit {
+    --rush-lines: 50px;
+    --rush-slot: 168px;
+  }
+  /* (A short screen, where the Go alone switch is one line: see style.css.) */
+  @media (max-width: 480px) and (max-height: 700px) {
+    body.rush-live.spot-fit {
+      --rush-lines: 46px;
+      --rush-slot: 154px;
+    }
+  }
+  body.rush-live.spot-fit .rush-panel > .review-retry {
+    flex: 0 0 calc(var(--rush-lines) + var(--rush-slot));
+    box-sizing: border-box;
+    overflow: hidden;
+    grid-template-rows: 22px 16px minmax(0, 1fr);
+  }
+  body.rush-live.spot-fit .rush-panel .retry-top {
+    grid-column: 1 / -1;
+    min-height: 0;
+  }
+  body.rush-live.spot-fit .rush-panel :is(.retry-top, .detail-where) {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  body.rush-live.spot-fit .rush-panel .retry-body > :is(.retry-ask, .retry-feedback) {
+    align-self: center;
+    margin: 0;
+  }
+  body.rush-live.spot-fit .hud .prompt {
+    box-sizing: border-box;
+    height: var(--rush-slot);
+    justify-content: flex-start;
+  }
+
+  /* The clock, the score and the strikes are what is glanced at in a run: large, at the left of the
+     header, where the title was (the panel is still named Puzzle Rush to a screen reader). */
+  body.rush-live .rush-panel .review-header h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  body.rush-live .rush-panel .rush-meta {
+    margin-left: 2px;
+    margin-right: auto;
+    gap: 16px;
+  }
+  body.rush-live .rush-panel .rush-timer {
+    min-width: 2.3em;
+    font-size: 24px;
+    line-height: 1;
+  }
+  body.rush-live .rush-panel .rush-score {
+    font-size: 18px;
+  }
+  body.rush-live .rush-panel .rush-strikes {
+    gap: 5px;
+    font-size: 19px;
+    line-height: 1;
+  }
+  body.rush-live .rush-panel .rush-strike {
+    color: rgba(255, 255, 255, 0.3);
+  }
+  body.rush-live .rush-panel .rush-strike.used {
+    color: #f0705c;
+  }
+}
