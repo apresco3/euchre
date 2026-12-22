@@ -323,7 +323,7 @@ describe("the sentence on a loss the score made smaller", () => {
 
 describe("what is kept of a review", () => {
   it("is marked with the grading it was made with", () => {
-    expect(GRADING).toBe(3);
+    expect(GRADING).toBe(4);
     expect(accuracyFor(0)).toBe(100);
     expect(accuracyFor(0.05)).toBeGreaterThan(accuracyFor(0.1));
   });

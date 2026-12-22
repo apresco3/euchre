@@ -35,9 +35,12 @@ export function handValue(cards: readonly Card[], trump: Suit): number {
   return valueWithout(cards, trump, null);
 }
 
-const SUIT_BIT: Record<Suit, number> = { spades: 1, hearts: 2, clubs: 4, diamonds: 8 };
+export const SUIT_BIT: Record<Suit, number> = { spades: 1, hearts: 2, clubs: 4, diamonds: 8 };
 /** Suits in a set of SUIT_BITs. */
 const SUIT_COUNT = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
+
+/** What a hand's shape adds to its cards: with two trump or more, each side suit it is out of (`offSuits`: SUIT_BITs held). */
+export const shapeValue = (trumps: number, offSuits: number): number => (trumps >= 2 ? 0.5 * (3 - SUIT_COUNT[offSuits]!) : 0);
 
 /** handValue of the cards other than `skip`. */
 function valueWithout(cards: readonly Card[], trump: Suit, skip: Card | null): number {
@@ -51,8 +54,7 @@ function valueWithout(cards: readonly Card[], trump: Suit, skip: Card | null): n
     if (suit === trump) trumps++;
     else offSuits |= SUIT_BIT[suit];
   }
-  if (trumps >= 2) total += 0.5 * (3 - SUIT_COUNT[offSuits]!);
-  return total;
+  return total + shapeValue(trumps, offSuits);
 }
 
 /** The card a dealer holding six cards should throw away. */

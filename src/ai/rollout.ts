@@ -101,6 +101,8 @@ const levelOf = (table: Table | undefined, seat: Seat): BotLevel => (!table || s
 /** Share of a person's bids and plays taken to say nothing about their cards. */
 const HUMAN_BID_FLOOR = 0.25;
 const HUMAN_PLAY_FLOOR = 0.5;
+/** Share of a person's discards taken to be any of the six cards; the rest are read as a Strong bot's, which keep less closely to the best throw than an Expert's. */
+const HUMAN_DISCARD_FLOOR = 0.1;
 /** How the review deals the hidden cards at a given table: REVIEW_SAMPLING, with each seat read as who it was. */
 export function reviewSampling(table?: Table): SamplingOptions {
   if (!table) return REVIEW_SAMPLING;
@@ -113,6 +115,7 @@ export function reviewSampling(table?: Table): SamplingOptions {
       floors: SEATS.map((seat) => (person(seat) ? HUMAN_BID_FLOOR : undefined)),
     },
     ...(REVIEW_SAMPLING.plays ? { plays: { ...REVIEW_SAMPLING.plays, styles: SEATS.map((seat) => levelOf(table, seat)), floors: SEATS.map((seat) => (person(seat) ? HUMAN_PLAY_FLOOR : undefined)) } } : {}),
+    ...(REVIEW_SAMPLING.discard ? { discard: { ...REVIEW_SAMPLING.discard, styles: SEATS.map((seat) => (person(seat) ? "strong" : levelOf(table, seat))), floors: SEATS.map((seat) => (person(seat) ? HUMAN_DISCARD_FLOOR : undefined)) } } : {}),
   };
 }
 
@@ -131,11 +134,12 @@ export const BID_SAMPLES = 12;
  * hands, not a few likely ones repeated, and the bid model is not taken
  * as gospel; see SamplingOptions. The cards the others have played are read
  * as the Expert bots read them, so a play an Expert makes on such a reading
- * is not marked down by a review that knows less than the bot did. Round-1
+ * is not marked down by a review that knows less than the bot did, and so
+ * is what the dealer threw after picking up. Round-1
  * bids are read by what a seat holds in the turned-up suit as well
  * (HoldingTable), which the bots do not do.
  */
-export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true, holding: EXPERT_HOLDING }, plays: { floor: 0.1 } };
+export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true, holding: EXPERT_HOLDING }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
 
 /** Ways a hand can end, in the order of the fields of Outcomes; 8 is a hand thrown in. */
 export const OUTCOME_KEYS = ["euchred", "makerOne", "march", "loner", "oppEuchred", "oppOne", "oppMarch", "oppLoner"] as const satisfies readonly (keyof Outcomes)[];
