@@ -1,8 +1,8 @@
 import { BotClient } from "../ai/client";
-import { BOT_LEVELS, type BotLevel } from "../ai/search";
+import type { BotLevel } from "../ai/search";
 import type { Action, Seat } from "../engine/hand";
 import { codeAction } from "../engine/record";
-import { mixSeed } from "../engine/rng";
+import { botSearch } from "../game/botSeed";
 import { observe } from "../engine/view";
 import type { MatchState } from "../engine/match";
 import { OpenTable } from "./openTable";
@@ -357,8 +357,7 @@ export class TableHost {
     const game = this.game!;
     const hand = game.match.hand;
     const started = performance.now();
-    const seed = mixSeed(game.seed, game.match.handNumber * 1000 + hand.log.length);
-    const { action } = await this.bot.choose(observe(hand, seat), { ...BOT_LEVELS[this.level], seed });
+    const { action } = await this.bot.choose(observe(hand, seat), botSearch(this.level, game.match, game.match.handNumber, hand.log.length, game.match.scores));
     const thinking = (hand.phase === "play" ? 650 : 900) + settle;
     await sleep(Math.max(0, thinking * Math.max(0.5, this.pace) - (performance.now() - started)));
     // A player may have come back and moved while the bot was thinking.

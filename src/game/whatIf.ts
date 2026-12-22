@@ -1,10 +1,11 @@
-import { BOT_LEVELS, type BotLevel, type SearchOptions } from "../ai/search";
+import type { BotOptions } from "../ai/botMove";
+import type { BotLevel } from "../ai/search";
 import { type Action, type HandState, type Seat, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
 import type { MatchState } from "../engine/match";
 import { actionChar } from "../engine/record";
 import { matchHands, replayHand } from "../engine/timeline";
 import { type PlayerView, observe } from "../engine/view";
-import { botSeed } from "./botSeed";
+import { botSearch } from "./botSeed";
 
 /**
  * "Play it out from here": a finished hand put back to one of its moments, with the same cards in
@@ -14,7 +15,8 @@ import { botSeed } from "./botSeed";
  * What makes it worth anything is that only the player's choice changes:
  * - a bot is shown its own seat's view and nothing else (`observe`), as at the table;
  * - its move is searched with the seed the game's loop gives that move (`botSeed`: the match's seed,
- *   the hand's number, the moves the hand has had). Nothing else goes in, so the same moves so far
+ *   the hand's number, the moves the hand has had) and at the score the hand was dealt at, if that
+ *   game's bots played to it. Nothing else goes in, so the same moves so far
  *   always get the same answer, and a playout in which the player repeats the game's own moves is
  *   the game's hand again, card for card, whenever that game's bots were this engine's.
  *
@@ -23,7 +25,7 @@ import { botSeed } from "./botSeed";
  */
 
 /** Asks a bot for a move: the worker in the app, the search itself in a test. */
-export type Chooser = (view: PlayerView, options: SearchOptions) => Action | Promise<Action>;
+export type Chooser = (view: PlayerView, options: BotOptions) => Action | Promise<Action>;
 
 /** A moment of a finished hand to play on from. */
 export interface WhatIfSpot {
@@ -152,8 +154,8 @@ export class WhatIfBranch {
     const key = line(hand);
     const known = this.answers.get(key);
     if (known) return known;
-    const { seed, handNumber, level } = this.spot;
-    const action = await this.choose(observe(hand, hand.turn), { ...BOT_LEVELS[level], seed: botSeed(seed, handNumber, hand.log.length) });
+    const { seed, handNumber, level, scores } = this.spot;
+    const action = await this.choose(observe(hand, hand.turn), botSearch(level, { seed, rules: hand.rules }, handNumber, hand.log.length, scores));
     this.answers.set(key, action);
     return action;
   }

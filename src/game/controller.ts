@@ -1,7 +1,7 @@
 import { BotClient } from "../ai/client";
-import { BOT_LEVELS, type BotLevel } from "../ai/search";
+import type { BotLevel } from "../ai/search";
 import { cardKey, effectiveSuit } from "../engine/cards";
-import { type Action, type HandState, type Seat, type Trick, ledSuit, legalActions, teamOf } from "../engine/hand";
+import { type Action, type HandState, NEW_GAME_RULES, type Seat, type Trick, ledSuit, legalActions, teamOf } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand, sealDeals } from "../engine/match";
 import { matchHands } from "../engine/timeline";
 import { observe } from "../engine/view";
@@ -13,7 +13,7 @@ import { playSound } from "../ui/sound";
 import { handSummary } from "../ui/summary";
 import { upcardEdge } from "../ui/bidRoom";
 import { skipLine } from "../ui/skipText";
-import { botSeed } from "./botSeed";
+import { botSearch } from "./botSeed";
 import { attachTableText, describeTable } from "../ui/tableText";
 import { saveMatch } from "./save";
 import { type Earlier, type SameCards, type SkipKind, handRestart, legalMatch, loadSameCards, redoFrom, redoHand, restAsBefore, sameCards, saveSameCards, skipKind, startFrom, withSkip } from "./skip";
@@ -154,7 +154,7 @@ export class GameController {
     private readonly onMatchOver: (match: MatchState) => Promise<MatchEndChoice>,
     private readonly events: GameEvents = {},
   ) {
-    this.match = createMatch({ seed: randomSeed() });
+    this.match = createMatch({ seed: randomSeed(), rules: NEW_GAME_RULES });
     this.matchLevel = settings.botLevel;
     attachTableText(table);
   }
@@ -209,7 +209,7 @@ export class GameController {
    * (asked of the page when not given) says which game they were last played in and where to begin.
    */
   async newMatch(same?: MatchState, start: SameStart | undefined = same && this.events.sameCards?.(same)): Promise<void> {
-    let match = same ? createMatch({ seed: same.seed, key: same.key, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer }) : createMatch({ seed: randomSeed() });
+    let match = same ? createMatch({ seed: same.seed, key: same.key, rules: same.rules, firstDealer: matchHands(same)[0]?.dealer }) : createMatch({ seed: randomSeed(), rules: NEW_GAME_RULES });
     let cards = same ? sameCards(match, match.hand.dealer, start?.earlier ?? null) : null;
     // From a later hand: the ones before it as they went last time.
     const later = start?.earlier && (start.from ?? 1) > 1 ? startFrom(start.earlier, start.from!) : null;
@@ -400,9 +400,8 @@ export class GameController {
     if (this.match.hand.phase !== "done") this.hud.setNote(FINISHING_NOTE);
     while (this.match.hand.phase !== "done") {
       const hand = this.match.hand;
-      const level = hand.turn === HUMAN ? BOT_LEVELS.expert : BOT_LEVELS[this.matchLevel];
-      const seed = botSeed(this.match.seed, this.match.handNumber, hand.log.length);
-      const { action } = await this.bot.choose(observe(hand, hand.turn), { ...level, seed });
+      const level = hand.turn === HUMAN ? "expert" : this.matchLevel;
+      const { action } = await this.bot.choose(observe(hand, hand.turn), botSearch(level, this.match, this.match.handNumber, hand.log.length, this.match.scores));
       if (!this.alive(gen)) return false;
       this.match = applyMatchAction(this.match, action);
       await show(70);
@@ -656,7 +655,7 @@ export class GameController {
     this.skipping = false;
     this.quietEnd = false;
     // The deck stands across the table, clear of what the home page says over the near half.
-    this.match = createMatch({ seed: randomSeed(), firstDealer: 2 });
+    this.match = createMatch({ seed: randomSeed(), rules: NEW_GAME_RULES, firstDealer: 2 });
     this.matchLevel = this.settings.botLevel;
     this.picking = null;
     this.clearQueue();
@@ -943,10 +942,10 @@ export class GameController {
   private async botAction(hand: HandState): Promise<Action | null> {
     const started = performance.now();
     const offer = this.undo;
-    const seed = botSeed(this.match.seed, this.match.handNumber, hand.log.length);
+    const search = botSearch(this.matchLevel, this.match, this.match.handNumber, hand.log.length, this.match.scores);
     const thinking = hand.phase === "play" ? 650 : 900;
     const move = (async () => {
-      const { action } = await this.bot.choose(observe(hand, hand.turn), { ...BOT_LEVELS[this.matchLevel], seed });
+      const { action } = await this.bot.choose(observe(hand, hand.turn), search);
       const now = performance.now();
       const usual = thinking * this.table.speed * this.pace(hand) - (now - started);
       const floor = offer ? TAKE_BACK_FLOOR_MS - (now - offer.at) : 0;

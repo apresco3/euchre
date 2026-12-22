@@ -42,8 +42,8 @@ export interface LabOptions {
   /**
    * Have everyone in the playouts play to the match score (a march at 9
    * points is worth no more than a point), with the equity table made for
-   * such players. Off by default: the bots play each hand for points, as
-   * the game's bots do, and only the final figure knows the score.
+   * such players. Off by default: the bots play each hand for points and
+   * only the final figure knows the score.
    */
   readonly scoreAware?: boolean;
   /**
