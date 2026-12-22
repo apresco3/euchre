@@ -213,7 +213,7 @@ Each bid, discard and card is looked at as it is made, before anyone else moves,
 
 **Corrections** on the start screen chooses when mistakes are pointed out: after each move (as above), after each hand, or at the end of the game, which goes over up to five of the costliest, one a hand at most, each with **Why?** and **Try it again**. **Go alone** is a button at every bid. Partner plays at the Expert level, with no slips; the other side at the middle one.
 
-**Count trump** plays out two or three tricks of a hand you called and asks whether anyone else could still have trump (`src/puzzles/count.ts`, shared with Practice). The answer is what can be known from your cards and the cards played: a trump not seen may be in a hand or out of play, and counts as "yes".
+**Count trump** plays out two or three tricks of a hand you called, each staying until **Next** is pressed, and asks whether anyone else could still have trump (`src/puzzles/count.ts`, shared with Practice). The answer is what can be known from your cards and the cards played: a trump not seen may be in a hand or out of play, and counts as "yes".
 
 Code: `src/simple/main.ts` (the game, the puzzles and Count trump), `real.ts` (the app's 3D table with the page's words round it), `screens.ts` (the start, the end, and a plain drawn table where there is no WebGL), `words.ts` and `why.ts` (what is said), `mistake.ts`, `review.ts`, `puzzles.ts`, `save.ts`.
 

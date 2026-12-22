@@ -22,7 +22,7 @@ import { reason, why } from "./why";
 /** The simple page: a game or a puzzle, one thing to do at a time. */
 
 /** How long things stay up, in milliseconds: slow enough to follow without hurrying. */
-const PACE = { bid: 1300, call: 2000, card: 1000, trick: 2300, earlier: 350, good: 1100 } as const;
+const PACE = { bid: 1300, call: 2000, card: 1000, trick: 2300, earlier: 350, watched: 800, good: 1100 } as const;
 /** A move is looked at as it is made. This long with nothing said, then "Checking your move", then the game goes on without a word (a bid takes longer to work out than a card). */
 const CHECK = { quiet: 300, limit: 1500, bidLimit: 3000 } as const;
 const BETTER_MOVE = "There was a better move.";
@@ -572,8 +572,11 @@ async function lookBackAtGame(match: MatchState): Promise<void> {
 
 const without = (hands: readonly (readonly Card[])[], gone: readonly { card: Card }[]): Card[][] => hands.map((held) => held.filter((c) => !gone.some((p) => cardEquals(p.card, c))));
 
-/** Plays out the tricks there have been in a hand, so that nothing about them has to be explained. False if the player went elsewhere meanwhile. */
-async function playTricks(id: string, state: HandState, top: string, now: number): Promise<boolean> {
+/**
+ * Plays out the tricks there have been in a hand, so that nothing about them has to be explained. With `byHand` the cards come
+ * down more slowly and each finished trick stays until the player goes on. False if the player went elsewhere meanwhile.
+ */
+async function playTricks(id: string, state: HandState, top: string, now: number, byHand = false): Promise<boolean> {
   for (let i = 0; i < state.tricks.length; i++) {
     const trick = state.tricks[i]!;
     // Everyone's cards as they were: what they hold at the question, and what they have played since.
@@ -583,14 +586,20 @@ async function playTricks(id: string, state: HandState, top: string, now: number
       const down = trick.plays.slice(0, n);
       const at: HandState = { ...state, tricks: state.tricks.slice(0, i), hands: without(hands, down), trick: { ...trick, plays: down, winner: null } };
       showTable(tableOf(id, at, top, i === 0 ? "Here is the first trick." : "Here is the next trick.", { asking: false }));
-      if (n < trick.plays.length) await wait(n === 0 ? 900 : PACE.earlier);
+      if (n < trick.plays.length) await wait(n === 0 ? 900 : byHand ? PACE.watched : PACE.earlier);
       if (now !== visit) return false;
     }
     const line = takesText(trick.winner!);
     const after: HandState = { ...state, tricks: state.tricks.slice(0, i + 1), hands: without(hands, trick.plays), trick: null };
-    showTable(tableOf(id, after, top, line, { plays: trick.plays, center: trick, taker: trick.winner!, asking: false }));
+    const put = (buttons: Button[] = []) => showTable(tableOf(id, after, top, line, { plays: trick.plays, center: trick, taker: trick.winner!, asking: false, buttons }));
+    if (!byHand) put();
     say(`${trick.plays.map(playText).join(". ")}. ${line}`);
-    await wait(PACE.trick);
+    if (byHand) {
+      await new Promise<void>((on) => {
+        put([press("Next", on)]);
+        focusFirst();
+      });
+    } else await wait(PACE.trick);
     if (now !== visit) return false;
   }
   return true;
@@ -637,7 +646,7 @@ async function playCount(): Promise<void> {
   const { state } = puzzle;
   const id = `count:${puzzle.seed}`;
   const top = "Count trump";
-  if (!(await playTricks(id, state, top, now))) return;
+  if (!(await playTricks(id, state, top, now, true))) return;
   const answer = await new Promise<boolean>((give) => {
     showTable(tableOf(id, state, top, COUNT_QUESTION, { turn: YOU, buttons: [press("Yes", () => give(true)), press("No, all gone", () => give(false))] }));
     say(COUNT_QUESTION);
