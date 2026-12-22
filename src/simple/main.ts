@@ -22,8 +22,8 @@ import { reason, why } from "./why";
 
 /** How long things stay up, in milliseconds: slow enough to follow without hurrying. */
 const PACE = { bid: 1300, call: 2000, card: 1000, trick: 2300, earlier: 350, good: 1100 } as const;
-/** A move is looked at as it is made. This long with nothing said, then "Checking your move", then the game goes on without a word. */
-const CHECK = { quiet: 300, limit: 1500 } as const;
+/** A move is looked at as it is made. This long with nothing said, then "Checking your move", then the game goes on without a word (a bid takes longer to work out than a card). */
+const CHECK = { quiet: 300, limit: 1500, bidLimit: 3000 } as const;
 const BETTER_MOVE = "There was a better move.";
 const GOOD_MOVE = "Good move";
 /** How long to say that the hand is being looked back at before giving it up. */
@@ -262,7 +262,7 @@ async function goesBack(id: string, before: HandState, action: Action, top: stri
   if (now !== visit) return false;
   if (review === undefined) {
     put("Checking your move…");
-    review = await Promise.race([looking, wait(CHECK.limit - CHECK.quiet).then(() => null)]);
+    review = await Promise.race([looking, wait((before.phase === "bid1" || before.phase === "bid2" ? CHECK.bidLimit : CHECK.limit) - CHECK.quiet).then(() => null)]);
     if (now !== visit) return false;
   }
   if (!review || review.provisional) return false;
