@@ -777,7 +777,7 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
       if (choice === "reset") {
         const sure = await host.hud.showPanel(
           "Reset practice progress?",
-          ["Your puzzle rating goes back to 1200 and your run of solves and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept. This can't be undone."],
+          ["Your puzzle rating goes back to 1200 and your run of solves and every puzzle's result are forgotten, so the pack starts over. Puzzles from your own mistakes are kept, and so are your bests in Puzzle Rush and Count trump. This can't be undone."],
           [
             { id: "keep", label: "Keep it", primary: true },
             { id: "reset", label: "Reset progress", danger: true },
