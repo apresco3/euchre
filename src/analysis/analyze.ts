@@ -266,6 +266,11 @@ export interface AnalysisOptions {
   readonly samples: number;
   /** Most deals to spend on a play or discard. Defaults to `samples`. */
   readonly maxSamples?: number;
+  /**
+   * Most deals to spend on a play or discard that would be flagged (Inaccuracy or worse) while the
+   * deals so far cannot rule out that it was fine. Defaults to `maxSamples`.
+   */
+  readonly maxDoubtSamples?: number;
   /** Most deals to spend on a bid. Defaults to `maxSamples`. */
   readonly maxBidSamples?: number;
   /** Deals each player samples for their own plays during a rollout. */
@@ -322,13 +327,14 @@ export interface AnalysisOptions {
 export const DEFAULT_ANALYSIS: AnalysisOptions = {
   samples: 40,
   maxSamples: 160,
+  maxDoubtSamples: 800,
   maxBidSamples: 400,
   playerSamples: 16,
   bidSamples: 16,
   exactTricks: 2,
   allSeats: true,
   dealPlayouts: DEAL_PLAYOUTS,
-  others: { samples: 24, maxSamples: 48, maxBidSamples: 72 },
+  others: { samples: 24, maxSamples: 48, maxDoubtSamples: 48, maxBidSamples: 72 },
 };
 
 /** With a bot level given and nobody named as the person at the table, the reviewed seat is the person. */
@@ -372,6 +378,8 @@ interface Verdict {
   readonly loss: number;
   readonly evenLoss: number;
   readonly lossError: number;
+  /** The deals cannot yet tell whether the move is to be flagged (Inaccuracy or worse) or was fine. */
+  readonly doubtful: boolean;
   /** True when more deals could not plausibly change the grade. */
   readonly settled: boolean;
 }
@@ -475,7 +483,7 @@ function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly numb
   const rivals = values.map((_, i) => i).filter((i) => live[i] && i !== chosenIndex);
   const pointsLoss = pointsBest < 0 || same[pointsBest] === chosenIndex ? 0 : Math.max(0, points[pointsBest]! - points[chosenIndex]!);
   // The even-handed figure stays in plain hand points: it is what "Cards or play?" adds up to the real result.
-  return { values, points, bestIndex: recommended, pointsBest, pointsLoss, loss, evenLoss: evenLoss(plain, chosenIndex, rivals), lossError, settled: !flagged && !fine && !thin };
+  return { values, points, bestIndex: recommended, pointsBest, pointsLoss, loss, evenLoss: evenLoss(plain, chosenIndex, rivals), lossError, doubtful: between(THRESHOLDS.good), settled: !flagged && !fine && !thin };
 }
 
 /**
@@ -589,18 +597,23 @@ export function reviewInStages(
   });
   const batch = Math.max(1, options.samples);
   const bidding = before.phase === "bid1" || before.phase === "bid2";
-  const cap = Math.max(batch, (bidding ? options.maxBidSamples : undefined) ?? options.maxSamples ?? batch);
+  const base = Math.max(batch, (bidding ? options.maxBidSamples : undefined) ?? options.maxSamples ?? batch);
+  // 160 deals know a loss to about ±0.09, and the line for an Inaccuracy is 0.12: a play as good as the best one
+  // would be flagged one time in five. One that is about to be, and may be fine, gets more deals first, and goes
+  // on getting them until it is clear either way: stopping as soon as it looked fine would let real slips off.
+  const doubtCap = bidding ? base : Math.max(base, options.maxDoubtSamples ?? base);
+  const capFor = (v: Verdict) => (v.doubtful && (v.loss >= THRESHOLDS.good || evaluator.deals > base) ? doubtCap : base);
 
   // Keep dealing until the grade is clear or the budget runs out. (Work taken up again starts from the verdict it stopped at.)
-  const more = () => evaluator.add(Math.min(batch, cap - evaluator.deals));
-  if (evaluator.deals === 0) more();
+  const more = (cap: number) => evaluator.add(Math.min(batch, cap - evaluator.deals));
+  if (evaluator.deals === 0) more(base);
   const cheaper = dominated(view, evaluator.actions);
   let verdict = judge(evaluator, chosenIndex, same, cheaper, natural, before.trump, 2 * batch, scale);
-  while (!verdict.settled && evaluator.deals < cap && !options.firstLook) {
-    more();
+  while (!verdict.settled && evaluator.deals < capFor(verdict) && !options.firstLook) {
+    more(capFor(verdict));
     verdict = judge(evaluator, chosenIndex, same, cheaper, natural, before.trump, 2 * batch, scale);
   }
-  const provisional = !verdict.settled && evaluator.deals < cap;
+  const provisional = !verdict.settled && evaluator.deals < capFor(verdict);
 
   const { bestIndex, loss, evenLoss, lossError } = verdict;
   // With a score the options are set against the best one's plain points, so that an early hand reads as it always did.

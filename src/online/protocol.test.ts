@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { type Card, cardKey, createDeck } from "../engine/cards";
 import { type Action, type Seat, SEATS, legalActions, teamOf } from "../engine/hand";
+import { deckFor } from "../engine/match";
 import { createRng } from "../engine/rng";
+import { decodeMatch, encodeMatch } from "../engine/record";
 import { observe } from "../engine/view";
 import { type Frame, type Hidden, type PrivateHand, type PublicState, TableGame, afterOwnMove, buildFrame, imagine, imaginedState, localMatch, soundFrame, stepsIn, toLocal } from "./protocol";
 
@@ -40,9 +42,8 @@ const cardsIn = (value: unknown): string[] => {
   return found;
 };
 
-function playMatch(seed: number, each: (game: TableGame, clients: Client[]) => void): { game: TableGame; clients: Client[] } {
+function playMatch(seed: number, each: (game: TableGame, clients: Client[]) => void, game = TableGame.create(seed)): { game: TableGame; clients: Client[] } {
   const rng = createRng(seed);
-  const game = TableGame.create(seed);
   const clients = SEATS.map((s) => new Client(s));
   publish(game, clients);
   each(game, clients);
@@ -137,6 +138,34 @@ describe("a table shared by four browsers", () => {
     expect(again.match.hand.log).toEqual(game.match.hand.log);
     expect(again.actions).toBe(game.actions);
     expect(TableGame.restore(game.seed, game.firstDealer, "zzz")).toBeNull();
+  });
+
+  it("deals every hand from a secret, so that cards already seen don't lead to the ones to come", () => {
+    const { game, clients } = playMatch(21, (g, everyone) => {
+      // Nothing sent before the end has the seed or the secret in it.
+      if (!g.over) for (const c of everyone) expect(JSON.stringify([c.pub, c.mine])).not.toMatch(/"(seed|key|secret|final)"/);
+    }, TableGame.start());
+    const { seed, key } = game.match;
+    expect(key!.from).toBe(1);
+    // No hand is the one the 32-bit seed would give, the first included.
+    for (let n = 1; n <= game.match.handNumber; n++) expect(deckFor(seed, n, key).map(cardKey)).not.toEqual(deckFor(seed, n).map(cardKey));
+    // Two tables never share one, and a reload by the host brings the same game back.
+    expect(TableGame.start().match.key!.secret).not.toBe(key!.secret);
+    expect(TableGame.restore(seed, game.firstDealer, game.actions, undefined, key)!.match).toEqual(game.match);
+    // Everyone can still replay it from their chair.
+    for (const c of clients) {
+      const match = localMatch(c.pub!.final!, c.seat)!;
+      expect(match.scores[0]).toBe(game.match.scores[teamOf(c.seat)]);
+      expect(decodeMatch(encodeMatch(match))).toEqual(match);
+    }
+  });
+
+  it("gives a match begun without a secret one for the hands still to come", () => {
+    const old = TableGame.restore(99, 2, "")!;
+    const before = old.match.hand;
+    old.seal();
+    expect(old.match.hand).toBe(before);
+    expect(old.match.key!.from).toBe(2);
   });
 
   it("lets everyone replay the finished match from their own chair", () => {

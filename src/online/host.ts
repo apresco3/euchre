@@ -164,7 +164,7 @@ export class TableHost {
   /** Starts a new match at this table. */
   async begin(): Promise<void> {
     if (this.game) return;
-    this.game = TableGame.create(crypto.getRandomValues(new Uint32Array(1))[0]!);
+    this.game = TableGame.start();
     await this.publish("playing");
     void this.run(true);
   }
@@ -174,6 +174,8 @@ export class TableHost {
     const secret = await readSecret(this.tableId);
     const game = secret && TableGame.restore(secret.seed, secret.firstDealer, secret.actions, undefined, secret.key);
     if (!game) return false;
+    // A match begun before tables had a secret gets one for the hands still to come (kept by the publish below).
+    game.seal();
     this.game = game;
     await this.publish(game.over ? "done" : "playing");
     if (!game.over) void this.run(false);

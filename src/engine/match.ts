@@ -17,9 +17,10 @@ import { createKeyedRng, createRng, mixSeed, shuffle } from "./rng";
  *
  * The seed is 32 bits: small enough that anyone who has seen one whole deal can try every seed until
  * one gives that deal (seconds of work), and then knows every other hand of the match. That is nobody's
- * business in a game of your own, but once finished hands are shown to people watching (src/online:
- * "Everyone's cards") the hands still to come must not follow from them. A match shown that way is given
- * a key; every other match has none and is dealt from its seed as always.
+ * business in a game of your own. But at a friends' table each player's own cards over a hand or two are
+ * enough to search with too, and once finished hands are shown to people watching (src/online: "Everyone's
+ * cards") the hands still to come must not follow from them. So a friends' match has a key from its first
+ * hand and a match shown that way is given one; every other match has none and is dealt from its seed.
  */
 export interface DealKey {
   /** 22 characters of the record's alphabet (engine/record.ts), 132 random bits. */
@@ -32,7 +33,7 @@ export interface MatchState {
   readonly rules: Rules;
   /** Seeds every shuffle, so a match replays exactly from its seed and actions. */
   readonly seed: number;
-  /** Set once the match has been shown with everyone's cards: what its later hands are dealt from (see DealKey). */
+  /** At a friends' table, or once the match has been shown with everyone's cards: what its hands are dealt from (see DealKey). */
   readonly key?: DealKey;
   /** Points for team 0 (South/North) and team 1 (West/East). */
   readonly scores: readonly [number, number];
@@ -63,11 +64,15 @@ export function soundKey(raw: unknown): raw is DealKey {
 /** The number of the first hand not dealt yet. */
 export const nextToDeal = (match: MatchState): number => match.handNumber + 1;
 
+/** A new secret for the hands from number `from` on. */
+export function newDealKey(from: number): DealKey {
+  return { secret: [...crypto.getRandomValues(new Uint8Array(22))].map((b) => KEY_ALPHABET[b & 63]!).join(""), from };
+}
+
 /** The match with every hand not yet dealt coming from a new secret. One that has a key already, or is over, stays as it is. */
 export function sealDeals(match: MatchState): MatchState {
   if (match.key || match.winner !== null) return match;
-  const secret = [...crypto.getRandomValues(new Uint8Array(22))].map((b) => KEY_ALPHABET[b & 63]!).join("");
-  return { ...match, key: { secret, from: nextToDeal(match) } };
+  return { ...match, key: newDealKey(nextToDeal(match)) };
 }
 
 /** The first dealer of a match that doesn't name one: any seat, fixed by the seed. */

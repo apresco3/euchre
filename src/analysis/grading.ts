@@ -9,9 +9,11 @@
  * is kept of a review carries the number it was made with: a game's
  * accuracy in the history, its tally by kind of decision, and the player's
  * own mistakes as puzzles. 1 (or no mark): every move graded on plain
- * expected points. 2: the match score counts (scoreScale.ts).
+ * expected points. 2: the match score counts (scoreScale.ts). 3: a turned-down card is read by
+ * what each seat holds in its suit (ai/holding.ts), and a play about to be flagged gets more deals
+ * while they leave it in doubt (AnalysisOptions.maxDoubtSamples).
  */
-export const GRADING = 2;
+export const GRADING = 3;
 
 /** Whether something kept from a review was made with the grading in use now. */
 export const currentGrading = (mark: unknown): boolean => mark === GRADING;

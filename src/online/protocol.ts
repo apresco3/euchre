@@ -13,7 +13,7 @@ import {
   applyAction,
   isLegal,
 } from "../engine/hand";
-import { type DealKey, type MatchState, applyMatchAction, createMatch, nextHand, sealDeals } from "../engine/match";
+import { type DealKey, type MatchState, applyMatchAction, createMatch, newDealKey, nextHand, sealDeals } from "../engine/match";
 import { actionChar, charAction, decodeMatch, encodeRecord } from "../engine/record";
 import { matchHands } from "../engine/timeline";
 import { type PlayerView, observe } from "../engine/view";
@@ -23,11 +23,11 @@ import { type PlayerView, observe } from "../engine/view";
  * unit tested (protocol.test.ts); tables.ts and host.ts carry these messages over Supabase.
  *
  * Who knows what:
- *   - The host's browser runs the real match. It alone holds the seed, and since every deal comes
- *     from the seed, it alone can work out every hand.
+ *   - The host's browser runs the real match. It alone holds the seed and the secret every hand is
+ *     dealt from (DealKey in engine/match.ts), so it alone can work out every hand.
  *   - Everyone gets the PublicState: what a person standing at the table could see.
  *   - Each player also gets their own PrivateHand, and nobody else's.
- *   - When the match is over the seed is published, so everyone can replay and review it.
+ *   - When the match is over both are published, so everyone can replay and review it.
  * A player's browser never receives a hidden card, so reading its memory gives nothing away. The
  * host's browser does hold them: a host who opens the developer tools can see every hand.
  *
@@ -156,8 +156,16 @@ export class TableGame {
 
   private constructor(public match: MatchState) {}
 
-  static create(seed: number, rules: Rules = DEFAULT_RULES): TableGame {
-    return new TableGame(createMatch({ seed, rules }));
+  static create(seed: number, rules: Rules = DEFAULT_RULES, key?: DealKey): TableGame {
+    return new TableGame(createMatch({ seed, rules, key }));
+  }
+
+  /**
+   * A new match for a table: every hand of it dealt from a secret, so that the cards a player has seen
+   * say nothing about the ones to come (a seed alone could be found from them by trying them all).
+   */
+  static start(): TableGame {
+    return TableGame.create(crypto.getRandomValues(new Uint32Array(1))[0]!, DEFAULT_RULES, newDealKey(1));
   }
 
   /** Picks a match back up from the seed and the moves so far; null if they don't make a legal match. */

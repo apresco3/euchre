@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_ANALYSIS, reviewDecision } from "../analysis/analyze";
 import { type Suit, effectiveSuit } from "../engine/cards";
 import { type HandState, type Seat, applyAction } from "../engine/hand";
 import { createRng } from "../engine/rng";
@@ -42,6 +43,18 @@ describe("reading a turned-down card by what a seat holds in its suit", () => {
     expect(Math.abs(share(REVIEW_SAMPLING, left(3)) - 20)).toBeLessThan(4);
     expect(share(byStrength, without(3, "hearts"))).toBeLessThan(47);
   });
+
+  it("doesn't call the K♣ lead a slip on a run of deals that happen to go against it", () => {
+    const before = disputed();
+    // Seeds on which 160 deals alone called it an Inaccuracy (scripts/score/doubt.ts has the count over 40).
+    const usual = { ...DEFAULT_ANALYSIS, maxDoubtSamples: DEFAULT_ANALYSIS.maxSamples! };
+    const lead = { type: "play", card: { rank: "K", suit: "clubs" } } as const;
+    const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => n * 7919).find((s) => reviewDecision(before, lead, before.log.length, usual, s).grade === "inaccuracy");
+    expect(seed).toBeDefined();
+    const review = reviewDecision(before, lead, before.log.length, DEFAULT_ANALYSIS, seed!);
+    expect(review.deals).toBeGreaterThan(160);
+    expect(["best", "good"]).toContain(review.grade);
+  }, 240_000);
 
   it("rates the K♣ lead with the K♥, as playouts by the bots do", () => {
     // Bots' own playouts: K♣ 0.012 ± 0.020 behind K♥. Over 2,000 deals the review has it 0.04 behind.
