@@ -273,6 +273,7 @@ async function pickHand(earlier: Earlier): Promise<number | null> {
 hud.skipButton.addEventListener("click", () => void game.skipHand());
 hud.jumpButton.addEventListener("click", async () => {
   const earlier = game.earlier;
+  if (game.skipsHeld && !hud.modalOpen) return game.saySkipsHeld();
   if (!earlier || !game.jumpOffer || hud.modalOpen) return;
   const resume = game.pause();
   const from = await pickHand(earlier);

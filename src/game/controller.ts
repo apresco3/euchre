@@ -283,17 +283,35 @@ export class GameController {
    * "Play these cards", Today's deal, a game shared live, and between hands.
    */
   get skipOffer(): SkipKind | null {
+    return this.skipsHeld ? null : this.skipShown;
+  }
+
+  /** What the button says. It stays up while the game is shared live, so that pressing it can say why it does nothing. */
+  private get skipShown(): SkipKind | null {
     if (!this.same || !this.playing || this.set || this.settings.autoplay || this.idling || this.skipping) return null;
-    if (this.events.skipAllowed?.() === false) return null;
     return skipKind(this.same, this.match, this.matchLevel);
+  }
+
+  /** Whether hands can't be skipped just now because the game is shared live. */
+  get skipsHeld(): boolean {
+    return this.events.skipAllowed?.() === false;
   }
 
   /** Whether another hand to start from can be picked: nothing of this game has been played by you yet. */
   get jumpOffer(): boolean {
+    return !this.skipsHeld && this.jumpShown;
+  }
+
+  private get jumpShown(): boolean {
     const same = this.same;
-    if (!same?.earlier || this.skipOffer === null) return false;
+    if (!same?.earlier || this.skipShown === null) return false;
     if (this.match.hand.log.some((e) => e.seat === HUMAN)) return false;
     return this.match.history.every((_, i) => same.skipped.some((s) => s.hand === i + 1 && s.from === 0));
+  }
+
+  /** Said when a skip is asked for while the game is shared live. */
+  saySkipsHeld(): void {
+    this.hud.showSkipLine("Hands can't be skipped while you're sharing live. Turn off Share live in Online first.", null, 5000);
   }
 
   /**
@@ -303,6 +321,7 @@ export class GameController {
    * Returns whether a hand was skipped.
    */
   async skipHand(): Promise<boolean> {
+    if (this.skipShown && this.skipsHeld && !this.hud.modalOpen) this.saySkipsHeld();
     const kind = this.skipOffer;
     if (!kind || this.hud.modalOpen || this.holds > 0) return false;
     const same = this.same!;
@@ -702,8 +721,8 @@ export class GameController {
       this.hud.setDealer(null);
       this.hud.setTurn(null);
     }
-    const skip = this.skipOffer;
-    this.hud.setSkip(skip === null ? null : skip === "same" ? "Same as last time" : "Finish this hand for me", this.jumpOffer, skip === "same" ? "As last time" : "Finish for me");
+    const skip = this.skipShown;
+    this.hud.setSkip(skip === null ? null : skip === "same" ? "Same as last time" : "Finish this hand for me", this.jumpShown, skip === "same" ? "As last time" : "Finish for me");
     // Nothing is in words either while nothing has been dealt; a hand being skipped is said once, at its end.
     if (this.idling) describeTable(null);
     else if (!this.skipping) describeTable(hand, HUMAN, { scores: counted.scores, counted: counted.tricks.length });
