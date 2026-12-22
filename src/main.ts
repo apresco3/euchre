@@ -1524,11 +1524,15 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshDots();
 });
 
+const hideLastTrick = (): void => {
+  if (overlay?.toggleLastTrick) overlay.toggleLastTrick(false);
+  else game.toggleLastTrick(false);
+};
 hud.lastTrickButton.addEventListener("click", () => (overlay?.toggleLastTrick ? overlay.toggleLastTrick() : game.toggleLastTrick()));
 
 // Hold L to look at the last trick; 1 to 5 play the card in that place in your hand.
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") (overlay?.toggleLastTrick ?? game.toggleLastTrick.bind(game))(false);
+  if (e.key === "Escape") hideLastTrick();
   if (e.repeat || typingOrShortcut(e) || hud.modalOpen) return;
   if (overlay) {
     // A friend table has the same card keys; a review or replay has its own.
@@ -1547,7 +1551,7 @@ window.addEventListener("keydown", (e) => {
   else if (e.key.length === 1 && "poshcd".includes(e.key.toLowerCase())) game.queueBidKey(e.key.toLowerCase());
 });
 window.addEventListener("keyup", (e) => {
-  if (e.key.toLowerCase() === "l") (overlay?.toggleLastTrick ?? game.toggleLastTrick.bind(game))(false);
+  if (e.key.toLowerCase() === "l") hideLastTrick();
 });
 
 /** A Hand lab link (#lab=CODE): the lab opens on that hand and runs it; what the page would have opened on comes after. */
