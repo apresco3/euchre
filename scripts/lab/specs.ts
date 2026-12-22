@@ -548,3 +548,14 @@ export const settleIt: BatchItem[] = SETTLE_HANDS.flatMap((h): BatchItem[] => [
   { id: `${h.id}--full`, title: `${settleTitle(h)} (full-strength playouts)`, position: h.position, options: { only: h.only }, grid: h.pair, deals: 1200, seed: SETTLE_SEED + 2 },
   ...(h.scores ?? []).map((score) => ({ id: `${h.id}--at-${score.join("-")}`, title: `${settleTitle(h)} (${score.join("-")}, played to the score)`, position: { ...h.position, score }, options: { only: h.only, strength: "fast" as const, scoreAware: true }, grid: h.pair, deals: 6000, seed: SETTLE_SEED + 3 })),
 ]);
+
+/** The close hands behind "When it changes" on the "Settle it" page, by the same engine as its figures. */
+export const settleTurns: BatchItem[] = [
+  ...(
+    [
+      ["third-trump", "AS QS 9S 9D 10C"],
+      ["off-ace", "AS QS AH 9D 10C"],
+    ] as const
+  ).map(([name, hand]): BatchItem => ({ id: `thin-order--${name}`, title: `Settle it: thin-order (${name}: ${hand})`, position: { position: 1, upcard: parseCard("10S"), hand: cards(hand) }, options: { only: [PASS, ORDER], strength: "fast" }, grid: [ORDER, PASS], deals: 4000, seed: SETTLE_SEED + 4 })),
+  ...questionVariants.filter((i) => !i.id.startsWith("q01")).map((i) => ({ ...i, seed: SETTLE_SEED + 4 })),
+];

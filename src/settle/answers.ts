@@ -4,7 +4,7 @@ import type { SettleAnswer, SettleFigures } from "./types";
 
 /**
  * Hands and rules euchre players argue about, and what the simulations say. The words are written by
- * hand and the figures come from figures.json; answers.test.ts holds the one against the other.
+ * hand and the figures come from figures.json (settleModel.test.ts checks that the two fit together).
  * Your score is always written first.
  */
 export const FIGURES = figures as unknown as Readonly<Record<string, SettleFigures>>;
@@ -20,32 +20,32 @@ export const ANSWERS: readonly SettleAnswer[] = [
     draft: draft("AS QS KH 9D 10C, 10S up, S1, 0-0"),
     answer: "Pass.", sure: "clear",
     why: "You'd be giving the dealer a trump, and two trump with no side ace rarely make three tricks.",
-    turns: ["A third trump makes it an order.", "A side ace isn't enough."],
+    turns: ["A third trump makes it about even.", "A side ace isn't enough."],
   },
   {
     kind: "hand", id: "bower-to-dealer", group: "Ordering up",
     question: "Order the right bower into the other team's hand?",
     draft: draft("KS QS 10S AH 9D, JS up, S1, 0-0"),
-    answer: "Pass, but it's a small edge.", sure: "lean",
+    answer: "Pass.", sure: "lean",
     why: "They only get the bower if you let them have it, or if they pick it up themselves.",
-    turns: ["With a second side ace, order it.", "When they have 9, order it.", "Without the ace, passing is much better."],
+    turns: ["With a second side ace, order it.", "When they have 9, order it.", "Without the ace, passing is clearly better."],
     see: "bower-to-partner",
   },
   {
     kind: "hand", id: "bower-to-partner", group: "Ordering up",
     question: "Order the right bower to your partner on two small trump?",
     draft: draft("9S 10S AH 9D 10C, JS up, S2, 0-0"),
-    answer: "Order it, but it's a small edge.", sure: "lean",
+    answer: "Order it up.", sure: "lean",
     why: "Two trump and an ace turn your partner's bower into a likely point. Passing leaves your partner free to go alone.",
-    turns: ["With only one trump, pass.", "When they're close to winning and you're behind, pass."],
+    turns: ["With only one trump, pass.", "Without the ace, it's about even.", "When they're close to winning and you're behind, pass."],
     see: "bower-to-dealer",
   },
   {
     kind: "hand", id: "third-order", group: "Ordering up",
     question: "Order from third seat on three small trump and an ace?",
     draft: draft("10S QS KS AH 9D, 9S up, S3, 0-0"),
-    answer: "Too close to call.", sure: "close",
-    why: "This is the break-even hand for third seat. Either choice is fine.",
+    answer: "Either is fine.", sure: "close",
+    why: "This is the break-even hand for third seat.",
     turns: ["With two trump, pass.", "When they have 9, order."],
   },
   {
@@ -71,7 +71,7 @@ export const ANSWERS: readonly SettleAnswer[] = [
     draft: draft("9D 10D KC QS 9S, JH turned down, S1, 0-0"),
     answer: "Call it.", sure: "clear",
     why: "Both choices lose points on average, and this one loses less. If you pass, they usually name their own suit and make it.",
-    turns: ["Against casual players it's about even.", "With only one trump, pass.", "When you have 8 or 9 and a euchre would lose the game, pass."],
+    turns: ["Against casual players it's about even.", "With only one trump, pass.", "At 8–8 or 9–8, pass: a euchre would lose the game."],
     see: "next",
   },
   {
@@ -102,8 +102,8 @@ export const ANSWERS: readonly SettleAnswer[] = [
     kind: "hand", id: "first-alone", group: "Going alone",
     question: "Both bowers, king and an ace: alone from first seat?",
     draft: draft("JS JC KS AH 9D, 9S up, S1, 0-0"),
-    answer: "No, take your partner.", sure: "clear",
-    why: "The nine of diamonds is still in your hand, and it costs you the sweep nearly every time.",
+    answer: "No. Order with your partner, or pass.", sure: "clear",
+    why: "The nine of diamonds costs you the sweep nearly every time. Passing does about as well as ordering, because if the dealer picks it up, they're euchred almost every time.",
     turns: ["With a second ace, or a fourth trump, go alone."],
     see: "dealer-alone",
   },
@@ -120,16 +120,16 @@ export const ANSWERS: readonly SettleAnswer[] = [
     kind: "hand", id: "lead-trump", group: "Leading",
     question: "Your partner ordered from third seat. Lead your trump?",
     draft: draft("QS AH KH 10D 9C, 9S up, S1, 0-0", { by: 3, suit: "up", alone: false }),
-    answer: "Yes, lead the queen of spades.", sure: "clear",
+    answer: "Yes, lead the queen of spades.", sure: "lean",
     why: "It pulls the dealer's trump while your partner still has the high ones.",
-    turns: ["When either team has 9, leading the ace is about as good."],
+    turns: ["Once you have 9, leading the ace is just as good.", "The edge is smaller against casual players."],
   },
   {
     kind: "hand", id: "donate", group: "Donating",
     question: "Donate a junk hand at 9–6 with a jack up?",
     draft: draft("10D 9S QS 9H 10C, JD up, S1, 9-6"),
     answer: "Yes, order it up.", sure: "clear",
-    why: "You'll probably be euchred and lose 2 points, but you stop the 4-point lone hand that would beat you.",
+    why: "You'll almost certainly be euchred and lose 2 points. But if you pass, they go alone and win the game about 1 time in 4.",
     turns: ["Also right at 9–7 and 8–6.", "Wrong at 7–7, and early in a game."],
     see: "donate-stopper",
   },
@@ -137,9 +137,9 @@ export const ANSWERS: readonly SettleAnswer[] = [
     kind: "hand", id: "donate-stopper", group: "Donating",
     question: "Donate at 9–6 if you can stop a lone hand yourself?",
     draft: draft("AD 10D 9S QH 10C, JD up, S1, 9-6"),
-    answer: "It hardly matters.", sure: "close",
-    why: "The ace and another trump already stop most lone hands, so there's little left to pay for.",
-    turns: [],
+    answer: "Yes, but it gains little.", sure: "lean",
+    why: "The ace and another trump already stop most lone hands, so there's less left to stop.",
+    turns: ["With no trump to stop them, it's worth far more."],
     see: "donate",
   },
   {
