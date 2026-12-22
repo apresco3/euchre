@@ -714,6 +714,9 @@ export class GameController {
           return;
         }
         if (this.match.winner !== null) {
+          // Not behind a sheet that was opened while the last trick lay there: Home in it still finds the match ending.
+          while (this.holds > 0) await new Promise<void>((resume) => this.waiting.push(resume));
+          if (!this.alive(gen)) return;
           this.hud.lastTrickButton.hidden = true;
           if (!this.settings.autoplay && !quiet) celebrate("match", { table: this.table, won: this.match.winner === teamOf(HUMAN) });
           const play = this.plays;
