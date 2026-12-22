@@ -231,7 +231,7 @@ With Supabase connected, the header gets an **Online** button (a row of the Menu
 ### Setting it up (once)
 
 1. **Connect Supabase to the Vercel project.** Vercel dashboard → the project → Storage → Supabase (Vercel Marketplace) → create or link a project, for Production, Preview and Development. That sets the environment variables; nothing has to be copied by hand.
-2. **Create the tables.** Either paste each file in `supabase/migrations/` into the Supabase dashboard's SQL editor, oldest first, and run it once (`20261221000000_online.sql`, `20261221010000_no_real_names.sql`, `20261221020000_progress.sql`, `20261221030000_daily.sql`, `20261221040000_today.sql`, `20261221050000_habits.sql`), or from this folder:
+2. **Create the tables.** Either paste each file in `supabase/migrations/` into the Supabase dashboard's SQL editor, oldest first, and run it once (`20261221000000_online.sql`, `20261221010000_no_real_names.sql`, `20261221020000_progress.sql`, `20261221030000_daily.sql`, `20261221040000_today.sql`, `20261221050000_habits.sql`, `20261222000000_seat_kept.sql`), or from this folder:
    ```bash
    npx supabase login
    npx supabase link --project-ref <the project ref, SUPABASE_PROJECT_REF in Vercel>
