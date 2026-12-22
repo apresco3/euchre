@@ -169,7 +169,7 @@ function discardReasons(view: PlayerView, who: Voice): string[] {
 }
 
 /** Off-suit cards that are the only one of their suit in the hand. */
-function singletons(hand: readonly Card[], trump: Suit): Card[] {
+export function singletons(hand: readonly Card[], trump: Suit): Card[] {
   const offSuits = new Map<Suit, Card[]>();
   for (const c of hand) {
     const suit = effectiveSuit(c, trump);
@@ -179,7 +179,7 @@ function singletons(hand: readonly Card[], trump: Suit): Card[] {
 }
 
 /** Cards the player cannot place: not their own, not played, not known to be out of the hand. */
-function unseenCards(view: PlayerView): Card[] {
+export function unseenCards(view: PlayerView): Card[] {
   const played = [...view.tricks, ...(view.trick ? [view.trick] : [])].flatMap((t) => t.plays.map((p) => p.card));
   const seen = [...view.hand, ...played, ...(view.discarded ? [view.discarded] : [])];
   const upcardPlayed = played.some((c) => cardEquals(c, view.upcard));
@@ -287,7 +287,7 @@ function playReasons(view: PlayerView, chosen: Action, best: Action, who: Voice)
 }
 
 /** The suit the dealer turned down (not the trump suit's own cards), when someone other than this player dealt; null otherwise. */
-function turnedDown(view: PlayerView): Suit | null {
+export function turnedDown(view: PlayerView): Suit | null {
   if (view.pickedUp || view.trump === null || view.dealer === view.seat || view.upcard.suit === view.trump) return null;
   if (view.bids.some((e) => e.action.type === "orderUp")) return null;
   // The jack of trump's colour is a trump, and says nothing about its own suit.

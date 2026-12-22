@@ -309,6 +309,12 @@ export interface AnalysisOptions {
    * did before the score counted. For measurements: the review never sets it.
    */
   readonly plainPoints?: boolean;
+  /**
+   * Give back the review's `progress` even when it is settled, so that the same decision can be asked about
+   * again with another move as the one made (the deals and playouts do not depend on which move that was)
+   * without dealing them all again. The simple page asks before the player has moved. Nothing else sets it.
+   */
+  readonly keepProgress?: boolean;
   /** Review the other three seats too (for their accuracy), not just the player's. */
   readonly allSeats?: boolean;
   /**
@@ -654,7 +660,7 @@ export function reviewInStages(
     reasons: reasonsFor(view, chosen, best, values),
     ...(provisional ? { provisional } : {}),
   };
-  return provisional ? { review, progress: evaluator.snapshot() } : { review };
+  return provisional || options.keepProgress ? { review, progress: evaluator.snapshot() } : { review };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { type Plugin, loadEnv } from "vite";
+import { type Plugin, build, loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { PUBLIC_KEY_NAMES, PUBLIC_URL_NAMES, leakedSecrets, publicSupabase, secretValues } from "./scripts/secretGuard.ts";
 
@@ -51,6 +51,46 @@ function secretGuard(): Plugin {
   };
 }
 
+/**
+ * Builds the simple page (simple/index.html, src/simple) into the same dist, as a build of its own once the
+ * app's is written. Apart, so that the app's files are exactly what they would be without it: nothing is
+ * split out to be shared, and the service worker's list (offlineManifest above) has none of the page's files
+ * in it, so nobody downloads them but by going to /simple. It is written twice, as simple/index.html (which is
+ * how Vercel serves /simple, as it does /privacy) and as simple.html (which is where `vite preview` looks).
+ */
+function simplePage(): Plugin {
+  let outDir = "dist";
+  let root = "";
+  const twice: Plugin = {
+    name: "euchre-simple-page-twice",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      const page = bundle["simple/index.html"];
+      if (page?.type !== "asset") this.error("The simple page is missing from its build.");
+      this.emitFile({ type: "asset", fileName: "simple.html", source: page.source });
+    },
+  };
+  return {
+    name: "euchre-simple-page",
+    apply: "build",
+    configResolved(config) {
+      root = config.root;
+      outDir = config.build.outDir;
+    },
+    async closeBundle(error) {
+      if (error) return;
+      await build({
+        configFile: false,
+        root,
+        appType: "mpa",
+        logLevel: "warn",
+        plugins: [twice, secretGuard()],
+        build: { outDir, emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { simple: `${root}/simple/index.html` } } },
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // The online features (src/online) are built in only when the public Supabase address and key are in the
   // environment. Those two are read by name; nothing else from the environment reaches the browser
@@ -58,7 +98,7 @@ export default defineConfig(({ mode }) => {
   const names = [...PUBLIC_URL_NAMES, ...PUBLIC_KEY_NAMES];
   const online = mode === "test" ? { url: "", key: "" } : publicSupabase(loadEnv(mode, process.cwd(), names));
   return {
-    plugins: [offlineManifest(), secretGuard()],
+    plugins: [offlineManifest(), secretGuard(), simplePage()],
     define: {
       __SUPABASE_URL__: JSON.stringify(online.url),
       __SUPABASE_KEY__: JSON.stringify(online.key),

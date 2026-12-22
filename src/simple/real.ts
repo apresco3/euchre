@@ -1,0 +1,452 @@
+import * as THREE from "three";
+import { type Card, type Suit, cardKey } from "../engine/cards";
+import { type Action, type HandState, type Seat, type Trick, SEATS } from "../engine/hand";
+import { CARD_H, CARD_W, type HandFrame, type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
+import { type CardMarker, Table3D } from "../table/scene";
+import { suitIcon } from "./cards";
+import { type Button, type LookBack, type Table, type View, button, el, header, show, textScale } from "./screens";
+import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatName, trumpName } from "./words";
+
+/**
+ * The game's own table and cards (src/table), with this page's few big words round them. The words have the
+ * top and the bottom of an upright screen, or a column on the right of a wide one; the table gets the rest,
+ * and is set so that nothing of theirs lies over a card.
+ */
+
+/** The least of the screen the table may be left with before enlarged text gives way: a share of the height, in an upright view. */
+const LEAST_ROOM = 0.42;
+/** How large the cards in the middle may be drawn (the app's own are 1.3 to 1.7): as large as the ring of hands leaves room for. */
+const MOST_TABLE_SCALE = 2.25;
+const LEAST_TABLE_SCALE = 1.2;
+/** A marked card stands this far out of the hand (scene.ts), and its label sits on top of it. */
+const MARK_LIFT = 0.3;
+/** How far above the bottom of the view the middle of the hand is, in cards' heights: the whole of every card of the fan is seen. */
+const HAND_RISE = 0.7;
+
+const BETTER = 0x2fb866;
+const CHOSEN = 0xf08a24;
+
+/** What is laid out on the table just now. */
+interface Scene {
+  readonly id: string;
+  readonly state: HandState;
+  readonly center: Trick | null;
+  readonly markers: ReadonlyMap<string, CardMarker>;
+}
+
+export class RealTable implements View {
+  readonly dealTime = 2500;
+  private readonly root: HTMLElement;
+  private readonly parts: Record<"head" | "title" | "facts" | "foot" | "line" | "heading" | "pair" | "why" | "situation" | "buttons" | "hand" | "stage", HTMLElement>;
+  private readonly tags: HTMLElement[];
+  private readonly table: Table3D;
+  private readonly canvas: HTMLCanvasElement;
+  private scene: Scene | null = null;
+  /** Counts what has been laid out, so that a deal overtaken by something else stops. */
+  private laid = 0;
+  /** The view the canvas was last fitted to. */
+  private fitted = "";
+  private snug = false;
+  /** The hand's cards, as large as the view has room for. */
+  private frame: HandFrame | null = null;
+  private back: () => void = () => undefined;
+
+  /** Throws where there is no WebGL. */
+  constructor(onLost: () => void) {
+    this.canvas = document.createElement("canvas");
+    this.canvas.setAttribute("aria-hidden", "true");
+    const parts = {
+      head: header("", () => this.back()),
+      title: el("h1"),
+      facts: el("p", "facts"),
+      line: el("p", "line"),
+      heading: el("h2"),
+      pair: el("div", "pair"),
+      why: el("p", "why"),
+      situation: el("p", "heard-only"),
+      buttons: el("div", "buttons"),
+      hand: el("div", "hand"),
+      stage: el("div", "stage"),
+      foot: el("div", "foot"),
+    };
+    this.parts = parts;
+    parts.hand.setAttribute("role", "group");
+    parts.hand.setAttribute("aria-label", "Your cards");
+    // (The table's marks keep clear of elements named like this one's children: see Table3D.placeMarks.)
+    this.tags = SEATS.map((seat) => el("div", "seat", [el("span", "seat-name", seatName(seat)), el("span", "note")]));
+    parts.stage.append(this.canvas, ...this.tags.slice(1), parts.hand);
+    parts.foot.append(parts.line, parts.heading, parts.pair, parts.why, parts.situation, parts.buttons);
+    this.root = el("main", "real", [el("div", "top", [parts.head, parts.title, parts.facts]), parts.stage, parts.foot]);
+    this.table = new Table3D(this.canvas);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) this.table.speed = 0;
+    let lost = 0;
+    this.canvas.addEventListener("webglcontextlost", () => (lost = window.setTimeout(onLost, 3000)));
+    this.canvas.addEventListener("webglcontextrestored", () => clearTimeout(lost));
+  }
+
+  /* ---------- What is said ---------- */
+
+  private say({ kind, top, title = "", facts, line = "", yours = false, good = false, heading = "", pair = [], why = "", situation = "", buttons = [] }: {
+    kind: string;
+    top: string;
+    title?: string;
+    facts: (Node | string)[];
+    line?: string;
+    yours?: boolean;
+    good?: boolean;
+    heading?: string;
+    pair?: HTMLElement[];
+    why?: string;
+    situation?: string;
+    buttons?: readonly Button[];
+  }): void {
+    const p = this.parts;
+    this.root.className = `real ${kind}`;
+    p.head.querySelector(".score")!.textContent = top;
+    p.title.textContent = title;
+    p.facts.replaceChildren(...facts);
+    if (p.line.textContent !== line) p.line.textContent = line;
+    p.line.classList.toggle("yours", yours);
+    p.line.classList.toggle("good", good);
+    p.heading.textContent = heading;
+    p.pair.replaceChildren(...pair);
+    p.why.textContent = why;
+    p.situation.textContent = situation;
+    p.buttons.replaceChildren(...buttons.map((b) => button(b)));
+    p.buttons.classList.toggle("many", buttons.length > 2);
+    for (const part of [p.title, p.facts, p.line, p.heading, p.pair, p.why, p.situation]) part.hidden = part.childNodes.length === 0 || part.textContent === "";
+    // While bidding goes on the buttons keep their place, so that the table does not move each time they come.
+    p.buttons.hidden = buttons.length === 0;
+  }
+
+  private name(turn: Seat | null, taker: Seat | undefined, note: (seat: Seat) => string): void {
+    for (const seat of SEATS) {
+      const tag = this.tags[seat]!;
+      tag.classList.toggle("turn", turn === seat || taker === seat);
+      tag.lastElementChild!.textContent = note(seat);
+    }
+  }
+
+  showTable(t: Table, back: () => void): void {
+    this.back = back;
+    const called = typeof t.called === "string" ? [el("span", "", t.called)] : [el("span", "called", [icon(t.called.suit), t.called.text])];
+    this.say({
+      kind: `table${t.asking ? " asking" : ""}`,
+      top: t.top,
+      facts: [...called, ...(t.tricks ? [el("span", "", t.tricks)] : [])],
+      line: t.line,
+      yours: t.turn === YOU,
+      good: t.good === true,
+      buttons: t.buttons ?? [],
+    });
+    this.name(t.turn, t.taker, (seat) => (t.out === seat ? "Sitting out" : t.passed.includes(seat) ? "Passed" : ""));
+    this.lay({ id: t.id, state: t.state, center: t.center ?? null, markers: new Map() }, t.deal === true);
+
+    const { state } = t;
+    const mine = sortHand(t.hand, state.trump);
+    const dim = mine.filter((card) => !!t.tap && !!t.dim?.(card));
+    this.table.setInteractive(new Set(mine.filter((c) => !dim.includes(c)).map(cardKey)), null, t.tap ? mine.map(cardKey) : []);
+    this.table.setBenched(new Set(t.out === YOU ? mine.map(cardKey) : []));
+    this.table.setGlow(t.taker === undefined || !t.center ? [] : t.center.plays.filter((p) => p.seat === t.taker).map((p) => cardKey(p.card)));
+    this.setCards(mine, dim, t.tap);
+  }
+
+  showLookBack({ top, title, text, moment, state, id, buttons }: LookBack, back: () => void): void {
+    this.back = back;
+    this.table.setInteractive(new Set(), null);
+    this.table.setBenched(new Set());
+    this.table.setGlow([]);
+    const markers = new Map<string, CardMarker>();
+    if (!moment) {
+      this.say({ kind: "lookback short", top, title, facts: [], why: text ?? "", buttons });
+      this.name(null, undefined, () => "");
+      this.lay({ id, state, center: null, markers });
+      return this.setCards(sortHand(state.hands[YOU]!, state.trump), []);
+    }
+    const { chosen, better, before } = moment.mistake;
+    const verb = better.type === "play" ? "You played" : better.type === "discard" ? "You threw" : "You said";
+    const pair: HTMLElement[] = [];
+    const words = (action: Action) => ("card" in action ? trumpName(action.card, before.trump) : sayText(action, before));
+    if ("card" in better && "card" in chosen) {
+      if (!moment.right) markers.set(cardKey(chosen.card), { color: CHOSEN, label: verb });
+      markers.set(cardKey(better.card), { color: BETTER, label: moment.right ? verb : "Better" });
+      if (!moment.right) pair.push(el("p", "better", ["Better: ", el("b", "", `the ${cardName(better.card)}`)]));
+    } else {
+      const side = (label: string, action: Action, good: boolean) =>
+        el("p", good ? "better" : "", [`${label}: `, el("b", "", words(action))]);
+      if (!moment.right) pair.push(side(verb, chosen, false));
+      pair.push(side(moment.right ? verb : "Better", better, true));
+    }
+    const down = before.trick?.plays ?? [];
+    const table = before.phase === "bid1" ? `The ${cardName(before.upcard)} was turned up. ` : down.length > 0 ? `On the table: ${list(down.map((p) => `${seatName(p.seat)}'s ${cardName(p.card)}`))}. ` : before.phase === "play" ? "You were going first. " : "";
+    const facts =
+      before.trump !== null
+        ? el("span", "called", [icon(before.trump), calledText(before)])
+        : el("span", "", before.phase === "bid2" ? `Everyone had passed on ${before.upcard.suit}. ${dealsText(before.dealer)}.` : dealsText(before.dealer));
+    this.say({
+      kind: "lookback",
+      top,
+      title,
+      facts: [facts],
+      heading: moment.heading,
+      pair,
+      why: moment.why,
+      situation: `${table}Your hand: ${list(before.hands[YOU]!.map(cardName))}. ${moment.right ? "" : `${verb}: ${words(chosen)}. `}${moment.right ? verb : "Better"}: ${words(better)}.`,
+      buttons,
+    });
+    this.name(null, undefined, (seat) => (before.sittingOut === seat ? "Sitting out" : ""));
+    this.lay({ id, state: before, center: null, markers });
+    this.setCards(sortHand(before.hands[YOU]!, before.trump), []);
+  }
+
+  /* ---------- What is on the table ---------- */
+
+  private lay(scene: Scene, deal = false): void {
+    const last = this.scene;
+    const turn = ++this.laid;
+    this.scene = scene;
+    const fresh = !this.root.isConnected;
+    if (fresh) show(this.root);
+    const moved = this.fit();
+    // The marks go on once the cards are where they were; cleared at once.
+    this.table.setMarkers(scene.markers);
+    if (deal) {
+      const hand = scene.state;
+      const all = [...hand.hands.flat(), hand.upcard, ...hand.kitty];
+      const seen = new Map(all.map((card, i) => [cardKey(card), deckPlacement(hand.dealer, 23 - i)]));
+      void this.table.sync(seen, fresh ? { instant: true } : { duration: 350 }).then(() => {
+        if (turn !== this.laid) return;
+        const delays = new Map([...dealOrder(hand)].map(([key, i]) => [key, i * 70]));
+        void this.table.sync(this.places(), { delays, duration: 380 });
+      });
+      return;
+    }
+    const jump = fresh || moved || last?.id !== scene.id;
+    const swept = last?.center && !scene.center;
+    void this.table.sync(this.places(), jump ? { instant: true } : { duration: scene.markers.size > 0 || swept ? 520 : 380 });
+    if (jump) this.table.drawNow();
+  }
+
+  private places(): Map<string, Placement> {
+    const { state, center } = this.scene!;
+    const frame = this.frame!;
+    const edge = this.table.depthAt(this.handTop() - 8);
+    const at = layoutTable(state, YOU, { hand: frame, centerTrick: center, lowerSittingOut: true, upcardEdge: edge });
+    const rows = this.markRows();
+    if (rows === 0) return at;
+    // Where the view is low, the cards in the middle move away until the marks' words stand clear of them.
+    const limit = this.markTop(rows);
+    const middle = [...at].filter(([, p]) => p.inTrick || p.position.y < 0.2 && (p.scale ?? 1) > 1);
+    for (let n = 0; n < 24 && middle.some(([, p]) => this.box(p).bottom > limit); n++) for (const [, p] of middle) p.position.z -= 0.06;
+    return at;
+  }
+
+  /** The top of the words on the marked cards, in the canvas's pixels. */
+  private markTop(rows: number): number {
+    const px = this.canvas.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(this.table.camera.fov / 2)) * this.frame!.center.distanceTo(this.table.camera.position));
+    return this.handTop() - MARK_LIFT * px - rows * this.markHeight() - 4;
+  }
+
+  /** Where the hand's cards begin, in the canvas's pixels; lower than a marked or picked card's own top. */
+  private handTop(): number {
+    const f = this.frame!;
+    return this.table.project(f.center.clone().addScaledVector(f.up, CARD_H / 2 + 0.03)).y;
+  }
+
+  /**
+   * Makes everything fit without scrolling: the text as large as the phone asks for, the table in the room
+   * that leaves, and only when that would be too little does enlarged text come back towards its usual size.
+   * True if the table's view has changed, so that its cards have to be laid again.
+   */
+  fit(): boolean {
+    if (!this.root.isConnected || !this.scene) return false;
+    const { stage, foot } = this.parts;
+    const top = this.root.querySelector<HTMLElement>(".top")!;
+    const wide = getComputedStyle(this.root).getPropertyValue("--wide").trim() === "1";
+    let room: { left: number; top: number; width: number; bottom: number } = { left: 0, top: 0, width: 0, bottom: 0 };
+    for (let t = textScale(); ; t = Math.max(1, t - 0.05)) {
+      document.documentElement.style.setProperty("--t", t.toFixed(3));
+      const upper = top.getBoundingClientRect();
+      const lower = foot.getBoundingClientRect();
+      room = wide ? { left: 0, top: 0, width: Math.floor(upper.left) - 8, bottom: innerHeight } : { left: 0, top: Math.ceil(upper.bottom), width: innerWidth, bottom: Math.floor(lower.top) - 2 };
+      const enough = wide ? lower.bottom <= innerHeight && lower.top >= upper.bottom - 1 && foot.scrollWidth <= foot.clientWidth + 1 : room.bottom - room.top >= innerHeight * LEAST_ROOM;
+      if (enough || t <= 1) break;
+    }
+    const marked = this.markRows();
+    this.snug = !wide && room.bottom - room.top < 470;
+    const key = [...Object.values(room), marked].join();
+    if (key === this.fitted) return false;
+    this.fitted = key;
+    // The far rim of the table runs up behind the words as long as Partner's name and cards stay clear of them.
+    for (let from = wide ? 0 : Math.max(0, room.top - 260); ; from += 10) {
+      const y = Math.min(from, room.top);
+      Object.assign(stage.style, { left: `${room.left}px`, top: `${y}px`, width: `${room.width}px`, height: `${room.bottom - y}px` });
+      this.table.resize();
+      const partner = Math.min(this.anchor(2).y - this.tagHeight() / 2, this.table.project(new THREE.Vector3(0, 0, -3.95)).y) + y;
+      if (partner >= room.top + 2 || y >= room.top) break;
+    }
+    this.frame = this.handFrame(marked);
+    return true;
+  }
+
+  /** Where a seat is named. On a small screen Partner is named beside their cards, not beyond them, which leaves the table more height. */
+  private anchor(seat: Seat): { x: number; y: number } {
+    if (!this.snug || seat !== 2) return this.table.project(this.table.seatAnchor(seat));
+    const { x, y } = this.table.project(new THREE.Vector3(1.05, 0.02, -3.4));
+    return { x: x + this.tags[2]!.offsetWidth / 2 + 4, y };
+  }
+
+  private tagHeight(): number {
+    return this.tags[2]!.offsetHeight || 34;
+  }
+
+  /** The table's own frame for the hand, nearer or further so that five cards fill the width without taking more than their share of the height. */
+  private handFrame(marked: number): HandFrame {
+    const { camera } = this.table;
+    const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const own = this.table.handFrame();
+    const forward = own.toward.clone().negate();
+    const tall = Math.min(w / 3.75, h * (marked > 1 ? 0.2 : marked > 0 ? 0.23 : w > h ? 0.27 : 0.3), 190);
+    let dist = h / (2 * tan * tall);
+    // Never so far off that the hand sinks into the table (as in Table3D.handFrame).
+    const slope = forward.y - tan * own.up.y;
+    if (slope < 0) dist = Math.min(dist, (0.85 - (camera.position.y + HAND_RISE * own.up.y)) / slope);
+    const center = camera.position.clone().addScaledVector(forward, dist).addScaledVector(own.up, -(dist * tan - HAND_RISE));
+    const frame: HandFrame = { ...own, center, tall: 1 };
+    // The cards in the middle: as large as fits between Partner's cards and the hand, with the marks that stand out of it.
+    this.frame = frame;
+    const px = h / (2 * tan * dist);
+    const limit = this.handTop() - (marked > 0 ? MARK_LIFT * px + marked * this.markHeight() : 6);
+    // (Looked back at, your own card is not in the middle yet: the nearest there are Left's and Right's.)
+    const near = marked > 0 ? 0.52 : 0.56 + 0.5;
+    let scale = MOST_TABLE_SCALE;
+    while (scale > LEAST_TABLE_SCALE && this.table.project(new THREE.Vector3(0, 0.03, near * CARD_H * scale)).y > limit) scale -= 0.05;
+    return { ...frame, tableScale: scale };
+  }
+
+  /** How many labels stand one above the other over the hand: two marked cards side by side have theirs so. */
+  private markRows(): number {
+    const { state, markers } = this.scene!;
+    const at = sortHand(state.hands[YOU]!, state.trump).flatMap((card, i) => (markers.has(cardKey(card)) ? [i] : []));
+    return at.length === 2 && at[1]! - at[0]! < 2 ? 2 : Math.min(at.length, 1);
+  }
+
+  private markHeight(): number {
+    return parseFloat(getComputedStyle(this.root).fontSize) * 1.25 + 8;
+  }
+
+  /* ---------- What lies over it ---------- */
+
+  /** A real button over every card of the hand, for the finger, the keyboard and the screen reader. */
+  private setCards(cards: readonly Card[], dim: readonly Card[], tap?: (card: Card) => void): void {
+    const { hand } = this.parts;
+    hand.classList.toggle("yours", !!tap);
+    const at = this.places();
+    const held = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.card : undefined;
+    this.table.setFocused(null);
+    hand.replaceChildren(
+      ...cards.map((card) => {
+        const key = cardKey(card);
+        const node = document.createElement("button");
+        node.type = "button";
+        node.dataset.card = key;
+        const off = dim.includes(card);
+        node.className = off ? "dim" : "";
+        node.setAttribute("aria-label", capital(cardName(card)) + (off ? ", can't be played now" : ""));
+        if (!tap || off) node.setAttribute("aria-disabled", "true");
+        const box = this.box(at.get(key)!);
+        Object.assign(node.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${Math.min(box.bottom, this.canvas.clientHeight) - box.top}px` });
+        if (tap) {
+          node.addEventListener("click", () => {
+            if (off) this.table.shake(key);
+            tap(card);
+          });
+          const lift = (on: boolean) => () => this.table.setFocused(on && !off ? key : null);
+          node.addEventListener("focus", () => node.matches(":focus-visible") && lift(true)());
+          node.addEventListener("blur", lift(false));
+          node.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && lift(true)());
+          node.addEventListener("pointerleave", lift(false));
+        }
+        return node;
+      }),
+    );
+    if (held) hand.querySelector<HTMLElement>(`[data-card="${held}"]`)?.focus();
+    this.placeTags(at);
+  }
+
+  /** The upright box round a card as it will lie, in the canvas's pixels. */
+  private box({ position, quaternion, scale = 1 }: Placement): Box {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+      const p = this.table.project(new THREE.Vector3((x * CARD_W) / 2, (y * CARD_H) / 2, 0).multiplyScalar(scale).applyQuaternion(quaternion).add(position));
+      xs.push(p.x);
+      ys.push(p.y);
+    }
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  }
+
+  /** The names, at their seats, moved along until they cover no card and are wholly on the screen. */
+  private placeTags(at: ReadonlyMap<string, Placement>): void {
+    const cards = [...at.values()].filter((p) => (p.scale ?? 1) > 0.01).map((p) => this.box(p));
+    // The words on a marked card need their room too: a name in it would send them off somewhere else.
+    const rows = this.markRows();
+    if (rows > 0) {
+      const top = this.markTop(rows);
+      for (const key of this.scene!.markers.keys()) {
+        const box = at.get(key) && this.box(at.get(key)!);
+        if (box) cards.push({ left: box.left - 44, right: box.right + 44, top, bottom: box.top });
+      }
+    }
+    const { clientWidth: w } = this.canvas;
+    for (const seat of [1, 2, 3] as const) {
+      const tag = this.tags[seat]!;
+      const [tw, th] = [tag.offsetWidth, tag.offsetHeight];
+      const p = this.anchor(seat);
+      const x = Math.max(6, Math.min(w - tw - 6, p.x - tw / 2));
+      const free = (y: number) => !cards.some((c) => c.left < x + tw + 2 && c.right > x - 2 && c.top < y + th + 2 && c.bottom > y - 2);
+      const start = p.y - th / 2;
+      let y = start;
+      // Left's is past the far end of their cards, Right's past the near end, Partner's beyond their row: outwards first.
+      for (let by = 0; by <= 160; by += 4) {
+        const out = seat === 3 ? 1 : -1;
+        const fits = [start + out * by, start - out * by].find((v) => v >= 2 && free(v));
+        if (fits !== undefined) {
+          y = fits;
+          break;
+        }
+      }
+      tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+  }
+
+  /** After the window or the text has changed size. */
+  refit(): void {
+    if (!this.root.isConnected || !this.scene) return;
+    this.fitted = "";
+    this.fit();
+    this.laid++;
+    const at = this.places();
+    void this.table.sync(at, { instant: true });
+    this.table.drawNow();
+    for (const node of this.parts.hand.children) {
+      const box = this.box(at.get((node as HTMLElement).dataset.card!)!);
+      Object.assign((node as HTMLElement).style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${Math.min(box.bottom, this.canvas.clientHeight) - box.top}px` });
+    }
+    this.placeTags(at);
+  }
+}
+
+interface Box {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+function icon(suit: Suit): Node {
+  const holder = el("span");
+  holder.innerHTML = suitIcon(suit);
+  return holder.firstChild!;
+}

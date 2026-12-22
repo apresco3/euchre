@@ -1,0 +1,321 @@
+import { describe, expect, it } from "vitest";
+import { heuristicAction } from "../ai/heuristic";
+import type { Outcomes } from "../ai/search";
+import type { AnalysisMessage, AnalysisRequest } from "../analysis/analysis.worker";
+import { type DecisionReview, type OptionValue, reviewDecision } from "../analysis/analyze";
+import { createDeck, parseCard } from "../engine/cards";
+import { type Action, type HandResult, type HandState, type Seat, applyAction, dealHand } from "../engine/hand";
+import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
+import { observe } from "../engine/view";
+import type { PuzzleData } from "../puzzles/types";
+import { askAlone, mistakeIn, offered, worstMistake } from "./mistake";
+import { PUZZLES, inOrder, mark, openPuzzle, plain, puzzleAt } from "./puzzles";
+import { OPTIONS, Reviewer } from "./review";
+import { packGame, read, unpackGame, write } from "./save";
+import { why } from "./why";
+import { againText, bidText, finalText, list, questionText, refusal, resultText, sortHand } from "./words";
+
+const cards = (text: string) => text.split(" ").map(parseCard);
+
+/** A deal with these hands, by seat (South, West, North, East); the rest of the pack goes in the kitty. */
+function deal(dealer: Seat, up: string, hands: readonly [string, string, string, string]): HandState {
+  const held = hands.map(cards);
+  const order = [1, 2, 3, 4].map((i) => held[(dealer + i) % 4]!).flat();
+  const used = [...order, parseCard(up)];
+  const rest = createDeck().filter((c) => !used.some((u) => u.suit === c.suit && u.rank === c.rank));
+  return dealHand([...used, ...rest], dealer);
+}
+const play = (state: HandState, ...actions: Action[]) => actions.reduce(applyAction, state);
+const card = (key: string): Action => ({ type: "play", card: parseCard(key) });
+const pass: Action = { type: "pass" };
+
+const HANDS = ["9H 10H KS AS 9S", "AH QH 9D 10D 9C", "KH JH QD 10C QC", "JS QS KC AC KD"] as const;
+
+/** A match played by the rules to its `hands`th hand's end, or to its own. */
+function played(seed: number, hands = 99): MatchState {
+  let match = createMatch({ seed });
+  for (;;) {
+    while (match.hand.phase !== "done") match = applyMatchAction(match, heuristicAction(observe(match.hand, match.hand.turn)));
+    if (match.winner !== null || match.handNumber >= hands) return match;
+    match = nextHand(match);
+  }
+}
+
+describe("saying it plainly", () => {
+  it("tells how a hand came out from the player's side", () => {
+    const result = (r: Partial<HandResult>) => ({ kind: "played", makers: 0, makerTricks: 3, alone: false, scoringTeam: 0, points: 1, ...r }) as HandResult;
+    expect(resultText(result({}))).toBe("You got three tricks. 1 point for you.");
+    expect(resultText(result({ makerTricks: 5, points: 2 }))).toBe("You got all five tricks. 2 points for you.");
+    expect(resultText(result({ makerTricks: 2, scoringTeam: 1, points: 2 }))).toBe("You got two tricks, so you were euchred. 2 points for them.");
+    expect(resultText(result({ makers: 1, makerTricks: 2, points: 2 }))).toBe("You got three tricks and euchred them. 2 points for you.");
+    expect(resultText(result({ makers: 1, makerTricks: 4, scoringTeam: 1 }))).toBe("You got one trick. 1 point for them.");
+    expect(resultText(result({ makers: 1, makerTricks: 5, scoringTeam: 1, points: 2 }))).toBe("You got no tricks. 2 points for them.");
+    expect(againText(result({ makerTricks: 4 }), result({ makerTricks: 2 }))).toBe("This time you got four tricks. The first time you got two.");
+    expect(againText(result({}), result({}))).toBe("This time you got three tricks. The same as before.");
+    expect(finalText([10, 6])).toBe("You won 10 to 6");
+    expect(finalText([8, 11])).toBe("They won 11 to 8");
+  });
+
+  it("asks one question at a time", () => {
+    const start = deal(3, "9C", ["9H 10H KS AS 9S", "AH QH 9D 10D JD", "KH JH QD 10C QC", "JS QS KC AC KD"]);
+    expect(questionText(start)).toBe("Clubs is turned up. Do you want it as trump?");
+    expect(questionText(play(start, pass, pass, pass, pass))).toBe("Clubs is out. Do you want to pick trump?");
+    expect(bidText(1, { type: "orderUp", alone: false }, { ...start, dealer: 0 })).toBe("Left calls clubs. You pick it up.");
+    expect(list(["a", "b", "c"], "or")).toBe("a, b or c");
+  });
+
+  it("says why a card can't be played, the left bower included", () => {
+    // Clubs are trump, so the jack of spades is one.
+    const start = deal(3, "9C", ["9S JS AH KH QH", "10S AS 9D 10D JD", "KS QS QD KD AD", "10C QC KC AC 10H"]);
+    const called = play(start, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("10H") });
+    const spades: HandState = { ...called, trick: { leader: 1, plays: [{ seat: 1, card: parseCard("10S") }], winner: null } };
+    expect(refusal(spades, parseCard("AH"))).toBe("You have to follow spades.");
+    expect(refusal(spades, parseCard("JS"))).toBe("That jack is trump. You have to follow spades.");
+    expect(refusal(spades, parseCard("9S"))).toBeNull();
+    const clubs: HandState = { ...called, trick: { leader: 1, plays: [{ seat: 1, card: parseCard("9C") }], winner: null } };
+    expect(refusal(clubs, parseCard("9S"))).toBe("You have to follow clubs. Your jack of spades is a trump.");
+    expect(refusal(called, parseCard("AH"))).toBeNull();
+  });
+
+  it("holds the hand with trump first and the colours apart", () => {
+    const keys = (hand: readonly { rank: string; suit: string }[]) => hand.map((c) => c.rank + c.suit[0]!.toUpperCase()).join(" ");
+    expect(keys(sortHand(cards("9H JD AS KC AH"), "hearts"))).toBe("JD AH 9H AS KC");
+    expect(keys(sortHand(cards("9H 9D AS KC AH"), null))).toMatch(/^(AS|KC) (AH 9H|9D) (AS|KC) (AH 9H|9D)$/);
+  });
+});
+
+const none: Outcomes = { euchred: 0, makerOne: 0, march: 0, loner: 0, oppEuchred: 0, oppOne: 0, oppMarch: 0, oppLoner: 0 };
+
+/** A reviewed decision with these figures. */
+function decision(before: HandState, chosen: Action, best: Action, values: OptionValue[], more: Partial<DecisionReview> = {}): DecisionReview {
+  const value = (a: Action) => values.find((v) => JSON.stringify(v.action) === JSON.stringify(a))!.value;
+  return { step: 0, seat: 0, before, chosen, best, chosenValue: value(chosen), bestValue: value(best), values, loss: value(best) - value(chosen), grade: "mistake", lossError: 0.05, ...more };
+}
+
+describe("choosing the one thing to say", () => {
+  const start = deal(3, "9C", ["9H 10H KS AS 9S", "AH QH 9D 10D JD", "KH JH QD 10C QC", "JS QS KC AC KD"]);
+  const lead = play(start, { type: "orderUp", alone: false }, { type: "discard", card: parseCard("KD") });
+  const two = (loss: number, more: Partial<DecisionReview> = {}) => decision(lead, card("9H"), card("AS"), [{ action: card("9H"), value: -loss }, { action: card("AS"), value: 0 }], more);
+
+  it("speaks up only about what is costly and sure", () => {
+    expect(mistakeIn(two(0.5))).toMatchObject({ chosen: card("9H"), better: card("AS") });
+    expect(mistakeIn(two(0.2))).toBeNull();
+    expect(mistakeIn(two(0.5, { lossError: 0.25 }))).toBeNull();
+    expect(mistakeIn(two(0.5, { provisional: true }))).toBeNull();
+    expect(mistakeIn(two(0.5, { grade: "forced" }))).toBeNull();
+  });
+
+  it("says nothing where only the score makes it wrong", () => {
+    const scored = decision(lead, card("9H"), card("AS"), [{ action: card("9H"), value: -0.5, points: 0.1 }, { action: card("AS"), value: 0, points: 0 }]);
+    expect(mistakeIn(scored)).toBeNull();
+  });
+
+  it("takes the costliest, and the earlier of two alike", () => {
+    expect(worstMistake([two(0.4, { step: 2 }), two(0.9, { step: 4 }), two(0.9, { step: 6 }), two(0.1)])?.step).toBe(4);
+    expect(worstMistake([two(0.1)])).toBeNull();
+    expect(worstMistake([])).toBeNull();
+  });
+
+  it("never names going alone where it was not offered", () => {
+    const up = (alone: boolean): Action => ({ type: "orderUp", alone });
+    const values = [
+      { action: pass, value: -1, outcomes: none },
+      { action: up(false), value: 0.5, outcomes: { ...none, makerOne: 0.9, euchred: 0.1 } },
+      { action: up(true), value: 0.9, outcomes: { ...none, loner: 0.9 } },
+    ];
+    expect(askAlone(start, "clubs")).toBe(false);
+    expect(mistakeIn(decision(start, up(false), up(true), values))).toBeNull();
+    expect(mistakeIn(decision(start, pass, up(true), values))?.better).toEqual(up(false));
+    const strong = deal(3, "9C", ["JC JS AC KC AH", "9H 10H QH KH 9D", "10D JD QD KD AD", "9S 10S QS KS AS"]);
+    expect(askAlone(strong, "clubs")).toBe(true);
+    expect(offered(strong, up(true))).toBe(true);
+    expect(mistakeIn(decision(strong, up(false), up(true), values))?.better).toEqual(up(true));
+  });
+
+  it("doesn't recommend a pass that is only a wait to go alone, nor talk down a call that nearly always makes", () => {
+    const up: Action = { type: "orderUp", alone: false };
+    const values = (loner: number, euchred: number) => [
+      { action: pass, value: 1, outcomes: { ...none, loner } },
+      { action: up, value: 0, outcomes: { ...none, euchred } },
+    ];
+    expect(mistakeIn(decision(start, up, pass, values(0.5, 0.6)))).toBeNull();
+    expect(mistakeIn(decision(start, up, pass, values(0, 0.1)))).toBeNull();
+    expect(mistakeIn(decision(start, up, pass, values(0, 0.6)))?.better).toEqual(pass);
+  });
+
+  it("judges on what the player could see: the hidden cards make no difference", () => {
+    const spots = [HANDS, [HANDS[0], "KH JH QD 10C QC", "AH QH 9D 10D 9C", HANDS[3]] as const].map((hands) => deal(2, "JD", hands));
+    const review = (s: HandState) => {
+      const mine = play(s, pass);
+      expect(mine.turn).toBe(0);
+      return reviewDecision(mine, pass, 1, { ...OPTIONS, samples: 20, maxSamples: 20, maxBidSamples: 20 }, 7).values.map((v) => v.value);
+    };
+    expect(review(spots[0]!)).toEqual(review(spots[1]!));
+  });
+});
+
+describe("trying again from a moment", () => {
+  it("plays out from there with the same cards and leaves the game as it was", () => {
+    const match = played(11, 1);
+    const kept = packGame(match);
+    let state = createMatch({ seed: 11 }).hand;
+    const states = [state, ...match.hand.log.map(({ action }) => (state = applyAction(state, action)))];
+    const at = match.hand.log.findIndex((e) => e.seat === 0 && e.action.type === "play");
+    let again = states[at]!;
+    expect(again.turn).toBe(0);
+    while (again.phase !== "done") again = applyAction(again, heuristicAction(observe(again, again.turn)));
+    // The same moves, the same end; and the game itself has not moved.
+    expect(again.result).toEqual(match.hand.result);
+    expect(packGame(match)).toBe(kept);
+  });
+});
+
+describe("keeping the game", () => {
+  it("comes back at any point, finished or not", () => {
+    const whole = played(5);
+    expect(whole.winner).not.toBeNull();
+    expect(unpackGame(packGame(whole))).toEqual(whole);
+    const saved = JSON.parse(packGame(whole)) as { moves: string };
+    for (let n = 0; n <= saved.moves.length; n += 7) {
+      const part = JSON.stringify({ ...saved, moves: saved.moves.slice(0, n) });
+      const back = unpackGame(part)!;
+      expect(packGame(back)).toBe(part);
+    }
+  });
+
+  it("starts afresh from anything else", () => {
+    const good = JSON.parse(packGame(played(5, 2))) as Record<string, unknown>;
+    for (const text of [null, "", "{", "null", "[]", "7", '"x"', "{}", ...[{ v: 2 }, { seed: "1" }, { dealer: 9 }, { moves: 5 }, { moves: "AAAA" }, { moves: "é" }, { moves: "w".repeat(9000) }].map((bad) => JSON.stringify({ ...good, ...bad }))]) {
+      expect(unpackGame(text)).toBeNull();
+    }
+  });
+
+  it("carries on when storage is blocked or full", () => {
+    const blocked = (): Storage => {
+      throw new Error("blocked");
+    };
+    const full = () => ({ setItem: () => { throw new Error("full"); } }) as unknown as Storage;
+    expect(read("euchre.simple.game", blocked)).toBeNull();
+    expect(() => write("euchre.simple.game", "x", blocked)).not.toThrow();
+    expect(() => write("euchre.simple.game", "x", full)).not.toThrow();
+  });
+});
+
+describe("puzzles", () => {
+  it("keeps to the kinds that explain themselves, easy to hard", () => {
+    expect(PUZZLES.length).toBeGreaterThan(80);
+    expect(PUZZLES.every(plain)).toBe(true);
+    expect(PUZZLES.some((p) => p.cat === "loners" || p.best.includes("!"))).toBe(false);
+    expect(PUZZLES.map((p) => p.level)).toEqual(PUZZLES.map((p) => p.level).sort());
+    expect(inOrder(PUZZLES)).toHaveLength(PUZZLES.length);
+  });
+
+  it("goes round, and past any that can't be read", () => {
+    const ids = PUZZLES.map((p) => p.id);
+    expect(puzzleAt(null)).toBe(0);
+    expect(puzzleAt("gone")).toBe(0);
+    expect(puzzleAt(ids[3]!)).toBe(3);
+    expect(puzzleAt(ids.at(-1)!, 1)).toBe(0);
+    const bad = [{ ...PUZZLES[0]!, acts: "XX" }, {} as PuzzleData, PUZZLES[1]!];
+    expect(openPuzzle(0, bad)?.index).toBe(2);
+    expect(openPuzzle(0, bad.slice(0, 2))).toBeNull();
+  });
+
+  it("marks answers, and gives every wrong one a plain reason", () => {
+    PUZZLES.forEach((p, i) => {
+      const open = openPuzzle(i)!;
+      if (open.index !== i) return;
+      const d = open.decision;
+      expect(mark(d, d.best).right).toBe(true);
+      expect(mark(d, d.chosen).right, p.id).toBe(false);
+      for (const { action } of d.values) {
+        if (!offered(d.before, action) || mark(d, action).right) continue;
+        const text = why(observe(d.before, 0), action, d.best, d.values);
+        // No figures, no symbols, no words of the trade beyond what a kitchen table uses; short enough to read.
+        expect(text, p.id).not.toMatch(/[%\d♠♥♣♦]|undefined|null|South|West|North|East|march|loner|void|ruff|boss|green|next\b.*suit/);
+        expect(text.length, text).toBeLessThan(190);
+        expect(text.split(/\. /).length, text).toBeLessThanOrEqual(3);
+      }
+    });
+  });
+});
+
+describe("the background review", () => {
+  class FakeWorker {
+    static made: FakeWorker[] = [];
+    onmessage: ((e: { data: AnalysisMessage }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    asked: AnalysisRequest[] = [];
+    constructor() {
+      FakeWorker.made.push(this);
+    }
+    postMessage(request: AnalysisRequest): void {
+      this.asked.push(request);
+    }
+    terminate(): void {}
+    answer(review: unknown): void {
+      this.onmessage!({ data: { type: "decision", id: this.asked.at(-1)!.id, review } as AnalysisMessage });
+    }
+  }
+  const question = { before: deal(3, "9C", ["9H 10H KS AS 9S", "AH QH 9D 10D JD", "KH JH QD 10C QC", "JS QS KC AC KD"]), chosen: pass, step: 0, seed: 1 };
+
+  it("asks once for each move, and shares the work out", async () => {
+    FakeWorker.made = [];
+    const reviewer = new Reviewer(() => new FakeWorker() as unknown as Worker, 1);
+    const [a, b] = [reviewer.look("a", question), reviewer.look("b", question)];
+    expect(reviewer.look("a", question)).toBe(a);
+    const worker = FakeWorker.made[0]!;
+    expect(worker.asked).toHaveLength(1);
+    worker.answer("first");
+    expect(await a).toBe("first");
+    worker.answer("second");
+    expect(await b).toBe("second");
+    expect(FakeWorker.made).toHaveLength(1);
+  });
+
+  it("deals a position once before the move, and looks at each move on those deals", async () => {
+    FakeWorker.made = [];
+    const reviewer = new Reviewer(() => new FakeWorker() as unknown as Worker, 1);
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const reply = (worker: FakeWorker, review: unknown, progress: unknown) => worker.onmessage!({ data: { type: "decision", id: worker.asked.at(-1)!.id, review, progress } as AnalysisMessage });
+    reviewer.prepare("here", [
+      { key: "here>a", question },
+      { key: "here>b", question },
+    ]);
+    const worker = FakeWorker.made[0]!;
+    // First the deals, stopped short and handed back whatever they show.
+    expect(worker.asked[0]!.options).toMatchObject({ firstLook: true, keepProgress: true });
+    reply(worker, { deals: 40 }, "forty");
+    await tick();
+    // Then the likeliest move, on those deals.
+    expect(worker.asked[1]).toMatchObject({ progress: "forty", options: { keepProgress: true } });
+    expect(worker.asked[1]!.options.firstLook).toBeUndefined();
+    reply(worker, { deals: 160, grade: "best" }, "all");
+    await tick();
+    // The move made was the one already looked at: nothing more is asked, and the other move is left alone.
+    const asked = worker.asked.length;
+    expect(await reviewer.look("here>a", question, "here")).toMatchObject({ grade: "best" });
+    // A move not reached yet is looked at on everything dealt so far.
+    reply(worker, { deals: 160 }, "all");
+    const other = reviewer.look("here>c", question, "here");
+    await tick();
+    expect(worker.asked.at(-1)).toMatchObject({ progress: "all" });
+    expect(worker.asked.length).toBeLessThanOrEqual(asked + 1);
+    reply(worker, { deals: 200, grade: "mistake" }, "more");
+    expect(await other).toMatchObject({ grade: "mistake" });
+  });
+
+  it("answers null, and never hangs, when workers fail or a hand is left behind", async () => {
+    const broken = new Reviewer(() => {
+      throw new Error("no workers here");
+    }, 1);
+    expect(await broken.look("a", question)).toBeNull();
+    FakeWorker.made = [];
+    const reviewer = new Reviewer(() => new FakeWorker() as unknown as Worker, 1);
+    const [a, b] = [reviewer.look("a", question), reviewer.look("b", question)];
+    reviewer.clear();
+    expect(await b).toBeNull();
+    FakeWorker.made[0]!.onerror!();
+    expect(await a).toBeNull();
+  });
+});
