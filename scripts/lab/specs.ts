@@ -395,13 +395,13 @@ export const toTheScore: BatchItem[] = (
 
 /**
  * The spots that follow a passed-out round or an earlier pass, again with
- * the round-1 bids read by holding (LabOptions.reading), on the same seeds
+ * the round-1 bids read by strength alone (LabOptions.reading), on the same seeds
  * and deals as before: what would the published figures move by?
  */
 export const reread: BatchItem[] = [
   ...[...benchmarks, ...worked, ...defence].filter((item) => ["a1", "b1-bid-stick", "b1-lead", "b2-bid-stick", "b2-lead", "c1-stick", "g-ad-stick", "h-s2-calls-hearts", "h-bid"].includes(item.id)),
   ...questions.filter((item) => /^q0[4567]|^q1[012]/.test(item.id)),
-].map((item) => ({ ...item, id: `${item.id}--holding`, title: `${item.title} (bids read by holding)`, options: { ...item.options, reading: "holding" as const } }));
+].map((item) => ({ ...item, id: `${item.id}--cutoffs`, title: `${item.title} (bids read by strength alone)`, options: { ...item.options, reading: "cutoffs" as const } }));
 
 /**
  * A lead a player disputed with the review, and was right: first to act
@@ -410,10 +410,10 @@ export const reread: BatchItem[] = [
  * trick to cash; the dealer who turned hearts down is in fact out of them
  * more than half the time. Each lead under both readings.
  */
-export const turnedDown: BatchItem[] = ([undefined, "holding"] as const).map((reading) => ({
-  id: `kh-lead-${reading ?? "cutoffs"}`,
-  title: `S1 named diamonds after the A♥ was turned down and leads from JH 10D KC QC KH (${reading ? "bids read by holding" : "bids read by strength alone"})`,
+export const turnedDown: BatchItem[] = (["cutoffs", "holding"] as const).map((reading) => ({
+  id: `kh-lead-${reading}`,
+  title: `S1 named diamonds after the A♥ was turned down and leads from JH 10D KC QC KH (${reading === "holding" ? "bids read by holding" : "bids read by strength alone"})`,
   position: { position: 1 as const, upcard: parseCard("AH"), hand: cards("JH 10D KC QC KH"), bids: [...passes(4), call("diamonds")] },
-  options: { only: leads("JH 10D KC QC KH"), strength: "full" as const, ...(reading ? { reading } : {}) },
+  options: { only: leads("JH 10D KC QC KH"), strength: "full" as const, reading },
   deals: 2400,
 }));

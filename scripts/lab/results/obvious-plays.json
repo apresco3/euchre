@@ -1,0 +1,161 @@
+{
+ "expert": {
+  "hands": 600,
+  "counts": {
+   "decisions": 4262,
+   "cheapest winner": 1,
+   "lowest loser": 4,
+   "leave partner's": 3,
+   "take it": 5
+  },
+  "examples": {
+   "cheapest winner": [
+    "hand 20: trump clubs, trick AH 10H 9H, hand JC QS JS 10C AC, played AC [its figures: JC 1.61, QS 1.00, JS 1.61, 10C 1.58, AC 1.61]"
+   ],
+   "leave partner's": [
+    "hand 27: trump diamonds, trick AH 10D 9H, hand QD AS AC KD 9D, played QD [its figures: QD 1.02, AS 0.96, AC 0.99, KD 1.02, 9D 0.93]",
+    "hand 379: trump clubs, trick 9H QH 9D, hand 10C AD 10D, played 10C [its figures: 10C -0.66, AD -0.78, 10D -0.78]",
+    "hand 481: trump diamonds, trick KC QD 10C, hand 9D JD AD, played AD [its figures: 9D 0.25, JD -1.09, AD 0.66]"
+   ],
+   "take it": [
+    "hand 44: trump spades, trick 9D AD QS, hand QC 10S JC JH, played JH [its figures: QC -0.59, 10S -1.19, JC -0.41, JH -0.28]",
+    "hand 243: trump hearts, trick KD AD JD, hand JH QH 9C AC, played 9C [its figures: JH -0.69, QH -1.16, 9C -0.31, AC -0.31]",
+    "hand 410: trump spades, trick AH QH 10S, hand 9D JS 9S, played 9D [its figures: 9D -0.91, JS -0.97, 9S -1.47]",
+    "hand 548: trump clubs, trick KH 9H AC, hand JC KC 10D, played 10D [its figures: JC -0.66, KC -0.97, 10D -0.28]",
+    "hand 574: trump hearts, trick 10S JD, hand JH 9H 10H KC QH, played KC [its figures: JH 0.91, 9H 0.06, 10H 0.06, KC 1.00, QH 0.06]"
+   ],
+   "lowest loser": [
+    "hand 367: trump spades, trick JS, hand KD JD AC AD, played KD [its figures: KD -0.91, JD -0.94, AC -1.16, AD -0.91]",
+    "hand 453: trump hearts, trick JH 9H 9S, hand QC 10H 9C JD AH, played AH [its figures: 10H 0.50, JD 0.72, AH 0.72]",
+    "hand 559: trump spades, trick JS, hand 9S QS 10D JC KD, played QS [its figures: 9S 0.00, QS 0.03, JC -0.28]",
+    "hand 575: trump clubs, trick AD KD, hand 9D JH JS QD QH, played QD [its figures: 9D -0.25, QD -0.22]"
+   ]
+  }
+ },
+ "strong": {
+  "hands": 600,
+  "counts": {
+   "decisions": 4236,
+   "cheapest winner": 14,
+   "lowest loser": 67,
+   "leave partner's": 10,
+   "take it": 8
+  },
+  "examples": {
+   "lowest loser": [
+    "hand 1: trump clubs, trick JC, hand JD 9C KC JH 9H, played KC [its figures: 9C -1.00, KC -1.13]",
+    "hand 20: trump clubs, trick JC, hand JH AH 10S 9S, played AH [its figures: JH -1.31, AH -1.56, 10S -1.31, 9S -1.31]",
+    "hand 23: trump diamonds, trick JD QD, hand KS AD 10H 9D, played AD [its figures: AD -2.50, 9D -2.31]",
+    "hand 27: trump diamonds, trick JH, hand 10D AD QS KS QC, played AD [its figures: 10D 1.38, AD 1.31]",
+    "hand 30: trump clubs, trick JS QC, hand KD 9H KS 9D JH, played KD [its figures: KD -0.94, 9H -0.69, KS -0.69, 9D -0.69, JH -0.75]",
+    "hand 33: trump hearts, trick 10H 9S, hand JS 10C AC, played AC [its figures: JS -3.06, 10C -2.88, AC -3.25]",
+    "hand 34: trump diamonds, trick JH JD 9C, hand KC 9D AD, played AD [its figures: 9D 1.00, AD 0.63]",
+    "hand 41: trump spades, trick JS, hand JC 10S JD QS 9D, played JC [its figures: JC 0.69, 10S 0.88, QS 0.88]",
+    "hand 50: trump spades, trick KC AC, hand 9D KD 9S JC KS, played KD [its figures: 9D 0.13, KD -0.06, 9S 0.13, JC 0.13, KS 0.13]",
+    "hand 56: trump spades, trick 10S 9H 10H, hand JD QC 10C KD, played KD [its figures: JD -1.69, QC -1.63, 10C -1.63, KD -1.75]",
+    "hand 59: trump clubs, trick JS, hand KH AC AH QC, played AC [its figures: AC 0.94, QC 1.00]",
+    "hand 62: trump diamonds, trick AC, hand 9H 9C 10S JC 10D, played JC [its figures: 9C -1.44, JC -1.50]"
+   ],
+   "cheapest winner": [
+    "hand 16: trump spades, trick AH 9H QH, hand QC JC AC 9S AS, played AS [its figures: QC 0.44, JC 0.94, AC 0.06, 9S 1.06, AS 0.94]",
+    "hand 18: trump diamonds, trick 9S 10H AS, hand 10C 9H AC JH 9D, played JH [its figures: 10C 0.44, 9H 0.81, AC -0.31, JH 1.56, 9D 1.63]",
+    "hand 70: trump diamonds, trick 9S KS, hand JH 9D KC AD, played AD [its figures: JH -0.31, 9D -0.13, KC -1.25, AD -0.31]",
+    "hand 194: trump clubs, trick 9C 10C JH, hand 10S QH 10H JC AC, played JC [its figures: JC -0.06, AC 0.13]",
+    "hand 307: trump hearts, trick AC 10C 9C, hand JD QS JH JS 10H, played JD [its figures: JD 1.13, QS 1.00, JH 1.13, JS 1.00, 10H 1.44]",
+    "hand 340: trump clubs, trick JD 9D AD, hand KH 9C KS QH KC, played KC [its figures: KH -0.13, 9C 0.94, KS 0.06, QH -0.13, KC 0.88]",
+    "hand 401: trump clubs, trick 9D KD, hand KC 10C JC, played JC [its figures: KC 1.00, 10C 1.00, JC 0.81]",
+    "hand 415: trump diamonds, trick AC 10C, hand JH 10D 9D AS AD, played AD [its figures: JH 1.75, 10D 2.13, 9D 2.13, AS 1.00, AD 1.75]",
+    "hand 433: trump diamonds, trick QS 10H KS, hand JH 9D 10C KD, played KD [its figures: JH 0.25, 9D 0.63, 10C -0.50, KD 0.44]",
+    "hand 447: trump hearts, trick AD QD KD, hand JD 10C AC KH, played JD [its figures: JD 0.81, 10C 0.25, AC -0.31, KH 1.00]",
+    "hand 475: trump hearts, trick AC QC KC, hand QS 9S JH KH, played JH [its figures: QS -1.63, 9S -1.63, JH -1.25, KH -1.06]",
+    "hand 535: trump clubs, trick AH 9H, hand JC 9C JS QC 10C, played JS [its figures: JC 3.25, 9C 4.00, JS 3.25, QC 4.00, 10C 4.00]"
+   ],
+   "take it": [
+    "hand 18: trump diamonds, trick 10C JC QD, hand QS 10D AD JS, played JS [its figures: QS -0.44, 10D -1.75, AD -0.81, JS -0.44]",
+    "hand 207: trump hearts, trick JD JS 9H, hand KH AD QD JH, played KH [its figures: KH -1.00, JH -0.63]",
+    "hand 290: trump spades, trick AC 10S QS, hand JD JC, played JD [its figures: JD 0.25, JC 1.00]",
+    "hand 397: trump spades, trick 9C KH KD, hand JC QD, played QD [its figures: JC -0.81, QD -1.00]",
+    "hand 408: trump spades, trick AD JD 9D, hand AH KC JC QC, played QC [its figures: AH -1.00, KC -0.81, JC -0.63, QC -0.81]",
+    "hand 435: trump spades, trick 10H 9H 9S, hand AS QD 10D AD JS, played 10D [its figures: AS 0.56, QD 0.25, 10D 0.25, AD -1.06, JS -0.25]",
+    "hand 451: trump spades, trick AS 9D KS, hand 9S QH JS 10S QS, played 9S [its figures: 9S 0.81, JS 1.19, 10S 0.81, QS 0.81]",
+    "hand 539: trump diamonds, trick AS 9D QD, hand 10D QC KH JD, played KH [its figures: 10D -0.50, QC -0.50, KH 0.63, JD 0.44]"
+   ],
+   "leave partner's": [
+    "hand 28: trump diamonds, trick JS AS KS, hand KC JC 10D JD 9D, played 9D [its figures: KC 1.25, JC 1.31, 10D 1.06, JD 0.13, 9D 1.06]",
+    "hand 128: trump diamonds, trick 10S AS JS, hand QD 9D 9C QH JD, played 9D [its figures: QD 0.88, 9D 0.94, 9C 1.44, QH 1.25, JD 0.13]",
+    "hand 129: trump diamonds, trick KS 10D 10S, hand KH QD AH 9D AD, played QD [its figures: KH 0.81, QD 1.00, AH 0.81, 9D 0.63, AD 0.94]",
+    "hand 282: trump diamonds, trick JS KS 10S, hand QH JH KD 9D, played 9D [its figures: QH 1.00, JH 0.44, KD 0.63, 9D 0.81]",
+    "hand 356: trump hearts, trick KS AS JS, hand 9H KH 10C AC QH, played 9H [its figures: 9H 0.38, KH 0.38, 10C 0.81, AC 0.75, QH 0.38]",
+    "hand 416: trump hearts, trick KC AC 10C, hand JH 10S 9H QS QH, played 9H [its figures: JH 0.44, 10S 1.19, 9H 0.88, QS 1.19, QH 0.88]",
+    "hand 458: trump diamonds, trick 10S AS 9S, hand 9H KH JH KD AD, played KD [its figures: 9H 1.50, KH 1.44, JH 1.25, KD 1.25, AD 1.25]",
+    "hand 494: trump spades, trick 10C QC 9D, hand JS KS JH 10S QS, played 10S [its figures: JS 1.06, KS 1.44, JH 1.75, 10S 1.44, QS 1.44]",
+    "hand 531: trump spades, trick 10D QD 10H, hand 9S 9C QH, played 9S [its figures: 9S 0.50, 9C -0.25, QH -0.63]",
+    "hand 571: trump hearts, trick 10D 9H 9D, hand AS AC 10S KH QH, played QH [its figures: AS -0.19, AC 0.31, 10S 0.13, KH -0.06, QH -0.06]"
+   ]
+  }
+ },
+ "casual": {
+  "hands": 600,
+  "counts": {
+   "decisions": 4365,
+   "cheapest winner": 3,
+   "lowest loser": 14,
+   "leave partner's": 3,
+   "take it": 5
+  },
+  "examples": {
+   "leave partner's": [
+    "hand 40: trump diamonds, trick 9C KC 10C, hand JC AC JD AD, played AC [its figures: JC 1.00, AC 0.63]",
+    "hand 41: trump spades, trick 10H QH 9H, hand JC JD QS 9D, played QS [its figures: JC -0.50, JD -0.13, QS -0.50, 9D -0.13]",
+    "hand 590: trump diamonds, trick 10H QH 9S, hand AH 9H KC, played AH [its figures: AH 0.13, 9H -0.25]"
+   ],
+   "lowest loser": [
+    "hand 52: trump spades, trick JS, hand 10H KD QS JC, played JC [its figures: QS -0.25, JC -0.63]",
+    "hand 69: trump clubs, trick 10D QC, hand 9C 9D 10S AS AD, played AD [its figures: 9D -1.63, AD -2.00]",
+    "hand 80: trump spades, trick AD 9D JD, hand AH JH 10H 9H AS, played AH [its figures: AH -0.38, JH -0.13, 10H -0.13, 9H -0.13, AS 0.13]",
+    "hand 86: trump clubs, trick AD 10C KC, hand KD 9H 9D QC, played KD [its figures: KD -1.00, 9D -0.88]",
+    "hand 170: trump hearts, trick JD 9C AH, hand KC JC, played KC [its figures: KC -2.00, JC -1.50]",
+    "hand 218: trump hearts, trick QD JD, hand AC QC KS, played AC [its figures: AC -0.63, QC -0.25, KS -0.25]",
+    "hand 252: trump diamonds, trick JD QD, hand QS JH JC KS 10D, played JH [its figures: JH 1.38, 10D 1.50]",
+    "hand 256: trump hearts, trick JH 9S, hand 10H JD JC JS, played JD [its figures: 10H 1.50, JD 1.13]",
+    "hand 286: trump hearts, trick JD 10H QH, hand JS AS QC, played AS [its figures: JS -1.75, AS -1.88, QC -1.75]",
+    "hand 300: trump diamonds, trick JD, hand AH JS 9C 9D JH, played JH [its figures: 9D 0.13, JH 0.00]",
+    "hand 321: trump clubs, trick 9D, hand AH JS JH 10C, played AH [its figures: AH 0.63, JS 1.00, JH 1.00, 10C 1.00]",
+    "hand 394: trump spades, trick QS JC AS, hand AH 9D AD 9S KS, played KS [its figures: 9S 1.50, KS 1.38]"
+   ],
+   "take it": [
+    "hand 63: trump diamonds, trick 9H 9S JH, hand 9C JD 10D QS, played 9C [its figures: 9C -0.63, JD -1.00, 10D -1.00, QS -1.00]",
+    "hand 123: trump diamonds, trick AH 10H 9H, hand 10C JH 9D QS JD, played 10C [its figures: 10C 0.63, JH 0.00, 9D 1.13, QS 0.25, JD 0.00]",
+    "hand 195: trump hearts, trick AC JC 10C, hand JS AS QH 9S JH, played 9S [its figures: JS 0.63, AS -0.13, QH 0.75, 9S 0.63, JH 0.63]",
+    "hand 240: trump diamonds, trick AS 10S 9S, hand AH JC AD QC 10C, played 10C [its figures: AH -1.00, JC -0.38, AD -0.25, QC -0.38, 10C -0.38]",
+    "hand 570: trump spades, trick AS JD KS, hand KH 10S JC, played 10S [its figures: 10S -1.13, JC -1.00]"
+   ],
+   "cheapest winner": [
+    "hand 264: trump spades, trick 10D JD 9D, hand QD AD QH, played AD [its figures: QD -0.63, AD -1.00]",
+    "hand 435: trump spades, trick 10H 9H 9D, hand AS AC 10D AD JS, played JS [its figures: AS 1.00, AC -0.13, 10D -0.50, AD -0.50, JS 0.63]",
+    "hand 535: trump clubs, trick AH 9H, hand JC 9C JS QC 10C, played JS [its figures: JC 3.63, 9C 4.00, JS 3.63, QC 4.00, 10C 4.00]"
+   ]
+  }
+ },
+ "review": {
+  "counts": {
+   "decisions": 40,
+   "lowest loser": 2,
+   "cheapest winner": 1,
+   "take it": 2
+  },
+  "examples": [
+   "trump clubs, trick 10C 9H 9S, hand JD KS 9D, played JD",
+   "trump diamonds, trick 9S JS KS, hand AD QH QD 9H 9D, played AD",
+   "trump clubs, trick AD 9D KD, hand JS KH AH QS, played QS",
+   "trump spades, trick AH 10H 9C, hand 10C JC KD, played 10C",
+   "trump clubs, trick AS JD, hand QH 9H KH, played QH"
+  ]
+ },
+ "lab": {
+  "counts": {
+   "decisions": 40
+  },
+  "examples": []
+ }
+}

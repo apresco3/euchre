@@ -48,10 +48,11 @@ export interface LabOptions {
   readonly scoreAware?: boolean;
   /**
    * How the round-1 bids so far are read when the hidden cards are dealt:
-   * "holding" also goes by what each seat holds in the turned-up suit
-   * (HoldingTable in src/ai/heuristic.ts). Off by default.
+   * "holding" (the default, as in the review) also goes by what each seat
+   * holds in the turned-up suit (HoldingTable in src/ai/heuristic.ts);
+   * "cutoffs" goes by the hand's strength alone, for comparison.
    */
-  readonly reading?: "holding";
+  readonly reading?: "holding" | "cutoffs";
   /** Options to leave out (going alone on nothing, say). Everything legal is scored where left out. */
   readonly only?: readonly Action[];
 }
@@ -129,7 +130,7 @@ const LAB_SAMPLING: SamplingOptions = { oversample: 32, spread: 24, maxOversampl
 export function samplingFor(valid: ValidPosition, report?: SamplingOptions["report"], reading?: LabOptions["reading"]): SamplingOptions {
   return {
     ...LAB_SAMPLING,
-    trust: { ...LAB_SAMPLING.trust!, styles: valid.styles, ...(reading === "holding" ? { holding: EXPERT_HOLDING } : {}) },
+    trust: { ...LAB_SAMPLING.trust!, styles: valid.styles, ...(reading === "cutoffs" ? {} : { holding: EXPERT_HOLDING }) },
     plays: { ...LAB_SAMPLING.plays!, styles: valid.styles },
     ...(valid.known.holds || valid.known.voids ? { known: valid.known } : {}),
     ...(report ? { report } : {}),
