@@ -311,9 +311,9 @@ function layoutSittingOut(seat: Seat, cards: readonly Card[], place: Place): voi
   });
 }
 
-/** Where the deck sits before the deal: in front of the dealer. */
-export function deckPlacement(dealer: Seat, index: number): Placement {
-  const pos = seatDir(dealer).clone().multiplyScalar(2.2);
+/** Where the deck sits before the deal: in front of the dealer, `out` from the middle. */
+export function deckPlacement(dealer: Seat, index: number, out = 2.2): Placement {
+  const pos = seatDir(dealer).clone().multiplyScalar(out);
   pos.y = 0.01 + index * 0.006;
   return { position: pos, quaternion: lying(SEAT_YAW[dealer]!, false) };
 }

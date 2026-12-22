@@ -72,4 +72,12 @@ describe("match history", () => {
     expect(parseHistory(null)).toEqual([]);
     expect(parseHistory('{"v":2,"entries":[]}')).toEqual([]);
   });
+
+  it("reads back the mistakes kept with a review, and never without one", () => {
+    const entry = historyEntry(playOut(31), "expert", 1);
+    const read = (e: object) => parseHistory(JSON.stringify({ v: 1, entries: [e] }))[0]!;
+    expect(read({ ...entry, accuracy: 80, mistakes: 3 }).mistakes).toBe(3);
+    expect(read({ ...entry, mistakes: 3 }).mistakes).toBeUndefined();
+    expect(read({ ...entry, accuracy: 80, mistakes: -1 }).mistakes).toBeUndefined();
+  });
 });

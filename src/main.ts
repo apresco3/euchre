@@ -12,7 +12,7 @@ import { Table3D } from "./table/scene";
 import { celebrate, handMoment } from "./table/moments";
 import { Hud, type PanelButton, TEAM_NAMES, playerIsYou, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
 import { clearSharedLink, readSharedLink } from "./ui/share";
-import { DEFAULT_LEVEL, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
+import { DEFAULT_LEVEL, type StoredMatch, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
 import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReviewAccuracy } from "./game/history";
 import { decodeMatch } from "./engine/record";
 import { BOT_LEVELS, type BotLevel } from "./ai/search";
@@ -25,6 +25,7 @@ import type { Action } from "./engine/hand";
 import { seatNumbersOn, setSeatNumbers } from "./ui/seatPlace";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
 import { openHelp, openWelcome } from "./ui/help";
+import { HomePage, type HomePlace, readHome } from "./ui/home";
 import { MENU_ORDER, type MenuOutcome, type MenuRow, menuChanged, menuIcon, menuRow, menuWaiting, onMenuChange, openMenu, registerMenuRow } from "./ui/menu";
 import { setSoundEnabled } from "./ui/sound";
 import { didWell, lastHandLine, matchStats } from "./ui/summary";
@@ -205,6 +206,8 @@ function withAnalysis(queue: (kit: AnalysisKit) => void): void {
 const game = new GameController(table, hud, gameSettings, afterMatch, {
   onMatchStart(match) {
     atHome = false;
+    cameFromGame = false;
+    refreshDots();
     liveMatch++;
     live?.analysis.dispose();
     live = null;
@@ -355,6 +358,7 @@ const loadOnline = __ONLINE__
           Object.assign(settings, loadSettings());
           applySettings(settings, true);
           game.adoptLevel();
+          homePage.refresh();
         },
         autoPlayLast: () => gameSettings.autoPlayLast === true,
         autoplay,
@@ -485,7 +489,7 @@ async function progressStrip(match: MatchState, level: BotLevel, friends: boolea
  * Practice its mistakes, and once it is complete it counts for badges.
  */
 function reviewedOwn(match: MatchState, review: GameReview, at: number): void {
-  recordReviewAccuracy(match, review.accuracy);
+  recordReviewAccuracy(match, review.accuracy, review.counts.mistake + review.counts.blunder);
   keepMistakes(match, review, at);
   if (review.pending) return;
   loadProgress().then(
@@ -768,6 +772,7 @@ async function matchMenu(
     ].map((b): PanelButton => ({ ...b, primary: b.id === gold }));
     // The same cards from a later hand, the ones before it as they went: a quiet line under the buttons.
     if (canSkip) buttons.push({ id: "jump", label: "Play these cards from a later hand", minor: true });
+    if (homeFree()) buttons.push({ id: "header:home", label: "Home", minor: true });
     headerRoute = (id) => void hud.answerPanel(`header:${id}`);
     const choice = await hud.showPanel(title, lines, buttons, { className: "match-over", menuLive: true });
     headerRoute = null;
@@ -781,6 +786,11 @@ async function matchMenu(
       const id = choice.slice(7);
       const outcome = id === "menu" ? await menuLoop() : await runRow(menuRow(id));
       if (outcome.newGame) return "new";
+      if (outcome.home) {
+        // The page hands the table back as it does for Today's deal, and that is to the home page.
+        atHome = true;
+        return "leave";
+      }
       // A past game opened from Stats (or a puzzle) borrows the table; this match goes back on it afterwards.
       // Today's deal was picked in one of them: this result gives up the table for it.
       if (todayWanted) return "leave";
@@ -940,7 +950,7 @@ function dailyStatus(): string {
   return `${dayLabel(day)} · ${result ? (result.solved ? "solved first try" : "missed · a new one tomorrow") : "not played yet"}`;
 }
 
-/** Today's puzzle, straight onto the table (the Menu's row and the start card): no stop at the Practice sheet. */
+/** Today's puzzle, straight onto the table (the Menu's row and the home page): no stop at the Practice sheet. */
 async function dailyDirect(): Promise<boolean> {
   const practice = await need(loadPractice);
   const today = dailyPuzzle(practice.PACK, dayOf(new Date()));
@@ -966,7 +976,7 @@ async function rushBest(): Promise<number> {
 }
 
 /**
- * A three-minute Puzzle Rush, straight from the Menu or the start card. Someone who has played one
+ * A three-minute Puzzle Rush, straight from the Menu or the home page. Someone who has played one
  * before is off at once; a first run stops at its "Ready?" screen, which says what a Rush is.
  */
 async function rushDirect(): Promise<boolean> {
@@ -1001,36 +1011,83 @@ async function rushDirect(): Promise<boolean> {
   });
 }
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** Whether the table is empty with the start card on it: there is no game of yours to go back to. */
+/** Whether the table is empty under the home page: whatever is opened from there comes back to it. */
 let atHome = false;
+/** Whether the home page was opened from a game on the table: it is kept to go back to even if you hadn't moved in it yet. */
+let cameFromGame = false;
 
 /** Whether you have made a move in a match: one you haven't is no game to come back to. */
 function playerMoved(match: MatchState): boolean {
   return [...match.history, match.hand].some((hand) => hand.log.some((entry) => entry.seat === HUMAN));
 }
 
+/** The game of yours that waits under the home page to be continued, if there is one. */
+function waitingGame(): StoredMatch | null {
+  if (!atHome) return null;
+  const saved = loadSavedMatch();
+  return saved && (cameFromGame || playerMoved(saved.match)) ? saved : null;
+}
+
 /**
- * No game in progress: the table with the deck on it and a small card, one tap to each way of starting.
- * The header works beside it. Whatever is picked that isn't a deal comes back here.
+ * The home page (ui/home.ts), over the table with the deck on it. It is up whenever there is no game to
+ * go straight back to, and when it is asked for (goHome). Whatever is picked there that isn't a deal
+ * comes back to it.
  */
+const homePage = new HomePage(
+  hud,
+  () => {
+    const waiting = waitingGame();
+    return readHome({
+      level: settings.botLevel,
+      game: waiting && { scores: [waiting.match.scores[0], waiting.match.scores[1]], level: waiting.level, hand: waiting.match.history.length + (waiting.match.hand.phase === "done" ? 2 : 1) },
+      online: __ONLINE__,
+    });
+  },
+  {
+    play() {
+      const waiting = waitingGame();
+      if (waiting) void game.resume(waiting.match, waiting.level);
+      else void game.newMatch();
+    },
+    newGame: () => void askNewGame(),
+    setLevel(level) {
+      settings.botLevel = level;
+      saveSettings(settings);
+      applySettings(settings, false);
+      homePage.refresh();
+    },
+    open: (place: HomePlace) => void showRow(place),
+    review: (entry) => void sheet(async () => settle({ borrowed: await reviewPast(entry) })),
+    practice: (set) => void sheet(async () => settle({ borrowed: await practiceLoop(set) })),
+  },
+  () => settings.speed !== "instant",
+);
+hud.onDismiss = () => homePage.hide();
+
 function home(): void {
   atHome = true;
   game.clearTable();
-  const waiting = !dailyPlayed();
-  void hud
-    .showStart("Euchre Room", [
-      { id: "deal", label: "Deal", primary: true },
-      // The card is narrow on a phone: the notes are the short halves of the Menu's lines.
-      { id: "today", label: "Today's deal", note: todayLine(true), waiting: todayStatus().state !== "done" },
-      { id: "daily", label: "Daily puzzle", note: capital(dailyStatus().split(" · ")[1]!), waiting },
-      { id: "rush", label: "Puzzle Rush", note: "3 minutes on the clock" },
-    ])
-    .then((picked) => {
-      if (picked === "deal") void game.newMatch();
-      else void showRow(picked);
-    });
+  homePage.show();
+  refreshDots();
+}
+
+/** Home was asked for from the game on the table, which is saved after every move and waits there as it is. */
+function goHome(): void {
+  if (!atHome) cameFromGame = game.current.winner === null;
+  home();
+}
+
+/** The review of one of your finished games, opened from the home page. Resolves with whether it took the table. */
+async function reviewPast(entry: HistoryEntry): Promise<boolean> {
+  const study = studyOf(entry, await need(loadAnalysis));
+  if (!study) {
+    await hud.showPanel("That game can't be opened", ["Its record doesn't read back as a legal game."], [{ id: "ok", label: "Back", primary: true }]);
+    return false;
+  }
+  game.show(study.match);
+  await reviewFlow(study);
+  study.analysis.dispose();
+  return true;
 }
 
 /**
@@ -1048,13 +1105,13 @@ function startToday(): void {
       autoplay,
       hold: () => game.pause(),
       idle: () => game.idle,
-      gameWaiting: () => !todayActive() && game.inProgress,
+      gameWaiting: () => !todayActive() && (game.inProgress || waitingGame() !== null),
       show: (match) => game.show(match),
       play: (match, set) => {
-        // A set taking the table doesn't change what is under it: the start card, if that is where it was opened from.
-        const home = atHome;
+        // A set taking the table doesn't change what is under it: the home page, if that is where it was opened from.
+        const [home, from] = [atHome, cameFromGame];
         void game.playSet(match, TODAY_LEVEL, set);
-        atHome = home;
+        [atHome, cameFromGame] = [home, from];
       },
       study: todayStudy,
       back: resumeOwn,
@@ -1111,7 +1168,7 @@ function todayStudy(match: MatchState, options: { own: boolean; name?: string })
 /**
  * Hands the table back after something borrowed it (Stats showed a past game, a puzzle, a friends' table):
  * to Today's deal if that was asked for or was what the table had, else to the match under way (it is
- * saved after every move), else to the empty table and its start card.
+ * saved after every move), else to the home page.
  */
 function resumeOwn(): void {
   const again = rematchNext;
@@ -1142,10 +1199,13 @@ function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
 /** Shows a review or replay and resolves when it closes. */
 function open(make: (done: () => void) => Overlay): Promise<void> {
   return new Promise((resolve) => {
+    homePage.hide();
     overlay = make(() => {
       overlay = null;
+      refreshDots();
       resolve();
     });
+    refreshDots();
   });
 }
 
@@ -1213,7 +1273,7 @@ async function askNewGame(): Promise<void> {
     leaveToday();
     return resumeOwn();
   }
-  if (game.inProgress) {
+  if (game.inProgress || waitingGame()) {
     const resume = game.pause();
     const choice = await hud.showPanel(
       "Start a new game?",
@@ -1285,6 +1345,18 @@ const backLabel = () => (viaMenu ? "Menu" : undefined);
 /** Rows that put something on the table can't be used while a review, a puzzle or a friend's table has it. */
 const tableFree = () => !overlay;
 
+/** Whether the home page can be gone to: not from it, nor while a review, a puzzle, a friend's table or Today's deal has the table (each has its own way out). */
+const homeFree = () => tableFree() && !autoplay && !todayActive() && !homePage.shown;
+
+registerMenuRow({
+  id: "home",
+  order: MENU_ORDER.home,
+  label: "Home",
+  icon: '<path d="M4 11.200L12 4l8 7.200V19a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19zM9.500 20.500v-6h5v6"/>',
+  status: () => (game.inProgress ? "Your game waits as it is" : "Today, your last game, everything else"),
+  available: () => homeFree(),
+  run: async () => ({ home: true }),
+});
 registerMenuRow({
   id: "daily",
   order: MENU_ORDER.daily,
@@ -1297,13 +1369,13 @@ registerMenuRow({
   run: async () => ({ borrowed: await dailyDirect() }),
 });
 /** "Hand 2 of 4 · pick it back up": where today's four hands stand. */
-function todayLine(short = false): string {
+function todayLine(): string {
   const status = todayStatus();
-  if (status.state === "new") return short ? "Not played yet" : "4 hands, the same for everyone · not played yet";
-  if (status.state === "playing") return short ? `Hand ${status.hand} of 4` : `Hand ${status.hand} of 4 · pick it back up`;
+  if (status.state === "new") return "4 hands, the same for everyone · not played yet";
+  if (status.state === "playing") return `Hand ${status.hand} of 4 · pick it back up`;
   const points = (n: number) => `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n)}`;
   const you = `you ${points(status.score)}${status.bot === null ? "" : `, the bot ${points(status.bot)}`}`;
-  return short ? capital(you) : `Played · ${you}`;
+  return `Played · ${you}`;
 }
 registerMenuRow({
   id: "today",
@@ -1403,7 +1475,7 @@ registerMenuRow({
   label: "Settings",
   icon: '<circle cx="12" cy="12" r="3.200"/><path d="M19.400 13.500a7.600 7.600 0 0 0 0-3l2-1.500-2-3.500-2.400 1a7.600 7.600 0 0 0-2.600-1.500L14 2.500h-4l-.400 2.500A7.600 7.600 0 0 0 7 6.500l-2.400-1-2 3.500 2 1.500a7.600 7.600 0 0 0 0 3l-2 1.500 2 3.500 2.400-1a7.600 7.600 0 0 0 2.600 1.500l.400 2.500h4l.400-2.500a7.600 7.600 0 0 0 2.600-1.500l2.400 1 2-3.500z"/>',
   status: () => `${LEVEL_LABELS[settings.botLevel]} bots · sounds ${settings.sound ? "on" : "off"}`,
-  run: async () => ({ back: (await settingsSheet(game.inProgress ? game.level : null, backLabel())) === "back" }),
+  run: async () => ({ back: (await settingsSheet(game.inProgress ? game.level : (waitingGame()?.level ?? null), backLabel())) === "back" }),
 });
 registerMenuRow({
   id: "new",
@@ -1412,7 +1484,7 @@ registerMenuRow({
   label: () => (todayActive() ? "Leave today's deal" : "New game"),
   icon: '<path d="M12 5v14M5 12h14"/>',
   // At a friend's table or watching a game, "New game" means leaving it, which that screen confirms.
-  status: () => (todayActive() ? "The hands wait as they are" : overlay?.leave ? "Leaves this table" : game.inProgress ? "Ends the game in progress" : "Deals a fresh game"),
+  status: () => (todayActive() ? "The hands wait as they are" : overlay?.leave ? "Leaves this table" : game.inProgress || waitingGame() ? "Ends the game in progress" : "Deals a fresh game"),
   apart: true,
   run: async () => ({ newGame: true }),
 });
@@ -1438,6 +1510,7 @@ async function menuLoop(): Promise<MenuOutcome> {
     const outcome = await runRow(row).finally(() => (viaMenu = false));
     borrowed ||= outcome.borrowed === true;
     if (outcome.newGame) return { borrowed, newGame: true };
+    if (outcome.home) return { borrowed, home: true };
     if (!outcome.back) return { borrowed };
   }
 }
@@ -1445,11 +1518,13 @@ async function menuLoop(): Promise<MenuOutcome> {
 /** What a row, or the Menu, left behind at the table: what it borrowed is put back, and a new game asked for is started. */
 async function settle(outcome: MenuOutcome): Promise<void> {
   // Today's deal picked in there (its row, or Practice's) opens now that the sheet is out of the way.
-  if (outcome.borrowed || todayWanted) resumeOwn();
+  if (outcome.home) return goHome();
+  // The home page steps aside for whatever takes the screen, even what leaves the table alone (the Hand lab).
+  if (outcome.borrowed || todayWanted || (atHome && !homePage.shown && !todayActive())) resumeOwn();
   if (outcome.newGame) await askNewGame();
 }
 
-/** A header button or a start-card button: its row, with the game held still behind it. While a match's result is up, that dialog runs it instead. */
+/** A header button or one of the home page's: its row, with the game held still behind it. While a match's result is up, that dialog runs it instead. */
 function showRow(id: string): Promise<void> {
   if (headerRoute) return Promise.resolve(headerRoute(id));
   if (id === "new") return askNewGame();
@@ -1469,6 +1544,7 @@ const headerButton = (id: string, label: string, text = "") => {
   button.classList.add("wide-only");
   return button;
 };
+const homeButton = headerButton("home", "Home");
 const practiceButton = headerButton("practice", "Practice", "Practice");
 const statsButton = headerButton("stats", "Stats", "Stats");
 const labButton = headerButton("lab", "Hand lab: try a hand on thousands of deals");
@@ -1502,20 +1578,25 @@ const labelNewGame = (today: boolean) => {
   newGame.textContent = today ? "Leave" : "New game";
   newGame.title = today ? "Leave today's deal: the hands wait as they are" : "";
 };
-onTodayActive(labelNewGame);
+onTodayActive((on) => {
+  labelNewGame(on);
+  refreshDots();
+});
 hud.menu.setAttribute("role", "toolbar");
 hud.menu.setAttribute("aria-label", "Game menu");
-hud.menu.append(...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, labButton, helpButton, settingsButton, newGame, menuButton);
+hud.menu.append(homeButton, ...(onlineButton ? [onlineButton] : []), practiceButton, statsButton, labButton, helpButton, settingsButton, newGame, menuButton);
 
 /** The gold dots: on Practice while today's puzzle is unplayed, and on Menu while any of its rows has something waiting. */
 function refreshDots(): void {
   const daily = !dailyPlayed();
+  homeButton.hidden = !homeFree();
   practiceButton.classList.toggle("waiting", daily);
   practiceButton.setAttribute("aria-label", daily ? "Practice: today's puzzle not played yet" : "Practice");
   practiceButton.title = daily ? "Practice · today's puzzle is waiting" : "Practice";
   const any = menuWaiting();
   menuButton.classList.toggle("waiting", any);
   menuButton.setAttribute("aria-label", any ? "Menu: something new today" : "Menu");
+  homePage.refresh();
 }
 onMenuChange(refreshDots);
 refreshDots();
