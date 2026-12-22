@@ -13,6 +13,9 @@
   --deep: #124227;
   --yellow: #ffd84a;
   --red: #b8121f;
+  /* The dealer's name and the word "dealer": on dark, and on light or yellow. */
+  --dealer: #8fd6ff;
+  --dealer-deep: #0a3f8f;
   --gap: 8px;
   color-scheme: light;
 }
@@ -139,9 +142,8 @@ button:focus-visible {
   outline: 5px solid #0b57d0;
   outline-offset: 2px;
 }
-/* Asks for the reason, and opens a setting: smaller than what there is to do next. */
-.ask,
-.setting {
+/* Asks for the reason: smaller than what there is to do next. */
+.ask {
   min-height: 48px;
   padding: 4px 24px;
   border: 2px solid currentcolor;
@@ -151,10 +153,14 @@ button:focus-visible {
   font: inherit;
   font-weight: 700;
 }
-.setting {
-  border-color: transparent;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+/* A setting, with what is chosen now under its name. */
+.big.setting {
+  flex-direction: column;
+  gap: 2px;
+}
+.under {
+  font-size: var(--text);
+  font-weight: 600;
 }
 .buttons {
   display: flex;
@@ -209,6 +215,82 @@ button:focus-visible {
   position: absolute;
   top: calc(env(safe-area-inset-top) + 8px);
   left: calc(env(safe-area-inset-left) + 10px);
+}
+
+/* The seven trump, before the first count: the two jacks with their names, and the other five under them. */
+.end.seven {
+  justify-content: space-between;
+  gap: 8px;
+  text-align: center;
+}
+.seven header {
+  position: static;
+  width: 100%;
+}
+.seven h1 {
+  flex: 1;
+  margin: 0;
+  color: #fff;
+  font-size: calc(var(--large) * 1.25);
+}
+.trumps {
+  display: grid;
+  gap: 10px;
+}
+.trumps figure {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 50%;
+  max-width: 260px;
+}
+.trumps figcaption {
+  display: grid;
+  text-wrap: balance;
+  line-height: 1.15;
+}
+.trumps b {
+  color: var(--yellow);
+}
+.trumps .row {
+  align-items: start;
+}
+.seven p {
+  max-width: 30em;
+  text-wrap: balance;
+}
+.end.seven .big {
+  min-height: 64px;
+}
+@media (orientation: landscape) {
+  .end.seven {
+    display: grid;
+    grid-template: auto 1fr auto auto auto 1fr / minmax(290px, 1fr) auto;
+    grid-template-areas: "head cards" ". cards" "example cards" "matters cards" "go cards" ". cards";
+    gap: 10px 28px;
+    justify-items: center;
+  }
+  .seven header {
+    grid-area: head;
+  }
+  .seven .example {
+    grid-area: example;
+  }
+  .seven .matters {
+    grid-area: matters;
+  }
+  .end.seven .big {
+    grid-area: go;
+    width: min(100%, 420px);
+    margin-top: 6px;
+  }
+  .seven h1 {
+    font-size: var(--large);
+  }
+  .trumps {
+    grid-area: cards;
+    align-self: center;
+  }
 }
 
 /* ---------- The top of every other screen ---------- */
@@ -347,6 +429,29 @@ h1.good {
 .turn .name {
   background: var(--yellow);
   color: var(--ink);
+}
+/* Who deals: their name and the word in a blue of its own, whatever else is marked there. */
+.more {
+  display: none;
+}
+.name .deals,
+.more:has(> :not([hidden], :empty)) {
+  display: block;
+  font-size: 0.9em;
+  line-height: 1;
+  padding-bottom: 3px;
+}
+.name.dealer,
+.dealer .seat-name,
+.real .deals {
+  color: var(--dealer);
+}
+.called.deals,
+.turn .name.dealer,
+.takes .name.dealer,
+.real .turn.dealer .seat-name,
+.real .seat.turn .deals {
+  color: var(--dealer-deep);
 }
 .card {
   display: block;
@@ -848,8 +953,16 @@ h1.good {
 .call .suit {
   margin: 0 2px 0 0;
 }
-.real .seat .note:not(:empty)::before {
-  content: ": ";
+.real .deals:not([hidden]) + .note:not(:empty)::before {
+  content: ", ";
+}
+.real .deals:not([hidden]) + .note {
+  text-transform: lowercase;
+}
+/* Your own name has the hand under it, and goes in one line. */
+.mine .more:has(> :not([hidden], :empty)) {
+  display: inline;
+  margin-left: 6px;
 }
 .real .hand {
   position: absolute;
@@ -955,6 +1068,23 @@ h1.good {
     min-height: calc(var(--large) * 2.4 + 156px);
   }
 }
+/* The four boxes of the start on a very short one. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .start {
+    gap: 16px;
+  }
+  .start .big,
+  .end:not(.seven) .big {
+    min-height: 84px;
+  }
+  /* A question over three choices stays clear of Home. */
+  .end:not(.seven) {
+    gap: 16px;
+  }
+  .end:not(.seven) h1 {
+    font-size: calc(var(--large) * 1.3);
+  }
+}
 /* On a very short one two marks side by side would not have room for their words. */
 @media (orientation: portrait) and (max-height: 600px) {
   .card-mark {
@@ -987,8 +1117,17 @@ h1.good {
     width: auto;
     font-size: var(--large);
   }
-  .start .setting {
-    flex: 0 0 auto;
-    margin: 0 20%;
+  .start {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 340px));
+    justify-content: center;
+  }
+  .start h1 {
+    grid-column: 1 / 3;
+  }
+  .seven header h1 {
+    flex: 1;
+    padding: 0;
+    font-size: var(--large);
   }
 }

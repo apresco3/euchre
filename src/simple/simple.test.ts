@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import { heuristicAction } from "../ai/heuristic";
 import type { Outcomes } from "../ai/search";
 import type { AnalysisMessage, AnalysisRequest } from "../analysis/analysis.worker";
@@ -11,10 +12,11 @@ import type { PuzzleData } from "../puzzles/types";
 import { goodMove, mistakeIn, worstMistake } from "./mistake";
 import { PUZZLES, inOrder, mark, openPuzzle, plain, puzzleAt } from "./puzzles";
 import { OPTIONS, Reviewer } from "./review";
-import { packGame, read, unpackGame, write } from "./save";
+import { CALLED, GLIDE, waitOrTap } from "./pace";
+import { SEVEN_KEY, packGame, read, unpackGame, write } from "./save";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
-import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, sortHand, tricksText } from "./words";
+import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, SEVEN, seatMarks, sevenTrump, sortHand, tricksText } from "./words";
 
 const cards = (text: string) => text.split(" ").map(parseCard);
 
@@ -94,6 +96,84 @@ describe("saying it plainly", () => {
     const keys = (hand: readonly { rank: string; suit: string }[]) => hand.map((c) => c.rank + c.suit[0]!.toUpperCase()).join(" ");
     expect(keys(sortHand(cards("9H JD AS KC AH"), "hearts"))).toBe("JD AH 9H AS KC");
     expect(keys(sortHand(cards("9H 9D AS KC AH"), null))).toMatch(/^(AS|KC) (AH 9H|9D) (AS|KC) (AH 9H|9D)$/);
+  });
+});
+
+describe("who called what", () => {
+  it("stays up for a good two seconds, and is at the name before anything else happens", () => {
+    expect(CALLED.up).toBeGreaterThanOrEqual(2200);
+    expect(CALLED.up).toBeLessThanOrEqual(2400);
+    expect(GLIDE).toBeLessThan(CALLED.away);
+  });
+
+  it("goes on by itself, or at a tap that counts", async () => {
+    vi.useFakeTimers();
+    try {
+      const table = new EventTarget();
+      const over = vi.fn();
+      void waitOrTap(CALLED.up, table, () => true).then(over);
+      await vi.advanceTimersByTimeAsync(CALLED.up - 1);
+      expect(over).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(over).toHaveBeenCalledTimes(1);
+
+      let counts = false;
+      const heard = vi.fn(() => counts);
+      const tapped = vi.fn();
+      void waitOrTap(CALLED.up, table, heard).then(tapped);
+      table.dispatchEvent(new Event("pointerdown"));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(tapped).not.toHaveBeenCalled();
+      counts = true;
+      table.dispatchEvent(new Event("pointerdown"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(tapped).toHaveBeenCalledTimes(1);
+      // Nothing is left listening.
+      table.dispatchEvent(new Event("pointerdown"));
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the dealer's mark", () => {
+  const start = (dealer: Seat) => deal(dealer, "9C", ["9H 10H KS AS 9S", "AH QH 9D 10D JD", "KH JH QD 10C QC", "JS QS KC AC KD"]);
+  const seats = [0, 1, 2, 3] as const;
+
+  it("is at the dealer's seat alone, whoever deals, and your name is there for it", () => {
+    for (const dealer of seats) {
+      const marks = seats.map((s) => seatMarks(start(dealer), s));
+      expect(marks.map((m) => m.dealer)).toEqual(seats.map((s) => s === dealer));
+      expect(marks.map((m) => m.named)).toEqual([dealer === 0, true, true, true]);
+      expect(marks.some((m) => m.called)).toBe(false);
+    }
+  });
+
+  it("stays beside what the dealer called, and when they sit out", () => {
+    const own = play(start(3), pass, pass, pass, { type: "orderUp", alone: false });
+    expect(seatMarks(own, 3)).toEqual({ dealer: true, called: true, named: true });
+    expect(seatMarks(own, 0).named).toBe(false);
+    // Left goes alone, and Right, who dealt, sits out.
+    const lone = play(start(3), pass, { type: "orderUp", alone: true });
+    expect(lone.sittingOut).toBe(3);
+    expect(seatMarks(lone, 3)).toEqual({ dealer: true, called: false, named: true });
+    expect(seatMarks(lone, 1)).toEqual({ dealer: false, called: true, named: true });
+  });
+
+  it("can be read on everything it stands on", () => {
+    const css = readFileSync("src/simple/simple.css", "utf8");
+    const light = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const color = (name: string) => light(new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(css)![1]!);
+    const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    expect(contrast(color("dealer"), color("green"))).toBeGreaterThan(4.5);
+    expect(contrast(color("dealer"), color("ink"))).toBeGreaterThan(4.5);
+    expect(contrast(color("dealer-deep"), color("yellow"))).toBeGreaterThan(4.5);
+    expect(contrast(color("dealer-deep"), color("cream"))).toBeGreaterThan(4.5);
   });
 });
 
@@ -355,6 +435,42 @@ describe("the background review", () => {
     expect(await b).toBeNull();
     FakeWorker.made[0]!.onerror!();
     expect(await a).toBeNull();
+  });
+});
+
+describe("the seven trump", () => {
+  it("are shown strongest first, the other jack of the same color second", () => {
+    const keys = (suit: Parameters<typeof sevenTrump>[0]) => sevenTrump(suit).map((c) => c.rank + c.suit[0]!.toUpperCase()).join(" ");
+    expect(keys(SEVEN.suit)).toBe("JS JC AS KS QS 10S 9S");
+    expect(keys("clubs")).toBe("JC JS AC KC QC 10C 9C");
+    expect(keys("hearts")).toBe("JH JD AH KH QH 10H 9H");
+    expect(keys("diamonds")).toBe("JD JH AD KD QD 10D 9D");
+    expect(SEVEN.example).toContain(SEVEN.suit);
+    expect(Object.values(SEVEN).flat().join(" ")).not.toMatch(/[!\u2013\u2014]/);
+  });
+
+  it("come up the first time only, and with storage blocked once a visit", async () => {
+    const fresh = async () => {
+      vi.resetModules();
+      return import("./save");
+    };
+    const kept = new Map<string, string>();
+    const storage = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }) as unknown as Storage;
+    const first = await fresh();
+    expect(first.seenSeven(storage)).toBe(false);
+    first.sawSeven(storage);
+    expect(first.seenSeven(storage)).toBe(true);
+    expect([...kept.keys()]).toEqual([SEVEN_KEY]);
+    // Another day.
+    expect((await fresh()).seenSeven(storage)).toBe(true);
+
+    const blocked = (): Storage => {
+      throw new Error("blocked");
+    };
+    const shut = await fresh();
+    expect(shut.seenSeven(blocked)).toBe(false);
+    expect(() => shut.sawSeven(blocked)).not.toThrow();
+    expect(shut.seenSeven(blocked)).toBe(true);
   });
 });
 

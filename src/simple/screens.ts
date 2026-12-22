@@ -3,7 +3,7 @@ import { cardKey } from "../engine/cards";
 import { type Action, type HandState, type PlayedCard, type Seat, type Trick, SEATS } from "../engine/hand";
 import { cardPicture, cardSvg, suitIcon } from "./cards";
 import type { Mistake } from "./mistake";
-import { YOU, calledText, capital, cardName, dealsText, sayText, seatName, sortHand } from "./words";
+import { SEVEN, YOU, calledText, capital, cardName, dealsText, sayText, seatMarks, seatName, sevenTrump, sortHand } from "./words";
 
 /**
  * The page's screens. The start and the end are here, and a plain drawn table for a browser that cannot show
@@ -13,6 +13,8 @@ import { YOU, calledText, capital, cardName, dealsText, sayText, seatName, sortH
 export interface Button {
   readonly text: string;
   readonly suit?: Suit;
+  /** A smaller second line: what is chosen now. */
+  readonly under?: string;
   /** Not known yet: its place is kept, so that nothing moves under a finger when it comes. */
   readonly waiting?: boolean;
   /** The less usual of two: the other one is the one to press. */
@@ -80,12 +82,16 @@ export function el(tag: string, className = "", children: (Node | string)[] | st
   return node;
 }
 
-export function button({ text, suit, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
+export function button({ text, suit, under, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
   const node = document.createElement("button");
   node.type = "button";
   node.className = quiet ? `${className} quiet` : className;
   if (suit) node.insertAdjacentHTML("afterbegin", suitIcon(suit));
   node.append(text);
+  if (under) {
+    node.append(el("span", "heard-only", ": "), el("span", "under", under));
+    node.setAttribute("aria-label", `${text}: ${under}`);
+  }
   if (waiting) node.style.visibility = "hidden";
   node.addEventListener("click", press);
   return node;
@@ -99,7 +105,7 @@ export function show(screen: HTMLElement): void {
 }
 
 export function showStart(buttons: readonly Button[], setting: Button): void {
-  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "setting")]));
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting")]));
 }
 
 /** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
@@ -111,6 +117,29 @@ export const whyNode = (why: string | Button): HTMLElement => el("p", "why", typ
 export function showEnd(title: string, buttons: readonly Button[], back: () => void): void {
   show(el("main", "end", [header("", back), el("h1", "", title), ...buttons.map((b) => button(b))]));
 }
+
+/** The seven trump as cards, strongest first, the two jacks by name. */
+export function showSeven(on: Button, back: () => void): void {
+  const [right, left, ...rest] = sevenTrump(SEVEN.suit);
+  const jack = (card: Card, [name, what]: readonly [string, string]) => el("figure", "", [cardPicture(card), el("figcaption", "", [el("b", "", name), el("span", "", what)])]);
+  const head = header("", back);
+  head.lastElementChild!.replaceWith(el("h1", "", SEVEN.title));
+  show(
+    el("main", "end seven", [
+      head,
+      el("p", "example", SEVEN.example),
+      el("div", "trumps", [el("div", "row", [jack(right!, SEVEN.right), jack(left!, SEVEN.left)]), el("div", "row", rest.map(cardPicture))]),
+      el("p", "matters", SEVEN.why),
+      button(on),
+    ]),
+  );
+}
+
+/** A seat's name for the drawn table, the dealer's marked. */
+const nameNode = (state: HandState, seat: Seat, tag = "span"): HTMLElement => {
+  const { dealer } = seatMarks(state, seat);
+  return el(tag, `name${dealer ? " dealer" : ""}`, [seatName(seat), ...(dealer ? [el("span", "deals", " dealer")] : [])]);
+};
 
 /** The table on the screen now; it stays up, and changes piece by piece, for as long as a hand is played on it. */
 let table: { root: HTMLElement; parts: Record<string, HTMLElement>; seats: HTMLElement[]; back: () => void } | null = null;
@@ -151,6 +180,7 @@ function showTable(t: Table, back: () => void): void {
     parts.called!.innerHTML = suitIcon(t.called.suit);
     parts.called!.append(t.called.text);
   }
+  parts.called!.classList.toggle("deals", typeof t.called === "string");
   parts.tricks!.textContent = t.tricks;
   parts.announce!.replaceChildren(...(t.announce ? announcement(t.state) : []));
   parts.announce!.hidden = !t.announce;
@@ -165,11 +195,11 @@ function showTable(t: Table, back: () => void): void {
     node.classList.toggle("turn", t.turn === seat);
     node.classList.toggle("takes", t.taker === seat);
     node.classList.toggle("loses", t.taker !== undefined && t.taker !== seat);
-    const key = `${played ? cardKey(played) : ""}|${note}`;
+    const key = `${played ? cardKey(played) : ""}|${note}|${t.state.dealer}`;
     if (node.dataset.shows === key) continue;
     node.dataset.shows = key;
     const place = played ? cardPicture(played) : el("span", `space${note ? " note" : ""}`, note);
-    node.replaceChildren(el("span", "name", seatName(seat)), place);
+    node.replaceChildren(nameNode(t.state, seat), place);
   }
 
   const up = t.upcard ? cardKey(t.upcard) : "";
@@ -229,12 +259,12 @@ export function announcement({ maker, trump, alone }: HandState): HTMLElement[] 
 
 /** What was on the table: the cards of the trick with whose they were, or the turned-up card. */
 function onTable(state: HandState): HTMLElement | null {
-  const figure = (label: string, card: Card) => el("figure", "", [cardPicture(card), el("figcaption", "", label)]);
-  if (state.phase === "bid1") return el("div", "row", [figure(`Turned up. ${dealsText(state.dealer)}.`, state.upcard)]);
+  const figure = (label: HTMLElement, card: Card) => el("figure", "", [cardPicture(card), label]);
+  if (state.phase === "bid1") return el("div", "row", [figure(el("figcaption", "", `Turned up. ${dealsText(state.dealer)}.`), state.upcard)]);
   if (state.phase === "bid2") return el("p", "", `Everyone had passed on ${state.upcard.suit}. ${dealsText(state.dealer)}.`);
   if (state.phase !== "play" || !state.trick) return null;
   if (state.trick.plays.length === 0) return el("p", "", "You were going first.");
-  return el("div", "row", state.trick.plays.map((p) => figure(seatName(p.seat), p.card)));
+  return el("div", "row", state.trick.plays.map((p) => figure(nameNode(state, p.seat, "figcaption"), p.card)));
 }
 
 export interface LookBack {
@@ -330,7 +360,7 @@ function fitCards(root: HTMLElement): boolean {
     const low = innerHeight < 500 && innerWidth > innerHeight;
     set("--h", Math.min(130, (hand.clientWidth - 8) / n - 6, (innerHeight * (low ? 0.36 : 0.19)) / RATIO));
     set("--c", 20);
-    const name = root.querySelector<HTMLElement>(".partner .name")!.offsetHeight + 4;
+    const name = Math.max(...[...root.querySelectorAll<HTMLElement>(".seat .name")].map((n) => n.offsetHeight)) + 4;
     const [w, h] = [felt.clientWidth, felt.clientHeight];
     const asking = root.classList.contains("asking");
     const tall = low ? (asking ? h - 2 * name - 8 : h - name - 8) : asking ? h - 2 * name - 12 : (h - 2 * name - 16) / 2;
@@ -338,6 +368,13 @@ function fitCards(root: HTMLElement): boolean {
     const c = Math.min(MOST, tall / RATIO, wide);
     set("--c", Math.max(40, c));
     return c >= LEAST.table && fits();
+  }
+  if (root.classList.contains("seven")) {
+    for (let c = MOST; c >= LEAST.look; c -= 2) {
+      set("--c", c);
+      if (fits()) return c >= LEAST.table;
+    }
+    return false;
   }
   if (root.classList.contains("lookback")) {
     for (let c = MOST; c >= 32; c -= 2) {

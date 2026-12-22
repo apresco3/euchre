@@ -22,6 +22,9 @@ export const COUNT_KEY = "euchre.simple.count";
 /** When the player wants to hear about mistakes: a Tell (words.ts). */
 export const TELL_KEY = "euchre.simple.tell";
 
+/** Set once the seven trump have been shown before "Count trump". */
+export const SEVEN_KEY = "euchre.simple.seven";
+
 const VERSION = 1;
 
 /** The game as its seed, first dealer and moves. It is rebuilt by playing them again. */
@@ -66,4 +69,12 @@ export function write(key: string, value: string | null, where: () => Storage = 
   } catch {
     // The game goes on; it just won't be there next time.
   }
+}
+
+/** The same for as long as the page is open, for when storage is blocked: nobody is shown the seven trump each time. */
+let sevenThisVisit = false;
+export const seenSeven = (where?: () => Storage): boolean => sevenThisVisit || read(SEVEN_KEY, where) !== null;
+export function sawSeven(where?: () => Storage): void {
+  sevenThisVisit = true;
+  write(SEVEN_KEY, "1", where);
 }
