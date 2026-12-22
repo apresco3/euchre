@@ -18,6 +18,7 @@ import {
 import type { BotLevel } from "../ai/search";
 import type { AnalysisMessage, AnalysisRequest, DealRequest, WorkerRequest } from "./analysis.worker";
 import { type DealValue, dealSeed } from "./luck";
+import { scoresBefore } from "./scoreScale";
 
 export interface AnalysisJob {
   /**
@@ -179,16 +180,18 @@ export class MatchAnalysis {
     this.hands.set(handNumber, job);
     if (job.wantsDeal) this.enqueue(job, Priority.Deal, { type: "deal", start: states[0]!, seed: dealSeed(match.seed, handNumber), playouts });
 
+    // The score the hand was played at: every decision in it is graded on the chance of winning from there.
+    const scores = scoresBefore(match, handNumber);
     for (const { seat, action, step } of steps) {
       const before = states[step]!;
       const own = seat === this.seat;
       const options = optionsFor(this.options, own);
       const seed = decisionSeed(match.seed, handNumber, step);
       // A move with no alternative needs no worker.
-      if (legalActions(before).length === 1) this.record(job, reviewDecision(before, action, step, options, seed));
+      if (legalActions(before).length === 1) this.record(job, reviewDecision(before, action, step, options, seed, scores));
       else {
         // Every decision gets a first batch of deals before any gets more: the player's own, then the other seats'.
-        const request = { type: "decision", before, chosen: action, step, seed, options: { ...options, firstLook: true } } as const;
+        const request = { type: "decision", before, chosen: action, step, seed, scores, options: { ...options, firstLook: true } } as const;
         this.enqueue(job, own ? Priority.OwnFirstLook : Priority.OthersFirstLook, request);
       }
     }

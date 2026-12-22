@@ -1,0 +1,406 @@
+/* "Play it out from here": the what-if screen (which borrows the review's Retry styles, as a puzzle
+   does), its chip under the score, the buttons that open it, and the comparison at its end. */
+
+/* A review or replay that has stepped aside for a playout: off the page, not taken apart. */
+.stepped-aside {
+  display: none !important;
+}
+
+/* The sign that this is not the game: a dashed gold chip under the score, for as long as it lasts. */
+body.whatif .chips {
+  display: flex;
+}
+
+.whatif-chip {
+  color: var(--gold);
+  border: 1px dashed rgba(224, 181, 82, 0.6);
+  background: rgba(34, 30, 20, 0.82);
+}
+
+
+/* "Last trick" is shown over the table, which here is beside the panel (above it on an upright phone). */
+body.whatif .peek {
+  right: var(--review-w);
+}
+
+@media (max-width: 900px) and (max-aspect-ratio: 1/1) {
+  body.whatif .peek {
+    right: 0;
+    bottom: 44vh;
+  }
+}
+
+/* The buttons that open it, in the review's move, a retry's row and the replay's bar. */
+.playout-icon {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.4em;
+  vertical-align: -0.12em;
+}
+
+.playout-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Beside "Retry this move" when both are offered, not under it. */
+.detail-retry:has(+ .detail-playout),
+.detail-retry.detail-playout {
+  display: inline-block;
+  vertical-align: top;
+}
+
+.detail-retry:has(+ .detail-playout) {
+  margin-right: 8px;
+}
+
+/* In the replay's bar: with the transport, or beside the caption where that row is full (a phone). */
+.replay-playout.narrow {
+  display: none;
+}
+
+.replay-bar .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (max-width: 760px) {
+  .replay-playout.wide {
+    display: none;
+  }
+  .replay-info .replay-playout.narrow {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    margin-left: auto;
+    padding: 4px 9px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+}
+
+/* The panel */
+
+.whatif-level {
+  color: var(--muted);
+}
+
+.whatif-panel .exit-header h2 {
+  color: var(--gold);
+}
+
+.whatif-panel .retry-top {
+  margin-left: 0;
+  align-items: baseline;
+}
+
+.whatif-where {
+  min-width: 0;
+}
+
+.whatif-panel .whatif-was {
+  display: block;
+  margin: 4px 0 10px;
+  line-height: 1.45;
+}
+
+.whatif-panel .whatif-was strong {
+  font-size: inherit;
+}
+
+.whatif-sofar {
+  margin: 10px 2px 0;
+  line-height: 1.5;
+  color: #d6d0c3;
+}
+
+.whatif-sofar-label {
+  color: var(--muted);
+}
+
+.whatif-terms {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.whatif-panel .retry-keys {
+  margin-bottom: 0;
+}
+
+/* The game and the playout side by side: a row each, the same columns; the moves made run under the row. */
+.whatif-compare {
+  margin: 8px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.whatif-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 46px 46px;
+  align-items: start;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  line-height: 1.35;
+}
+
+.whatif-row:first-child {
+  border-top: 0;
+}
+
+.whatif-row-heads {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  align-items: end;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.whatif-row.now {
+  background: rgba(224, 181, 82, 0.09);
+}
+
+.whatif-row-name {
+  min-width: 0;
+  white-space: nowrap;
+  color: #d6d0c3;
+  font-weight: 600;
+}
+
+.whatif-row.now .whatif-row-name {
+  color: var(--ink);
+}
+
+.whatif-row-heads > div {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.whatif-row-call,
+.whatif-row-moves {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Under the result and the figures beside it; the moves under the whole row. */
+.whatif-row-call {
+  grid-column: 2 / -1;
+}
+
+.whatif-row-moves {
+  grid-column: 1 / -1;
+  color: #d6d0c3;
+  overflow-wrap: anywhere;
+}
+
+.whatif-row-moves-label {
+  color: var(--muted);
+}
+
+.whatif-row-tricks,
+.whatif-row-points {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.whatif-row-points {
+  font-weight: 700;
+}
+
+.whatif-row-points.up {
+  color: #a9cf96;
+}
+
+.whatif-row-points.down {
+  color: #e7a08a;
+}
+
+.whatif-tries {
+  margin-top: 10px;
+}
+
+.whatif-tries-title {
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.whatif-tries .whatif-row {
+  border-top: 1px solid var(--line);
+}
+
+/* What changed, what the review makes of it, and what one playout is. */
+.whatif-notes p {
+  margin: 10px 2px 0;
+  line-height: 1.45;
+  color: #d6d0c3;
+  text-wrap: pretty;
+}
+
+.whatif-notes strong {
+  white-space: nowrap;
+}
+
+.whatif-notes .whatif-warn {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(231, 160, 138, 0.4);
+  background: rgba(231, 160, 138, 0.08);
+}
+
+.whatif-figures {
+  margin: 10px 0 0;
+  padding: 9px 12px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.whatif-figures-title {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.whatif-figures-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.whatif-figures-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.whatif-figure-value {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.whatif-notes .whatif-figures-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+.whatif-notes .whatif-honest {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* The way forward is the one gold button, at the right; the ways back into the hand are beside it, plain. */
+.whatif-panel .retry-actions .btn {
+  white-space: nowrap;
+}
+
+.whatif-panel .retry-actions .btn:last-child:not(.forward) {
+  margin-left: 0;
+}
+
+.whatif-panel .retry-actions .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A phone, either way up: the chips' short row runs into your partner's name and cards, so the chip
+   gives way and the panel's header, right against the table, carries the sign: its title stays (in
+   gold) where a puzzle's would be dropped, and the bots' level leaves it (the line below says it). */
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8), (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .whatif-chip {
+    display: none;
+  }
+}
+
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
+  .whatif-panel .exit-header.has-up h2 {
+    display: block;
+  }
+  .whatif-panel .practice-meta {
+    display: none;
+  }
+  .whatif-panel .exit-close {
+    margin-left: auto;
+  }
+}
+
+/* A phone on its side at its narrowest (a panel of about 300px): the header keeps the way back, the
+   title and Close; the three buttons under the comparison keep to one row; the comparison's columns close up. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) and (max-width: 800px) {
+  .whatif-panel .practice-meta {
+    display: none;
+  }
+  .whatif-panel .exit-close {
+    margin-left: auto;
+  }
+  .whatif-panel .retry-actions {
+    gap: 5px;
+    padding: 5px 6px;
+  }
+  .whatif-panel .retry-actions .btn {
+    padding: 6px 8px;
+    font-size: 12.5px;
+  }
+  .whatif-panel .retry-actions .again-icon {
+    display: none;
+  }
+  .whatif-row {
+    grid-template-columns: 74px minmax(0, 1fr) 40px 40px;
+    gap: 2px 8px;
+    padding: 6px 8px;
+  }
+  .whatif-row-name {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .whatif-row-heads {
+    font-size: 9.5px;
+    letter-spacing: 0.03em;
+  }
+}
+
+@media (max-width: 900px) and (max-aspect-ratio: 1/1) {
+  .whatif-row {
+    grid-template-columns: 78px minmax(0, 1fr) 42px 42px;
+    gap: 2px 8px;
+    padding: 6px 8px;
+  }
+  .whatif-row-name {
+    font-size: 13px;
+  }
+  .whatif-notes p {
+    margin-top: 8px;
+  }
+}
+
+/* A narrow upright phone: the three buttons under the comparison keep to one row. */
+@media (max-width: 400px) {
+  .whatif-panel .retry-actions {
+    gap: 5px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .whatif-panel .retry-actions .btn {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+  .whatif-panel .retry-actions .again-icon {
+    display: none;
+  }
+}

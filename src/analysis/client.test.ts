@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { scoresBefore } from "./scoreScale";
 import { type Action, applyAction, legalActions } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { observe } from "../engine/view";
@@ -155,7 +156,7 @@ describe("MatchAnalysis.finish", () => {
     // A settled decision reads the same as one reviewed in a single go, though it was built on its first look.
     const again = decisions.find((d) => (d.deals ?? 0) > 2)!;
     const hand = settled.hands.find((h) => h.decisions.includes(again))!;
-    expect(reviewDecision(again.before, again.chosen, again.step, STAGED, decisionSeed(match.seed, hand.handNumber, again.step))).toEqual(again);
+    expect(reviewDecision(again.before, again.chosen, again.step, STAGED, decisionSeed(match.seed, hand.handNumber, again.step), scoresBefore(match, hand.handNumber))).toEqual(again);
 
     // The other seats come in a hand at a time: whole hands only, and the seats' summaries once every hand is in.
     const shown = all.map((v) => v.hands.filter((h) => h.others !== undefined).length);
@@ -178,7 +179,7 @@ describe("MatchAnalysis.finish", () => {
     expect(others.some(({ d }) => (d.deals ?? 0) > 2)).toBe(true);
     for (const { d, hand } of others) {
       expect(d.provisional).toBeUndefined();
-      expect(reviewDecision(d.before, d.chosen, d.step, { ...options, ...options.others }, decisionSeed(match.seed, hand, d.step))).toEqual(d);
+      expect(reviewDecision(d.before, d.chosen, d.step, { ...options, ...options.others }, decisionSeed(match.seed, hand, d.step), scoresBefore(match, hand))).toEqual(d);
     }
     analysis.dispose();
   });

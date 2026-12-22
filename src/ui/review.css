@@ -184,6 +184,46 @@ body.reviewing .trump-box {
   min-width: 92px;
 }
 
+/* The way from the grades to "How to read this review" at the foot of the summary. */
+.accuracy {
+  position: relative;
+}
+
+.accuracy-help {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: #23261f;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* A finger gets the full 44px without the mark growing. */
+.accuracy-help::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.accuracy-help:hover,
+.accuracy-help:focus-visible {
+  color: var(--text, #fff);
+  border-color: var(--accent);
+}
+
+.summary-clean {
+  margin: 4px 0 12px;
+}
+
 .accuracy-value {
   font-size: 34px;
   font-weight: 800;
@@ -711,6 +751,50 @@ button.handrow:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Where the score decided the verdict: each option's chance of winning the game beside its points, under a small head. */
+.options.with-win .option-row,
+.option-heads {
+  grid-template-columns: minmax(0, 3.4fr) minmax(24px, 1fr) 46px 40px;
+}
+
+.option-heads {
+  display: grid;
+  gap: 2px 8px;
+  padding: 0 6px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.option-heads > span {
+  text-align: right;
+}
+
+.option-heads > span:first-child {
+  grid-column: 3;
+}
+
+.option-win {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.option-bar.win::before {
+  display: none;
+}
+
+.option-fill.win {
+  left: 0;
+  background: #6dbb4f;
+}
+
+.options.with-win .option-value {
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .option-odds {
   grid-column: 1 / -1;
   font-size: 11.5px;
@@ -1128,6 +1212,68 @@ button.handrow:hover {
   .review-steps > .review-next-mistake {
     order: 1;
     margin-left: auto;
+  }
+}
+
+/* A phone on its side: the panel is some 300 to 390px wide and short. Its header, the accuracy with the
+   grade counts, and the row of buttons under it each have to fit that width whole. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  /* The counts no longer squeeze in beside the accuracy (their second column ran off the panel): the
+     accuracy is a slim line of its own and the six counts sit under it in two even columns. */
+  .review-summary {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .accuracy {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 5px 12px;
+  }
+  .accuracy-value {
+    font-size: 26px;
+  }
+  .grade-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 18px;
+  }
+}
+
+/* The narrowest of them (a 667px phone: a panel of about 300px). */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) and (max-width: 800px) {
+  /* The tabs say what this is; the title would push Close off the panel. Still read out. */
+  .review-header:not(.exit-header) h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .review-header:not(.exit-header) .review-tabs {
+    margin-left: 0;
+  }
+  .review-header:not(.exit-header) .review-close {
+    margin-left: auto;
+  }
+  .review-nav {
+    gap: 4px;
+    padding: 5px 6px;
+  }
+  .review-tools,
+  .review-steps {
+    gap: 4px;
+  }
+  .review-nav .btn,
+  .review-tools .btn {
+    padding: 6px 7px;
+    font-size: 12.5px;
+  }
+  /* "Watch" keeps its word; the arrow before it gives way so that Next mistake is whole. */
+  .review-watch > span:first-child {
+    display: none;
   }
 }
 
@@ -1853,6 +1999,28 @@ body.replaying .note {
   }
 }
 
+/* A phone on its side: beside the panel the table has half the screen, too narrow for the game's bid
+   prompt in one row (Pass and three suits with the switch beside them ran off both ends). The buttons
+   keep to the table's width, two by two when there are four, with the switch under them. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  body.retrying .prompt {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    padding: 7px 10px;
+  }
+  body.retrying .prompt .prompt-buttons[data-count="4"] {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  body.retrying .prompt .prompt-buttons {
+    gap: 6px;
+  }
+  body.retrying .prompt .alone-toggle {
+    margin: 0;
+    justify-content: space-between;
+  }
+}
+
 /* Big screens: the review and the replay bar are zoomed with the rest of the interface (see style.css) */
 
 .review-panel,
@@ -2256,4 +2424,24 @@ body.replaying .note {
   .luck-bar-waiting {
     animation: none;
   }
+}
+
+/* The way to the Hand lab from a decision: a quiet link under Retry. */
+.detail-lab {
+  display: block;
+  margin: 8px 0 0;
+  padding: 4px 0;
+  text-align: left;
+}
+
+/* A hand the player did not play to its end (game/skip.ts): marked beside its number, in the moves list and the summary. */
+.hand-skipped {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
 }

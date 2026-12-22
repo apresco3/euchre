@@ -35,15 +35,17 @@ export function mergeHistory(local: readonly HistoryEntry[], remote: readonly Hi
       byCode.set(entry.code, entry);
       continue;
     }
-    // The same game on both sides: the earlier finish time (when it was first recorded) and the better review.
-    const accuracy = have.accuracy === undefined ? entry.accuracy : entry.accuracy === undefined ? have.accuracy : Math.max(have.accuracy, entry.accuracy);
-    const { accuracy: _, ...rest } = have;
-    byCode.set(entry.code, { ...rest, at: Math.min(have.at, entry.at), ...(accuracy === undefined ? {} : { accuracy }) });
+    // The same game on both sides: the earlier finish time (when it was first recorded) and the better review,
+    // a review made with a later grading (HistoryEntry.grading) standing over one made with an earlier.
+    const mark = (e: HistoryEntry) => (e.accuracy === undefined ? 0 : (e.grading ?? 1));
+    const from = mark(entry) > mark(have) ? entry : mark(have) > mark(entry) ? have : (entry.accuracy ?? 0) > (have.accuracy ?? 0) ? entry : have;
+    const { accuracy: _, grading: __, ...rest } = have;
+    byCode.set(entry.code, { ...rest, at: Math.min(have.at, entry.at), ...(from.accuracy === undefined ? {} : { accuracy: from.accuracy }), ...(from.grading === undefined ? {} : { grading: from.grading }) });
   }
   const all = [...byCode.values()].sort((a, b) => b.at - a.at);
   const upload = all.filter((e) => {
     const r = theirs.get(e.code);
-    return !r || r.accuracy !== e.accuracy;
+    return !r || r.accuracy !== e.accuracy || r.grading !== e.grading;
   });
   return { entries: all.slice(0, limit), upload };
 }
@@ -106,13 +108,15 @@ export function mergePractice(local: Stored, remote: Stored | null, base: Stored
 }
 
 /** Each setting changed on this device since the last sync keeps its value here; the rest follow the account. */
-export function mergeSettings(local: Settings, remote: Partial<Settings> | null, base: Partial<Settings> | null): Settings {
+export function mergeSettings(local: Settings, remote: Partial<Settings> | null, base: Partial<Settings> | null, usual: Partial<Settings> = {}): Settings {
   if (!remote) return { ...local };
   const out = { ...local };
   for (const key of Object.keys(local) as (keyof Settings)[]) {
     const theirs = remote[key];
     if (theirs === undefined || typeof theirs !== typeof local[key]) continue;
-    const changedHere = base !== null && base[key] !== undefined && base[key] !== local[key];
+    // A setting added since the last sync isn't in the base: then a value that isn't the usual one was chosen here.
+    const was = base === null ? local[key] : (base[key] ?? usual[key]);
+    const changedHere = was !== local[key];
     if (!changedHere) (out as Record<string, unknown>)[key] = theirs;
   }
   return out;

@@ -12,7 +12,7 @@ import { type Account, currentAccount, ensurePlayer, localName, nameIfUnnamed, o
 import { errorText } from "../client";
 import type { OnlineLink } from "../config";
 import { EMAIL_SIGN_IN, readOnlineLink } from "../config";
-import { DELAYS, type Delay, LiveShare, freshToken, loadLiveSettings, saveLiveSettings, watchLive, watchUrl } from "../live";
+import { DELAYS, type Delay, LiveShare, freshToken, loadLiveSettings, saveLiveSettings, watchLive, watchUrl, watcherList } from "../live";
 import { type Frame, frameOfMatch } from "../protocol";
 import { TableSession } from "../session";
 import { localChanged, syncNow, syncStatus } from "../sync";
@@ -150,9 +150,11 @@ export function startOnline(ctx: OnlineContext): Online {
   // --- Account and sync ------------------------------------------------------------------------
 
   let syncTimer = 0;
+  let tried = 0;
   const sync = async (): Promise<void> => {
     const account = currentAccount();
     if (!account || account.guest || !navigator.onLine) return;
+    tried = Date.now();
     const outcome = await syncNow(account);
     if (outcome?.settingsChanged) ctx.settingsSynced();
   };
@@ -169,15 +171,24 @@ export function startOnline(ctx: OnlineContext): Online {
   void startAuth().catch(() => {});
   window.addEventListener("online", () => syncSoon(500));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") syncSoon(300);
+    if (document.visibilityState === "visible") {
+      syncSoon(300);
+      return;
+    }
+    // Leaving (a locked phone, another tab): send what is still waiting now, since the page may not run again
+    // for hours. Should it be cut off half way, the next sync picks up from what did arrive.
+    const account = currentAccount();
+    if (account && !account.guest && localChanged(account)) void sync();
   });
   // What the game stores (a finished game, a puzzle answered, a setting) is noticed here and sent up;
   // every few minutes the account is read anyway, for what other devices have done.
   window.setInterval(() => {
     const account = currentAccount();
     if (!account || account.guest || document.visibilityState !== "visible") return;
+    // After a failure, not so often.
+    if (syncStatus().error && Date.now() - tried < 30_000) return;
     if (localChanged(account) || Date.now() - syncStatus().at > 5 * 60_000) void sync();
-  }, 20_000);
+  }, 5_000);
 
   // --- Sharing a game live ---------------------------------------------------------------------
 
@@ -201,15 +212,46 @@ export function startOnline(ctx: OnlineContext): Online {
   };
   /** While this device's games are going out, a chip under the score says so: it is easy to forget it was left on. */
   let liveRetry = 0;
-  const liveChip = el("div", "chip online-live-chip", "Sharing live");
-  liveChip.title = "People with your link are watching from your seat. Turn it off in the Online sheet.";
+  const liveChip = el("button", "chip chip-btn online-live-chip");
+  liveChip.type = "button";
+  const liveText = el("span");
+  const liveSaid = el("span", "seat-place-said");
+  liveSaid.setAttribute("role", "status");
+  liveChip.append(liveText);
+  /** Pressed: the names of everyone watching, instead of how many. */
+  let liveOpen = false;
+  let liveCount = 0;
+  const showWatchers = (): void => {
+    const names = share?.watchers ?? [];
+    const list = watcherList(names);
+    if (names.length === 0) liveOpen = false;
+    liveText.textContent = names.length === 0 ? "Sharing live" : liveOpen ? `${list} watching` : names.length === 1 && names[0] ? `${names[0]} watching` : `${names.length} watching`;
+    liveChip.classList.toggle("open", liveOpen);
+    liveChip.setAttribute("aria-expanded", String(liveOpen));
+    liveChip.title = names.length === 0 ? "Nobody is watching yet. Turn sharing off in the Online sheet." : `${list} watching from your seat. Turn sharing off in the Online sheet.`;
+    // Someone new: the chip gives one soft pulse, and a screen reader hears who it is.
+    if (names.length > liveCount) {
+      liveChip.classList.remove("joined");
+      void liveChip.offsetWidth;
+      liveChip.classList.add("joined");
+    }
+    if (names.length !== liveCount) liveSaid.textContent = names.length === 0 ? "Nobody is watching now" : `${list} watching`;
+    liveCount = names.length;
+  };
+  liveChip.addEventListener("click", () => {
+    liveOpen = !liveOpen;
+    showWatchers();
+  });
   const applyLive = (): void => {
     window.clearTimeout(liveRetry);
     share?.stop();
     share = null;
     saveLiveSettings(live);
-    if (!live.on) liveChip.remove();
-    else (hud.root.querySelector(".corner .chips") ?? hud.root.querySelector(".corner"))?.append(liveChip);
+    showWatchers();
+    if (!live.on) {
+      liveChip.remove();
+      liveSaid.remove();
+    } else (hud.root.querySelector(".corner .chips") ?? hud.root.querySelector(".corner"))?.append(liveChip, liveSaid);
     if (!live.on) return;
     window.clearTimeout(liveRetry);
     try {
@@ -219,7 +261,10 @@ export function startOnline(ctx: OnlineContext): Online {
       liveRetry = window.setTimeout(applyLive, 600);
       return;
     }
-    share.onWatchers = () => onWatchers?.();
+    share.onWatchers = () => {
+      showWatchers();
+      onWatchers?.();
+    };
     shareFrame(tableFrame ? tableFrame() : soloFrame());
   };
   if (live.on) applyLive();
@@ -256,7 +301,7 @@ export function startOnline(ctx: OnlineContext): Online {
         applyLive();
         render();
       });
-      const watchers = () => (count.textContent = share && share.watchers > 0 ? `${share.watchers} watching now` : "Nobody is watching yet");
+      const watchers = () => (count.textContent = share && share.watchers.length > 0 ? `${watcherList(share.watchers)} watching now` : "Nobody is watching yet");
       onWatchers = watchers;
       watchers();
       more.replaceChildren(linkRow(watchUrl(live.token), "Link to watch this game"), delay, count, fresh);
@@ -758,7 +803,12 @@ export function startOnline(ctx: OnlineContext): Online {
 
   // --- Watching --------------------------------------------------------------------------------
 
+  /** What the player being watched sees this watcher as: a name they chose here, never one from Google. */
+  const watcherName = (): string | null => [currentAccount()?.name, localName()].find((n) => n && n !== "Player" && n !== "Guest") ?? null;
+
   async function watch(token: string): Promise<void> {
+    // Signed in, the name comes from the account.
+    await startAuth().catch(() => {});
     ctx.takeTable();
     clearTable();
     await ctx.open((done) => {
@@ -791,7 +841,7 @@ export function startOnline(ctx: OnlineContext): Online {
           bar.set(text);
           if (!view.current) hud.setNote(text);
         },
-      });
+      }, watcherName());
       const finish = () => {
         stop();
         bar.remove();

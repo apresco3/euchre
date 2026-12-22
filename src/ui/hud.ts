@@ -1,6 +1,7 @@
 import type { Card, Suit } from "../engine/cards";
 import { playSound } from "./sound";
 import { type Action, type Seat, type Trick, SEATS, teamOf } from "../engine/hand";
+import { placeShown, placeSpoken, seatNumbersOn } from "./seatPlace";
 
 /** The HTML layer over the table: names, scores, trump, bid buttons and results. */
 
@@ -204,6 +205,13 @@ export class Hud {
   private readonly turnedDown = el("div", "chip turned-down");
   /** Opens the last-trick view; shown once a trick has been taken this hand. */
   readonly lastTrickButton = el("button", "chip chip-btn", "Last trick");
+  /** In a game on cards played before: has the rest of the hand played for you (see GameController.skipHand). */
+  readonly skipButton = el("button", "skip-btn");
+  /** Beside it at the start of such a game: opens the list of hands to start from. */
+  readonly jumpButton = el("button", "skip-btn jump-btn", "Pick a hand");
+  private readonly skipBar = el("div", "skip-bar");
+  private readonly skipLine = el("div", "skip-line");
+  private skipLineTimer = 0;
   readonly menu = el("div", "menu");
   /** Elements made inert while a dialog is open, and where focus goes back to after. */
   private inerted: Element[] = [];
@@ -226,6 +234,7 @@ export class Hud {
   private seatPoints: readonly { x: number; y: number }[] = [];
   private bubblePoints: readonly ({ x: number; y: number } | "above" | null)[] = [];
   private bottom: Seat = 0;
+  private dealer: Seat | null = null;
   private seatBounds = { width: window.innerWidth, height: window.innerHeight };
 
   constructor(parent: HTMLElement) {
@@ -249,7 +258,12 @@ export class Hud {
       const label = el("div", `seat seat-${seat}`);
       const dealer = el("span", "dealer-chip", "D");
       dealer.title = "Dealer";
-      label.append(el("span", "seat-name", SEAT_NAMES[seat]!), dealer, el("span", "caller-chip"), el("span", "seat-status"), el("span", "turn-tag"));
+      // The seat number ("S1") is written for the eye; a screen reader gets it in full.
+      const place = el("span", "seat-place");
+      const short = el("span", "seat-place-tag");
+      short.setAttribute("aria-hidden", "true");
+      place.append(short, el("span", "seat-place-said"));
+      label.append(el("span", "seat-name", SEAT_NAMES[seat]!), place, dealer, el("span", "caller-chip"), el("span", "seat-status"), el("span", "turn-tag"));
       return label;
     });
     this.bubbles = SEATS.map((seat) => el("div", `bubble bubble-${seat}`));
@@ -292,6 +306,16 @@ export class Hud {
       true,
     );
     this.startCard.hidden = true;
+    this.skipButton.type = "button";
+    this.jumpButton.type = "button";
+    this.jumpButton.title = "Start these cards from a later hand";
+    this.skipBar.setAttribute("role", "group");
+    this.skipBar.setAttribute("aria-label", "Skip ahead");
+    this.skipBar.append(this.skipButton, this.jumpButton);
+    this.skipBar.hidden = true;
+    this.skipLine.setAttribute("role", "status");
+    this.skipLine.hidden = true;
+    this.root.append(this.skipBar, this.skipLine);
     this.root.append(corner, this.trumpBox, this.menu, ...this.seats, ...this.bubbles, this.prompt, this.note, this.startCard, this.peek, this.overlay);
     parent.append(this.root);
   }
@@ -320,6 +344,7 @@ export class Hud {
     this.closePrompt();
     this.closeStart();
     this.hideLastTrick();
+    this.hideSkipLine();
     this.setNote("");
   }
 
@@ -393,7 +418,9 @@ export class Hud {
       const margin = Math.min(Math.max(54, node.offsetWidth / 2 + 6), bounds.width / 2);
       return Math.max(margin, Math.min(bounds.width - margin, x));
     };
-    this.seatPoints.forEach((point, who) => {
+    // Every tag starts with its seat number; one that has no room for it lets it go (see the end).
+    for (const label of this.seats) label.classList.remove("no-place");
+    const place = (point: { x: number; y: number }, who: number): void => {
       const p = { x: point.x / z, y: point.y / z };
       const label = this.seats[who]!;
       const bubble = this.bubbles[who]!;
@@ -403,7 +430,9 @@ export class Hud {
       const y = Math.min(p.y, bounds.height - 36);
       // West's and East's labels grow outward as chips are added, so they don't spread over the cards beside them.
       // Yours sits left of your hand and grows leftward for the same reason.
-      const extra = seat !== 2 ? Math.max(0, label.offsetWidth - 96) / 2 : 0;
+      // The seat number is all outward growth, however narrow the tag: it never brings a name nearer the cards.
+      const number = (label.querySelector(".seat-place") as HTMLElement).offsetWidth;
+      const extra = seat !== 2 ? Math.max(0, label.offsetWidth - 96, number > 0 ? number + 4 : 0) / 2 : 0;
       let x = inside(p.x + (seat === 3 ? extra : -extra), label);
       if (seat === 2) {
         // On a phone the chips under the score box reach the middle of the top edge, where the name across
@@ -435,10 +464,31 @@ export class Hud {
         bubble.style.left = `${inside(x, bubble)}px`;
         bubble.style.top = `${seat === 0 ? y - 56 : y + 24}px`;
       }
-    });
-    // Lets the stylesheet keep the bid prompt clear of your hand on a phone.
+    };
+    this.seatPoints.forEach(place);
+    // Lets the stylesheet keep the bid prompt clear of your hand on a phone. Set before the tags are
+    // measured against the prompt, or a turned phone would compare them with where it used to be.
     const you = this.seatPoints[this.bottom];
     if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y / z, bounds.height - 36))}px`);
+    // A tag that touches anything else on the table gives up its seat number first, and is placed again without it.
+    const numbered = this.seats.filter((label, who) => label.classList.contains("placed") && this.seatPoints[who]);
+    if (numbered.length > 0) {
+      const shown = (node: Element) => !(node as HTMLElement).hidden && node.getClientRects().length > 0;
+      const things = [this.scoreBox, this.trumpBox, this.prompt.classList.contains("show") ? this.prompt : null, ...this.chips.children, ...this.menu.children, ...this.bubbles.filter((b) => b.classList.contains("show")), ...this.seats]
+        .filter((node): node is HTMLElement => node !== null && shown(node))
+        .map((node) => ({ node, box: node.getBoundingClientRect() }));
+      const tight = numbered.filter((label) => {
+        const a = label.getBoundingClientRect();
+        return things.some(({ node, box: b }) => node !== label && a.left < b.right + 2 && b.left < a.right + 2 && a.top < b.bottom + 2 && b.top < a.bottom + 2);
+      });
+      for (const label of tight) {
+        label.classList.add("no-place");
+        const who = this.seats.indexOf(label);
+        place(this.seatPoints[who]!, who);
+      }
+    }
+    this.placeSkipLine();
+    this.fitSkip();
   }
 
   /** Updates name labels after setPlayerName. */
@@ -469,7 +519,25 @@ export class Hud {
 
   /** Puts the dealer chip on a seat's name; null takes it off every seat (a table with no hand on it). */
   setDealer(dealer: Seat | null): void {
+    this.dealer = dealer;
     this.seats.forEach((s, seat) => s.classList.toggle("dealer", seat === dealer));
+    this.refreshPlaces();
+  }
+
+  /**
+   * Writes each seat's number from the dealer on its tag ("West S1"); also called when the "Seat numbers"
+   * setting changes. The dealer's is the gold D, which is S4. They count from the real dealer whichever
+   * chair the table is turned to.
+   */
+  refreshPlaces(): void {
+    const dealer = this.dealer;
+    this.seats.forEach((s, seat) => {
+      const tag = placeShown(dealer, seat);
+      s.classList.toggle("placed", tag !== null);
+      s.querySelector(".seat-place-tag")!.textContent = tag ?? "";
+      s.querySelector(".seat-place-said")!.textContent = tag !== null && dealer !== null ? `, ${placeSpoken(dealer, seat)}` : "";
+      (s.querySelector(".dealer-chip") as HTMLElement).title = seatNumbersOn() ? "Dealer (S4, last to speak)" : "Dealer";
+    });
     this.placeSeats();
   }
 
@@ -532,6 +600,7 @@ export class Hud {
     text.append(el("div", "trump-label", `${SUIT_NAMES[trump]} are trump`));
     text.append(el("div", "trump-caller", `Called by ${maker === 0 && playerIsYou() ? "you" : SEAT_NAMES[maker]}${alone ? ", alone" : ""}`));
     this.trumpBox.append(big, text);
+    this.placeSeats();
     this.trumpBox.setAttribute("aria-label", `${SUIT_NAMES[trump]} are trump`);
   }
 
@@ -549,6 +618,84 @@ export class Hud {
   /** Takes one seat's bid bubble down, e.g. yours when a prompt or note is about to cover it. */
   hideBid(seat: Seat): void {
     this.bubbles[seat]!.classList.remove("show");
+  }
+
+  /**
+   * The quiet button beside your hand that plays the rest of the hand for you (null: none), and whether
+   * the list of hands to start from is offered with it.
+   */
+  setSkip(label: string | null, jump = false, short = label): void {
+    if (label !== null && this.skipButton.getAttribute("aria-label") !== label) {
+      // The short form is for a phone on which your name's line has no room for the whole of it (see fitSkip).
+      this.skipButton.replaceChildren(el("span", "skip-full", label), el("span", "skip-short", short ?? label));
+      this.skipButton.setAttribute("aria-label", label);
+      this.skipButton.title = `${label} (F)`;
+      this.skipButton.setAttribute("aria-keyshortcuts", "F");
+    }
+    const changed = this.jumpButton.hidden !== (!jump || label === null) || this.skipBar.hidden !== (label === null);
+    this.jumpButton.hidden = !jump || label === null;
+    this.skipBar.hidden = label === null;
+    if (changed || label !== null) this.fitSkip();
+  }
+
+  /**
+   * On your name's line (a phone held upright) the button must not touch your name tag, which grows with
+   * the dealer's chip, the suit called and "Your turn": it gives up the hand list first, then goes to its short form.
+   */
+  private fitSkip(): void {
+    const bar = this.skipBar;
+    bar.classList.remove("no-jump", "short");
+    if (bar.hidden || !this.root.classList.contains("name-above")) return;
+    const you = this.seats[this.bottom]!;
+    const touches = () => bar.getBoundingClientRect().left < you.getBoundingClientRect().right + 8;
+    if (!touches()) return;
+    bar.classList.add("no-jump");
+    if (touches()) bar.classList.add("short");
+  }
+
+  /**
+   * How a skipped hand came out, in a line that goes away by itself; `undo` (when the hand can still be
+   * played instead) is offered beside it for as long as it is up.
+   */
+  showSkipLine(text: string, undo: (() => void) | null, ms: number): void {
+    clearTimeout(this.skipLineTimer);
+    const said = el("span", "skip-line-text", text);
+    this.skipLine.replaceChildren(said);
+    if (undo) {
+      const back = el("button", "link-btn", "Play it instead");
+      back.type = "button";
+      back.addEventListener("click", undo);
+      this.skipLine.append(back);
+    }
+    this.skipLine.hidden = false;
+    this.placeSkipLine();
+    this.skipLine.classList.remove("flash");
+    void this.skipLine.offsetWidth; // restart the animation
+    this.skipLine.classList.add("flash");
+    this.skipLineTimer = window.setTimeout(() => this.hideSkipLine(), ms);
+  }
+
+  /** Takes the offer to play a skipped hand off its line; the line itself stays its time. */
+  endSkipUndo(): void {
+    this.skipLine.querySelector("button")?.remove();
+  }
+
+  /** The line sits where notes do, just above your hand; while the bid buttons are there it stands on top of them. */
+  private placeSkipLine(): void {
+    if (this.skipLine.hidden) return;
+    const shown = this.prompt.classList.contains("show") && this.prompt.getClientRects().length > 0;
+    if (!shown) {
+      this.skipLine.style.bottom = "";
+      return;
+    }
+    const top = this.prompt.getBoundingClientRect().top - this.root.getBoundingClientRect().top;
+    this.skipLine.style.bottom = `${Math.round((this.root.getBoundingClientRect().height - top) / uiScale + 4)}px`;
+  }
+
+  hideSkipLine(): void {
+    clearTimeout(this.skipLineTimer);
+    this.skipLine.hidden = true;
+    this.skipLine.replaceChildren();
   }
 
   /** A short instruction under your hand, such as "Choose a card to discard". */
@@ -594,6 +741,7 @@ export class Hud {
     this.prompt.classList.remove("show", "alone");
     this.prompt.replaceChildren();
     for (const seat of this.seats) seat.classList.remove("out-preview");
+    this.placeSeats();
     if (this.bidKeys) window.removeEventListener("keydown", this.bidKeys);
     this.bidKeys = null;
     this.bidTargets = null;
@@ -720,6 +868,8 @@ export class Hud {
       this.prompt.setAttribute("aria-label", me === 0 ? "Your bid" : `${SEAT_NAMES[me]}'s bid`);
       this.prompt.append(title, sub, row, aloneLabel);
       this.prompt.classList.add("show");
+      // A seat number the prompt would touch makes way for it.
+      this.placeSeats();
       const now = performance.now();
       this.bidGuardUntil = now - this.lastPointer < RECENT_TAP_MS ? now + TAP_GUARD_MS : 0;
       this.bidTargets = keys;

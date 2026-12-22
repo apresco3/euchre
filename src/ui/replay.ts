@@ -8,6 +8,7 @@ import type { Table3D } from "../table/scene";
 import { bidLabel } from "../game/controller";
 import { type Hud, SEAT_NAMES, SUIT_NAMES, TEAM_NAMES, getUiScale, playerIsYou, playerPossessive, verb } from "./hud";
 import { describeTable } from "./tableText";
+import { forkIcon, stepAside } from "./whatIf";
 import { type DecisionReview, GRADE_LABELS, type GameReview, latestReview, nextReview } from "../analysis/analyze";
 import { GRADE_COLORS, type ReviewSpot, actionLabel, cardLabel, clearKitty, gradeBadge } from "./review";
 
@@ -56,6 +57,7 @@ export class ReplayView {
   private readonly playButton: HTMLButtonElement;
   private readonly speedButton: HTMLButtonElement;
   private readonly revealButton: HTMLButtonElement;
+  private playOutButtons: HTMLButtonElement[] = [];
   private readonly marks = el("div", "replay-marks");
   /** The grade shown on the table beside the player's latest move. */
   private readonly floating = el("div", "replay-grade");
@@ -64,6 +66,8 @@ export class ReplayView {
   /** The review whose grades are shown, if any. */
   private review: GameReview | null = null;
   private closed = false;
+  /** Stepped aside for a playout (see playOut). */
+  private aside = false;
   private index = 0;
   private playing = false;
   private speedIndex = 0;
@@ -77,6 +81,7 @@ export class ReplayView {
     else if (e.key === "ArrowUp") this.jumpHand(-1);
     else if (e.key === "ArrowDown") this.jumpHand(1);
     else if (e.key === " ") this.togglePlay();
+    else if (e.key.toLowerCase() === "p" && !e.altKey && !e.ctrlKey && !e.metaKey) this.playOut();
     else if (e.key === "Escape") this.close();
     else return;
     e.preventDefault();
@@ -97,6 +102,11 @@ export class ReplayView {
      * just before the replay closes itself, so the caller can open the review on it.
      */
     private readonly onExplain?: (spot: ReviewSpot) => void,
+    /**
+     * Adds "Play it out": the hand is played on from the moment on screen (ui/whatIf.ts) while the
+     * replay steps aside; it comes back at the same step. The promise says whether it is to close instead.
+     */
+    private readonly onPlayOut?: (spot: ReviewSpot) => Promise<boolean>,
   ) {
     this.timeline = buildTimeline(match);
     this.playButton = iconButton("▶", "Play", () => this.togglePlay());
@@ -147,7 +157,7 @@ export class ReplayView {
     });
     this.bar.classList.toggle("graded", this.grades.size > 0);
     const f = frames[this.index];
-    if (f) this.renderGrade(f);
+    if (f && !this.aside) this.renderGrade(f);
   }
 
   /** The player's decision that led to this frame, if it was reviewed. */
@@ -239,6 +249,21 @@ export class ReplayView {
       this.speedButton,
       this.revealButton,
     );
+    if (this.onPlayOut) {
+      // Two of them, one shown: with the transport on a wide bar, and beside the caption on a phone,
+      // where the transport's row has no room for another button.
+      const make = (place: string, label: string) => {
+        const out = el("button", `btn secondary replay-playout ${place}`);
+        out.type = "button";
+        out.append(forkIcon(), label);
+        out.setAttribute("aria-label", "Play it out from here");
+        out.addEventListener("click", () => this.playOut());
+        return out;
+      };
+      this.playOutButtons = [make("wide", "Play it out"), make("narrow", "Play it out")];
+      controls.append(this.playOutButtons[0]!);
+      info.append(this.playOutButtons[1]!);
+    }
     // Close, as on every screen: at the far end of the bar, apart from the transport.
     const close = el("button", "btn secondary replay-close");
     close.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -402,6 +427,15 @@ export class ReplayView {
     }
 
     this.where.textContent = `Hand ${hand.handNumber} of ${this.timeline.hands.length}`;
+    for (const out of this.playOutButtons) {
+      const can = this.canPlayOut(f);
+      out.disabled = !can;
+      out.title = can
+        ? "The hand put back to this moment with the same cards: play on in your seat against the bots. Counts for nothing. (P)"
+        : hand.states.at(-1)!.phase === "done"
+          ? "The hand is over here: step back to the moment to play on from"
+          : "This hand was not finished";
+    }
     // The words give way (with an ellipsis) before the grade and "Why?" do: on a phone those are what the line is for.
     const text = el("span", "replay-caption-text");
     this.caption.replaceChildren(text);
@@ -423,7 +457,7 @@ export class ReplayView {
       if (d && d.grade !== "forced") {
         const badge = gradeBadge(d.grade, true);
         badge.classList.add("replay-caption-grade");
-        if (d.loss >= 0.03) badge.title = `${GRADE_LABELS[d.grade]}: gave up about ${d.loss.toFixed(2)} expected points`;
+        if (d.loss >= 0.03) badge.title = `${GRADE_LABELS[d.grade]}: gave up about ${d.loss.toFixed(2)} points`;
         this.caption.append(badge);
         if (this.onExplain) {
           const spot = { handNumber: hand.handNumber, step: d.step };
@@ -442,8 +476,34 @@ export class ReplayView {
     this.renderGrade(f);
   }
 
+  /** Whether the hand can be played on from this frame: a finished hand, at a moment before its end. */
+  private canPlayOut(f: ReplayFrame): boolean {
+    return f.state.phase !== "done" && this.timeline.hands[f.hand]!.states.at(-1)!.phase === "done";
+  }
+
+  /** "Play it out": steps aside while the hand is played on from the moment on screen, then comes back to it. */
+  private playOut(): void {
+    const f = this.timeline.frames[this.index]!;
+    if (!this.onPlayOut || this.aside || !this.canPlayOut(f)) return;
+    this.pause();
+    this.gen++;
+    this.aside = true;
+    window.removeEventListener("keydown", this.keyHandler);
+    const back = stepAside([this.bar, this.floating], ["replaying"]);
+    void this.onPlayOut({ handNumber: this.timeline.hands[f.hand]!.handNumber, step: f.step }).then((leave) => {
+      this.aside = false;
+      back();
+      if (this.closed) return;
+      window.addEventListener("keydown", this.keyHandler);
+      this.table.resize();
+      if (leave) return this.close();
+      void this.show(this.index, false);
+    });
+  }
+
   /** Re-lays the current frame instantly, e.g. after a resize. */
   relayout(): void {
+    if (this.aside) return;
     const f = this.timeline.frames[this.index]!;
     void this.table.sync(this.layout(f.state, justFinishedTrick(f) ? f.state.tricks.at(-1)! : null), { instant: true });
     this.renderGrade(f);

@@ -1,16 +1,17 @@
-import { DEFAULT_ANALYSIS, type GameReview, THRESHOLDS } from "../analysis/analyze";
+import { DEFAULT_ANALYSIS, GRADING, type GameReview, THRESHOLDS } from "../analysis/analyze";
 import { MatchAnalysis, poolSize } from "../analysis/client";
 import { cardEquals } from "../engine/cards";
 import type { Seat } from "../engine/hand";
 import type { MatchState } from "../engine/match";
 import { encodeMatch, decodeMatch } from "../engine/record";
 import type { HistoryEntry } from "../game/history";
-import { type PuzzleData, actionToken, categorize, levelOf, optionOf, puzzleDecision } from "./puzzle";
-import { type Stored, addMine, gameKey, loadPractice } from "./store";
+import { type PuzzleData, actionToken, categorize, levelOf, optionOf, puzzleDecision, scoreOf } from "./puzzle";
+import { type Stored, addMine, gameKey, loadPractice, scannedKey } from "./store";
 
 /**
- * Puzzles from the player's own games: every Mistake and Blunder of theirs (0.3 expected points or
- * more given up, which the review only calls on 160 deals or more) becomes a spot to play again.
+ * Puzzles from the player's own games: every Mistake and Blunder of theirs (0.3 points or more
+ * given up as the review grades it, with the match score counted, which it only calls on 160 deals
+ * or more) becomes a spot to play again.
  * A finished review is harvested as it is; games that were never reviewed are reviewed here, in
  * the analysis workers, a game at a time.
  */
@@ -45,6 +46,8 @@ export function minePuzzles(match: MatchState, review: GameReview, at: number): 
         level: levelOf(d.loss, true),
         at,
         score,
+        g: GRADING,
+        ...(d.match ? { m: scoreOf(d.match) } : {}),
       };
       try {
         // Only kept if it reads back as the same spot (a match with unusual rules would not).
@@ -94,7 +97,7 @@ function scanBudget(): { games: number; workers: number } {
 export function scanHistory(entries: readonly HistoryEntry[], onUpdate: (scan: MineScan) => void): () => void {
   let stored = loadPractice();
   const budget = scanBudget();
-  const todo = entries.filter((e) => !stored.scanned.includes(gameKey(e.code))).slice(0, budget.games);
+  const todo = entries.filter((e) => !stored.scanned.includes(scannedKey(gameKey(e.code)))).slice(0, budget.games);
   let stopped = false;
   let analysis: MatchAnalysis | null = null;
   const report = (left: number) => {

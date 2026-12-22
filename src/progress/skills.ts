@@ -1,4 +1,5 @@
 import type { DecisionReview, GameReview } from "../analysis/analyze";
+import { accuracyFor } from "../analysis/grading";
 import { teamOf } from "../engine/hand";
 import type { HistoryEntry } from "../game/history";
 import { type Day, addDays, dayKey, dayLabel, dayOf } from "../puzzles/daily";
@@ -88,6 +89,12 @@ export interface SkillGame {
   /** When this review of it finished. */
   readonly r: number;
   readonly t: SkillTally;
+  /**
+   * The grading the review was made with (GRADING in analysis/grading.ts); none on a tally kept
+   * before the match score counted. The profile adds old and new together (the two scales agree
+   * except near the end of a game) until the game is reviewed again, which replaces its tally.
+   */
+  readonly g?: number;
 }
 
 /** Reviewed games kept: as many as the history holds. */
@@ -176,7 +183,7 @@ export function parseSkillGames(raw: unknown): Record<string, SkillGame> {
   for (const [key, g] of Object.entries(raw as Record<string, Partial<SkillGame> | null>)) {
     if (!g || key.length > 24 || !time(g.at) || !time(g.r)) continue;
     const t = parseTally(g.t);
-    if (t) out[key] = { at: g.at, r: g.r, t };
+    if (t) out[key] = { at: g.at, r: g.r, t, ...(count(g.g) && g.g > 0 ? { g: g.g } : {}) };
   }
   return pruneSkillGames(out);
 }
@@ -191,15 +198,15 @@ export function mergeSkillGames(local: Readonly<Record<string, SkillGame>>, remo
   const out: Record<string, SkillGame> = { ...local };
   for (const [key, theirs] of Object.entries(remote)) {
     const mine = out[key];
-    if (!mine || theirs.r > mine.r || (theirs.r === mine.r && JSON.stringify(theirs.t) > JSON.stringify(mine.t))) out[key] = theirs;
+    // A review made with a later grading stands over an earlier one; else the later review.
+    const [g, h] = [theirs.g ?? 1, mine?.g ?? 1];
+    if (!mine || g > h || (g === h && (theirs.r > mine.r || (theirs.r === mine.r && JSON.stringify(theirs.t) > JSON.stringify(mine.t))))) out[key] = theirs;
   }
   return pruneSkillGames(out, clearedAt);
 }
 
-/** The review's accuracy for a mean of points given up per decision (the same curve as `accuracyFor` in analysis/analyze.ts, which Stats doesn't load). */
-export function accuracyOf(meanLoss: number): number {
-  return 100 * Math.exp(-Math.pow(Math.max(0, meanLoss) / 0.24, 1.5));
-}
+/** The review's accuracy for a mean of points given up per decision: the review's own curve (analysis/grading.ts, which loads nothing else). */
+export const accuracyOf = accuracyFor;
 
 export interface SkillRow {
   readonly kind: SkillKind;
