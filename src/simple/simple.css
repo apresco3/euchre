@@ -211,6 +211,15 @@ button:focus-visible {
   font-size: calc(var(--large) * 1.15);
   color: var(--ink);
 }
+/* The five of the start, as high as there is room for and all alike. */
+.start {
+  gap: 16px;
+}
+.start .big {
+  flex: 0 1 96px;
+  min-height: 66px;
+  padding-block: 2px;
+}
 .end header {
   position: absolute;
   top: calc(env(safe-area-inset-top) + 8px);
@@ -295,7 +304,7 @@ button:focus-visible {
 
 /* ---------- A note to whoever makes the game ---------- */
 
-/* No box itself: under the boxes of the start, and over those of the lessons. */
+/* No box itself, under the boxes of the start. */
 .link {
   min-height: 48px;
   padding: 4px 20px;
@@ -442,10 +451,6 @@ button:focus-visible {
   flex-direction: column;
   gap: 2px;
   margin-top: 16px;
-}
-.list .link {
-  min-height: 48px;
-  margin: -6px 0;
 }
 /* Every word of the game, to be found at a glance. */
 .end.words {
@@ -1485,12 +1490,11 @@ h1.good {
     min-height: calc(var(--large) * 2.4 + 156px);
   }
 }
-/* The four boxes of the start on a very short one. */
+/* The boxes of the start, and a choice, on a very short one. */
 @media (orientation: portrait) and (max-height: 600px) {
   .start {
-    gap: 16px;
+    gap: 11px;
   }
-  .start .big,
   .end:not(.seven, .list, .explainer, .words, .note-page) .big {
     min-height: 84px;
   }
@@ -1535,6 +1539,7 @@ h1.good {
     font-size: var(--large);
   }
   .start {
+    gap: 10px 14px;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 340px));
     justify-content: center;
@@ -1554,8 +1559,12 @@ h1.good {
     align-self: end;
   }
   .start h1,
+  .start .setting,
   .start .link {
     grid-column: 1 / 3;
+  }
+  .start .big {
+    min-height: 72px;
   }
   .start .link {
     justify-self: center;
@@ -1568,16 +1577,12 @@ h1.good {
     gap: 12px;
   }
   .end.list .big {
-    min-height: 66px;
+    min-height: 82px;
   }
   .word-list {
     grid-template-columns: repeat(4, 1fr);
     gap: 7px;
     width: 100%;
-  }
-  .list .link {
-    grid-column: 1 / 3;
-    justify-self: center;
   }
   .list header,
   .end.list .last {
@@ -1629,10 +1634,16 @@ h1.good {
 /* Lower still, the boxes of the start give a little. */
 @media (orientation: landscape) and (max-height: 349px) {
   .start {
-    gap: 8px;
+    gap: 8px 14px;
+  }
+  .start h1 {
+    margin: 0;
   }
   .start .big {
-    min-height: 76px;
+    min-height: 60px;
+  }
+  .end.list .big {
+    min-height: 64px;
   }
 }
 /* Where the table has the height, the names are a size up. */

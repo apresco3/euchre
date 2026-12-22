@@ -937,9 +937,9 @@ async function playMemory(): Promise<void> {
 
 /* ---------- Going from one screen to another ---------- */
 
-const LESSON_PLACES = ["words", "count", ...TAUGHT, "memory"] as const;
+const LESSON_PLACES = ["count", ...TAUGHT, "memory"] as const;
 type LessonPlace = (typeof LESSON_PLACES)[number];
-type Place = "game" | "puzzle" | "lessons" | LessonPlace;
+type Place = "game" | "puzzle" | "words" | "lessons" | LessonPlace;
 const inLesson = (at: Place | null): at is LessonPlace => (LESSON_PLACES as readonly (Place | null)[]).includes(at);
 const session = () => sessionStorage;
 
@@ -972,24 +972,27 @@ function goHome(): void {
 const home = press("Home", goHome);
 /** Set while Home is on its way back through the phone's history: wherever that comes out, it is the start. */
 let homeward = false;
-/** In a lesson: to the list of them, or a screen back where there are several; the same as the phone's own Back. */
+/** In a lesson: to the list of them, or (in the words too) a screen back where there are several; the same as the phone's own Back. */
 const toList = press("Back", () => {
   if (stepBack) return stepBack();
   if (depth() > 1) history.back();
   // (Come back to by an address of its own, or from when Count trump was on the start screen.)
   else showLessons();
 });
-const leave = (): Button => (inLesson(place) ? toList : home);
+const leave = (): Button => (inLesson(place) || stepBack ? toList : home);
 
 addEventListener("popstate", () => {
   if (homeward && depth() > 0) history.replaceState(null, "");
-  homeward = false;
-  if (depth() === 0) start();
-  else if (inLesson(place) && stepBack) {
-    // The phone has gone back to the list already: in again, and one screen back.
+  if (stepBack && !homeward) {
+    // The phone has gone back past this screen already: in again, and one screen back.
     deeper();
-    stepBack();
-  } else if (inLesson(place)) showLessons();
+    return stepBack();
+  }
+  homeward = false;
+  // (From the words to the list of lessons, where they once were, is out to the start all the same.)
+  if (place === "words" && depth() > 0) history.replaceState(null, "");
+  if (depth() === 0) start();
+  else if (inLesson(place)) showLessons();
   else if (visit === 0 || !document.querySelector(".table, .lookback, .end")) void resume();
 });
 
@@ -998,16 +1001,16 @@ function start(): void {
   place = null;
   stepBack = null;
   write(HERE_KEY, null, session);
-  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), feedbackEnabled ? press(TITLE, writeNote) : undefined);
+  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons), press(WORDS_TITLE, openWords)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), feedbackEnabled ? press(TITLE, writeNote) : undefined);
   fit();
   focusFirst();
 }
 
-const openLesson = (name: LessonPlace): void => void (name === "words" ? openWords() : name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
+const openLesson = (name: LessonPlace): void => void (name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
 
 function showLessons(): void {
   go("lessons");
-  showList("Lessons", press(WORDS_TITLE, openWords), (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), home);
+  showList("Lessons", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), home);
   fit();
   say("Lessons");
   focusFirst();
@@ -1084,6 +1087,7 @@ function resume(): void {
   const here = read(HERE_KEY, session);
   if (here === "game" && game) void playGame();
   else if (here === "puzzle") void playPuzzle();
+  else if (here === "words") openWords();
   else if (here === "lessons") showLessons();
   else if (LESSON_PLACES.some((name) => name === here)) openLesson(here as LessonPlace);
   else start();
