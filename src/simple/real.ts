@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, SEATS } from "../engine/hand";
+import { setBigCorners } from "../table/cardArt";
 import { CARD_H, CARD_W, type HandFrame, type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
 import { type CardMarker, Table3D } from "../table/scene";
 import { GLIDE } from "./pace";
@@ -17,12 +18,17 @@ import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatMarks
 /** The least of the screen the table may be left with before enlarged text gives way: a share of the height, in an upright view. */
 const LEAST_ROOM = 0.42;
 /** How large the cards in the middle may be drawn (the app's own are 1.3 to 1.7): as large as the ring of hands leaves room for. */
-const MOST_TABLE_SCALE = 2.25;
+const MOST_TABLE_SCALE = 4;
+/** And how wide each, in pixels and as a share of the table's view: three side by side leave room for the names and hands at the sides. */
+const MOST_CARD_WIDTH = 160;
+const MOST_CARD_SHARE = 0.21;
 const LEAST_TABLE_SCALE = 1.2;
 /** How far from your hand (in pixels) what you called may be marked; further off it would seem to be someone else's. */
 const MOST_ASTRAY = 120;
 /** What it takes for a name to lie over a card that is face down, in pixels of being further from its seat. */
 const BACK_COST = 70;
+/** Lying on the table, upright for the player: with the cards of a trick this close there is no room for a lean. */
+const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 /** A marked card stands this far out of the hand (scene.ts), and its label sits on top of it. */
 const MARK_LIFT = 0.3;
 /** How far above the bottom of the view the middle of the hand is, in cards' heights: the whole of every card of the fan is seen. */
@@ -91,6 +97,7 @@ export class RealTable implements View {
     parts.stage.append(this.canvas, ...this.tags, parts.hand);
     parts.foot.append(parts.line, parts.title, parts.heading, parts.pair, parts.why, parts.situation, parts.buttons);
     this.root = el("main", "real", [el("div", "top", [parts.head, parts.facts]), parts.stage, parts.foot]);
+    setBigCorners(true);
     this.table = new Table3D(this.canvas);
     if (this.still) this.table.speed = 0;
     let lost = 0;
@@ -170,7 +177,7 @@ export class RealTable implements View {
     this.showProof(null);
     if (!this.root.isConnected || this.scene?.id !== t.id) this.endAnnouncement();
     this.say({
-      kind: `table${t.asking ? " asking" : ""}${t.long ? " long" : ""}`,
+      kind: `table${t.asking ? " asking" : ""}${t.long ? " long" : ""}${t.long && t.turn !== YOU ? " watching" : ""}`,
       top: t.top,
       facts: typeof t.called === "string" ? [el("span", "deals", t.called)] : progress(t.state, t.hush),
       line: t.line,
@@ -230,7 +237,7 @@ export class RealTable implements View {
         ? progress(before)
         : [el("span", "deals", dealsText(before.dealer)), ...(before.phase === "bid2" ? [el("span", "", `${capital(before.upcard.suit)} is out.`)] : [])];
     this.say({
-      kind: `lookback${moment.right ? " right" : ""}`,
+      kind: `lookback${moment.right ? " right" : ""}${before.phase !== "play" ? " asking" : ""}`,
       top,
       title,
       verdict: good,
@@ -359,13 +366,65 @@ export class RealTable implements View {
     const frame = this.frame!;
     const edge = this.table.depthAt(this.handTop() - 8);
     const at = layoutTable(state, YOU, { hand: frame, centerTrick: center, lowerSittingOut: true, upcardEdge: edge });
+    // The cards in the middle are what there is to read: they get all the room there is, down to the hand or the words on it.
     const rows = this.markRows();
-    if (rows === 0) return at;
-    // Where the view is low, the cards in the middle move away until the marks' words stand clear of them.
-    const limit = this.markTop(rows);
-    const middle = [...at].filter(([, p]) => p.inTrick || p.position.y < 0.2 && (p.scale ?? 1) > 1);
-    for (let n = 0; n < 24 && middle.some(([, p]) => this.box(p).bottom > limit); n++) for (const [, p] of middle) p.position.z -= 0.06;
+    const there = state.phase === "bid1" ? [state.dealer] : (state.trick?.plays ?? []).map((p) => p.seat);
+    let set = this.middle(this.handTop() - 6, rows > 0 ? there : SEATS);
+    if (rows > 0) {
+      // Words that would lie over one of them: then it is down to those words only.
+      const { scale, spot } = set;
+      const words = this.labels(at);
+      const boxes = there.map((seat) => this.box({ position: spot(seat).setY(0.12), quaternion: FLAT, scale }));
+      if (boxes.some((b) => words.some((l) => l.left < b.right && l.right > b.left && l.top < b.bottom + 4))) set = this.middle(this.markTop(rows), there, true);
+    }
+    const { scale, spot, clear } = set;
+    const put = (key: string, seat: Seat, i: number) => {
+      const p = at.get(key);
+      if (!p) return;
+      const position = spot(seat);
+      // Over the piles of tricks taken, which they may reach.
+      position.y = 0.12 + i * 0.004;
+      at.set(key, { ...p, position, quaternion: FLAT, scale });
+    };
+    (center ?? state.trick)?.plays.forEach((p, i) => put(cardKey(p.card), p.seat, i));
+    if (state.phase === "bid1") put(cardKey(state.upcard), state.dealer, 0);
+    // Left's and Right's own cards make way, as far as the edge of the table's view.
+    for (const seat of [1, 3] as const) for (const card of state.hands[seat]!) at.get(cardKey(card))!.position.x += seat === 1 ? -clear : clear;
     return at;
+  }
+
+  /**
+   * The four places of a trick, touching in the middle: as large as fits between Partner's cards and `bottom`, and across
+   * with something left for Left's and Right's. The same for one card as for four, so that nothing moves as they come.
+   * Looked back at, nothing more comes, and it is enough to have room for those that are there: `seats`.
+   * `over`: there is so little that they may lie over the backs of Partner's cards.
+   */
+  private middle(bottom: number, seats: readonly Seat[] = SEATS, over = false): { scale: number; spot: (seat: Seat) => THREE.Vector3; clear: number } {
+    const { clientWidth: w } = this.canvas;
+    const x = (v: number, z: number) => this.table.project(new THREE.Vector3(v, 0.12, z)).x;
+    const y = (z: number) => this.table.project(new THREE.Vector3(0, 0.12, z)).y;
+    const top = over ? y(-3.85) : y(-2.8) + 4;
+    const gap = 0.08;
+    for (let scale = MOST_TABLE_SCALE; ; scale -= 0.05) {
+      const [cw, ch] = [CARD_W * scale, CARD_H * scale];
+      // Your card down to the bottom, Partner's right over it (or without yours, those at the sides down there); and all up by half of what is left over.
+      const [sides, across] = [seats.some((s) => s % 2 === 1), seats.includes(2)];
+      let near = this.table.depthAt(bottom) + (seats.includes(YOU) ? -ch / 2 : sides ? gap / 2 : ch / 2 + gap);
+      const far = across ? ch + gap : sides ? (ch + gap) / 2 : 0;
+      // (Where Partner is named beside their cards, a card at the side leaves that name its place.)
+      const spare = (z: number) => y(z - far - ch / 2) - top - (this.snug && sides && !across ? this.tagHeight() / 2 : 0);
+      if (scale > LEAST_TABLE_SCALE && (spare(near) < 0 || x(cw / 2, near) - x(-cw / 2, near) > Math.min(MOST_CARD_WIDTH, w * MOST_CARD_SHARE))) continue;
+      const full = spare(near);
+      while (spare(near) > full / 2 && full > 0) near -= 0.02;
+      const middle = near - (ch + gap) / 2;
+      const side = cw + gap;
+      const spot = (seat: Seat) => (seat === YOU ? new THREE.Vector3(0, 0, near) : seat === 2 ? new THREE.Vector3(0, 0, near - ch - gap) : new THREE.Vector3(seat === 1 ? -side : side, 0, middle));
+      // How much further out Left's cards go: their inner edge off the trick, their outer one still in view.
+      const inner = x(-side - cw / 2, middle) - 5;
+      let clear = 0;
+      while (clear < 1.2 && x(-2.85 - clear, 0.6) > inner && x(-3.85 - clear, 0.6) > 3) clear += 0.03;
+      return { scale, spot, clear };
+    }
   }
 
   /** The top of the words on the marked cards, in the canvas's pixels. */
@@ -413,7 +472,7 @@ export class RealTable implements View {
       if (partner >= room.top + 2 || y >= room.top) break;
     }
     this.ceiling = wide ? 2 : room.top - parseFloat(stage.style.top) + 2;
-    this.frame = this.handFrame(marked);
+    this.frame = this.handFrame();
     return true;
   }
 
@@ -432,7 +491,7 @@ export class RealTable implements View {
   }
 
   /** The table's own frame for the hand, nearer or further so that five cards fill the width without taking more than their share of the height. */
-  private handFrame(marked: number): HandFrame {
+  private handFrame(): HandFrame {
     const { camera } = this.table;
     const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -445,15 +504,8 @@ export class RealTable implements View {
     if (slope < 0) dist = Math.min(dist, (0.85 - (camera.position.y + HAND_RISE * own.up.y)) / slope);
     const center = camera.position.clone().addScaledVector(forward, dist).addScaledVector(own.up, -(dist * tan - HAND_RISE));
     const frame: HandFrame = { ...own, center, tall: 1 };
-    // The cards in the middle: as large as fits between Partner's cards and the hand, with the marks that stand out of it.
-    this.frame = frame;
-    const px = h / (2 * tan * dist);
-    const limit = this.handTop() - (marked > 0 ? MARK_LIFT * px + marked * this.markHeight() : 6);
-    // (Looked back at, your own card is not in the middle yet: the nearest there are Left's and Right's.)
-    const near = marked > 0 ? 0.52 : 0.56 + 0.5;
-    let scale = MOST_TABLE_SCALE;
-    while (scale > LEAST_TABLE_SCALE && this.table.project(new THREE.Vector3(0, 0.03, near * CARD_H * scale)).y > limit) scale -= 0.05;
-    return { ...frame, tableScale: scale };
+    // (The cards in the middle have sizes of their own: see `middle`.)
+    return frame;
   }
 
   /** How many labels stand one above the other over the hand: two marked cards side by side have theirs so. */
@@ -518,6 +570,25 @@ export class RealTable implements View {
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   }
 
+  /** The words on the marked cards of the hand, as they will stand. */
+  private labels(at: ReadonlyMap<string, Placement>): Box[] {
+    const rows = this.markRows();
+    if (rows === 0) return [];
+    const top = this.markTop(rows);
+    const labels: Box[] = [];
+    const letter = parseFloat(getComputedStyle(this.root).fontSize) * 0.6;
+    for (const [key, { label = "" }] of this.scene!.markers) {
+      const box = at.get(key) && this.box(at.get(key)!);
+      if (!box) continue;
+      const [middle, half] = [(box.left + box.right) / 2, Math.max(box.right - box.left, label.length * letter + 20) / 2 + 4];
+      labels.push({ left: middle - half, right: middle + half, top, bottom: box.top });
+    }
+    // Two that would run into each other are set one above the other.
+    const [one, two] = labels;
+    const taller = rows === 1 && one && two && one.left < two.right && two.left < one.right ? this.markHeight() : 0;
+    return labels.map((l) => ({ ...l, top: l.top - taller }));
+  }
+
   /** The names, at their seats, moved along until they cover no card that is face up and are wholly on the screen; one that is face down only where it would take them far off. */
   private placeTags(at: ReadonlyMap<string, Placement>): void {
     const mine = new Set(this.scene!.state.hands[YOU]!.map(cardKey));
@@ -529,22 +600,7 @@ export class RealTable implements View {
       (up ? cards : backs).push(this.box(p));
     }
     // The words on a marked card need their room too: a name in it would send them off somewhere else.
-    const rows = this.markRows();
-    if (rows > 0) {
-      const top = this.markTop(rows);
-      const labels: Box[] = [];
-      const letter = parseFloat(getComputedStyle(this.root).fontSize) * 0.6;
-      for (const [key, { label = "" }] of this.scene!.markers) {
-        const box = at.get(key) && this.box(at.get(key)!);
-        if (!box) continue;
-        const [middle, half] = [(box.left + box.right) / 2, Math.max(box.right - box.left, label.length * letter + 20) / 2 + 4];
-        labels.push({ left: middle - half, right: middle + half, top, bottom: box.top });
-      }
-      // Two that would run into each other are set one above the other.
-      const [one, two] = labels;
-      const taller = rows === 1 && one && two && one.left < two.right && two.left < one.right ? this.markHeight() : 0;
-      cards.push(...labels.map((l) => ({ ...l, top: l.top - taller })));
-    }
+    cards.push(...this.labels(at));
     const { clientWidth: w, clientHeight: h } = this.canvas;
     for (const seat of [1, 2, 3, YOU] as const) {
       const tag = this.tags[seat]!;

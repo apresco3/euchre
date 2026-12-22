@@ -1295,6 +1295,10 @@ h1.good {
 .long .foot {
   min-height: calc(var(--large) * 1.45 + var(--text) * 6.25 + 64px + 12px);
 }
+/* While tricks are watched there is less to say: two lines, the way to see the explanation again, and Next. The table has the rest. */
+.long.watching .foot {
+  min-height: calc(var(--large) * 2.3 + 48px + 64px + 24px);
+}
 .long .better-one {
   font-size: calc(var(--large) * 0.9);
 }
@@ -1475,9 +1479,9 @@ h1.good {
   }
 }
 
-/* Where there is height for it, the room of a question with two rows of buttons too, so that nothing moves after the bidding either. */
+/* Where there is height for it, all through the bidding the room of a question with two rows of buttons. Once cards are played the table has it. */
 @media (orientation: portrait) and (min-height: 620px) {
-  .real:not(.long) .foot {
+  .real.asking:not(.long) .foot {
     min-height: calc(var(--large) * 2.4 + 156px);
   }
 }
@@ -1629,5 +1633,11 @@ h1.good {
   }
   .start .big {
     min-height: 76px;
+  }
+}
+/* Where the table has the height, the names are a size up. */
+@media (min-height: 640px) {
+  .real .seat {
+    font-size: 1.1em;
   }
 }
