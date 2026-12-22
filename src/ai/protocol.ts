@@ -1,12 +1,13 @@
 import type { Action } from "../engine/hand";
 import type { PlayerView } from "../engine/view";
-import type { ActionValue, SearchOptions } from "./search";
+import type { BotOptions } from "./botMove";
+import type { ActionValue } from "./search";
 
 /** Messages between the page and the bot worker. */
 export interface BotRequest {
   readonly id: number;
   readonly view: PlayerView;
-  readonly options: SearchOptions;
+  readonly options: BotOptions;
 }
 
 export type BotResponse =

@@ -73,10 +73,9 @@ export interface SearchOptions {
   /**
    * What each way the hand can end is worth to each team, in place of hand
    * points: leaf[team][outcome], outcomes in the order of OUTCOME_KEYS
-   * (rollout.ts) with a hand thrown in last. Left out (the default, and what
-   * the game's bots use), a hand is worth its points whatever the match
-   * score. src/lab/equity.ts builds these from the match score, in points'
-   * own units so that the margins above keep their meaning.
+   * (rollout.ts) with a hand thrown in last. Left out, a hand is worth its
+   * points. src/lab/equity.ts builds these from the match score, in points'
+   * own units so that the margins above keep their meaning (see botMove.ts).
    */
   readonly leaf?: LeafValues;
 }

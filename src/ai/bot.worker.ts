@@ -1,5 +1,5 @@
 import type { BotRequest, BotResponse } from "./protocol";
-import { chooseAction } from "./search";
+import { botMove } from "./botMove";
 
 /** Runs bot searches off the page's main thread so the table never freezes. */
 const scope = self as unknown as {
@@ -9,7 +9,7 @@ const scope = self as unknown as {
 
 scope.onmessage = ({ data }) => {
   try {
-    const { action, values } = chooseAction(data.view, data.options);
+    const { action, values } = botMove(data.view, data.options);
     scope.postMessage({ id: data.id, ok: true, action, values });
   } catch (error) {
     scope.postMessage({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) });

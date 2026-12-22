@@ -17,9 +17,10 @@ import { clearSharedLink, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, type StoredMatch, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
 import { type HistoryEntry, clearHistory, loadHistory, recordMatch, recordReviewAccuracy } from "./game/history";
 import { decodeMatch } from "./engine/record";
-import { BOT_LEVELS, type BotLevel } from "./ai/search";
+import type { BotLevel } from "./ai/search";
 import { BotClient } from "./ai/client";
-import { botSeed } from "./game/botSeed";
+import { botSearch, playsToScore } from "./game/botSeed";
+import { scoresBefore } from "./engine/timeline";
 import { TODAY_LEVEL, todaySeed } from "./today/deal";
 import { leaveToday, onTodayActive, setTodayActive, setTodayOpener, todayActive, todayOnTable, todayStatus } from "./today/index";
 import { observe } from "./engine/view";
@@ -621,8 +622,7 @@ let reviewBot: BotClient | null = null;
 function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) => Promise<Action> {
   return async (hand, d) => {
     reviewBot ??= new BotClient();
-    const seed = botSeed(study.match.seed, hand.handNumber, d.step);
-    const { action } = await reviewBot.choose(observe(d.before, d.seat), { ...BOT_LEVELS[study.level], seed });
+    const { action } = await reviewBot.choose(observe(d.before, d.seat), botSearch(study.level, study.match, hand.handNumber, d.step, scoresBefore(study.match, hand.handNumber)));
     return action;
   };
 }
@@ -730,6 +730,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
           onWatch: (spot) => (watch = spot),
           botMove: botMoveFor(study),
           botLevel: LEVEL_LABELS[study.level],
+          botsToScore: playsToScore(study.level, study.match.rules),
           onLab: (hand, d) => {
             // The score when that hand was dealt, from the hands before it.
             const scores = [0, 0];

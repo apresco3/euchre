@@ -1,15 +1,15 @@
 import { BotClient } from "../ai/client";
 import { heuristicAction } from "../ai/heuristic";
-import { BOT_LEVELS } from "../ai/search";
+import type { BotOptions } from "../ai/botMove";
 import { type DecisionReview, decisionSeed } from "../analysis/analyze";
 import { scoresBefore } from "../analysis/scoreScale";
 import { type Card, SUITS, cardEquals } from "../engine/cards";
-import { type Action, type HandResult, type HandState, type Seat, actionEquals, applyAction, legalActions, partnerOf, teamOf } from "../engine/hand";
+import { type Action, type HandResult, type HandState, NEW_GAME_RULES, type Seat, actionEquals, applyAction, legalActions, partnerOf, teamOf } from "../engine/hand";
 import { type MatchState, applyMatchAction, createMatch, nextHand } from "../engine/match";
 import { actionChar } from "../engine/record";
 import { replayHand } from "../engine/timeline";
 import { observe } from "../engine/view";
-import { botSeed } from "../game/botSeed";
+import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
 import { countPuzzle, nextCount } from "../puzzles/count";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
@@ -113,11 +113,11 @@ function showLookBack(look: LookBack): void {
 
 let bots: BotClient | null = null;
 
-async function botMove(state: HandState, seed: number): Promise<Action> {
+async function botMove(state: HandState, search: BotOptions): Promise<Action> {
   const view = observe(state, state.turn);
   try {
     bots ??= new BotClient();
-    const answer = await Promise.race([bots.choose(view, { ...BOT_LEVELS[state.turn === partnerOf(YOU) ? PARTNER_LEVEL : LEVEL], seed }), wait(8000).then(() => null)]);
+    const answer = await Promise.race([bots.choose(view, search), wait(8000).then(() => null)]);
     if (answer) return answer.action;
   } catch {
     // The plain rules below will do.
@@ -203,7 +203,7 @@ function ask(id: string, state: HandState, top: string, now: number, alone: bool
  * Plays a hand from wherever it is to its end: the game's own, or one tried again. `apply` makes a
  * move and gives the hand after it; it is not called again once the player has gone elsewhere.
  */
-async function playHand(id: string, state: HandState, now: number, top: () => string, seed: (state: HandState) => number, apply: (action: Action) => HandState, deal: Deal): Promise<void> {
+async function playHand(id: string, state: HandState, now: number, top: () => string, apply: (action: Action) => HandState, deal: Deal): Promise<void> {
   while (state.phase !== "done") {
     const seat = state.turn;
     let action: Action;
@@ -219,7 +219,7 @@ async function playHand(id: string, state: HandState, now: number, top: () => st
       }
     } else {
       showTable(tableOf(id, state, top(), waitingLine(state), { turn: seat }));
-      [action] = await Promise.all([botMove(state, seed(state)), wait(state.phase === "play" ? PACE.card : PACE.bid)]);
+      [action] = await Promise.all([botMove(state, botSearch(seat === partnerOf(YOU) ? PARTNER_LEVEL : LEVEL, { seed: deal.seed, rules: state.rules }, deal.handNumber, state.log.length, deal.scores)), wait(state.phase === "play" ? PACE.card : PACE.bid)]);
     }
     if (now !== visit) return;
     const before = state;
@@ -385,7 +385,7 @@ async function playGame(): Promise<void> {
   const now = go("game");
   if (!(await tableReady(now))) return;
   if (!game) {
-    game = createMatch({ seed: crypto.getRandomValues(new Uint32Array(1))[0]! });
+    game = createMatch({ seed: crypto.getRandomValues(new Uint32Array(1))[0]!, rules: NEW_GAME_RULES });
     saveGame();
   }
   // What is said at the end of the game is worked out as it goes along; what a reload has lost, again.
@@ -398,14 +398,12 @@ async function playGame(): Promise<void> {
       say(line);
       await wait(view!.dealTime);
     }
-    const seed = (state: HandState) => botSeed(game!.seed, game!.handNumber, state.log.length);
     if (now !== visit) return;
     await playHand(
       dealId(game),
       game.hand,
       now,
       () => scoreText(game!.scores),
-      seed,
       (action) => {
         game = applyMatchAction(game!, action);
         saveGame();
@@ -490,9 +488,8 @@ async function afterHand(now: number): Promise<void> {
 async function tryAgain(match: MatchState, handNumber: number, from: HandState, next: Button): Promise<void> {
   const now = ++visit;
   const id = dealId(match, handNumber);
-  const seed = (state: HandState) => botSeed(match.seed, handNumber, state.log.length);
   let state = from;
-  await playHand(id, from, now, () => "Second try", seed, (action) => (state = applyAction(state, action)), dealOf(match, undefined, handNumber));
+  await playHand(id, from, now, () => "Second try", (action) => (state = applyAction(state, action)), dealOf(match, undefined, handNumber));
   if (now !== visit) return;
   const title = againText(state.result!, handOf(match, handNumber).result!);
   const buttons = [press("Try it again", () => void tryAgain(match, handNumber, from, next), { quiet: true }), { ...next, quiet: false }];

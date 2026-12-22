@@ -78,7 +78,7 @@ export function encodeRecord(seed: number, firstDealer: Seat, rules: Rules, acti
   if (rules.pointsToWin < 1 || rules.pointsToWin > 63) throw new Error("Unsupported points to win");
   let out = toChar(key ? KEYED : VERSION);
   for (let i = 5; i >= 0; i--) out += toChar(Math.floor(seed / 2 ** (6 * i)) % 64);
-  out += toChar(firstDealer | (rules.stickTheDealer ? 4 : 0));
+  out += toChar(firstDealer | (rules.stickTheDealer ? 4 : 0) | (rules.toScore ? 8 : 0));
   out += toChar(rules.pointsToWin);
   if (key) out += packKey(key);
   return out + actions;
@@ -106,14 +106,14 @@ export function decodeMatch(code: string): MatchState {
   if (seed > 0xffffffff) throw new RecordError("Bad seed");
   const flags = fromChar(code[7]!);
   const pointsToWin = fromChar(code[8]!);
-  if (flags > 7 || pointsToWin < 1) throw new RecordError("Bad header");
+  if (flags > 15 || pointsToWin < 1) throw new RecordError("Bad header");
   const header = version === KEYED ? KEYED_HEADER : HEADER;
   const key = version === KEYED ? unpackKey(code.slice(HEADER, KEYED_HEADER)) : undefined;
   let match = createMatch({
     seed,
     key,
     firstDealer: (flags & 3) as Seat,
-    rules: { stickTheDealer: (flags & 4) !== 0, pointsToWin },
+    rules: { stickTheDealer: (flags & 4) !== 0, pointsToWin, ...(flags & 8 ? { toScore: true } : {}) },
   });
   for (const c of code.slice(header)) {
     if (match.winner !== null) throw new RecordError("Moves after the match ended");

@@ -64,7 +64,7 @@ export function deserializeMatch(text: string): MatchState | null {
       seed: saved.seed!,
       key: saved.key,
       firstDealer: saved.firstDealer!,
-      rules: { stickTheDealer: rules.stickTheDealer, pointsToWin: rules.pointsToWin },
+      rules: { stickTheDealer: rules.stickTheDealer, pointsToWin: rules.pointsToWin, ...(rules.toScore === true ? { toScore: true } : {}) },
     });
     for (const action of saved.actions) {
       if (match.winner !== null) return null;

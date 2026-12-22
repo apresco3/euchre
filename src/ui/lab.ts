@@ -788,7 +788,7 @@ export class LabView {
         d.stick = on;
         this.changed();
       }),
-      this.toggle("aware", "Everyone plays to the score", "Off: each hand is played for points, as the table's bots play, and only the final figure knows the score", this.aware, (on) => {
+      this.toggle("aware", "Everyone plays to the score", "Off: each hand is played for points, and only the final figure knows the score", this.aware, (on) => {
         this.aware = on;
         this.changed();
       }),
