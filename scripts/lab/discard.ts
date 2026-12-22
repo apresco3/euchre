@@ -20,11 +20,12 @@ const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
 /**
  * What the dealer is taken to have thrown away.
  *
- * Once the dealer has picked up, the sampler fills the discard with any
- * unseen card, however unlikely (the ace of trump included), so in the
- * deals a play is judged on the opposing dealer holds a worse hand than
- * a dealer would. This counts how often, and plays a listed position out
- * both on the sampler's deals and on the same deals with the discard
+ * Left to itself (without SamplingOptions.discard, as everything was until
+ * engine lab-2), the sampler fills a dealer's discard with any unseen card,
+ * however unlikely (the ace of trump included), so in the deals a play is
+ * judged on the opposing dealer holds a worse hand than a dealer would.
+ * This counts how often, and plays a listed position out both on such
+ * deals and on the same deals with the discard
  * chosen again from the dealer's six cards by the bots' own rule:
  *
  *   node scripts/lab/run.mjs scripts/lab/discard.ts check spec=questions id=q13 deals=10000 seed=7 out=scripts/lab/results/discard.json
