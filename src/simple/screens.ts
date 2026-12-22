@@ -1,7 +1,7 @@
-import type { Card, Suit } from "../engine/cards";
-import { cardKey } from "../engine/cards";
+import { type Card, type Suit, SUITS, cardKey } from "../engine/cards";
 import { type Action, type HandState, type PlayedCard, type Seat, type Trick, SEATS } from "../engine/hand";
 import { cardPicture, cardSvg, suitIcon } from "./cards";
+import type { Explainer, Shown } from "./lesson";
 import type { Mistake } from "./mistake";
 import { SEVEN, YOU, calledText, capital, cardName, dealsText, sayText, seatMarks, seatName, sevenTrump, sortHand } from "./words";
 
@@ -13,6 +13,8 @@ import { SEVEN, YOU, calledText, capital, cardName, dealsText, sayText, seatMark
 export interface Button {
   readonly text: string;
   readonly suit?: Suit;
+  /** An answer that is a card: shown as one, with `text` for its name. */
+  readonly card?: Card;
   /** A smaller second line: what is chosen now. */
   readonly under?: string;
   /** Not known yet: its place is kept, so that nothing moves under a finger when it comes. */
@@ -54,6 +56,10 @@ export interface Table {
   readonly dim?: ((card: Card) => boolean) | undefined;
   /** Set when a card is wanted. */
   readonly tap?: ((card: Card) => void) | undefined;
+  /** A card of the hand with a word on it. */
+  readonly mark?: { readonly card: Card; readonly text: string } | undefined;
+  /** The question is about something the marks at the names would give away: none are shown. */
+  readonly hush?: boolean | undefined;
   readonly buttons?: readonly Button[] | undefined;
   /** Shows the cards that led up to the question once more. */
   readonly again?: Button | undefined;
@@ -67,8 +73,8 @@ export interface Table {
 export interface View {
   /** How long a deal takes to see, in milliseconds. */
   readonly dealTime: number;
-  showTable(table: Table, back: () => void): void;
-  showLookBack(look: LookBack, back: () => void): void;
+  showTable(table: Table, leave: Button): void;
+  showLookBack(look: LookBack, leave: Button): void;
   /** Fits it to the window again. */
   refit(): void;
 }
@@ -82,9 +88,16 @@ export function el(tag: string, className = "", children: (Node | string)[] | st
   return node;
 }
 
-export function button({ text, suit, under, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
+export function button({ text, suit, card, under, waiting, quiet, press }: Button, className = "big"): HTMLButtonElement {
   const node = document.createElement("button");
   node.type = "button";
+  if (card) {
+    node.className = "pick";
+    node.innerHTML = cardSvg(card);
+    node.setAttribute("aria-label", text);
+    node.addEventListener("click", press);
+    return node;
+  }
   node.className = quiet ? `${className} quiet` : className;
   if (suit) node.insertAdjacentHTML("afterbegin", suitIcon(suit));
   node.append(text);
@@ -97,7 +110,7 @@ export function button({ text, suit, under, waiting, quiet, press }: Button, cla
   return node;
 }
 
-export const header = (top: string, back: () => void): HTMLElement => el("header", "", [button({ text: "Home", press: back }, "back"), el("p", "score", top)]);
+export const header = (top: string, leave: Button): HTMLElement => el("header", "", [button(leave, "back"), el("p", "score", top)]);
 
 /** Puts a screen up in place of the last. */
 export function show(screen: HTMLElement): void {
@@ -114,15 +127,43 @@ export const verdictClass = (good: boolean | undefined): string => (good === und
 /** The reason for a move, or the button that asks for it. */
 export const whyNode = (why: string | Button): HTMLElement => el("p", "why", typeof why === "string" ? why : [button(why, "ask")]);
 
-export function showEnd(title: string, buttons: readonly Button[], back: () => void): void {
-  show(el("main", "end", [header("", back), el("h1", "", title), ...buttons.map((b) => button(b))]));
+export function showEnd(title: string, buttons: readonly Button[], leave: Button): void {
+  show(el("main", "end", [header("", leave), el("h1", "", title), ...buttons.map((b) => button(b))]));
+}
+
+/** What there is to learn, and apart from it the game that puts it together. */
+export function showList(title: string, lessons: readonly Button[], last: Button, leave: Button): void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", title));
+  show(el("main", "end list", [head, ...lessons.map((b) => button(b)), button(last, "big last")]));
+}
+
+/** Cards with what is to be said of each under it. */
+export const shownCards = (cards: readonly Shown[]): HTMLElement[] =>
+  cards.map(({ card, caption, mark, dim }) => el("figure", `shown${mark ? " marked" : ""}${dim ? " gone" : ""}`, [cardPicture(card), ...(caption ? [el("figcaption", "", caption)] : [])]));
+
+/** The screen before a lesson. */
+export function showExplainer({ title, parts }: Explainer, on: Button, leave: Button): void {
+  const head = header("", leave);
+  head.lastElementChild!.replaceWith(el("h1", "", title));
+  const body = parts.map((part) => (typeof part === "string" ? el("p", "", part) : el("div", "row", shownCards(part))));
+  show(el("main", "end explainer", [head, el("div", "told", body), button(on)]));
+}
+
+/** How a hand of the memory game went: a mark for each question, and a small stir of the cards' suits if it went very well. */
+export function showScore(title: string, marks: readonly boolean[], text: string, fine: boolean, on: Button, leave: Button): void {
+  const row = el("p", "marks", marks.map((right) => el("span", right ? "good" : "better-one")));
+  row.setAttribute("aria-hidden", "true");
+  const stir = el("div", "stir", SUITS.map(icon));
+  stir.setAttribute("aria-hidden", "true");
+  show(el("main", `end score-end${fine ? " fine" : ""}`, [header("", leave), ...(fine ? [stir] : []), el("h1", "", title), row, ...(text ? [el("p", "text", text)] : []), button(on)]));
 }
 
 /** The seven trump as cards, strongest first, the two jacks by name. */
-export function showSeven(on: Button, back: () => void): void {
+export function showSeven(on: Button, leave: Button): void {
   const [right, left, ...rest] = sevenTrump(SEVEN.suit);
   const jack = (card: Card, [name, what]: readonly [string, string]) => el("figure", "", [cardPicture(card), el("figcaption", "", [el("b", "", name), el("span", "", what)])]);
-  const head = header("", back);
+  const head = header("", leave);
   head.lastElementChild!.replaceWith(el("h1", "", SEVEN.title));
   show(
     el("main", "end seven", [
@@ -142,13 +183,13 @@ const nameNode = (state: HandState, seat: Seat, tag = "span"): HTMLElement => {
 };
 
 /** The table on the screen now; it stays up, and changes piece by piece, for as long as a hand is played on it. */
-let table: { root: HTMLElement; parts: Record<string, HTMLElement>; seats: HTMLElement[]; back: () => void } | null = null;
+let table: { root: HTMLElement; parts: Record<string, HTMLElement>; seats: HTMLElement[] } | null = null;
 
 const PLACES = ["you", "left", "partner", "right"] as const;
 
-function newTable(back: () => void): NonNullable<typeof table> {
+function newTable(leave: Button): NonNullable<typeof table> {
   const parts = {
-    header: header("", back),
+    header: header("", leave),
     called: el("p", "called"),
     tricks: el("p", "tricks"),
     line: el("p", "line"),
@@ -167,11 +208,11 @@ function newTable(back: () => void): NonNullable<typeof table> {
     parts.hand,
   ]);
   show(root);
-  return { root, parts, seats, back };
+  return { root, parts, seats };
 }
 
-function showTable(t: Table, back: () => void): void {
-  if (!table || !table.root.isConnected) table = newTable(back);
+function showTable(t: Table, leave: Button): void {
+  if (!table || !table.root.isConnected) table = newTable(leave);
   const { root, parts, seats } = table;
   root.classList.toggle("asking", t.asking);
   parts.header!.querySelector(".score")!.textContent = t.top;
@@ -195,11 +236,11 @@ function showTable(t: Table, back: () => void): void {
     node.classList.toggle("turn", t.turn === seat);
     node.classList.toggle("takes", t.taker === seat);
     node.classList.toggle("loses", t.taker !== undefined && t.taker !== seat);
-    const key = `${played ? cardKey(played) : ""}|${note}|${t.state.dealer}`;
+    const key = `${played ? cardKey(played) : ""}|${note}|${t.hush ? "" : t.state.dealer}`;
     if (node.dataset.shows === key) continue;
     node.dataset.shows = key;
     const place = played ? cardPicture(played) : el("span", `space${note ? " note" : ""}`, note);
-    node.replaceChildren(nameNode(t.state, seat), place);
+    node.replaceChildren(t.hush ? el("span", "name", seatName(seat)) : nameNode(t.state, seat), place);
   }
 
   const up = t.upcard ? cardKey(t.upcard) : "";
@@ -211,7 +252,8 @@ function showTable(t: Table, back: () => void): void {
   const buttons = [...(t.buttons ?? []), ...(t.again ? [{ ...t.again, quiet: true }] : [])];
   parts.buttons!.replaceChildren(...buttons.map((b) => button(b)));
   parts.buttons!.hidden = buttons.length === 0;
-  parts.buttons!.classList.toggle("many", buttons.length > 2);
+  parts.buttons!.classList.toggle("cards", !!buttons[0]?.card);
+  parts.buttons!.classList.toggle("many", buttons.length > 2 && !buttons[0]?.card);
 
   parts.hand!.classList.toggle("yours", !!t.tap);
   root.style.setProperty("--n", String(Math.max(5, t.hand.length)));
@@ -277,6 +319,8 @@ export interface LookBack {
   readonly good?: boolean | undefined;
   /** As for a table. */
   readonly long?: boolean | undefined;
+  /** The cards that show why the answer is right. */
+  readonly proof?: readonly Shown[] | undefined;
   /** A line under the title when there is no moment to show. */
   readonly text?: string | undefined;
   readonly moment?:
@@ -293,7 +337,7 @@ export interface LookBack {
 }
 
 /** After a hand, and after a puzzle: what happened, one moment to look at again, and where to go next. */
-function showLookBack({ top, title, good, text, moment, buttons }: LookBack, back: () => void): void {
+function showLookBack({ top, title, good, text, proof, moment, buttons }: LookBack, leave: Button): void {
   const body: HTMLElement[] = [];
   const said = el("h1", verdictClass(good), title);
   if (moment) {
@@ -305,9 +349,9 @@ function showLookBack({ top, title, good, text, moment, buttons }: LookBack, bac
     const pair = right ? [side(verb, m.better, m.before, true)] : [side(verb, m.chosen, m.before, false), side("Better", m.better, m.before, true)];
     const called = m.before.trump ? [el("p", "called", [icon(m.before.trump), calledText(m.before)])] : [];
     body.push(el("div", "moment", [...called, ...(table ? [table] : []), el("p", "", "Your hand"), row]), el("div", "verdict", [said, ...(moment.heading ? [el("h2", verdictClass(false), moment.heading)] : []), el("div", "pair", pair), whyNode(moment.why)]));
-  } else body.push(said, el("p", "text", text ?? ""));
+  } else body.push(...(proof ? [el("div", "proof", shownCards(proof))] : []), said, el("p", "text", text ?? ""));
   const root = el("main", `lookback${moment ? "" : " short"}`, [
-    header(top, back),
+    header(top, leave),
     el("div", "body", body),
     el("div", "buttons", buttons.map((b) => button(b))),
   ]);
@@ -351,7 +395,7 @@ export function fit(): void {
 /** Sizes the cards for the text as it is now; false if they came out too small, or something still sticks out. */
 function fitCards(root: HTMLElement): boolean {
   const set = (name: string, px: number) => root.style.setProperty(name, `${Math.floor(px)}px`);
-  const boxes = [root, ...root.querySelectorAll<HTMLElement>(".body, .moment, .buttons, .big, .said")];
+  const boxes = [root, ...root.querySelectorAll<HTMLElement>(".body, .moment, .buttons, .big, .said, .told")];
   const fits = () => boxes.every((box) => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1);
   if (root.classList.contains("table")) {
     const felt = root.querySelector<HTMLElement>(".felt")!;
@@ -369,7 +413,7 @@ function fitCards(root: HTMLElement): boolean {
     set("--c", Math.max(40, c));
     return c >= LEAST.table && fits();
   }
-  if (root.classList.contains("seven")) {
+  if (root.classList.contains("seven") || root.classList.contains("explainer")) {
     for (let c = MOST; c >= LEAST.look; c -= 2) {
       set("--c", c);
       if (fits()) return c >= LEAST.table;

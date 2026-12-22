@@ -12,12 +12,16 @@ import { observe } from "../engine/view";
 import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
 import { countPuzzle, nextCount } from "../puzzles/count";
+import { isRight, lessonQuestion, memoryRound } from "../lessons/lessons";
+import type { Question, WatchedHand } from "../lessons/types";
+import { LESSON_NAMES, ROUND_NAME, explanation, optionText, questionText as lessonText } from "../lessons/words";
+import { EXPLAINERS, type Studied, TAUGHT, type Taught, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, proofText, turnedUpText } from "./lesson";
 import { CALLED, waitOrTap } from "./pace";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
-import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, PUZZLE_KEY, TELL_KEY, packGame, read, sawSeven, seenSeven, unpackGame, write } from "./save";
-import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showSeven, showStart } from "./screens";
-import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, SEVEN, sortHand, takesText, tellText, tricksText } from "./words";
+import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, PUZZLE_KEY, TELL_KEY, lessonKey, packGame, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showScore, showSeven, showStart } from "./screens";
+import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
 import { reason, why } from "./why";
 
 /** The simple page: a game or a puzzle, one thing to do at a time. */
@@ -45,6 +49,9 @@ let puzzle = puzzleAt(read(PUZZLE_KEY));
 
 /** When the player wants to hear about mistakes. */
 let tell: Tell = TELLS.find((t) => t === read(TELL_KEY)) ?? "move";
+
+/** Where the player is: a game, a puzzle, the lessons or one of them. */
+let place: Place | null = null;
 
 /** Changes whenever the player goes somewhere else, so that what was still running there stops. */
 let visit = 0;
@@ -98,18 +105,18 @@ function drawInstead(): void {
   if (!document.querySelector(".start, .end")) resume();
 }
 
-const showTable = (table: Table): void => view!.showTable(table, back);
+const showTable = (table: Table): void => view!.showTable(table, leave());
 /** A moment comes up with its reason behind a "Why?", so that there is little to read until it is asked for. */
 function showLookBack(look: LookBack): void {
   const { moment } = look;
-  if (typeof moment?.why !== "string") return view!.showLookBack(look, back);
+  if (typeof moment?.why !== "string") return view!.showLookBack(look, leave());
   const because = moment.why;
   const ask = press("Why?", () => {
-    view!.showLookBack(look, back);
+    view!.showLookBack(look, leave());
     say(because);
     focusFirst();
   });
-  view!.showLookBack({ ...look, moment: { ...moment, why: ask } }, back);
+  view!.showLookBack({ ...look, moment: { ...moment, why: ask } }, leave());
 }
 
 /* ---------- Bots ---------- */
@@ -260,17 +267,17 @@ interface Deal {
 }
 
 /** A position's name: the deal and every move made in it so far. */
-const place = (deal: Deal, state: HandState): string => `${deal.seed}:${deal.handNumber}:${state.log.map((e) => actionChar(e.action)).join("")}`;
-const moveName = (deal: Deal, state: HandState, action: Action): string => `${place(deal, state)}>${actionChar(action)}`;
+const placeOf = (deal: Deal, state: HandState): string => `${deal.seed}:${deal.handNumber}:${state.log.map((e) => actionChar(e.action)).join("")}`;
+const moveName = (deal: Deal, state: HandState, action: Action): string => `${placeOf(deal, state)}>${actionChar(action)}`;
 const question = (deal: Deal, before: HandState, chosen: Action) => ({ before, chosen, step: before.log.length, seed: decisionSeed(deal.seed, deal.handNumber, before.log.length), scores: deal.scores });
-const lookAtMove = (deal: Deal, before: HandState, chosen: Action): Promise<DecisionReview | null> => reviewer.look(moveName(deal, before, chosen), question(deal, before, chosen), place(deal, before));
+const lookAtMove = (deal: Deal, before: HandState, chosen: Action): Promise<DecisionReview | null> => reviewer.look(moveName(deal, before, chosen), question(deal, before, chosen), placeOf(deal, before));
 
 /** Sets the look at every move that can be made in `state` going, the likeliest first, before one is made. */
 function prepare(deal: Deal, state: HandState): void {
   const likely = heuristicAction(observe(state, YOU));
   const moves = legalActions(state);
   reviewer.prepare(
-    place(deal, state),
+    placeOf(deal, state),
     [likely, ...moves.filter((a) => !actionEquals(a, likely))].map((a) => ({ key: moveName(deal, state, a), question: question(deal, state, a) })),
   );
 }
@@ -399,7 +406,7 @@ const handOf = (match: MatchState, handNumber: number): HandState => (handNumber
 async function tableReady(now: number): Promise<boolean> {
   if (!view && !(await Promise.race([viewReady, wait(400).then(() => null)]))) {
     if (now !== visit) return false;
-    showEnd("Getting the cards out.", [], back);
+    showEnd("Getting the cards out.", [], leave());
     fit();
     await viewReady;
   }
@@ -410,7 +417,7 @@ async function playGame(): Promise<void> {
   const now = go("game");
   if (!(await tableReady(now))) return;
   if (!game) {
-    game = createMatch({ seed: crypto.getRandomValues(new Uint32Array(1))[0]!, rules: NEW_GAME_RULES });
+    game = createMatch({ seed: freshSeed(), rules: NEW_GAME_RULES });
     saveGame();
   }
   // What is said at the end of the game is worked out as it goes along; what a reload has lost, again.
@@ -541,7 +548,7 @@ function gameOver(): void {
     game = null;
     saveGame();
   }
-  showEnd(title, tell === "game" ? [press("See what to do better", () => void lookBackAtGame(match)), another(true)] : [another()], back);
+  showEnd(title, tell === "game" ? [press("See what to do better", () => void lookBackAtGame(match)), another(true)] : [another()], leave());
   fit();
   say(title);
   focusFirst();
@@ -553,7 +560,7 @@ const MOST_MOMENTS = 5;
 /** After a whole game: the costliest mistakes in it, one a hand at most, in the order they came. */
 async function lookBackAtGame(match: MatchState): Promise<void> {
   const now = ++visit;
-  showEnd("One moment, looking back at your game.", [], back);
+  showEnd("One moment, looking back at your game.", [], leave());
   fit();
   say("One moment, looking back at your game.");
   const hands = await Promise.all(
@@ -571,7 +578,7 @@ async function lookBackAtGame(match: MatchState): Promise<void> {
     .sort((a, b) => a.n - b.n);
   const end = (title: string) => {
     visit++;
-    showEnd(title, [another()], back);
+    showEnd(title, [another()], leave());
     fit();
     say(title);
     focusFirst();
@@ -597,9 +604,9 @@ const without = (hands: readonly (readonly Card[])[], gone: readonly { card: Car
 /**
  * Shows what led up to a question: who called trump, the tricks there have been, each staying until the player goes on,
  * and the cards already down in the trick that is on. `long`: see Table; `aside`: something to look at meanwhile, given
- * what brings the table back. False if the player went elsewhere meanwhile.
+ * what brings the table back; `call`: who called trump comes first. False if the player went elsewhere meanwhile.
  */
-async function leadUp(id: string, state: HandState, top: string, now: number, long = false, aside?: (back: () => void) => Button): Promise<boolean> {
+async function leadUp(id: string, state: HandState, top: string, now: number, long = false, aside?: (back: () => void) => Button, call = true): Promise<boolean> {
   const tricks = [...state.tricks, ...(state.trick?.plays.length ? [state.trick] : [])];
   /** The hand with the tricks before `i` finished, and `down` on the table. Everyone holds what they will play later. */
   const at = (i: number, down: readonly PlayedCard[]): HandState => {
@@ -607,8 +614,10 @@ async function leadUp(id: string, state: HandState, top: string, now: number, lo
     const hands = state.hands.map((held, seat) => [...held, ...later.filter((p) => p.seat === seat).map((p) => p.card)]);
     return { ...state, tricks: state.tricks.slice(0, i), hands: without(hands, down), trick: tricks[i] ? { ...tricks[i], plays: down, winner: null } : null };
   };
-  say(`${calledText(state)}.`);
-  if (!(await showCall(tableOf(id, at(0, []), top, "\u00a0", { asking: false, long }), now))) return false;
+  if (call) {
+    say(`${calledText(state)}.`);
+    if (!(await showCall(tableOf(id, at(0, []), top, "\u00a0", { asking: false, long }), now))) return false;
+  }
   for (const [i, trick] of tricks.entries()) {
     const last = i === state.tricks.length;
     const line = i === 0 ? "Here is the first trick." : last ? "Now this trick." : "Here is the next trick.";
@@ -665,34 +674,41 @@ async function playPuzzle(earlier = true): Promise<void> {
 
 /* ---------- Count trump ---------- */
 
-/** The seven trump, before the first count and whenever they are asked for. `on` goes to where the player was going. */
-function showSevenTrump(text: string, on: () => void): void {
-  showSeven(press(text, on), back);
+/** What a lesson is about, before its first question and whenever it is asked for. `on` goes to where the player was going. */
+function explain(name: "count" | Studied, text: string, on: () => void): void {
+  const { title, parts } = EXPLAINERS[name];
+  const go = press(text, on);
+  if (name === "count") showSeven(go, leave());
+  else showExplainer(EXPLAINERS[name], go, leave());
   fit();
-  say(`${SEVEN.title}. ${SEVEN.example} ${SEVEN.why}`);
+  say(`${title}. ${parts.filter((p) => typeof p === "string").join(" ")}`);
   focusFirst();
 }
-const sevenAgain = (put: () => void): Button => press(SEVEN.title, () => showSevenTrump("Go back", put));
+const explainAgain = (name: "count" | Studied) => (put: () => void): Button => press(EXPLAINERS[name].title, () => explain(name, "Go back", put));
+/** The first time a lesson is opened: the explainer, and then `open` once more. True if that is what is up now. */
+function explainFirst(name: "count" | Studied, open: () => Promise<void>): boolean {
+  if (seen(name)) return false;
+  explain(name, "Start", () => {
+    sawIt(name);
+    void open();
+  });
+  return true;
+}
 
 /** A hand the player called, a few tricks of it, and whether anyone else could still have trump. */
 async function playCount(): Promise<void> {
   const now = go("count");
-  if (!seenSeven()) {
-    return showSevenTrump("Start", () => {
-      sawSeven();
-      void playCount();
-    });
-  }
+  if (explainFirst("count", playCount)) return;
   if (!(await tableReady(now))) return;
-  const puzzle = countPuzzle(Number(read(COUNT_KEY) ?? NaN) >>> 0) ?? nextCount(crypto.getRandomValues(new Uint32Array(1))[0]!);
+  const puzzle = countPuzzle(Number(read(COUNT_KEY) ?? NaN) >>> 0) ?? nextCount(freshSeed());
   write(COUNT_KEY, String(puzzle.seed));
   const { state } = puzzle;
   const id = `count:${puzzle.seed}`;
   const top = "Count trump";
-  if (!(await leadUp(id, state, top, now, true, sevenAgain))) return;
+  if (!(await leadUp(id, state, top, now, true, explainAgain("count")))) return;
   const answer = await new Promise<boolean>((give) => {
     const put = () => {
-      showTable(tableOf(id, state, top, COUNT_QUESTION, { turn: YOU, long: true, buttons: [press("Yes", () => give(true)), press("No, all gone", () => give(false))], again: sevenAgain(put) }));
+      showTable(tableOf(id, state, top, COUNT_QUESTION, { turn: YOU, long: true, buttons: [press("Yes", () => give(true)), press("No, all gone", () => give(false))], again: explainAgain("count")(put) }));
       say(COUNT_QUESTION);
       focusFirst();
     };
@@ -711,39 +727,198 @@ async function playCount(): Promise<void> {
   focusFirst();
 }
 
+/* ---------- Lessons ---------- */
+
+const freshSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
+
+/** A step to be looked at for as long as the player likes. False if they went elsewhere. */
+async function untilNext(table: Table, now: number, name: Studied): Promise<boolean> {
+  await new Promise<void>((on) => {
+    const put = () => {
+      showTable({ ...table, buttons: [press("Next", on)], again: explainAgain(name)(put) });
+      focusFirst();
+    };
+    put();
+    say(table.line);
+  });
+  return now === visit;
+}
+
+/** The whole of a hand up to its question: the card turned up, who called, what became of the card, and then the tricks. */
+async function watchHand(id: string, hand: WatchedHand, top: string, now: number, name: Studied): Promise<boolean> {
+  const { state, opening } = hand;
+  const { dealt, passed, called } = openingSteps(hand);
+  const step = (at: HandState, line: string, more: Partial<Table> = {}) => tableOf(id, at, top, line, { long: true, passed: [], ...more });
+  if (!(await untilNext(step(dealt, turnedUpText(opening)), now, name))) return false;
+  const fate = fateText(opening);
+  if (passed && !(await untilNext(step(passed, fate), now, name))) return false;
+  // Just called: a card that was wanted is on its way to whoever dealt.
+  say(`${calledText(called)}.`);
+  if (!(await showCall(step(called, "\u00a0"), now))) return false;
+  if (!passed) {
+    const mark = opening.yourDiscard ? { card: opening.yourDiscard, text: "Thrown away" } : undefined;
+    if (!(await untilNext(step(called, fate, { mark }), now, name))) return false;
+  }
+  return leadUp(id, state, top, now, true, explainAgain(name), false);
+}
+
+/** Asks a question about the hand that was watched, and gives the option picked. */
+function askLesson(id: string, question: Question, top: string): Promise<number> {
+  const line = lessonText(question);
+  const { state } = question.hand;
+  return new Promise((give) => {
+    const hush = givenAway(question);
+    const buttons = question.options.map((o, i) => press(optionText(o), () => give(i), o.type === "card" ? { card: o.card } : {}));
+    showTable(tableOf(id, state, top, line, { long: true, passed: [], hush, buttons, ...(hush ? { called: "\u00a0" } : {}) }));
+    say(line);
+    focusFirst();
+  });
+}
+
+/** Whether it was right and why, with the cards that show it. */
+function showAnswer(id: string, question: Question, top: string, right: boolean, buttons: readonly Button[]): void {
+  const title = right ? "That's right." : "Not quite.";
+  const text = explanation(question);
+  const proof = proofCards(question);
+  showLookBack({ id, state: question.hand.state, top, title, good: right, long: true, text, proof, buttons });
+  const seen = proofText(proof);
+  say(`${title} ${text}${seen ? ` ${seen}.` : ""}`);
+  focusFirst();
+}
+
+async function playLesson(name: Taught): Promise<void> {
+  const now = go(name);
+  const open = () => playLesson(name);
+  if (explainFirst(name, open) || !(await tableReady(now))) return;
+  const key = lessonKey(name);
+  let at = unpackLesson(read(key)) ?? newLesson(freshSeed());
+  const keep = () => write(key, JSON.stringify(at));
+  keep();
+  const question = lessonQuestion({ lesson: name, level: at.asked, seed: at.seed });
+  const id = `${name}:${at.seed}`;
+  const top = LESSON_NAMES[name];
+  if (!(await watchHand(id, question.hand, top, now, name))) return;
+  const right = isRight(question, await askLesson(id, question, top));
+  if (now !== visit) return;
+  at = answerLesson(at, right);
+  keep();
+  const on = () => {
+    at = { ...at, seed: (at.seed + 1) >>> 0, asked: at.level, answered: false };
+    keep();
+    void open();
+  };
+  showAnswer(id, question, top, right, [press("Watch again", () => void open(), { quiet: true }), press("Next one", on)]);
+}
+
+/** One hand, a question of each kind about it, and how many in a row have been right. */
+async function playMemory(): Promise<void> {
+  const now = go("memory");
+  if (explainFirst("memory", playMemory) || !(await tableReady(now))) return;
+  const key = lessonKey("memory");
+  let at = unpackMemory(read(key)) ?? newMemory(freshSeed());
+  const keep = () => write(key, JSON.stringify(at));
+  keep();
+  const round = memoryRound(at);
+  const of = round.questions.length;
+  const id = `memory:${at.run}:${at.n}`;
+  // (After a reload the hand is shown once more, and the questions go on from where they were.)
+  if (at.marks.length < of && !(await watchHand(id, round.hand, ROUND_NAME, now, "memory"))) return;
+  while (at.marks.length < of) {
+    const n = at.marks.length + 1;
+    const top = `Question ${n} of ${of}`;
+    const question = round.questions[n - 1]!;
+    const right = isRight(question, await askLesson(id, question, top));
+    if (now !== visit) return;
+    at = answerMemory(at, right);
+    keep();
+    await new Promise<void>((on) => showAnswer(id, question, top, right, [press(n < of ? "Next question" : "See how you did", on)]));
+    if (now !== visit) return;
+  }
+  const { title, text, fine } = memoryText(at);
+  const on = press("Next hand", () => {
+    at = nextRound(at);
+    keep();
+    void playMemory();
+  });
+  showScore(title, at.marks, text, fine, on, leave());
+  fit();
+  say(`${title}. ${text}`);
+  focusFirst();
+}
+
 /* ---------- Going from one screen to another ---------- */
 
-type Place = "game" | "puzzle" | "count";
+const LESSON_PLACES = ["count", ...TAUGHT, "memory"] as const;
+type LessonPlace = (typeof LESSON_PLACES)[number];
+type Place = "game" | "puzzle" | "lessons" | LessonPlace;
+const inLesson = (at: Place | null): at is LessonPlace => (LESSON_PLACES as readonly (Place | null)[]).includes(at);
 const session = () => sessionStorage;
 
-/** Leaves whatever was going on for a game or a puzzle, and lets the phone's own Back lead to the start again. */
-function go(place: Place): number {
-  write(HERE_KEY, place, session);
-  if (!(history.state as { inside?: boolean } | null)?.inside) history.pushState({ inside: true }, "");
+/** How far in from the start this is, as the phone's own Back goes: 1 for a game, a puzzle or the list of lessons, 2 for a lesson. */
+interface Inside {
+  readonly inside?: boolean;
+  readonly depth?: number;
+}
+const depth = (): number => {
+  const at = history.state as Inside | null;
+  return at?.inside ? (at.depth ?? 1) : 0;
+};
+const deeper = (): void => history.pushState({ inside: true, depth: depth() + 1 } satisfies Inside, "");
+
+/** Leaves whatever was going on for a game, a puzzle or a lesson, and lets the phone's own Back lead to where it was chosen. */
+function go(to: Place): number {
+  write(HERE_KEY, to, session);
+  if (depth() === 0 || (inLesson(to) && place === "lessons" && depth() === 1)) deeper();
+  place = to;
   return ++visit;
 }
 
-/** The Back button: the same as the phone's own. Everything is kept as it goes along, so there is nothing to lose. */
-const back = once(() => {
-  if ((history.state as { inside?: boolean } | null)?.inside) history.back();
-  else start();
+/** The Home button. Everything is kept as it goes along, so there is nothing to lose. */
+const home = press("Home", () => {
+  if (depth() === 0) return start();
+  homeward = true;
+  history.go(-depth());
 });
+/** Set while Home is on its way back through the phone's history: wherever that comes out, it is the start. */
+let homeward = false;
+/** In a lesson: to the list of them, the same as the phone's own Back. */
+const toList = press("Back", () => {
+  if (depth() > 1) history.back();
+  // (Come back to by an address of its own, or from when Count trump was on the start screen.)
+  else showLessons();
+});
+const leave = (): Button => (inLesson(place) ? toList : home);
+
 addEventListener("popstate", () => {
-  if (!(history.state as { inside?: boolean } | null)?.inside) start();
+  if (homeward && depth() > 0) history.replaceState(null, "");
+  homeward = false;
+  if (depth() === 0) start();
+  else if (inLesson(place)) showLessons();
   else if (visit === 0 || !document.querySelector(".table, .lookback, .end")) void resume();
 });
 
 function start(): void {
   visit++;
+  place = null;
   write(HERE_KEY, null, session);
-  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Count trump", () => void playCount())], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }));
+  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }));
   fit();
+  focusFirst();
+}
+
+const openLesson = (name: LessonPlace): void => void (name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
+
+function showLessons(): void {
+  go("lessons");
+  showList("Lessons", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), home);
+  fit();
+  say("Lessons");
   focusFirst();
 }
 
 /** When to be told about mistakes. Choosing goes back to the start. */
 function chooseTell(): void {
-  if (!(history.state as { inside?: boolean } | null)?.inside) history.pushState({ inside: true }, "");
+  if (depth() === 0) deeper();
   visit++;
   const title = "When should mistakes be pointed out?";
   const choose = (t: Tell) => () => {
@@ -751,7 +926,7 @@ function chooseTell(): void {
     write(TELL_KEY, t);
     history.back();
   };
-  showEnd(title, TELLS.map((t) => press(tellText(t), choose(t), { quiet: t !== tell })), back);
+  showEnd(title, TELLS.map((t) => press(tellText(t), choose(t), { quiet: t !== tell })), leave());
   fit();
   say(title);
   focusFirst();
@@ -762,7 +937,8 @@ function resume(): void {
   const here = read(HERE_KEY, session);
   if (here === "game" && game) void playGame();
   else if (here === "puzzle") void playPuzzle();
-  else if (here === "count") void playCount();
+  else if (here === "lessons") showLessons();
+  else if (LESSON_PLACES.some((name) => name === here)) openLesson(here as LessonPlace);
   else start();
 }
 

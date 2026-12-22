@@ -4,7 +4,8 @@ import { type Action, type HandState, type Seat, type Trick, SEATS } from "../en
 import { CARD_H, CARD_W, type HandFrame, type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
 import { type CardMarker, Table3D } from "../table/scene";
 import { GLIDE } from "./pace";
-import { type Button, type LookBack, type Table, type View, announcement, button, el, header, icon, show, textScale, verdictClass, whyNode } from "./screens";
+import type { Shown } from "./lesson";
+import { type Button, type LookBack, type Table, type View, announcement, button, el, header, icon, show, shownCards, textScale, verdictClass, whyNode } from "./screens";
 import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatMarks, seatName, tricksText, trumpName } from "./words";
 
 /**
@@ -29,6 +30,7 @@ const HAND_RISE = 0.7;
 
 const BETTER = 0x2fb866;
 const CHOSEN = 0xf08a24;
+const MARKED = 0xffd84a;
 
 /** What is laid out on the table just now. */
 interface Scene {
@@ -55,9 +57,11 @@ export class RealTable implements View {
   private ceiling = 2;
   /** The hand's cards, as large as the view has room for. */
   private frame: HandFrame | null = null;
-  private back: () => void = () => undefined;
+  private leave: Button = { text: "Home", press: () => undefined };
   /** Who called trump, while it is said in the middle of the table and on its way from there. */
   private announced: { readonly node: HTMLElement; gliding: boolean } | null = null;
+  /** The cards that show why an answer is right, in the middle of the table. */
+  private proof: HTMLElement | null = null;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /** Throws where there is no WebGL. */
@@ -65,7 +69,7 @@ export class RealTable implements View {
     this.canvas = document.createElement("canvas");
     this.canvas.setAttribute("aria-hidden", "true");
     const parts = {
-      head: header("", () => this.back()),
+      head: header("", { text: "Home", press: () => this.leave.press() }),
       title: el("h1"),
       facts: el("p", "facts"),
       line: el("p", "line"),
@@ -114,6 +118,7 @@ export class RealTable implements View {
     const p = this.parts;
     this.root.className = `real ${kind}`;
     p.head.querySelector(".score")!.textContent = top;
+    p.head.querySelector(".back")!.textContent = this.leave.text;
     p.title.textContent = title;
     p.title.className = verdictClass(verdict);
     p.facts.replaceChildren(...facts);
@@ -125,18 +130,19 @@ export class RealTable implements View {
     p.why.replaceChildren(...whyNode(why).childNodes);
     p.situation.textContent = situation;
     p.buttons.replaceChildren(...buttons.map((b) => button(b)));
-    p.buttons.classList.toggle("many", buttons.length > 2);
+    p.buttons.classList.toggle("cards", !!buttons[0]?.card);
+    p.buttons.classList.toggle("many", buttons.length > 2 && !buttons[0]?.card);
     for (const part of [p.title, p.facts, p.line, p.heading, p.pair, p.why, p.situation]) part.hidden = part.childNodes.length === 0 || part.textContent === "";
     // While bidding goes on the buttons keep their place, so that the table does not move each time they come.
     p.buttons.hidden = buttons.length === 0;
   }
 
   /** Marks the dealer's name, and the caller's with what they called. */
-  private markSeats(state: HandState): void {
+  private markSeats(state: HandState, hush = false): void {
     const { trump, alone } = state;
     for (const seat of SEATS) {
       const tag = this.tags[seat]!;
-      const { dealer, called: mine, named } = seatMarks(state, seat);
+      const { dealer, called: mine, named } = hush ? { dealer: false, called: false, named: seat !== YOU } : seatMarks(state, seat);
       tag.hidden = !named;
       tag.classList.toggle("dealer", dealer);
       tag.querySelector<HTMLElement>(".deals")!.hidden = !dealer;
@@ -158,22 +164,23 @@ export class RealTable implements View {
     }
   }
 
-  showTable(t: Table, back: () => void): void {
-    this.back = back;
+  showTable(t: Table, leave: Button): void {
+    this.leave = leave;
+    this.showProof(null);
     if (!this.root.isConnected || this.scene?.id !== t.id) this.endAnnouncement();
     this.say({
       kind: `table${t.asking ? " asking" : ""}${t.long ? " long" : ""}`,
       top: t.top,
-      facts: typeof t.called === "string" ? [el("span", "deals", t.called)] : progress(t.state),
+      facts: typeof t.called === "string" ? [el("span", "deals", t.called)] : progress(t.state, t.hush),
       line: t.line,
       yours: t.turn === YOU,
       good: t.good === true,
       why: t.again ?? "",
       buttons: t.buttons ?? [],
     });
-    this.markSeats(t.state);
+    this.markSeats(t.state, t.hush);
     this.name(t.turn, t.taker, (seat) => (t.out === seat ? "Sitting out" : t.passed.includes(seat) ? "Passed" : ""));
-    this.lay({ id: t.id, state: t.state, center: t.center ?? null, markers: new Map() }, t.deal === true);
+    this.lay({ id: t.id, state: t.state, center: t.center ?? null, markers: new Map(t.mark ? [[cardKey(t.mark.card), { color: MARKED, label: t.mark.text }]] : []) }, t.deal === true);
 
     const { state } = t;
     const mine = sortHand(t.hand, state.trump);
@@ -185,8 +192,9 @@ export class RealTable implements View {
     this.announce(state, t.announce === true);
   }
 
-  showLookBack({ top, title, good, long, text, moment, state, id, buttons }: LookBack, back: () => void): void {
-    this.back = back;
+  showLookBack({ top, title, good, long, text, proof, moment, state, id, buttons }: LookBack, leave: Button): void {
+    this.leave = leave;
+    this.showProof(null);
     this.endAnnouncement();
     this.markSeats(moment ? moment.mistake.before : state);
     this.table.setInteractive(new Set(), null);
@@ -197,7 +205,8 @@ export class RealTable implements View {
       this.say({ kind: `lookback short${long ? " long" : ""}`, top, title, verdict: good, facts: state.phase === "done" ? [] : progress(state), why: text ?? "", buttons });
       this.name(null, undefined, () => "");
       this.lay({ id, state, center: null, markers });
-      return this.setCards(sortHand(state.hands[YOU]!, state.trump), []);
+      this.setCards(sortHand(state.hands[YOU]!, state.trump), []);
+      return this.showProof(proof ?? null);
     }
     const { chosen, better, before } = moment.mistake;
     const verb = better.type === "play" ? "You played" : better.type === "discard" ? "You threw" : "You said";
@@ -271,13 +280,40 @@ export class RealTable implements View {
     for (const tag of this.tags) tag.style.visibility = (tag.children[1] as HTMLElement).style.visibility = "";
   }
 
-  /** In the middle of the felt, or under the turned-up card while that is there. */
+  /** Puts the cards that show an answer over the middle of the table, as large as there is room for. */
+  private showProof(cards: readonly Shown[] | null): void {
+    if (this.proof) {
+      this.proof.remove();
+      this.proof = null;
+      for (const tag of this.tags) tag.style.visibility = "";
+    }
+    if (!cards?.length) return;
+    this.proof = el("div", "proof", shownCards(cards));
+    this.proof.setAttribute("aria-hidden", "true");
+    this.parts.stage.append(this.proof);
+    this.placeProof();
+  }
+
+  private placeProof(): void {
+    const node = this.proof!;
+    const [w, h] = [this.canvas.clientWidth - 12, this.handTop() - this.ceiling - 12];
+    for (let c = 96; c >= 34; c -= 2) {
+      node.style.setProperty("--c", `${c}px`);
+      if (node.offsetWidth <= w && node.offsetHeight <= h) break;
+    }
+    this.placeOver(node);
+  }
+
   private placeAnnouncement(): void {
-    const { node } = this.announced!;
+    this.placeOver(this.announced!.node);
+  }
+
+  /** In the middle of the felt, or under the turned-up card while that is there. */
+  private placeOver(node: HTMLElement): void {
     const [w, h] = [node.offsetWidth, node.offsetHeight];
     const { x, y } = this.table.project(new THREE.Vector3(0, 0.03, 0));
     const middle = [...this.places().values()].filter((p) => p.position.y < 0.2 && (p.scale ?? 1) > 1).map((p) => this.box(p).bottom + 8);
-    const top = Math.min(Math.max(y - h / 2, ...middle), this.handTop() - h - 8);
+    const top = Math.max(this.ceiling, Math.min(Math.max(y - h / 2, ...middle), this.handTop() - h - 8));
     const left = Math.round(x - w / 2);
     Object.assign(node.style, { left: `${left}px`, top: `${Math.round(top)}px` });
     // A name it would lie half over is away for as long as it is there.
@@ -564,11 +600,12 @@ export class RealTable implements View {
     this.placeTags(at);
     if (this.announced?.gliding) this.endAnnouncement();
     else if (this.announced) this.placeAnnouncement();
+    if (this.proof) this.placeProof();
   }
 }
 
 /** How a hand stands. (What was called is told beside the caller's name.) */
-const progress = (state: HandState): HTMLElement[] => [...(state.alone ? [el("span", "", `${seatName(state.maker!)} alone`)] : []), el("span", "", tricksText(state))];
+const progress = (state: HandState, hush = false): HTMLElement[] => [...(state.alone && !hush ? [el("span", "", `${seatName(state.maker!)} alone`)] : []), el("span", "", tricksText(state))];
 
 interface Box {
   readonly left: number;

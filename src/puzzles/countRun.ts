@@ -8,8 +8,8 @@ import type { CountPuzzle } from "./count";
  * hand card by card, the answer in words, and the run of right answers with the best one kept.
  */
 
-/** The hand as it was from before the first lead to the question: a position after every card. */
-export function countSteps(p: CountPuzzle): HandState[] {
+/** The hand as it was from before the first lead to the question: a position after every card. (A WatchedHand of src/lessons will do too.) */
+export function countSteps(p: Pick<CountPuzzle, "seed" | "state">): HandState[] {
   let state = createMatch({ seed: p.seed }).hand;
   const steps: HandState[] = [];
   for (const { action } of p.state.log) {

@@ -13,7 +13,10 @@ import { goodMove, mistakeIn, worstMistake } from "./mistake";
 import { PUZZLES, inOrder, mark, openPuzzle, plain, puzzleAt } from "./puzzles";
 import { OPTIONS, Reviewer } from "./review";
 import { CALLED, GLIDE, waitOrTap } from "./pace";
-import { SEVEN_KEY, packGame, read, unpackGame, write } from "./save";
+import { LESSONS } from "../lessons/types";
+import { lessonQuestion, memoryRound } from "../lessons/lessons";
+import { EXPLAINERS, type MemoryPlace, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, stepLevel, turnedUpText } from "./lesson";
+import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
 import { why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
 import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, SEVEN, seatMarks, sevenTrump, sortHand, tricksText } from "./words";
@@ -457,20 +460,122 @@ describe("the seven trump", () => {
     const kept = new Map<string, string>();
     const storage = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }) as unknown as Storage;
     const first = await fresh();
-    expect(first.seenSeven(storage)).toBe(false);
-    first.sawSeven(storage);
-    expect(first.seenSeven(storage)).toBe(true);
+    expect(first.seen("count", storage)).toBe(false);
+    first.sawIt("count", storage);
+    expect(first.seen("count", storage)).toBe(true);
     expect([...kept.keys()]).toEqual([SEVEN_KEY]);
     // Another day.
-    expect((await fresh()).seenSeven(storage)).toBe(true);
+    expect((await fresh()).seen("count", storage)).toBe(true);
 
     const blocked = (): Storage => {
       throw new Error("blocked");
     };
     const shut = await fresh();
-    expect(shut.seenSeven(blocked)).toBe(false);
-    expect(() => shut.sawSeven(blocked)).not.toThrow();
-    expect(shut.seenSeven(blocked)).toBe(true);
+    expect(shut.seen("count", blocked)).toBe(false);
+    expect(() => shut.sawIt("count", blocked)).not.toThrow();
+    expect(shut.seen("count", blocked)).toBe(true);
+  });
+});
+
+describe("lessons", () => {
+  const some = (n: number) => TAUGHT.flatMap((lesson) => ([1, 2, 3] as const).flatMap((level) => Array.from({ length: n }, (_, seed) => lessonQuestion({ lesson, level, seed }))));
+  const key = (c: { rank: string; suit: string }) => c.rank + c.suit[0]!.toUpperCase();
+
+  it("explain themselves in a few plain lines, with the right cards", () => {
+    for (const { title, parts } of Object.values(EXPLAINERS)) {
+      const words = [title, ...parts.flatMap((p) => (typeof p === "string" ? [p] : p.map((s) => s.caption ?? "")))].join(" ");
+      expect(words).not.toMatch(/[!\u2013\u2014]|colour/);
+      expect(words.split(" ").length, title).toBeLessThan(70);
+    }
+    const rows = EXPLAINERS.suits.parts.flatMap((p) => (typeof p === "string" ? [] : [p]));
+    expect(rows.map((r) => r.filter((s) => !s.dim).length)).toEqual([6, 2]);
+    const boss = EXPLAINERS.boss.parts.find((p) => typeof p !== "string")!;
+    expect(typeof boss === "string" ? [] : boss.map((s) => [s.card.rank, !!s.dim, !!s.mark])).toEqual([["A", true, false], ["K", false, true], ["Q", false, false], ["J", false, false]]);
+  });
+
+  it("show the whole of what came before the first trick", () => {
+    for (const { hand } of some(25)) {
+      const { opening, state } = hand;
+      const { dealt, passed, called } = openingSteps(hand);
+      expect(dealt.phase).toBe("bid1");
+      expect(dealt.upcard).toEqual(opening.upcard);
+      expect(turnedUpText(opening)).toContain(opening.upcard.suit);
+      expect(called.trump).toBe(state.trump);
+      expect(called.maker).toBe(state.maker);
+      expect(called.tricks).toHaveLength(0);
+      expect(passed !== null).toBe(opening.pickedUpBy === null && !opening.leftLying);
+      const text = fateText(opening);
+      if (passed) expect(text).toMatch(/turned down/);
+      else if (opening.pickedUpBy !== null) expect(text).toMatch(/picked it up/);
+      if (opening.yourDiscard) {
+        // The six cards, the one to go among them.
+        expect(called.hands[0]!.map(key)).toContain(key(opening.yourDiscard));
+        expect(text).toMatch(/threw/);
+      }
+    }
+  });
+
+  it("show cards that were seen, and mark the one that answers", () => {
+    for (const q of [...some(25), ...Array.from({ length: 25 }, (_, n) => memoryRound({ level: 2, run: 3, n }).questions).flat()]) {
+      const shown = proofCards(q);
+      const answer = q.options[q.right]!;
+      const played = q.hand.state.tricks.flatMap((t) => t.plays.map((p) => key(p.card)));
+      expect(shown.length).toBeGreaterThan(0);
+      if (q.ask.type === "highest") {
+        expect(shown.filter((s) => s.mark).map((s) => key(s.card))).toEqual([answer.type === "card" ? key(answer.card) : ""]);
+        // Everything above the one that is left is gone, and it is not.
+        expect(shown.findIndex((s) => !s.dim)).toBe(shown.findIndex((s) => s.mark));
+      } else if (q.ask.type === "trumpLeft") {
+        expect(shown).toHaveLength(7);
+        expect(shown.some((s) => !s.dim && !s.mark)).toBe(answer.type === "yes");
+      } else if (givenAway(q)) expect(shown.map((s) => key(s.card))).toEqual([key(q.hand.opening.upcard)]);
+      else for (const s of shown) expect(played).toContain(key(s.card));
+    }
+  });
+
+  it("get harder after three right, easier after two wrong, and never past the ends", () => {
+    const go = (from: Parameters<typeof stepLevel>[0], marks: string, least: 1 | 2 = 1) => [...marks].reduce((p, m) => stepLevel(p, m === "+", least), from);
+    expect(go({ level: 1, row: 0 }, "++")).toEqual({ level: 1, row: 2 });
+    expect(go({ level: 1, row: 0 }, "+++")).toEqual({ level: 2, row: 0 });
+    expect(go({ level: 1, row: 0 }, "++-++")).toEqual({ level: 1, row: 2 });
+    expect(go({ level: 3, row: 0 }, "--")).toEqual({ level: 2, row: 0 });
+    expect(go({ level: 3, row: 0 }, "+++").level).toBe(3);
+    expect(go({ level: 1, row: 0 }, "----").level).toBe(1);
+    expect(go({ level: 2, row: 0 }, "--", 2).level).toBe(2);
+    // A question seen again is practice.
+    const once = answerLesson(newLesson(5), false);
+    expect(once).toMatchObject({ row: -1, answered: true, seed: 5 });
+    expect(answerLesson(once, true)).toBe(once);
+  });
+
+  it("count a run over the hands of the memory game, and say how it went", () => {
+    const hand = (from: MemoryPlace, marks: string) => [...marks].reduce((p, m) => answerMemory(p, m === "+"), from);
+    const first = hand(newMemory(1), "++-+");
+    expect(first).toMatchObject({ right: 1, best: 2, marks: [true, true, false, true] });
+    expect(memoryText(first)).toEqual({ title: "You got 3 of 4", text: "Your best yet: 2 right in a row.", fine: false });
+    const second = hand(nextRound(first), "++++");
+    expect(second).toMatchObject({ n: 1, right: 5, best: 5, before: 2 });
+    expect(memoryText(second)).toEqual({ title: "You got 4 of 4", text: "Your best yet: 5 right in a row.", fine: true });
+    const third = hand(nextRound(second), "--++");
+    expect(memoryText(third)).toEqual({ title: "You got 2 of 4", text: "2 right in a row. Your best is 5.", fine: false });
+    expect(memoryText(hand(newMemory(1), "----"))).toEqual({ title: "You got 0 of 4", text: "", fine: false });
+    expect([2, 2, 3]).toEqual([1, 2, 3].map((n) => Array.from({ length: n }).reduce<MemoryPlace>((p) => nextRound(hand(p, "++++")), newMemory(1)).level));
+  });
+
+  it("come back where they were, or afresh from rubbish", () => {
+    const lesson = answerLesson(newLesson(7), true);
+    expect(unpackLesson(JSON.stringify(lesson))).toEqual(lesson);
+    const memory = answerMemory(newMemory(9), true);
+    expect(unpackMemory(JSON.stringify(memory))).toEqual(memory);
+    for (const bad of [null, "", "{", "null", "7", "[]", "{}"]) {
+      expect(unpackLesson(bad)).toBeNull();
+      expect(unpackMemory(bad)).toBeNull();
+    }
+    for (const bad of [{ level: 4 }, { level: "2" }, { row: null }, { seed: -1 }, { asked: 0 }, { answered: 1 }]) expect(unpackLesson(JSON.stringify({ ...lesson, ...bad }))).toBeNull();
+    for (const bad of [{ level: 4 }, { row: null }, { run: -1 }, { n: 0.5 }, { marks: [1] }, { marks: "x" }, { best: -1 }, { before: 2 }]) expect(unpackMemory(JSON.stringify({ ...memory, ...bad }))).toBeNull();
+    expect(unpackMemory(JSON.stringify({ ...memory, level: 1 }))).toBeNull();
+    expect(unpackMemory(JSON.stringify({ ...memory, right: 9 }))).toBeNull();
+    expect(LESSONS).toEqual(["count", ...TAUGHT]);
   });
 });
 
