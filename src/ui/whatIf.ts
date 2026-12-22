@@ -121,6 +121,11 @@ export interface WhatIfOptions {
   /** The bots' level in words ("Casual"). */
   readonly levelName: string;
   readonly choose: Chooser;
+  /**
+   * For a game of the player's own: whether there is a hand to go on to after a playout that ended like
+   * this, and what goes on to it. That resolves with whether it will: then everything here closes.
+   */
+  readonly carryOn?: { readonly possible: (end: HandState) => boolean; readonly go: (end: HandState) => Promise<boolean> };
   /** Called once it has closed: `all` when Close was pressed, which leaves what it was opened over too. */
   readonly onClose: (all: boolean) => void;
 }
@@ -668,6 +673,15 @@ export class WhatIfView {
       notes.append(el("p", "whatif-honest", evenNote(faith)));
       body.append(notes);
 
+      const carry = this.options.carryOn;
+      if (carry) {
+        const next = el("div", "whatif-carry");
+        const can = carry.possible(end);
+        next.append(el("p", "", can ? "Keep this hand and play on from it. Practice: not counted." : "This hand ends the game, so there is nothing to carry on with."));
+        if (can) next.append(button("btn secondary", "Carry on the game", () => void this.carryOn(end)));
+        table.after(next);
+      }
+
       const again = button("btn secondary", [againIcon(), "Try another way"], () => this.restart());
       again.title = "Back to the start of this what-if (R)";
       const done = button("btn primary retry-next forward", back, () => this.close());
@@ -723,6 +737,13 @@ export class WhatIfView {
 
     view.replaceChildren(body, actions);
     if (hadFocus) view.focus({ preventScroll: true });
+  }
+
+  /** The playout becomes the player's game: whoever opened this puts it on the table once everything has closed. */
+  private async carryOn(end: HandState): Promise<void> {
+    if (this.closed || !(await this.options.carryOn?.go(end)) || this.closed) return;
+    this.all = true;
+    this.close();
   }
 
   // Leaving

@@ -67,6 +67,8 @@ export interface GameEvents {
 export interface SameStart {
   readonly earlier: Earlier | null;
   readonly from?: number;
+  /** Carried on from a playout (skip.ts, playedOn): the game as it stands, against the earlier game's bots. */
+  readonly on?: { readonly match: MatchState; readonly same: SameCards };
 }
 
 /** What the table shows of a skipped hand, at each animation speed: the whole of it lasts about this long. */
@@ -190,7 +192,8 @@ export class GameController {
     // From a later hand: the ones before it as they went last time.
     const later = start?.earlier && (start.from ?? 1) > 1 ? startFrom(start.earlier, start.from!) : null;
     if (later) ({ match, same: cards } = later);
-    const gen = this.begin(match, this.settings.botLevel, null, cards);
+    if (start?.on) ({ match, same: cards } = start.on);
+    const gen = this.begin(match, start?.on && start.earlier ? start.earlier.level : this.settings.botLevel, null, cards);
     this.save();
     if (!this.settings.autoplay) saveSameCards(cards);
     await this.run(gen, true);
@@ -306,7 +309,7 @@ export class GameController {
     const same = this.same;
     if (!same?.earlier || this.skipShown === null) return false;
     if (this.match.hand.log.some((e) => e.seat === HUMAN)) return false;
-    return this.match.history.every((_, i) => same.skipped.some((s) => s.hand === i + 1 && s.from === 0));
+    return this.match.history.every((_, i) => same.skipped.some((s) => s.hand === i + 1 && s.from === 0 && s.how !== "retry"));
   }
 
   /** Said when a skip is asked for while the game is shared live. */

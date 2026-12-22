@@ -3,8 +3,9 @@ import { SEATS } from "./engine/hand";
 import type { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
 import { GameController, type GameSettings, HUMAN, type MatchEndChoice, type SameStart } from "./game/controller";
-import { type Earlier, type Skip, loadSameCards, withoutSkipped, worstGrades } from "./game/skip";
-import { handPicker } from "./ui/skipText";
+import { type Earlier, type Skip, loadSameCards, playedOn, withoutSkipped, worstGrades } from "./game/skip";
+import { handPicker, practiceNote } from "./ui/skipText";
+import type { HandState } from "./engine/hand";
 import type { DecisionReview, GameReview, HandReview } from "./analysis/analyze";
 import type { ReplayView } from "./ui/replay";
 import type { ReviewSpot, ReviewUi } from "./ui/review";
@@ -418,7 +419,7 @@ function resultTitle(match: MatchState): string {
  * about something you did well (when the record has one: see didWell), the table of calls and euchres,
  * and how the last hand went (it has no panel of its own).
  */
-function resultLines(match: MatchState, against: string, strip: HTMLDivElement[], skipped = 0): (string | Node)[] {
+function resultLines(match: MatchState, against: string, strip: HTMLDivElement[], skipped: readonly Skip[] = []): (string | Node)[] {
   const hands = match.history.length + 1;
   const sub = document.createElement("div");
   sub.className = "match-sub";
@@ -428,14 +429,14 @@ function resultLines(match: MatchState, against: string, strip: HTMLDivElement[]
   // What is already being said beside it: the coach's line, and any badge the game has just won ("March:
   // take all five tricks with your partner"). The line never says the same thing a second time.
   const said = [coach, ...(strip[0]?.querySelectorAll(".badge-new-name, .badge-new-how") ?? [])].map((node) => node?.textContent ?? "").join(" · ");
-  if (skipped > 0) {
+  if (skipped.length > 0) {
     const note = document.createElement("div");
     note.className = "skipped-note";
-    note.textContent = `Practice: ${skipped === 1 ? "1 hand was" : `${skipped} hands were`} skipped, so this game isn't kept in Stats or counted for your rating, badges or goals.`;
+    note.textContent = practiceNote(skipped);
     lines.push(note);
   }
   // What a skipped hand did is not something you did.
-  const well = skipped > 0 ? null : didWell(match, said);
+  const well = skipped.length > 0 ? null : didWell(match, said);
   if (well) {
     const line = document.createElement("div");
     line.className = "did-well";
@@ -466,7 +467,7 @@ async function matchEnd(match: MatchState, level: BotLevel, skipped: readonly Sk
   const strip = autoplay || practice ? [] : await progressStrip(match, level, false);
   // The mistakes you made yourself still become Practice puzzles; nothing else is taken from a practice game's review.
   const reviewed = autoplay ? undefined : practice ? (review: GameReview) => keepMistakes(match, review, Date.now()) : (review: GameReview) => reviewedOwn(match, review, Date.now());
-  return matchMenu(match, resultTitle(match), resultLines(match, `${LEVEL_LABELS[level]} bots`, strip, skipped.length), false, live.analysis, level, reviewed, { skipped });
+  return matchMenu(match, resultTitle(match), resultLines(match, `${LEVEL_LABELS[level]} bots`, strip, skipped), false, live.analysis, level, reviewed, { skipped });
 }
 
 /**
@@ -553,6 +554,8 @@ interface Study {
   readonly onReview?: (review: GameReview) => void;
   /** Hands of the game that were played for the player: their moves there are not graded as the player's (see ownReview). */
   readonly skipped?: readonly Skip[];
+  /** A game of the player's own, which a playout of one of its hands can be carried on from. */
+  readonly own?: boolean;
 }
 
 /** Each version of a review with the skipped hands' moves taken out, made once. */
@@ -635,12 +638,48 @@ function playOutFor(study: Study, ui: Awaited<ReturnType<typeof loadReviewUi>>, 
         review: () => (study.review && analysisKit ? analysisKit.latestReview(study.review) : null),
         levelName: LEVEL_LABELS[study.level],
         choose: async (view, options) => (await bot.choose(view, options)).action,
+        ...(study.own ? { carryOn: carryOnFor(study, at) } : {}),
         onClose: (all) => {
           overlay = under;
           resolve(all);
         },
       });
     });
+  };
+}
+
+/**
+ * "Carry on the game" at the end of a playout: the game as it stands with that hand played the new way,
+ * waiting for the review and whatever it was opened from to close (see resumeOwn).
+ */
+let carryNext: { readonly match: MatchState; readonly start: SameStart } | null = null;
+
+function carryOnFor(study: Study, at: ReviewSpot): { possible: (end: HandState) => boolean; go: (end: HandState) => Promise<boolean> } {
+  const review = study.review && analysisKit ? analysisKit.latestReview(study.review) : null;
+  const earlier: Earlier = { level: study.level, match: study.match, ...(review ? { grades: worstGrades(review, study.match.history.length + 1) } : {}) };
+  return {
+    possible: (end) => playedOn(earlier, at.handNumber, at.step, end) !== null,
+    async go(end) {
+      const on = playedOn(earlier, at.handNumber, at.step, end);
+      if (!on) return false;
+      // Opened from Stats with a game of yours still to finish: that one would be lost.
+      const waiting = loadSavedMatch();
+      if (waiting && waiting.match.winner === null && playerMoved(waiting.match)) {
+        const choice = await hud.showPanel(
+          "Carry on this game?",
+          ["The game you have in progress will be abandoned."],
+          [
+            { id: "keep", label: "Keep my game", primary: true },
+            { id: "carry", label: "Carry on this one", danger: true },
+          ],
+          { escapeId: "keep" },
+        );
+        if (choice !== "carry") return false;
+      }
+      void loadProgress().then((progress) => progress.markUnrated(study.match.seed), () => {});
+      carryNext = { match: study.match, start: { earlier, on } };
+      return true;
+    },
   };
 }
 
@@ -698,6 +737,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     at = watch;
     let asked: ReviewSpot | null = null;
     await open((done) => new ReplayView(study.match, table, hud, HUMAN, done, review, watch, (spot) => (asked = spot), playOutFor(study, kit, "replay")));
+    if (carryNext) break;
     at = asked ?? at;
   }
 }
@@ -741,7 +781,7 @@ async function matchMenu(
   /** `mine`: a game of the player's own against the bots, whose moves can be repeated; `skipped`: its hands that were played for them. */
   about: { readonly mine?: boolean; readonly skipped?: readonly Skip[] } = {},
 ): Promise<MatchEndChoice> {
-  const study: Study = { match, level, analysis, review: null, onReview, ...(about.skipped?.length ? { skipped: about.skipped } : {}) };
+  const study: Study = { match, level, analysis, review: null, onReview, ...(about.skipped?.length ? { skipped: about.skipped } : {}), own: (about.mine ?? !shared) && !autoplay };
   const mine = about.mine ?? !shared;
   /** This game as the one the next is played after, with your worst grade in each hand as far as its review has got. */
   const earlierNow = (): Earlier => {
@@ -794,7 +834,7 @@ async function matchMenu(
       }
       // A past game opened from Stats (or a puzzle) borrows the table; this match goes back on it afterwards.
       // Today's deal was picked in one of them: this result gives up the table for it.
-      if (todayWanted) return "leave";
+      if (todayWanted || carryNext) return "leave";
       if (outcome.borrowed) game.show(match);
     } else if (choice === "jump") {
       const earlier = earlierNow();
@@ -813,6 +853,8 @@ async function matchMenu(
       }
       return choice as MatchEndChoice;
     }
+    // A playout of it was carried on: that game takes the table (see resumeOwn).
+    if (carryNext) return "leave";
     game.restore();
   }
 }
@@ -861,6 +903,7 @@ async function statsLoop(): Promise<boolean> {
     if (choice.type === "review") await reviewFlow(study);
     else await replayFlow(study);
     game.restore();
+    if (carryNext) break;
   }
   for (const study of studies.values()) study.analysis.dispose();
   return borrowed;
@@ -1178,6 +1221,12 @@ function resumeOwn(): void {
     setTodayActive(false);
     return void game.newMatch(again);
   }
+  const carry = carryNext;
+  carryNext = null;
+  if (carry) {
+    setTodayActive(false);
+    return void game.newMatch(carry.match, carry.start);
+  }
   if (todayWanted || todayActive()) return startToday();
   if (autoplay) return void game.newMatch();
   const mine = atHome ? null : loadSavedMatch();
@@ -1191,7 +1240,7 @@ function studyOf(entry: HistoryEntry, kit: AnalysisKit): Study | null {
     const onReview = (review: GameReview) => reviewedOwn(match, review, entry.at);
     const analysis = new kit.MatchAnalysis(HUMAN);
     analysis.setLevel(entry.level);
-    return { match, level: entry.level, analysis, review: null, onReview };
+    return { match, level: entry.level, analysis, review: null, onReview, own: true };
   } catch {
     return null;
   }

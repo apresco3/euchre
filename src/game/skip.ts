@@ -25,13 +25,16 @@ import { isBotLevel } from "./save";
 /** How the rest of a hand was played for you: as in the earlier game, or by a bot in your seat. */
 export type SkipKind = "same" | "bot";
 
-/** A hand of the game on the table that was not played to its end by you. */
+/** A hand of the game on the table that is not simply one you played: played for you, or played on from a moment of the earlier game. */
 export interface Skip {
   /** The hand's number (1-based). */
   readonly hand: number;
-  /** The moves of the hand before this one are yours; from it on they were made for you. */
+  /**
+   * The moves of the hand before this one are yours; from it on they were made for you. For "retry"
+   * (see playedOn) it is the other way round: up to it the earlier game's, from it on yours.
+   */
   readonly from: number;
-  readonly how: SkipKind;
+  readonly how: SkipKind | "retry";
 }
 
 /** The game these cards were last played in. */
@@ -118,6 +121,25 @@ export function startFrom(earlier: Earlier, from: number): { match: MatchState; 
   return { match, same };
 }
 
+/**
+ * The game carried on from a playout ("Play it out from here", then "Carry on the game"): the hands
+ * before it as they went, hand `handNumber` as it was played out from move `step` to `end`, and the
+ * next hand dealt. Null when there is no next hand, because the playout ended the match, and when
+ * `end` isn't a finished hand of these cards.
+ */
+export function playedOn(earlier: Earlier, handNumber: number, step: number, end: HandState): { match: MatchState; same: SameCards } | null {
+  const start = startFrom(earlier, handNumber);
+  if (!start) return null;
+  let match = start.match;
+  for (const { action } of end.log) {
+    const legal = match.hand.phase === "done" ? null : legalMatch(match.hand, action);
+    if (!legal) return null;
+    match = applyMatchAction(match, legal);
+  }
+  if (match.hand.phase !== "done" || match.winner !== null) return null;
+  return { match: nextHand(match), same: withSkip(start.same, { hand: handNumber, from: step, how: "retry" }) };
+}
+
 /** One hand of the earlier game, for the list a later start is picked from. */
 export interface EarlierHand {
   readonly hand: number;
@@ -162,7 +184,7 @@ export function withoutSkipped(review: GameReview, skipped: readonly Skip[], sum
   const hands = review.hands.map((hand): HandReview => {
     const skip = skipped.find((s) => s.hand === hand.handNumber);
     if (!skip) return hand;
-    const decisions = hand.decisions.filter((d) => d.step < skip.from);
+    const decisions = hand.decisions.filter((d) => (skip.how === "retry" ? d.step >= skip.from : d.step < skip.from));
     return { ...hand, decisions, pointsLost: decisions.reduce((n, d) => n + d.loss, 0), skipped: { from: skip.from, how: skip.how } };
   });
   return { ...summarize(review.seat, hands), ...(review.pending ? { pending: true } : {}) };
@@ -201,7 +223,7 @@ export function deserializeSameCards(text: string | null): SameCards | null {
     if (!raw || raw.v !== VERSION || !Number.isInteger(raw.seed) || ![0, 1, 2, 3].includes(raw.firstDealer as number) || !Array.isArray(raw.skipped)) return null;
     const skipped: Skip[] = [];
     for (const s of raw.skipped as Partial<Skip>[]) {
-      if (!s || !Number.isInteger(s.hand) || s.hand! < 1 || !Number.isInteger(s.from) || s.from! < 0 || (s.how !== "same" && s.how !== "bot")) return null;
+      if (!s || !Number.isInteger(s.hand) || s.hand! < 1 || !Number.isInteger(s.from) || s.from! < 0 || (s.how !== "same" && s.how !== "bot" && s.how !== "retry")) return null;
       skipped.push({ hand: s.hand!, from: s.from!, how: s.how });
     }
     let earlier: Earlier | null = null;

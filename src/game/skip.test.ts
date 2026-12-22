@@ -10,7 +10,7 @@ import { emptyProgressState, unratedReason, withUnrated } from "../progress/stor
 import { skipLine } from "../ui/skipText";
 import { botSeed } from "./botSeed";
 import { deserializeMatch, serializeMatch } from "./save";
-import { type Earlier, deserializeSameCards, earlierHands, handRestart, restAsBefore, sameCards, sameMatch, serializeSameCards, skipKind, startFrom, withSkip, withoutSkipped, worstGrades } from "./skip";
+import { type Earlier, deserializeSameCards, earlierHands, handRestart, playedOn, restAsBefore, sameCards, sameMatch, serializeSameCards, skipKind, startFrom, withSkip, withoutSkipped, worstGrades } from "./skip";
 
 const YOU: Seat = 0;
 const SEED = 20261221;
@@ -163,6 +163,32 @@ describe("skipping hands on cards played before", () => {
     expect(startFrom(EARLIER, 1.5)).toBeNull();
   });
 
+  it("carries on from a hand played out another way: its result stands, and the next hand can be skipped as before", () => {
+    const hands = matchHands(EARLIER.match);
+    // Hand 2 from its deal, your seat played by someone else.
+    const from = startFrom(EARLIER, 2)!.match;
+    const tried = playHand(from, "casual", first);
+    const on = playedOn(EARLIER, 2, 0, tried.hand)!;
+    expect(on.match.handNumber).toBe(3);
+    expect(on.match.scores).toEqual(tried.scores);
+    expect(on.match.history).toEqual([hands[0], tried.hand]);
+    expect(on.match.hand.hands).toEqual(startFrom(EARLIER, 3)!.match.hand.hands);
+    expect(on.same.skipped).toEqual([{ hand: 1, from: 0, how: "same" }, { hand: 2, from: 0, how: "retry" }]);
+    expect(skipKind(on.same, on.match, "casual")).toBe("same");
+    expect(deserializeSameCards(serializeSameCards(on.same))).toEqual(on.same);
+    // From the first hand too: nothing was skipped, but it is still no game to count.
+    const opening = playHand(createMatch({ seed: SEED }), "casual", first);
+    expect(playedOn(EARLIER, 1, 0, opening.hand)!.same.skipped).toHaveLength(1);
+  });
+
+  it("has nothing to carry on to from an unfinished hand, another hand's cards or the hand that ends the game", () => {
+    const hands = matchHands(EARLIER.match);
+    expect(playedOn(EARLIER, 2, 0, startFrom(EARLIER, 2)!.match.hand)).toBeNull();
+    expect(playedOn(EARLIER, 2, 0, hands[2]!)).toBeNull();
+    expect(playedOn(EARLIER, hands.length, 0, hands.at(-1)!)).toBeNull();
+    expect(playedOn(EARLIER, hands.length + 1, 0, hands.at(-1)!)).toBeNull();
+  });
+
   it("survives a reload part-way: the earlier game and the skipped hands are kept beside the saved match", () => {
     // Hand 1 skipped whole, hand 2 played to its fourth move, then the page closes.
     let { match, same } = startFrom(EARLIER, 2)!;
@@ -206,6 +232,8 @@ describe("skipping hands on cards played before", () => {
     expect(own.pointsLost.total).toBeCloseTo(0.2);
     expect(own.accuracy).toBeGreaterThan(review.accuracy);
     expect(withoutSkipped(review, [], summarize)).toBe(review);
+    // A hand carried on from its fifth move: what came before is the earlier game's, what follows is yours.
+    expect(withoutSkipped(review, [{ hand: 2, from: 5, how: "retry" }], summarize).hands.map((h) => h.decisions.map((d) => d.step))).toEqual([[2, 9], [9], [2, 9]]);
   });
 
   it("says how a skipped hand came out in one line", () => {
