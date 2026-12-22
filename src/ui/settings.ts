@@ -1,6 +1,10 @@
 import { BOT_LEVELS, type BotLevel } from "../ai/search";
 import { DEFAULT_LEVEL, isBotLevel } from "../game/save";
-import { type Hud, el } from "./hud";
+import { asksNotToTrack, countsOff, setCounts } from "../launch/counts";
+import { askInstall, installWay } from "../launch/install";
+import { type Hud, choosePanel, el } from "./hud";
+
+declare const __ONLINE__: boolean;
 
 /** Player preferences, kept in localStorage, and the sheet that edits them. */
 
@@ -78,6 +82,30 @@ export interface SettingsContext {
  * It holds settings and nothing else: the other sheets are in the header, or in the Menu on a phone.
  */
 export async function openSettings(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<"done" | "back"> {
+  for (;;) {
+    const picked = await settingsPanel(hud, settings, apply, context);
+    try {
+      // The two sheets that open from here come back here.
+      if (picked === "install") {
+        const way = installWay();
+        if (way === "button") await askInstall();
+        else if (way !== "installed") await (await import("../launch/installSheet")).openInstallHelp(hud, way, "Settings");
+        continue;
+      }
+      if (__ONLINE__ && picked === "feedback") {
+        if ((await (await import("../launch/feedbackSheet")).openFeedback({ screen: "settings", place: "Settings", backLabel: "Settings" })) === "back") continue;
+        return "done";
+      }
+    } catch (error) {
+      // Its files didn't download: the settings are still there.
+      console.error(error);
+      continue;
+    }
+    return picked === "back" ? "back" : "done";
+  }
+}
+
+function settingsPanel(hud: Hud, settings: Settings, apply: (settings: Settings) => void, context: SettingsContext): Promise<string> {
   const changed = () => {
     saveSettings(settings);
     apply(settings);
@@ -123,19 +151,23 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
 
   choice("Animation speed", Object.keys(SPEED_FACTORS) as AnimationSpeed[], SPEED_LABELS, () => settings.speed, (speed) => (settings.speed = speed));
 
-  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor" | "seatNumbers", name: string, hint: string) => {
+  const toggleRow = (name: string, hint: string, on: boolean, set: (on: boolean) => void): HTMLInputElement => {
     const row = el("label", "setting toggle");
     const text = el("span", "setting-text");
     text.append(el("span", "setting-name", name), el("span", "setting-hint", hint));
     const input = el("input");
     input.type = "checkbox";
-    input.checked = settings[key] ?? true;
-    input.addEventListener("change", () => {
-      settings[key] = input.checked;
-      changed();
-    });
+    input.checked = on;
+    input.addEventListener("change", () => set(input.checked));
     row.append(text, input);
     body.append(row);
+    return input;
+  };
+  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor" | "seatNumbers", name: string, hint: string) => {
+    toggleRow(name, hint, settings[key] ?? true, (on) => {
+      settings[key] = on;
+      changed();
+    });
   };
   toggle("pauseAfterTrick", "Pause after each trick", "The trick stays on the table until you tap");
   toggle("autoPlayLast", "Auto-play your last card", "When it's the only card you have left");
@@ -144,19 +176,54 @@ export async function openSettings(hud: Hud, settings: Settings, apply: (setting
   toggle("seatNumbers", "Seat numbers", "S1 sits left of the dealer and speaks first");
   toggle("sound", "Sounds and vibration", "Quiet card sounds; a short buzz with the big moments on a phone");
 
-  const picked = await hud.showPanel("Settings", [body], [{ id: "done", label: "Done", primary: true }], {
+  /** A row with a button of its own, which closes the sheet with that id. */
+  const action = (id: string, name: string, hint: string, label: string | null) => {
+    const row = el("div", "setting");
+    const text = el("span", "setting-text");
+    text.append(el("span", "setting-name", name), el("span", "setting-hint", hint));
+    row.append(text);
+    if (label !== null) {
+      const b = el("button", "btn secondary setting-action", label);
+      b.type = "button";
+      b.setAttribute("aria-label", `${label}: ${name}`);
+      b.addEventListener("click", () => choosePanel(b, id));
+      row.append(b);
+    }
+    body.append(row);
+  };
+  const way = installWay();
+  action("install", "Add to Home Screen", way === "installed" ? "Done: it runs as an app here" : "Opens like an app, full screen, and works offline", way === "installed" ? null : way === "button" ? "Install" : "How");
+  if (__ONLINE__) {
+    // Nothing is counted where the browser asks for that, whatever the switch says; so it says off.
+    const asked = asksNotToTrack();
+    const counts = toggleRow("Count my visits", asked ? "Off: your browser asks sites not to track" : "One number a day, added to a total. Nothing about you", !asked && !countsOff(), setCounts);
+    counts.disabled = asked;
+    action("feedback", "Feedback", "Say what works and what doesn't", "Write");
+  }
+  const links = el("div", "setting setting-links");
+  for (const [name, path] of [["Privacy", "/privacy"], ["Terms", "/terms"]] as const) {
+    const a = el("a", "link-btn", name);
+    a.href = path;
+    links.append(a);
+  }
+  body.append(links);
+
+  return hud.showPanel("Settings", [body], [{ id: "done", label: "Done", primary: true }], {
     escapeId: "done",
     closeId: "done",
     ...(context.backLabel ? { backId: "back", backLabel: context.backLabel } : {}),
     className: "settings-panel",
   });
-  return picked === "back" ? "back" : "done";
 }
 
 /** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */
 export function isFirstVisit(): boolean {
   try {
-    for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith("euchre.")) return false;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? "";
+      // What src/launch keeps (the days of visits) is not the game's: it is there after a look at the page.
+      if (key.startsWith("euchre.") && !key.startsWith("euchre.launch.")) return false;
+    }
     return true;
   } catch {
     return false;

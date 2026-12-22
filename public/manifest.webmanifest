@@ -1,7 +1,7 @@
 {
   "name": "Euchre Room",
   "short_name": "Euchre",
-  "description": "3D euchre against strong bots, with a chess.com-style post-game review.",
+  "description": "3D euchre against strong bots, with a move-by-move review after each game.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",

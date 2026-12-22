@@ -1,0 +1,62 @@
+/* How to add the game to the Home Screen (installSheet.ts). */
+
+.install-help {
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.install-panel .install-help p {
+  margin: 12px 0 0;
+  text-wrap: pretty;
+}
+
+.install-steps {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.install-steps li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  line-height: 1.5;
+}
+
+.install-steps li + li {
+  margin-top: 6px;
+}
+
+.install-steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(217, 189, 122, 0.16);
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.install-icon {
+  display: inline-block;
+  margin: 0 2px 0 5px;
+  vertical-align: -4px;
+  line-height: 0;
+  color: var(--gold);
+}
+
+.install-panel .panel-head h2 {
+  font-size: 19px;
+}
+
+.install-panel .btn {
+  min-height: 44px;
+}

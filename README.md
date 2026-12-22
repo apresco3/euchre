@@ -4,7 +4,7 @@ Classic four-player euchre on a 3D table in the browser: you and a bot partner a
 
 Beside each name at the table is its seat number from the dealer, as euchre players count them: **S1** sits left of the dealer and speaks first, S2 is the dealer's partner, S3 is on the dealer's right, and the dealer (S4) keeps the gold **D**. It moves with the deal, gives way where a name tag has no room, and can be turned off in Settings (**Seat numbers**).
 
-There are no hints or commentary during play. After the game, **Review game** grades each of your bids, discards and plays as Great move, Best, Good, Inaccuracy, Mistake or Blunder, much like a chess game review. Moves are judged only on what you could see at the time, never on cards revealed later, so a sound play that happened to lose still grades well. The match score is one of the things you could see, and it counts: a move is graded on what it did to your chance of winning the game, which for most of a game is the same as its expected points and near the end is not (at 9–6, ordering up a jack on a hopeless hand to stop a lone hand is the best move, though it is all but always euchred).
+There are no hints or commentary during play. After the game, **Review game** grades each of your bids, discards and plays as Great move, Best, Good, Inaccuracy, Mistake or Blunder, a move-by-move review after each game. Moves are judged only on what you could see at the time, never on cards revealed later, so a sound play that happened to lose still grades well. The match score is one of the things you could see, and it counts: a move is graded on what it did to your chance of winning the game, which for most of a game is the same as its expected points and near the end is not (at 9–6, ordering up a jack on a hopeless hand to stop a lone hand is the best move, though it is all but always euchred).
 
 In the Moves tab, **You · Partner · West · East** switch whose moves are listed, so the bots' bids and plays can be gone through the same way, each judged on what that seat could see; the table turns so that you sit in that player's chair: their hand is the face-up one in front of you, their left-hand opponent is on your left and their partner across, and the name tags, bid bubbles, trick piles and kitty turn with it (every hand is face up with **Show all hands**; **You** turns it back). The other seats are analyzed after your own moves and fill in hand by hand, your place in the list kept as they arrive.
 
@@ -265,10 +265,30 @@ With Supabase connected, the header gets an **Online** button (a row of the Menu
 - **Daily puzzle leaderboard.** `src/online/api.ts` has `submitDaily(dateKey, solvedFirstTry, ms)`, `dailyBoard(dateKey)` and `mountDailyBoard(element, dateKey)` for the daily puzzle to use. They answer "not available" at once when the online features are off, and fetch the online code only when called.
 - **Today's deal, on every device and on a board.** Signed in, the log of days played follows the account (`user_state.today`; the first result of a day stands, wherever it was played), and under a day's result sits that day's board: display names and scores only, best first, with the Expert bot's score as a row among them. `src/online/api.ts` has `submitToday(dateKey, hands)`, `todayBoard(dateKey)` and `mountTodayBoard(element, dateKey, botScore)`, which answer "not available" at once with the online features off. Guests are not on the board. Before `20261221040000_today.sql` has been run the site works as before: the sync notices the missing column and goes on with the rest, and the board just doesn't show.
 
+- **Feedback and visit counts.** See below. They need `20261222020000_launch.sql`; until it has been run, a message isn't taken (the sheet keeps the text and says to try again) and nothing is counted.
+
+### Feedback and visit counts
+
+`src/launch/` has what a public test needs. It is part of the online features: without the Supabase address and key there is no feedback, no counting and no switch for it.
+
+- **Feedback** (`feedback.ts`, its sheet in `feedbackSheet.ts`): from the Menu, from Settings, and from **Disagree? Tell us** on each answer of Settle it. No sign-in. Up to 1,000 characters and an optional way to be reached; with it go the screen, the build (`<meta name="app-version">`, put in by `vite.config.ts`), the window's size and the browser's family, all shown on the sheet. Nothing about the account, even when signed in: the request carries the public key only. A message has a random key of its own, so trying again after a lost answer stores it once. At most 40 an hour and 200 a day are taken from everyone together; past that the sheet says to try later. Messages are deleted after 12 months by the database functions themselves, the next time either is called.
+- **Visit counts** (`counts.ts`): how many people try it, how many come back. `countVisit("main")` runs once the page is idle and sends at most one request a day for each page kind (`"main"`, `"simple"`): the date, the page, whether it runs installed, and two ranges, days since the first visit and different days used. The database adds one to a total (`visit_counts`) and keeps no row for a visit or a device. The dates behind the ranges stay in `localStorage` (`euchre.launch.visits`). Not counted: Do Not Track, Global Privacy Control, **Count my visits** off in Settings, automated browsers, `localhost` and other local addresses, and previews (any `vercel.app` address but `euchre-room.vercel.app`; a domain of its own is counted). Past 3,000 an hour, visits are let go and the totals read too low. Clearing the browser's storage, another browser, or the installed app on an iPhone each count as a new device.
+- **Add to Home Screen** (`install.ts`, `installSheet.ts`): a line at the foot of the home page from the second visit on, once something was played, until it is dismissed; and a row in Settings for good. An Install button where the browser offers one (`beforeinstallprompt`), the steps in Safari on an iPhone or iPad.
+
+Reading them, on your own machine, with the secret key from the environment (it is never printed; keep the file out of git):
+
+```bash
+node --env-file=.env.owner scripts/launch-stats.mjs 30 20   # the last 30 days, the newest 20 messages
+```
+
+`node scripts/launch-rls-check.mjs` checks the rules of both against a local stack, as the other `*-rls-check.mjs` scripts do.
+
+The picture shown with a link (`public/og.png`) is made by `node scripts/og.mjs` from `scripts/og.html`.
+
 ### Setting it up (once)
 
 1. **Connect Supabase to the Vercel project.** Vercel dashboard → the project → Storage → Supabase (Vercel Marketplace) → create or link a project, for Production, Preview and Development. That sets the environment variables; nothing has to be copied by hand.
-2. **Create the tables.** Either paste each file in `supabase/migrations/` into the Supabase dashboard's SQL editor, oldest first, and run it once (`20261221000000_online.sql`, `20261221010000_no_real_names.sql`, `20261221020000_progress.sql`, `20261221030000_daily.sql`, `20261221040000_today.sql`, `20261221050000_habits.sql`, `20261222000000_seat_kept.sql`, `20261222010000_play_again.sql`), or from this folder:
+2. **Create the tables.** Either paste each file in `supabase/migrations/` into the Supabase dashboard's SQL editor, oldest first, and run it once (`20261221000000_online.sql`, `20261221010000_no_real_names.sql`, `20261221020000_progress.sql`, `20261221030000_daily.sql`, `20261221040000_today.sql`, `20261221050000_habits.sql`, `20261222000000_seat_kept.sql`, `20261222010000_play_again.sql`, `20261222020000_launch.sql`), or from this folder:
    ```bash
    npx supabase login
    npx supabase link --project-ref <the project ref, SUPABASE_PROJECT_REF in Vercel>

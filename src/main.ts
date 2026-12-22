@@ -27,6 +27,8 @@ import { observe } from "./engine/view";
 import type { Action } from "./engine/hand";
 import { seatNumbersOn, setSeatNumbers } from "./ui/seatPlace";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
+import { countVisit } from "./launch/counts";
+import { askInstall, dismissTip, installWay, tipDismissed, tipFor, watchInstall } from "./launch/install";
 import { openHelp, openWelcome } from "./ui/help";
 import { HomePage, type HomePlace, readHome } from "./ui/home";
 import { MENU_ORDER, type MenuOutcome, type MenuRow, menuChanged, menuIcon, menuRow, menuWaiting, onMenuChange, openMenu, registerMenuRow } from "./ui/menu";
@@ -86,6 +88,8 @@ const loadToday = lazy(() => import("./today/ui"));
 const loadLab = lazy(() => import("./ui/lab"));
 /** "Settle it": the hands players argue about and their answers (src/settle), fetched when it is first opened. */
 const loadSettle = lazy(() => import("./ui/settle"));
+/** The feedback sheet (src/launch), fetched when it is first opened. */
+const loadFeedback = __ONLINE__ ? lazy(() => import("./launch/feedbackSheet")) : null;
 /** Progress: the game rating, badges and the week's goals, with what shows them (the strip under a result, the toast). */
 const loadProgress = lazy(() => import("./progress/ui"));
 
@@ -788,6 +792,8 @@ async function replayFlow(study: Study): Promise<void> {
  * answer that dialog with their own id, and matchMenu runs them and comes back to the result.
  */
 let headerRoute: ((id: string) => void) | null = null;
+/** Whether what is open now was opened from there. */
+let resultUnder = false;
 
 async function matchMenu(
   match: MatchState,
@@ -845,7 +851,8 @@ async function matchMenu(
     else if (choice.startsWith("header:")) {
       // Stats, Practice, Settings and the rest, from the header or the Menu: they come back here.
       const id = choice.slice(7);
-      const outcome = id === "menu" ? await menuLoop() : await runRow(menuRow(id));
+      resultUnder = true;
+      const outcome = await (id === "menu" ? menuLoop() : runRow(menuRow(id))).finally(() => (resultUnder = false));
       if (outcome.newGame) return "new";
       if (outcome.home) {
         // The page hands the table back as it does for Today's deal, and that is to the home page.
@@ -1168,10 +1175,15 @@ const homePage = new HomePage(
     open: (place: HomePlace) => void showRow(place),
     review: (entry) => void sheet(async () => settle({ borrowed: await reviewPast(entry) })),
     practice: (set) => void sheet(async () => settle({ borrowed: await practiceLoop(set) })),
+    installTip: (played) => tipFor({ way: installWay(), firstVisit, played, dismissed: tipDismissed() }),
+    install: () => void askInstall().then(() => homePage.refresh()),
+    dismissTip,
   },
   () => settings.speed !== "instant",
 );
 hud.onDismiss = () => homePage.hide();
+// A browser that can install the page says so once it has looked at it: the tip on the home page follows.
+watchInstall(() => homePage.refresh());
 
 function home(): void {
   atHome = true;
@@ -1616,6 +1628,27 @@ registerMenuRow({
   status: () => `${LEVEL_LABELS[settings.botLevel]} bots · sounds ${settings.sound ? "on" : "off"}`,
   run: async () => ({ back: (await settingsSheet(game.inProgress ? game.level : (waitingGame()?.level ?? null), backLabel())) === "back" }),
 });
+/** What is on the screen under a sheet, for a message about it: a short name to store, and in words. */
+function screenNow(): { screen: string; place: string } {
+  if (homePage.shown) return { screen: "home", place: "the home page" };
+  if (overlay) return { screen: "over-table", place: "a review, a puzzle or a friends' table" };
+  if (todayActive()) return { screen: "today", place: "Today's deal" };
+  return resultUnder ? { screen: "result", place: "a game's result" } : { screen: "table", place: "the game" };
+}
+if (loadFeedback) {
+  registerMenuRow({
+    id: "feedback",
+    order: MENU_ORDER.feedback,
+    label: "Send feedback",
+    icon: '<path d="M5.500 4.500h13a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2H12l-4.500 3.800V17h-2a2 2 0 0 1-2-2V6.500a2 2 0 0 1 2-2zM8 9h8M8 12.500h5"/>',
+    status: () => "Say what works and what doesn't",
+    run: async () => {
+      const label = backLabel();
+      const { openFeedback } = await need(loadFeedback);
+      return { back: (await openFeedback({ ...screenNow(), ...(label ? { backLabel: label } : {}) })) === "back" };
+    },
+  });
+}
 registerMenuRow({
   id: "new",
   order: MENU_ORDER.newGame,
@@ -1843,6 +1876,8 @@ function warmUp(): void {
   const idle: (run: () => void) => void = "requestIdleCallback" in window ? (run) => requestIdleCallback(run, { timeout: 4000 }) : (run) => setTimeout(run, 300);
   const quiet = () => {};
   idle(() => {
+    // One more in the day's total of visits, unless that is off (launch/counts.ts).
+    if (__ONLINE__ && !autoplay) void countVisit("main");
     loadAnalysis().catch(quiet);
     idle(() => {
       loadReviewUi().catch(quiet);
