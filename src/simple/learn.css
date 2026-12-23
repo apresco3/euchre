@@ -1,0 +1,183 @@
+/* Learning to play (learn.ts): the whole pack laid out, the four chairs, and questions with cards to tap. */
+
+.end.explainer.learn .told {
+  justify-content: center;
+  gap: 14px;
+}
+.learn .told p {
+  font-size: calc(var(--text) * 1.12);
+}
+.learn .say {
+  min-height: 3.6em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.learn .steps {
+  width: min(100%, 420px);
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  flex: none;
+}
+.learn .steps i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--yellow);
+}
+.learn .rows {
+  display: grid;
+  gap: 5px;
+  width: max-content;
+}
+.learn .rows > div {
+  display: flex;
+  gap: 4px;
+  min-height: calc(var(--c) * 1.4);
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+}
+.learn .rows > .trump {
+  border-color: var(--yellow);
+  background: rgba(255, 217, 74, 0.2);
+}
+.learn .rows button,
+.learn .rows .card {
+  flex: none;
+  width: var(--c);
+  padding: 0;
+  border: 0;
+  border-radius: 8%;
+  background: none;
+  line-height: 0;
+}
+.learn .rows .lit {
+  outline: 4px solid var(--yellow);
+  outline-offset: 1px;
+  z-index: 1;
+}
+.learn .rows button:focus-visible {
+  outline: 4px solid #fff;
+}
+.learn .rows .no {
+  animation: learn-no 0.3s;
+  opacity: 0.45;
+}
+@keyframes learn-no {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+.learn .choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+}
+.learn .choices .pick {
+  width: min(var(--c), 26vw);
+  padding: 0;
+  border: 0;
+  border-radius: 8%;
+  background: none;
+  line-height: 0;
+}
+.learn .choices .big {
+  flex: none;
+}
+.learn .choices .no {
+  opacity: 0.45;
+}
+.learn .choices .pick,
+.learn .choices .pick[aria-pressed] {
+  outline: 0;
+  border: 0;
+  box-shadow: none;
+}
+.learn .choices .pick:focus-visible {
+  outline: 4px solid #fff;
+}
+.learn .choices .yes,
+.learn .choices .pick.yes {
+  outline: 6px solid #7ff0a4;
+}
+.learn .end-button.later {
+  visibility: hidden;
+}
+.learn .told > * {
+  flex: none;
+}
+.learn .chairs {
+  position: relative;
+  width: min(78vw, 300px, 42vh);
+  aspect-ratio: 1;
+}
+.learn .chairs .felt-square {
+  position: absolute;
+  inset: 23%;
+  border-radius: 18px;
+  background: #12432a;
+  border: 5px solid #7a4a22;
+}
+.learn .chairs b {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 31%;
+  height: 17%;
+  border-radius: 999px;
+  color: var(--ink);
+  background: #9fd0ff;
+  font-size: 0.95em;
+}
+.learn .chairs b.ours {
+  background: var(--yellow);
+}
+.learn .chairs b:nth-of-type(1) {
+  left: 34.5%;
+  bottom: 0;
+}
+.learn .chairs b:nth-of-type(2) {
+  left: 0;
+  top: 41.5%;
+}
+.learn .chairs b:nth-of-type(3) {
+  left: 34.5%;
+  top: 0;
+}
+.learn .chairs b:nth-of-type(4) {
+  right: 0;
+  top: 41.5%;
+}
+/* Seven on the list: closer together, so that all of them are in sight. */
+.end.list.course {
+  gap: 10px;
+}
+.end.list.course .big {
+  min-height: 56px;
+  font-size: calc(var(--large) * 0.98);
+  flex-direction: column;
+  gap: 0;
+}
+.end.list.course .last {
+  margin-top: 6px;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .end.explainer.learn .told {
+    gap: 6px;
+  }
+  .learn .say {
+    min-height: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .learn .rows .no {
+    animation: none;
+  }
+}

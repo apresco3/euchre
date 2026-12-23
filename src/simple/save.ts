@@ -24,6 +24,11 @@ export const COUNT_KEY = "euchre.simple.count";
 /** When the player wants to hear about mistakes: a Tell (words.ts). */
 export const TELL_KEY = "euchre.simple.tell";
 
+/** Learning to play (course.ts): how far into a lesson the player is, and the lessons gone through, as "1,2". */
+export const learnKey = (n: number): string => `euchre.simple.learn.${n}`;
+export const LEARNED_KEY = "euchre.simple.learned";
+export const learnedOf = (text: string | null): number[] => (text ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 100);
+
 /** Where a lesson or the memory game is at (lesson.ts), by its name. */
 export const lessonKey = (name: string): string => `euchre.simple.lesson.${name}`;
 /** Set once a lesson's explainer has been gone through. */

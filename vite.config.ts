@@ -74,9 +74,12 @@ function simplePage(define: Record<string, string>): Plugin {
     name: "euchre-simple-page-twice",
     enforce: "post",
     generateBundle(_options, bundle) {
-      const page = bundle["simple/index.html"];
-      if (page?.type !== "asset") this.error("The simple page is missing from its build.");
-      this.emitFile({ type: "asset", fileName: "simple.html", source: page.source });
+      // (/learn is the same page, opened on its first lesson, with words of its own for a link to it.)
+      for (const name of ["simple", "learn"]) {
+        const page = bundle[`${name}/index.html`];
+        if (page?.type !== "asset") this.error(`The ${name} page is missing from its build.`);
+        this.emitFile({ type: "asset", fileName: `${name}.html`, source: page.source });
+      }
     },
   };
   return {
@@ -95,7 +98,7 @@ function simplePage(define: Record<string, string>): Plugin {
         logLevel: "warn",
         define,
         plugins: [appVersion(), twice, secretGuard()],
-        build: { outDir, emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { simple: `${root}/simple/index.html` } } },
+        build: { outDir, emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { simple: `${root}/simple/index.html`, learn: `${root}/learn/index.html` } } },
       });
     },
   };

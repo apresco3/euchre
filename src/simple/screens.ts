@@ -498,7 +498,7 @@ function fitCards(root: HTMLElement): boolean {
   }
   if (root.classList.contains("seven") || root.classList.contains("explainer")) {
     // (On a phone on its side six side by side leave something at the edges.)
-    for (let c = innerHeight < 500 && innerWidth > innerHeight ? Math.min(MOST, innerWidth / 7.4) : MOST; c >= LEAST.look; c -= 2) {
+    for (let c = innerHeight < 500 && innerWidth > innerHeight ? Math.min(MOST, innerWidth / 7.4) : MOST; c >= (root.classList.contains("learn") ? 26 : LEAST.look); c -= 2) {
       set("--c", c);
       if (fits()) return c >= LEAST.table;
     }

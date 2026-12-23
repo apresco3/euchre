@@ -4,7 +4,10 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/simple", "destination": "/simple/index.html" }],
+  "rewrites": [
+    { "source": "/simple", "destination": "/simple/index.html" },
+    { "source": "/learn", "destination": "/learn/index.html" }
+  ],
   "headers": [
     {
       "source": "/simple",
