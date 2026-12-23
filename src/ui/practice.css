@@ -79,6 +79,11 @@
   text-align: left;
 }
 
+/* Over the lessons on their own sheet: clear of the first of them. */
+.sheet-scroll > p.practice-intro:first-child {
+  margin: 2px 0 12px;
+}
+
 .practice-sets {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -423,6 +428,12 @@
   font-weight: 700;
   /* Flush with the lines under it. */
   margin: 10px 0 8px;
+}
+
+/* The score under it is in the middle, and so are the lines around it. */
+.rush-over-title,
+.rush-final + .practice-counted {
+  text-align: center;
 }
 
 .rush-panel .rush-feedback {

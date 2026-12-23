@@ -305,7 +305,9 @@ export class HomePage {
   private play(model: HomeModel): HTMLElement {
     const box = el("div", "home-play");
     const play = this.button("home-play-btn", "play", () => this.actions.play());
-    play.append(el("span", "home-play-label", model.play.label), el("span", "home-play-detail", model.play.detail));
+    // Short of room, the detail breaks after its dot and nowhere else: "Expert bots ·" over "hand 1".
+    const detail = model.play.detail.split(" · ").map((part) => part.replaceAll(" ", "\u00a0")).join("\u00a0· ");
+    play.append(el("span", "home-play-label", model.play.label), el("span", "home-play-detail", detail));
     box.append(play);
 
     const row = el("div", "home-level");
