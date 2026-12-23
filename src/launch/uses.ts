@@ -5,13 +5,13 @@ import { type Backend, callLaunch, launchEnabled } from "./rpc";
 /**
  * Which parts of the game people use: for each, a number that goes up by one, at most once a day for each
  * device. What is sent is the date and the part's name; the database adds it to a total and keeps nothing
- * else (supabase/migrations/20261223000000_use_counts.sql). The same switch and the same browser requests
+ * else (supabase/migrations/20261223000000_use_counts.sql and the one after it). The same switch and the same browser requests
  * that stop the count of visits stop this.
  *
  *   countUse("review")     when the part has really been used. Never throws, never makes anything wait.
  */
 
-export const PARTS = ["game", "hand", "finish", "review", "puzzle", "rush", "daily", "today", "lesson", "lab", "settle", "stats", "open", "friends"] as const;
+export const PARTS = ["game", "hand", "finish", "review", "puzzle", "rush", "daily", "today", "lesson", "lab", "settle", "stats", "open", "friends", "linked"] as const;
 export type UsedPart = (typeof PARTS)[number];
 
 interface UseLog {

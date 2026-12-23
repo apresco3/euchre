@@ -39,6 +39,9 @@ const HUMAN: Seat = 0;
 /** The pack that ships with the game, easiest first. */
 export const PACK: readonly PuzzleData[] = JSON.parse(packText) as PuzzleData[];
 
+/** The puzzle a link names (#puzzle=ID), also by the name of one it took the place of. */
+export const linkedPuzzle = (id: string): PuzzleData | null => PACK.find((p) => p.id === id) ?? PACK.find((p) => p.was === id) ?? null;
+
 /** What can be practised: everything in the pack, one kind of decision, or the player's own mistakes. */
 export type PuzzleSet = "all" | Category | "mine" | "daily";
 
@@ -192,6 +195,8 @@ export class PracticeView {
     private readonly review = false,
     /** The level above this screen, if it was opened from one (the Practice sheet, a Rush's results). */
     private readonly exits: Exits = {},
+    /** The puzzle to begin with, answered before or not (a link to it); the set goes on from there. */
+    private readonly first: PuzzleData | null = null,
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
     this.spot.dock(this.panel);
@@ -224,7 +229,7 @@ export class PracticeView {
     let last = this.current?.puzzle.id ?? null;
     // A stored puzzle that doesn't read back (it shouldn't happen) is passed over.
     for (let tries = 0; tries < puzzles.length + 1; tries++) {
-      const puzzle = nextPuzzle(puzzles.filter((p) => !this.broken.has(p.id)), this.progress, last, this.shown);
+      const puzzle = (tries === 0 && !this.current && this.first) || nextPuzzle(puzzles.filter((p) => !this.broken.has(p.id)), this.progress, last, this.shown);
       if (!puzzle) break;
       try {
         this.current = { puzzle, decision: puzzleDecision(puzzle), state: "asking", picked: null, result: null, counted: false, ratingBefore: this.progress.rating, askedAt: Date.now() };
@@ -377,7 +382,8 @@ export class PracticeView {
     };
 
     const top = el("div", "retry-top practice-top");
-    const kind = el("span", "practice-kind", `${CATEGORY_LABELS[p.cat]} · ${LEVEL_NAMES[p.level]}`);
+    // (A hand somebody posted is there to be argued about: not called easy.)
+    const kind = el("span", "practice-kind", p === this.first ? CATEGORY_LABELS[p.cat] : `${CATEGORY_LABELS[p.cat]} · ${LEVEL_NAMES[p.level]}`);
     const all = this.puzzles();
     const daily = this.set === "daily";
     const count = el("span", "detail-count", this.review ? "Missed in your rush" : daily ? `Daily · ${dayLabel(this.day)}` : `${all.filter((x) => this.progress.done[x.id]?.solved).length} / ${all.length} solved`);

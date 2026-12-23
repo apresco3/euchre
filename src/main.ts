@@ -1138,6 +1138,19 @@ async function dailyDirect(): Promise<boolean> {
   });
 }
 
+/** The hand of a link to one (#puzzle=ID), as posted somewhere: straight onto the table, and the rest of the pack after it. */
+async function linkedHand(id: string): Promise<void> {
+  const practice = await need(loadPractice);
+  const puzzle = practice.linkedPuzzle(id);
+  if (!puzzle) return;
+  used("linked");
+  loadProgress().catch(() => {});
+  await asYou(async () => {
+    game.show(game.current);
+    await open((done) => new practice.PracticeView("all", () => practice.PACK, table, hud, done, false, {}, puzzle));
+  });
+}
+
 /** The best three-minute Rush so far, once the part that keeps it has been fetched; 0 before a first run. */
 async function rushBest(): Promise<number> {
   try {
@@ -1891,6 +1904,8 @@ window.addEventListener("keyup", (e) => {
 const labLink = new URLSearchParams(location.hash.slice(1)).get("lab");
 /** A link to an answer (#settle=ID), or to the list of questions (#settle). */
 const settleLink = labLink === null ? new URLSearchParams(location.hash.slice(1)).get("settle") : null;
+/** A link to one hand of the Practice pack (#puzzle=ID). */
+const puzzleLink = new URLSearchParams(location.hash.slice(1)).get("puzzle");
 /** A link to where games from other apps are opened (#open). */
 const openLink = new URLSearchParams(location.hash.slice(1)).has("open");
 const shared = readSharedLink();
@@ -1943,6 +1958,11 @@ if (labLink !== null) {
 } else if (settleLink !== null) {
   game.clearTable();
   void sheet(() => settleLoop({ id: settleLink }, undefined)).then(begin);
+} else if (puzzleLink !== null) {
+  game.clearTable();
+  void sheet(() => linkedHand(puzzleLink))
+    .then(clearSharedLink)
+    .then(begin);
 } else if (openLink) {
   game.clearTable();
   void showRow("open").then(() => {
@@ -1954,7 +1974,7 @@ if (labLink !== null) {
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.has("g") || hash.has("lab") || hash.has("settle") || hash.has("open") || (loadOnline && readOnlineLink())) location.reload();
+  if (hash.has("g") || hash.has("lab") || hash.has("settle") || hash.has("puzzle") || hash.has("open") || (loadOnline && readOnlineLink())) location.reload();
 });
 
 // Once the table is up and the first cards are out, fetch the parts left for later, so the analysis is there
