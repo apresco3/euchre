@@ -1557,6 +1557,9 @@ h1.good {
     gap: 26px;
     text-align: left;
   }
+  .real .stage {
+    text-align: center;
+  }
   .real .top {
     grid-area: 1 / 2;
     grid-template-columns: repeat(3, auto) minmax(0, 1fr);
