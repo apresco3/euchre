@@ -14,7 +14,7 @@ revoke all on public.use_counts from public, anon, authenticated;
 
 -- The brake against floods gets a kind for these.
 alter table public.launch_brake drop constraint launch_brake_kind_check;
-alter table public.launch_brake add constraint launch_brake_kind_check check (kind in ('feedback-hour', 'feedback-day', 'visit-hour', 'use-hour'));
+alter table public.launch_brake add constraint launch_brake_kind_check check (kind in ('feedback-hour', 'feedback-day', 'visit-hour', 'mail-day', 'use-hour'));
 
 -- The day is the player's own date, one either side of the server's at most. Past 20,000 an hour they are let go without a word.
 create function public.count_use(p_day text, p_part text) returns void
