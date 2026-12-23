@@ -15,7 +15,7 @@ import { BOT_LEVELS, type BotLevel, type SearchOptions } from "../../src/ai/sear
  *   node scripts/lab/shards.mjs procs=5 shards=5 per=8000 first=1 -- scripts/lab/duel.ts play a=expert b=before-expert out=<dir>/d-{i}.jsonl
  *   node scripts/lab/run.mjs scripts/lab/duel.ts report files=<a,b,...>
  *
- * A and B are a level, "rules", search options as JSON laid over a level
+ * A and B are a level, "rules", "net:<weights.bin>" (the stranger of sparring.ts), search options as JSON laid over a level
  * ('{"level":"strong","callMargin":0.1}'), or "before-" and a level: the bots of an older version, whose
  * `src` has been copied to `before/src` in the project's folder (not to be committed).
  */
@@ -29,6 +29,7 @@ export async function bot(spec: string): Promise<Mover> {
     const old = (await import(/* @vite-ignore */ move!)) as { botMove: typeof botMove };
     return (s, seed, scores) => old.botMove(observe(s, s.turn), { ...level, seed, ...(scores ? { scores } : {}) }).action;
   }
+  if (spec.startsWith("net:")) return (await import("./sparring")).stranger(spec.slice(4));
   const { level = "expert", ...rest } = spec in BOT_LEVELS ? { level: spec as BotLevel } : (JSON.parse(spec) as Partial<SearchOptions> & { level?: BotLevel });
   return (s, seed, scores) => botMove(observe(s, s.turn), { ...BOT_LEVELS[level], ...rest, seed, ...(scores ? { scores } : {}) }).action;
 }
