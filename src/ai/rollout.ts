@@ -38,7 +38,7 @@ export interface RolloutOptions {
    * own choice and much faster.
    */
   readonly discardSamples?: number;
-  /** Solve exactly once this many tricks or fewer remain. */
+  /** Solve exactly once this many tricks or fewer remain (in a lone hand, the last one at most). */
   readonly exactTricks: number;
   readonly seed: number;
   /** How the deals are drawn. Defaults to REVIEW_SAMPLING. */
@@ -269,13 +269,20 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
 }
 
 /**
+ * A lone hand is played on to its last trick whatever `exactTricks` says: a
+ * sweep is often won with two tricks to go, by a defender keeping the wrong
+ * card, and face-up defenders never do.
+ */
+const LONE_EXACT_TRICKS = 1;
+
+/**
  * Bids and plays a hand to the end with informed players; returns the
  * outcome code for `team` (an index into OUTCOME_POINTS).
  */
 export function rollout(start: HandState, team: Team, options: Omit<RolloutOptions, "deals">, seed: number, solvers: Solvers, bids: BidCache = newCache(null)): number {
   let s = start;
   while (s.phase !== "done") {
-    if (s.phase === "play" && 5 - s.tricks.length <= options.exactTricks) {
+    if (s.phase === "play" && 5 - s.tricks.length <= (s.alone ? Math.min(options.exactTricks, LONE_EXACT_TRICKS) : options.exactTricks)) {
       const future = solverFor(s, solvers).solve(positionOf(s));
       return outcomeCode(makerTricksSoFar(s) + future, s.alone, teamOf(s.maker!), team);
     }
