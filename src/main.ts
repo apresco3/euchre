@@ -183,6 +183,8 @@ function applySettings(s: Settings, redraw: boolean): void {
 applySettings(settings, true);
 
 const placeSeats = () => {
+  // With your name above your hand, the bid buttons and notes go above the name (see style.css). First: the names keep clear of them.
+  hud.root.classList.toggle("name-above", table.nameAbove);
   hud.positionSeats(
     SEATS.map((s) => table.project(table.seatAnchor(s))),
     { width: canvas.clientWidth, height: canvas.clientHeight },
@@ -193,8 +195,6 @@ const placeSeats = () => {
     table.bottom,
   );
   hud.setHandTop(table.handTop());
-  // With your name above your hand, the bid buttons and notes go above the name (see style.css).
-  hud.root.classList.toggle("name-above", table.nameAbove);
 };
 placeSeats();
 

@@ -18,7 +18,7 @@ import { CountView } from "./count";
 import { LessonView } from "./lesson";
 import { NOTES, TABLE_LESSONS, TITLES, type TableLesson, loadLessons } from "./lessonModel";
 import { type Exits, exitHeader } from "./exits";
-import { type Hud, choosePanel, el } from "./hud";
+import { type Hud, choosePanel, el, keysLine } from "./hud";
 import { playSound } from "./sound";
 import { RushView, shareText } from "./rush";
 import { signed as points, verdict, versus } from "../today/deal";
@@ -493,7 +493,7 @@ export class PracticeView {
       const how = s.phase === "play" ? "Play a card from your hand." : s.phase === "discard" ? "Choose the card to discard." : "Make your bid on the table.";
       ask.append(el("strong", "", "Find the best move. "), how);
       const cards = s.phase === "play" || s.phase === "discard";
-      const keys = el("p", "retry-keys", `Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · B shows the answer${this.set === "daily" || this.review ? "" : " · N skips"} · Esc leaves`);
+      const keys = keysLine(`Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · B shows the answer${this.set === "daily" || this.review ? "" : " · N skips"} · Esc leaves`);
       body.append(ask, keys);
     } else {
       const miss = v && !right && v.grade !== null ? missOf(d, v, c.picked!) : null;

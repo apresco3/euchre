@@ -236,7 +236,7 @@
   body.rush-live .rush-panel .rush-meta {
     margin-left: 2px;
     margin-right: auto;
-    gap: 16px;
+    gap: 11px;
   }
   body.rush-live .rush-panel .rush-timer {
     min-width: 2.3em;
@@ -247,8 +247,8 @@
     font-size: 18px;
   }
   body.rush-live .rush-panel .rush-strikes {
-    gap: 5px;
-    font-size: 19px;
+    gap: 3px;
+    font-size: 17px;
     line-height: 1;
   }
   body.rush-live .rush-panel .rush-strike {
@@ -256,6 +256,27 @@
   }
   body.rush-live .rush-panel .rush-strike.used {
     color: #f0705c;
+  }
+  /* All three strikes and a score of two figures are seen whole on a narrow phone: Close is a word without its cross. */
+  @media (max-width: 419px) {
+    body.rush-live .rush-panel .review-header {
+      gap: 6px;
+    }
+    body.rush-live .rush-panel .rush-meta {
+      gap: 8px;
+    }
+    body.rush-live .rush-panel .rush-timer {
+      font-size: 22px;
+    }
+    body.rush-live .rush-panel .rush-score {
+      font-size: 16px;
+    }
+    body.rush-live .rush-panel .rush-strikes {
+      font-size: 16px;
+    }
+    body.rush-live .rush-panel .review-close svg {
+      display: none;
+    }
   }
 }
 

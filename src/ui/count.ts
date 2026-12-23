@@ -6,7 +6,7 @@ import { countUse } from "../launch/uses";
 import { type Placement, layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Exits, exitHeader } from "./exits";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, el, suitSpan } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, el, keysLine, suitSpan } from "./hud";
 import { againIcon } from "./review";
 import { playSound } from "./sound";
 import { SpotFit } from "./spotFit";
@@ -295,7 +295,7 @@ export class CountView {
         no.title = "N";
         slot.append(yes, no);
       }
-      body.append(ask, slot, el("p", "retry-keys", this.playing ? "Keys: Enter goes on · R starts over · Esc leaves" : "Keys: Y yes · N no · R watches again · Esc leaves"));
+      body.append(ask, slot, keysLine(this.playing ? "Keys: Enter goes on · R starts over · Esc leaves" : "Keys: Y yes · N no · R watches again · Esc leaves"));
     }
     const hadFocus = this.view.contains(document.activeElement);
     this.view.replaceChildren(body, actions);

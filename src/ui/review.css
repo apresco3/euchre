@@ -114,7 +114,7 @@ body.reviewing .trump-box {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px 10px 16px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -292,6 +292,12 @@ body.reviewing .trump-box {
   color: var(--muted);
 }
 
+/* A note under a row of figures or of bars belongs to it, a little clear of it. */
+.summary-stats + .summary-note,
+.other-row + .summary-note {
+  margin-top: 8px;
+}
+
 .summary-note {
   margin: 0 0 8px;
   font-size: 12px;
@@ -462,6 +468,7 @@ button.handrow:hover {
   color: var(--muted);
   min-width: 0;
   text-align: left;
+  text-wrap: balance;
 }
 
 .handrow-meter {
@@ -622,9 +629,10 @@ button.handrow:hover {
   font-weight: 700;
 }
 
-.bid-chip + .bid-chip::before {
+/* The dot stays with the bid before it: a line never starts with one. */
+.bid-chip:not(:last-child)::after {
   content: "·";
-  margin-right: 6px;
+  margin-left: 6px;
   color: var(--muted);
   font-weight: 400;
 }
@@ -820,7 +828,7 @@ button.handrow:hover {
   flex-shrink: 0;
   display: flex;
   gap: 6px;
-  padding: 8px 12px 6px;
+  padding: 8px 16px 6px;
 }
 
 .review-filter {
@@ -932,7 +940,7 @@ button.handrow:hover {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 12px 10px;
+  padding: 8px 16px 10px;
   border-top: 1px solid var(--line);
   background: #141715;
 }
@@ -1025,7 +1033,13 @@ button.handrow:hover {
     border-top: 1px solid var(--line);
   }
   .review-header {
-    padding: 6px 10px 6px 12px;
+    padding: 6px 12px;
+  }
+  .review-seats {
+    padding: 8px 12px 0;
+  }
+  .review-filters {
+    padding: 8px 12px 6px;
   }
   .review-summary-view {
     padding: 10px 12px 16px;
@@ -1044,7 +1058,7 @@ button.handrow:hover {
     flex-direction: row;
     justify-content: space-between;
     gap: 6px;
-    padding: 6px 8px;
+    padding: 6px 12px;
   }
   .review-tools,
   .review-steps {
@@ -1075,6 +1089,31 @@ button.handrow:hover {
   .review-steps > .review-next-mistake {
     order: 1;
     margin-left: auto;
+  }
+}
+
+/* A short phone held upright: the move's details had two lines over the pinned list. The tab scrolls as one
+   there, details first, as it does on a phone on its side. */
+@media (max-width: 520px) and (max-height: 620px) {
+  .review-moves-view {
+    display: block;
+    overflow-y: auto;
+  }
+  .review-detail {
+    max-height: none;
+    overflow: visible;
+  }
+  .review-filters {
+    position: sticky;
+    top: -1px;
+    z-index: 2;
+    background: #171a18;
+  }
+  .review-list {
+    overflow: visible;
+  }
+  .hand-title {
+    top: 39px;
   }
 }
 
@@ -1119,7 +1158,7 @@ button.handrow:hover {
     translate: 0 8px;
   }
   .review-header {
-    padding: 5px 8px 5px 12px;
+    padding: 5px 12px;
   }
   .review-header h2 {
     font-size: 15px;
@@ -1132,6 +1171,8 @@ button.handrow:hover {
   }
   .review-summary-view {
     padding: 8px 12px 14px;
+    /* (The wider press area of the "?" on the accuracy reaches past the edge.) */
+    overflow-x: hidden;
   }
   /* Too short for a pinned list under the details: the tab scrolls as one, details first, moves below. */
   .review-moves-view {
@@ -1166,7 +1207,7 @@ button.handrow:hover {
     font-size: 13px;
   }
   .review-filters {
-    padding: 5px 8px 3px;
+    padding: 5px 12px 3px;
   }
   .review-filter {
     padding: 3px 9px;
@@ -1181,7 +1222,7 @@ button.handrow:hover {
     flex-direction: row;
     justify-content: space-between;
     gap: 6px;
-    padding: 5px 8px;
+    padding: 5px 12px;
   }
   .review-tools,
   .review-steps {
@@ -1280,7 +1321,24 @@ button.handrow:hover {
 /* Replay */
 
 body.replaying #table {
-  height: calc(100vh - 96px * var(--ui-scale, 1));
+  height: calc(100vh - 124px * var(--ui-scale, 1));
+}
+
+/* The header is put away: what is trump goes up level with the score. */
+body.replaying .trump-box {
+  top: 16px;
+}
+
+@media (max-width: 700px) {
+  body.replaying .trump-box {
+    top: 8px;
+  }
+}
+
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  body.replaying .trump-box {
+    top: 6px;
+  }
 }
 
 body.replaying .menu,
@@ -1294,7 +1352,7 @@ body.replaying .note {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 96px;
+  height: 124px;
   box-sizing: border-box;
   padding: 10px 16px 12px;
   display: grid;
@@ -1353,13 +1411,23 @@ body.replaying .note {
 }
 
 .replay-controls .btn {
-  padding: 6px 12px;
+  /* One height, whatever sign or words are on it. */
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
   font-size: 14px;
+  line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .replay-controls .btn {
+    height: 44px;
+  }
 }
 
 .replay-controls .btn.icon {
   min-width: 40px;
-  padding: 6px 8px;
+  padding: 0 8px;
 }
 
 .replay-speed {
@@ -1461,14 +1529,14 @@ body.replaying .note {
   .replay-controls .btn.icon {
     min-width: 0;
     flex: 1;
-    padding: 6px 4px;
+    padding: 0 4px;
   }
   .replay-reveal {
     min-width: 0;
   }
   .replay-controls .btn {
     font-size: 13px;
-    padding: 6px 8px;
+    padding: 0 8px;
   }
   .replay-grade .grade-label {
     font-size: 12px;
@@ -1518,7 +1586,9 @@ body.replaying .note {
     position: absolute;
     left: 12px;
     bottom: calc(100% + 6px);
-    max-width: 200px;
+    /* Clear of your name, to the left of your hand. */
+    box-sizing: border-box;
+    max-width: 186px;
     padding: 4px 10px;
     border: 1px solid var(--line);
     border-radius: 10px;
@@ -1668,7 +1738,7 @@ body.replaying .note {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  padding: 8px 12px 0;
+  padding: 8px 16px 0;
 }
 
 .review-seat {
@@ -1774,7 +1844,7 @@ body.replaying .note {
 
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
   .review-seats {
-    padding: 5px 8px 0;
+    padding: 5px 12px 0;
   }
   .review-seat {
     flex-direction: row;
@@ -1860,9 +1930,13 @@ body.replaying .note {
 }
 
 .retry-keys {
-  margin: 6px 2px 10px;
+  margin: 6px 0 10px;
   font-size: 12px;
   color: var(--muted);
+}
+
+.retry-keys > span {
+  white-space: nowrap;
 }
 
 @media (pointer: coarse) {
@@ -1929,7 +2003,7 @@ body.replaying .note {
   flex-shrink: 0;
   display: flex;
   gap: 8px;
-  padding: 8px 12px 10px;
+  padding: 8px 16px 10px;
   border-top: 1px solid var(--line);
   background: #141715;
 }
@@ -1946,14 +2020,14 @@ body.replaying .note {
 
 .moments-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin: 18px 0 6px;
 }
 
 .moments-head h3 {
-  margin: 0 0 2px;
+  margin: 0;
 }
 
 .summary-retry {
@@ -1994,7 +2068,7 @@ body.replaying .note {
     padding: 8px 12px 10px;
   }
   .retry-actions {
-    padding: 6px 8px;
+    padding: 6px 12px;
     gap: 6px;
   }
   .retry-actions .btn {
@@ -2005,7 +2079,7 @@ body.replaying .note {
 
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
   .retry-body {
-    padding: 6px 10px 8px;
+    padding: 6px 12px 8px;
   }
   .retry-top {
     margin-bottom: 4px;
@@ -2014,12 +2088,20 @@ body.replaying .note {
     margin: 2px 0 6px;
   }
   .retry-actions {
-    padding: 5px 8px;
+    padding: 5px 12px;
     gap: 6px;
   }
   .retry-actions .btn {
     padding: 6px 9px;
     font-size: 13px;
+  }
+}
+
+/* In a small window your name beside your hand has no room for "Your discard" or the "called" chip, which lay
+   over the first card: the panel says what is asked, and the trump box who called. */
+@media (max-width: 1100px) and (min-aspect-ratio: 1/1) and (min-height: 481px) {
+  body.reviewing .seat[data-place="0"] :is(.turn-tag, .caller-chip) {
+    display: none;
   }
 }
 
@@ -2453,7 +2535,7 @@ body.replaying .note {
 /* The way to the Hand lab from a decision: a quiet link under Retry. */
 .detail-lab {
   display: block;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 4px 0;
   text-align: left;
 }
