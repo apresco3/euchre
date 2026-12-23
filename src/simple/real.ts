@@ -132,6 +132,7 @@ export class RealTable implements View {
     if (p.line.textContent !== line) p.line.textContent = line;
     p.line.classList.toggle("yours", yours);
     p.line.classList.toggle("good", good);
+    p.line.classList.toggle("wordy", line.length > 40);
     p.heading.textContent = heading;
     p.pair.replaceChildren(...pair);
     p.why.replaceChildren(...whyNode(why).childNodes);

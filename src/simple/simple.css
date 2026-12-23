@@ -731,6 +731,13 @@ header {
   text-align: right;
 }
 
+/* (With the list of steps beside Back, a lesson's name still in one line on a phone.) */
+@media (orientation: portrait) and (max-width: 420px), (orientation: landscape) and (max-height: 499px) {
+  .table header:has(.map-button) .score {
+    font-size: calc(var(--large) * 0.9);
+  }
+}
+
 /* ---------- The drawn table: only where the real one cannot be shown ---------- */
 
 .table:not(.real) {
@@ -797,6 +804,19 @@ div.facts .called {
 h1.good {
   color: #17753c;
   font-size: calc(var(--large) * 1.25);
+}
+/* (Words of two lines keep their mark right before the first word.) */
+:is(h1, h2, .line):is(.good, .better-one) {
+  display: block;
+  align-content: center;
+}
+:is(h1, h2, .line):is(.good, .better-one)::before {
+  display: inline-block;
+  margin-right: 0.35em;
+  vertical-align: -0.22em;
+}
+.line.good.wordy {
+  font-size: var(--large);
 }
 .good::before,
 .better-one::before {
@@ -1149,6 +1169,9 @@ h1.good {
 .why {
   text-wrap: pretty;
 }
+.lookback:not(.real) .why {
+  text-wrap: balance;
+}
 
 /* A phone on its side: what is said on the left, the cards on the right. */
 @media (orientation: landscape) and (max-height: 499px) {
@@ -1160,12 +1183,34 @@ h1.good {
     grid-template-areas: "facts felt" "facts buttons" "facts hand";
     column-gap: 12px;
   }
+  /* (One column from one left edge, as beside the real table.) */
   div.facts {
     grid-area: facts;
-    align-content: space-between;
+    align-content: start;
+    text-align: left;
+  }
+  div.facts header {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-bottom: 2px;
+  }
+  div.facts .score {
+    flex: 1 0 100%;
+    line-height: 1.15;
+    text-align: left;
+  }
+  div.facts :is(.called, .tricks) {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  div.facts .called {
+    font-size: var(--text);
   }
   div.facts .line {
-    min-height: calc(3.5em + 12px);
+    margin-top: 8px;
+    padding: 0;
+    place-content: start;
+    text-align: left;
   }
   .felt {
     grid-area: felt;
@@ -1184,6 +1229,14 @@ h1.good {
     font-size: var(--text);
     gap: 4px;
   }
+  /* (Four or five of them: the suit over its name, to have room for it.) */
+  .table:not(.real) > .buttons.many:has(> :nth-child(4)):not(:has([data-pick])) .big {
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+    padding: 3px 2px;
+    font-size: calc(var(--text) * 0.9);
+  }
   .table:not(.real) > .hand {
     grid-area: hand;
     padding-top: 8px;
@@ -1197,6 +1250,29 @@ h1.good {
   .short .body {
     grid-template: auto auto / 1fr;
     align-content: center;
+  }
+  /* (Every line's height counts here: the reason is to be seen whole.) */
+  .lookback:not(.real) .back {
+    min-height: 48px;
+  }
+  .lookback:not(.real) :is(.moment, .verdict, .side) {
+    gap: 2px;
+  }
+}
+@media (orientation: landscape) and (max-height: 499px) and (max-width: 779px) {
+  .table:not(.real) > .buttons.many:has(> :nth-child(4)):not(:has([data-pick])) .big {
+    font-size: calc(var(--text) * 0.78);
+  }
+}
+/* (Check beside the cards to pick, where those stay as wide as a finger.) */
+@media (orientation: landscape) and (max-height: 499px) and (min-width: 780px) {
+  .table:not(.real) > .buttons.picking {
+    grid-template-columns: repeat(7, minmax(0, 1fr)) 96px;
+    align-items: center;
+  }
+  .table:not(.real) > .picking .big {
+    grid-column: auto;
+    padding: 6px;
   }
 }
 /* A laptop: the same, with the moment and the reason side by side. */
@@ -1221,10 +1297,30 @@ h1.good {
     grid-area: 2 / 1;
     justify-self: center;
   }
+  div.facts .called:has(+ .tricks:empty) {
+    grid-area: 1 / 1 / 3 / 1;
+    align-self: center;
+  }
   .table:not(.real) > .buttons,
   .lookback:not(.real) > .buttons {
     width: min(100%, 760px);
     justify-self: center;
+  }
+  /* (All in one row, for the table to have the height.) */
+  .table:not(.real) > .buttons.many:not(:has([data-pick])) {
+    display: flex;
+    width: 100%;
+  }
+  .table:not(.real) > .buttons.picking {
+    grid-template-columns: repeat(7, minmax(0, 72px)) 1fr;
+    align-items: center;
+  }
+  .table:not(.real) > .picking .big {
+    grid-column: auto;
+    margin-left: 10px;
+  }
+  .moment {
+    padding: 10px 12px 12px;
   }
   .body {
     display: grid;
@@ -1240,6 +1336,14 @@ h1.good {
 @media (min-width: 700px) and (min-height: 600px) and (max-width: 999px) {
   .lookback:not(.real) .body {
     justify-content: space-evenly;
+  }
+  /* (One group in the middle, not a line here and a line there.) */
+  .lookback:not(.real).short .body {
+    justify-content: center;
+    gap: 16px;
+  }
+  .moment {
+    padding: 10px 12px 12px;
   }
 }
 
@@ -1437,6 +1541,8 @@ h1.good {
   box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
 }
 
+/* On a wide screen the words are one column beside the table, all of it from the same left edge: the way out, what this is
+   and how it stands, and right under them what there is to say and to press. */
 @media (orientation: landscape) {
   .real,
   .real.table,
@@ -1446,46 +1552,162 @@ h1.good {
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(290px, 34vw, 460px);
     max-width: none;
     margin: 0;
-    gap: 10px;
+    padding-top: calc(env(safe-area-inset-top) + 24px);
+    padding-right: calc(env(safe-area-inset-right) + 24px);
+    gap: 26px;
+    text-align: left;
   }
   .real .top {
     grid-area: 1 / 2;
-    gap: 10px;
+    grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+    gap: 0;
+  }
+  .real header {
+    display: contents;
+  }
+  .real header .back {
+    align-self: start;
+    margin-right: 10px;
+  }
+  /* (Their border is as dark as the room: without it they begin where the words do.) */
+  .real header .back:first-child,
+  .real .foot > .buttons:not(.cards) {
+    margin-left: -3px;
+  }
+  .real .score {
+    grid-area: 2 / 1 / 3 / -1;
+    margin-top: 18px;
+    line-height: 1.15;
+    text-align: left;
+  }
+  .real p.facts {
+    grid-area: 3 / 1 / 4 / -1;
+    justify-content: flex-start;
+    margin-top: 4px;
   }
   .real .foot {
     grid-area: 2 / 2;
-    align-self: center;
+    align-self: start;
     gap: 12px;
+    min-height: 0;
   }
-  .real p.facts {
-    flex-direction: column;
-    align-items: center;
+  /* (Two lines' room whatever it says, so that the buttons under it seldom move.) */
+  .real .line {
+    min-height: 2.3em;
+    padding: 0;
+    place-content: start;
+    text-align: left;
+  }
+  .real .line:is(.good, .better-one) {
+    align-content: start;
+  }
+  /* (A second line begins under the first one's words, not under their mark.) */
+  .real :is(h1, h2, .line):is(.good, .better-one) {
+    padding-left: 1.5em;
+    text-indent: -1.5em;
+  }
+  .real .pair,
+  .real .buttons.cards {
+    justify-content: flex-start;
+  }
+  .short:not(.long) .why {
+    padding: 0;
+  }
+  .foot > .buttons {
+    margin-top: 6px;
   }
   .real .buttons {
+    width: calc(100% + 3px);
+  }
+  .real .buttons.cards:not(.picking) {
+    margin-left: 4px;
+  }
+  .real .buttons.picking {
     width: 100%;
+    margin-left: 0;
+  }
+  .real .big {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .real .picking .big {
+    margin-left: -3px;
   }
 }
+/* (Two buttons side by side with their words in one line.) */
+@media (orientation: landscape) and (max-width: 1199px) {
+  .real .big {
+    font-size: calc(24px * var(--t));
+  }
+  .real .big[data-pick="suits"] {
+    font-size: calc(20px * var(--t));
+  }
+}
+/* A phone on its side: what this is and how it stands go beside the way out. */
 @media (orientation: landscape) and (max-height: 499px) {
   .real,
   .real.table,
   .real.lookback {
     grid-template-columns: minmax(0, 1fr) minmax(340px, 43vw);
-    gap: 4px;
+    padding-top: calc(env(safe-area-inset-top) + 10px);
+    padding-right: calc(env(safe-area-inset-right) + 14px);
+    gap: 12px;
   }
-  .real .top,
-  .real .foot {
-    gap: 5px;
+  .real header .back {
+    grid-row: 1 / 3;
   }
-  .real .foot {
+  .real .score {
+    grid-area: 1 / 4;
     align-self: end;
+    margin: 0;
+  }
+  .real p.facts {
+    grid-area: 2 / 4;
+    margin: 0;
+    line-height: 1.2;
+  }
+  .real .foot {
+    gap: 6px;
   }
   .real h1,
   .real .big {
     font-size: var(--text);
   }
-  .real .big {
-    gap: 5px;
-    padding: 6px;
+}
+
+/* The smallest of them: what there is to press stays on the screen under the longest reason. */
+@media (orientation: landscape) and (max-height: 380px) {
+  .real,
+  .real.table,
+  .real.lookback {
+    padding-top: calc(env(safe-area-inset-top) + 6px);
+    gap: 8px;
+  }
+  .real .foot {
+    gap: 3px;
+  }
+  .real :is(.back, .big) {
+    min-height: 48px;
+  }
+  .real .ask {
+    min-height: 44px;
+  }
+  .foot > .buttons {
+    margin-top: 3px;
+    gap: 6px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 349px) {
+  .real .why {
+    font-size: 0.9em;
+    line-height: 1.12;
+  }
+  .real .ask {
+    font-size: var(--text);
+  }
+  .real .buttons.picking {
+    column-gap: 3px;
   }
 }
 
