@@ -201,6 +201,7 @@ button:focus-visible {
   font-size: var(--huge);
   line-height: 1.1;
   text-align: center;
+  text-wrap: balance;
   margin-bottom: 12px;
 }
 .start .big,
@@ -210,6 +211,7 @@ button:focus-visible {
   min-height: 96px;
   font-size: calc(var(--large) * 1.15);
   color: var(--ink);
+  text-wrap: balance;
 }
 /* The five of the start, as high as there is room for and all alike. */
 .start {
@@ -219,6 +221,10 @@ button:focus-visible {
   flex: 0 1 96px;
   min-height: 66px;
   padding-block: 2px;
+}
+.start .big:has(.under) {
+  flex-direction: column;
+  gap: 2px;
 }
 .end header {
   position: absolute;
@@ -271,7 +277,20 @@ button:focus-visible {
 .end.seven .big {
   min-height: 64px;
 }
-@media (orientation: landscape) {
+/* (With height to spare, all that is said of the cards stays with them.) */
+@media (min-width: 700px) and (min-height: 500px) {
+  .end.seven {
+    justify-content: center;
+    gap: 16px;
+  }
+  .seven header {
+    margin-bottom: auto;
+  }
+  .end.seven .big {
+    margin-top: auto;
+  }
+}
+@media (orientation: landscape) and (max-height: 499px) {
   .end.seven {
     display: grid;
     grid-template: auto 1fr auto auto auto 1fr / minmax(290px, 1fr) auto;
@@ -377,6 +396,7 @@ button:focus-visible {
 }
 .attached {
   line-height: 1.2;
+  text-wrap: balance;
 }
 .problem {
   color: var(--yellow);
@@ -497,7 +517,12 @@ button:focus-visible {
     gap: 8px;
   }
 }
-/* What a lesson is about: a line, or a row of cards, after another. */
+@media (min-width: 700px) and (min-height: 800px) {
+  .word {
+    min-height: 60px;
+  }
+}
+/* What a lesson is about: a line, or a row of cards, after another, close enough together to be read as one. */
 .end.explainer {
   justify-content: space-between;
   gap: 8px;
@@ -508,9 +533,9 @@ button:focus-visible {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
+  justify-content: center;
   align-items: center;
-  gap: 6px;
+  gap: clamp(6px, 2.4vh, 24px);
 }
 .told p {
   max-width: 30em;
@@ -539,8 +564,22 @@ button:focus-visible {
   border-radius: 14px;
   font-weight: 700;
 }
+@media (min-width: 700px) and (min-height: 500px) {
+  .end.explainer {
+    gap: 16px;
+  }
+  /* (The box is no wider than its lines, once there are two of them.) */
+  .told .point {
+    max-width: 21em;
+  }
+}
+/* (Room for the line around a marked card, at the edges and over what is said of it.) */
 .explainer .row {
   align-items: start;
+  padding-inline: 4px;
+}
+.told .shown {
+  gap: 7px;
 }
 .end.explainer .big {
   min-height: 64px;
@@ -724,6 +763,21 @@ header {
   justify-content: space-between;
   gap: 10px;
   color: var(--ink);
+}
+/* The title is in the middle of the page, or, where the buttons at the left reach that far, right after them. */
+.titled {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) auto minmax(0, 1fr);
+  gap: 0;
+}
+.titled h1 {
+  text-align: center;
+  text-wrap: balance;
+}
+.ways {
+  display: flex;
+  gap: 10px;
+  padding-right: 10px;
 }
 .score {
   font-size: var(--large);
@@ -1584,6 +1638,12 @@ h1.good {
   .end.list .big {
     min-height: 82px;
   }
+  .end.words {
+    align-content: flex-start;
+  }
+  .score-end .text {
+    flex: 1 0 100%;
+  }
   .word-list {
     grid-template-columns: repeat(4, 1fr);
     gap: 7px;
@@ -1603,8 +1663,10 @@ h1.good {
     grid-template-areas: "head go" "told told";
     gap: 5px 20px;
   }
+  /* (All the way across, with the button's place left free: the title is in the middle of the page here too.) */
   .explainer header {
-    grid-area: head;
+    grid-area: 1 / 1 / 2 / 3;
+    grid-template-columns: minmax(min-content, 1fr) auto minmax(220px, 1fr);
   }
   .end.explainer .big {
     grid-area: go;
