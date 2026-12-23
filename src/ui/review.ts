@@ -72,6 +72,8 @@ export interface ReviewUi {
 }
 
 export interface ReviewOptions {
+  /** The score the game started at, by team, for one brought in part-way. */
+  readonly startScores?: readonly [number, number];
   /** The game as it may be sent with a message about its review (gameNote in ui/share.ts); null where it isn't offered. */
   readonly game?: string | null;
   /** Open on this decision instead of the summary. */
@@ -1948,7 +1950,7 @@ export class ReviewView {
 
   /** The match score when this decision's hand was dealt. */
   private scoresBefore(of: HandReview): number[] {
-    const scores = [0, 0];
+    const scores = [...(this.options.startScores ?? [0, 0])];
     for (const hand of this.review.hands) {
       if (hand === of) break;
       const r = hand.end.result;

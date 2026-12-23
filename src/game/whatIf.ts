@@ -3,7 +3,7 @@ import type { BotLevel } from "../ai/search";
 import { type Action, type HandState, type Seat, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
 import type { MatchState } from "../engine/match";
 import { actionChar } from "../engine/record";
-import { matchHands, replayHand } from "../engine/timeline";
+import { matchHands, replayHand, scoresBefore } from "../engine/timeline";
 import { type PlayerView, observe } from "../engine/view";
 import { botSearch } from "./botSeed";
 
@@ -49,17 +49,12 @@ export interface WhatIfSpot {
  * nothing to play out: the hand isn't finished (never offered for one still in progress), there is no
  * such hand, or the moment is the hand's end.
  */
-export function whatIfSpot(match: Pick<MatchState, "seed" | "rules" | "history" | "hand">, handNumber: number, step: number, level: BotLevel, seat: Seat = 0): WhatIfSpot | null {
+export function whatIfSpot(match: Pick<MatchState, "seed" | "rules" | "key" | "outside" | "history" | "hand">, handNumber: number, step: number, level: BotLevel, seat: Seat = 0): WhatIfSpot | null {
   const hands = matchHands(match as MatchState);
   const finished = hands[handNumber - 1];
   if (!finished || finished.phase !== "done" || finished.result === null) return null;
   if (!Number.isInteger(step) || step < 0 || step >= finished.log.length) return null;
-  const scores: [number, number] = [0, 0];
-  for (const before of hands.slice(0, handNumber - 1)) {
-    const r = before.result;
-    if (r?.kind === "played") scores[r.scoringTeam] += r.points;
-  }
-  return { seed: match.seed, handNumber, step, level, seat, states: replayHand(match, handNumber, finished), scores };
+  return { seed: match.seed, handNumber, step, level, seat, states: replayHand(match, handNumber, finished), scores: scoresBefore(match, handNumber) };
 }
 
 /**

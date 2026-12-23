@@ -27,7 +27,7 @@ import { NAME_KEY, cleanName } from "./share";
  */
 
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
-export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "feedback";
+export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "open" | "feedback";
 
 export interface HomeActions {
   /** The gold button: deal a game, or go back to the one under way. */
@@ -419,12 +419,17 @@ export class HomePage {
     return [line];
   }
 
-  /** The way to write in, last on the page (only where messages can be sent: the Menu has the row then). */
+  /** Two quiet ways on, last on the page: a game brought from another app, and writing in (only where messages can be sent: the Menu has the row then). */
   private tell(): HTMLElement[] {
-    if (!menuRow("feedback")) return [];
+    const open = this.button("home-link home-tell", "open", () => this.actions.open("open"));
+    open.textContent = "Review a game from another app";
+    const row = el("div", "home-tells");
+    row.append(open);
+    if (!menuRow("feedback")) return [row];
     const go = this.button("home-link home-tell", "feedback", () => this.actions.open("feedback"));
     go.textContent = "Send feedback";
-    return [go];
+    row.append(go);
+    return [row];
   }
 
   /** The cross at the end of such a line; the line doesn't come back. */

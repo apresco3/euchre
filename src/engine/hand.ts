@@ -28,6 +28,8 @@ export interface Rules {
    * missing from every game started before the bots knew the score.
    */
   readonly toScore?: true;
+  /** Against a lone caller, the player on the caller's left leads, and not the one on the dealer's. Only in games brought in from elsewhere (src/egn). */
+  readonly leadLeftOfLoner?: true;
 }
 
 export const DEFAULT_RULES: Rules = { stickTheDealer: true, pointsToWin: 10 };
@@ -244,7 +246,7 @@ function makeTrump(s: HandState, maker: Seat, trump: Suit, alone: boolean): Hand
 }
 
 function startPlay(s: HandState): HandState {
-  const leader = nextActiveSeat(s, s.dealer);
+  const leader = nextActiveSeat(s, s.alone && s.rules.leadLeftOfLoner ? s.maker! : s.dealer);
   return { ...s, phase: "play", turn: leader, trick: { leader, plays: [], winner: null } };
 }
 

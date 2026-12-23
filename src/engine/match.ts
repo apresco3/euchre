@@ -1,4 +1,4 @@
-import { createDeck } from "./cards";
+import { type Card, createDeck } from "./cards";
 import {
   type Action,
   type HandState,
@@ -29,12 +29,31 @@ export interface DealKey {
   readonly from: number;
 }
 
+/**
+ * A game played somewhere else and brought in (src/egn): its cards come from here and not from the seed.
+ * It may start part-way and need not be finished; `winner` is null then, with nothing left to play.
+ */
+export interface OutsideGame {
+  /** The score it starts at, by team. */
+  readonly start: readonly [number, number];
+  readonly deals: readonly OutsideDeal[];
+}
+export interface OutsideDeal {
+  readonly dealer: Seat;
+  /** All 24 cards in the order dealHand takes them. */
+  readonly deck: readonly Card[];
+  /** Seats whose hand holds a card nobody saw, filled in with one that fits: their moves that turn on it are not judged. */
+  readonly guessed: readonly Seat[];
+}
+
 export interface MatchState {
   readonly rules: Rules;
   /** Seeds every shuffle, so a match replays exactly from its seed and actions. */
   readonly seed: number;
   /** At a friends' table, or once the match has been shown with everyone's cards: what its hands are dealt from (see DealKey). */
   readonly key?: DealKey;
+  /** Set for a game played somewhere else. */
+  readonly outside?: OutsideGame;
   /** Points for team 0 (South/North) and team 1 (West/East). */
   readonly scores: readonly [number, number];
   /** Hands dealt so far, counting the one in progress (1-based). */
@@ -93,6 +112,21 @@ export function createMatch({ seed, rules = DEFAULT_RULES, firstDealer = firstDe
   };
 }
 
+/** The first hand of a game played somewhere else; its moves are applied, and its hands dealt, as any match's are. */
+export function createOutside(outside: OutsideGame, rules: Rules, seed: number): MatchState {
+  const first = outside.deals[0];
+  if (!first) throw new Error("A game needs a hand");
+  return { rules, seed: seed >>> 0, outside, scores: outside.start, handNumber: 1, hand: dealHand(first.deck, first.dealer, rules), history: [], winner: null };
+}
+
+/** The deck hand `handNumber` of this match is dealt from. */
+export function deckOf(match: Pick<MatchState, "seed" | "key" | "outside">, handNumber: number): readonly Card[] {
+  if (!match.outside) return deckFor(match.seed, handNumber, match.key);
+  const deal = match.outside.deals[handNumber - 1];
+  if (!deal) throw new Error("The game has no such hand");
+  return deal.deck;
+}
+
 /** The shuffled deck for a given hand of a match. */
 export function deckFor(seed: number, handNumber: number, key?: DealKey | undefined) {
   if (key && handNumber >= key.from) {
@@ -122,11 +156,11 @@ export function nextHand(match: MatchState): MatchState {
   if (match.hand.phase !== "done") throw new Error("The current hand is not finished");
   if (match.winner !== null) throw new Error("The match is over");
   const handNumber = match.handNumber + 1;
-  const dealer = nextSeat(match.hand.dealer);
+  const dealer = match.outside?.deals[handNumber - 1]?.dealer ?? nextSeat(match.hand.dealer);
   return {
     ...match,
     handNumber,
-    hand: dealHand(deckFor(match.seed, handNumber, match.key), dealer, match.rules),
+    hand: dealHand(deckOf(match, handNumber), dealer, match.rules),
     history: [...match.history, match.hand],
   };
 }
