@@ -275,7 +275,7 @@ export class Table3D {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     // Close enough for big cards, far enough that five cards fit across...
     // (closer still on a phone held sideways, where the screen is short and the cards would be tiny)
-    let dist = Math.max(8.8 - 2.4 * this.short, 3.8 / (2 * tan * cam.aspect));
+    let dist = Math.max(8.3 - 1.9 * this.short, 3.8 / (2 * tan * cam.aspect));
     // ...but never so far that the hand sinks into the table (wide, short screens).
     // The frame's height falls linearly with distance: y(d) = base + d * slope.
     // (From where the camera stands at rest: an effect may have it leaning in a little just now.)
@@ -287,7 +287,7 @@ export class Table3D {
     const center = home.clone().add(forward.clone().multiplyScalar(dist)).add(up.clone().multiplyScalar(-(halfHeight - 0.62)));
     const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.22);
     // Small screens get bigger cards in the middle of the table.
-    const tableScale = 1.3 + 0.4 * Math.max(this.tall, this.short);
+    const tableScale = 1.7 + 0.25 * Math.max(this.tall, this.short);
     return { center, quaternion: cam.quaternion.clone().multiply(tilt), right, up, toward: forward.negate(), tableScale, tall: this.tall, small: this.small };
   }
 

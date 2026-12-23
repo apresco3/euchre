@@ -91,7 +91,7 @@ export function seenLayout(table: Table3D, real: HandState, _human: Seat, bottom
   }
   // Turned down: everyone saw it, so it stays face up on the kitty. Unless it was the dealer's own discard.
   if (s.discarded && cardEquals(s.discarded, s.upcard)) return out;
-  const open = layoutTable(s, human, { hand, revealAll: true }).get(key);
+  const open = layoutTable(s, human, { hand, revealAll: true, upcardEdge }).get(key);
   if (open) out.set(key, open);
   return clearKitty(out, s, true);
 }

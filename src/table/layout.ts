@@ -21,7 +21,7 @@ export interface Placement {
 }
 
 /** How much bigger than a hand card the cards in the middle (the trick, the upcard) are drawn, unless the view says. */
-export const DEFAULT_TABLE_SCALE = 1.3;
+export const DEFAULT_TABLE_SCALE = 1.7;
 /** The kitty is a small squared stack, so it can't be mistaken for a pile of won tricks. */
 const KITTY_SCALE = 0.7;
 
@@ -200,8 +200,9 @@ export function layoutTable(state: HandState, human: Seat, options: LayoutOption
   if (upcardLoose && state.phase === "bid1") {
     const pos = seatDir(state.dealer).clone().multiplyScalar(0.55 * tableScale);
     pos.y = 0.03;
-    // It moves up out of the bid buttons' way, though never into partner's cards.
-    if (options.upcardEdge !== undefined) pos.z = Math.min(pos.z, Math.max(-1.2, options.upcardEdge - (CARD_H * tableScale) / 2));
+    // It moves up out of the bid buttons' way, though never into partner's cards (nor, on an upright phone, under partner's bid).
+    const far = -1.9 + 0.7 * (options.hand?.tall ?? 0);
+    if (options.upcardEdge !== undefined) pos.z = Math.min(pos.z, Math.max(far, options.upcardEdge - (CARD_H * tableScale) / 2));
     place(state.upcard, pos, lying(0, true), tableScale);
   } else if (upcardLoose && away) {
     place(state.upcard, awayPos.clone().setY(0.04), lying(SEAT_YAW[state.dealer]!, false), 0.001);

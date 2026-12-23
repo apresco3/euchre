@@ -89,17 +89,17 @@ function blank(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   return [canvas, canvas.getContext("2d")!];
 }
 
-/** Pip positions (fractions of the card) for the 9 and 10. */
+/** Pip positions (fractions of the card) for the 9 and 10: two columns close enough to the middle to be clear of the corners. */
 const PIPS: Record<"9" | "10", [number, number][]> = {
   "9": [
-    [0.3, 0.22], [0.3, 0.41], [0.3, 0.59], [0.3, 0.78],
-    [0.7, 0.22], [0.7, 0.41], [0.7, 0.59], [0.7, 0.78],
+    [0.4, 0.2], [0.4, 0.4], [0.4, 0.6], [0.4, 0.8],
+    [0.6, 0.2], [0.6, 0.4], [0.6, 0.6], [0.6, 0.8],
     [0.5, 0.5],
   ],
   "10": [
-    [0.3, 0.22], [0.3, 0.41], [0.3, 0.59], [0.3, 0.78],
-    [0.7, 0.22], [0.7, 0.41], [0.7, 0.59], [0.7, 0.78],
-    [0.5, 0.315], [0.5, 0.685],
+    [0.4, 0.2], [0.4, 0.4], [0.4, 0.6], [0.4, 0.8],
+    [0.6, 0.2], [0.6, 0.4], [0.6, 0.6], [0.6, 0.8],
+    [0.5, 0.3], [0.5, 0.7],
   ],
 };
 
@@ -171,14 +171,14 @@ export function drawCardFace(card: Card): HTMLCanvasElement {
     return canvas;
   }
 
-  // Corner indices, top-left and (rotated) bottom-right.
+  // Corner indices, top-left and (rotated) bottom-right: as large as the third of a card that shows in a face-up column has room for (revealedHands in layout.ts).
   const corner = () => {
     ctx.fillStyle = color;
-    ctx.font = `700 ${card.rank === "10" ? 50 : 56}px Georgia, "Times New Roman", serif`;
+    ctx.font = `700 ${card.rank === "10" ? 70 : 82}px Georgia, "Times New Roman", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText(card.rank, 42, 66);
-    drawSuit(ctx, card.suit, 42, 98, 38);
+    ctx.fillText(card.rank, 48, 72, 78);
+    drawSuit(ctx, card.suit, 48, 113, 62);
   };
   corner();
   ctx.save();
@@ -188,19 +188,19 @@ export function drawCardFace(card: Card): HTMLCanvasElement {
   ctx.restore();
 
   if (card.rank === "A") {
-    drawSuit(ctx, card.suit, ART_W / 2, ART_H / 2, 150);
+    drawSuit(ctx, card.suit, ART_W / 2, ART_H / 2, 160);
   } else if (card.rank === "9" || card.rank === "10") {
     for (const [fx, fy] of PIPS[card.rank]) {
       ctx.save();
       ctx.translate(fx * ART_W, fy * ART_H);
       if (fy > 0.5) ctx.rotate(Math.PI);
-      drawSuit(ctx, card.suit, 0, 0, 54);
+      drawSuit(ctx, card.suit, 0, 0, 46);
       ctx.restore();
     }
   } else {
     // Court cards: a framed panel with a large letter and pips.
-    const x = 78;
-    const y = 64;
+    const x = 92;
+    const y = 60;
     const w = ART_W - 2 * x;
     const h = ART_H - 2 * y;
     roundedRect(ctx, x, y, w, h, 14);
@@ -214,15 +214,15 @@ export function drawCardFace(card: Card): HTMLCanvasElement {
     ctx.stroke();
 
     ctx.fillStyle = color;
-    ctx.font = `700 150px Georgia, "Times New Roman", serif`;
+    ctx.font = `700 132px Georgia, "Times New Roman", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(FACE_NAMES[card.rank], ART_W / 2, ART_H / 2 + 8);
-    drawSuit(ctx, card.suit, ART_W / 2, y + 44, 44);
+    drawSuit(ctx, card.suit, ART_W / 2, y + 54, 62);
     ctx.save();
-    ctx.translate(ART_W / 2, y + h - 44);
+    ctx.translate(ART_W / 2, y + h - 54);
     ctx.rotate(Math.PI);
-    drawSuit(ctx, card.suit, 0, 0, 44);
+    drawSuit(ctx, card.suit, 0, 0, 62);
     ctx.restore();
   }
   return canvas;
