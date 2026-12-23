@@ -91,6 +91,27 @@
 .learn .choices .big {
   flex: none;
 }
+/* (Three answers side by side: the cards asked about have the height.) */
+.learn .choices.three {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.learn .choices.three .big {
+  flex: 1 1 0;
+  width: auto;
+  padding-inline: 4px;
+  font-size: calc(var(--text) * 0.98);
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .learn .choices:has(.big) {
+    flex-wrap: nowrap;
+    width: min(100%, 560px);
+  }
+  .learn .choices .big {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
 .learn .choices .no {
   opacity: 0.45;
 }
@@ -109,6 +130,14 @@
 }
 .learn .row.small .card {
   width: calc(var(--c) * 0.56);
+}
+/* (A whole hand and the card turned up side by side.) */
+.learn .row.asked {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.learn .row.asked .card {
+  width: min(calc(var(--c) * 0.6), 14.2vw);
 }
 .learn .end-button.later {
   visibility: hidden;

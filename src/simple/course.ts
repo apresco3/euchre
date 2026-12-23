@@ -122,6 +122,8 @@ export interface Lesson {
 }
 
 const c = (text: string) => parseCard(text);
+/** A hand to be asked about, after the card that was turned up if there is one. */
+const holding = (hand: string, up?: string, was = "Turned up"): Shown[] => [...(up ? [{ card: c(up), caption: was, mark: true }] : []), ...cards(hand).map((card) => ({ card }))];
 
 export const COURSE: readonly Lesson[] = [
   {
@@ -236,6 +238,68 @@ export const COURSE: readonly Lesson[] = [
       },
       { kind: "choose", title: "Quick check", text: "Clubs are trump. Someone starts with a club, and you have the Jack of spades. Do you have to play it?", shown: [{ card: c("QC"), caption: "Played first", mark: true }, { card: c("JS"), caption: "Yours" }], words: ["Yes, it's a club now", "No, it's a spade"], answer: 0, right: "Right. The left bower counts as trump in every way.", wrong: "When clubs are trump, the Jack of spades is a club too." },
       { kind: "choose", title: "Quick check", text: "All four pass on the turned-up card, and again the next time around. What happens?", words: ["New cards are dealt", "The dealer has to pick"], answer: 1, right: "Right. The dealer is stuck with it.", wrong: "Somebody has to pick. It's whoever dealt." },
+    ],
+  },
+  // Every answer from here on is one the simulations are clear about: the best by more than their error, over 700 deals or more of each hand.
+  {
+    name: "3. Calling trump",
+    about: "when to say yes, and when to pass",
+    minutes: 3,
+    done: "You know when to call it!",
+    steps: [
+      { kind: "tell", title: "When to call", parts: ["Your team needs 3 tricks, and Partner can usually get one. So look for 2 in your own hand.", { point: "Say yes with 3 trump, or with the right bower and one more trump." }, "An Ace of another suit makes it even better."] },
+      { kind: "choose", title: "You're the dealer", text: "Everyone passed. What do you do?", shown: holding("KH 9H AS QC 9D", "10H"), words: ["Pick it up", "Pass"], answer: 0, right: "Yes! That makes 3 trump, and you have an Ace too.", wrong: "Count your hearts with the 10. That's 3 trump, and you have an Ace." },
+      { kind: "choose", title: "You're the dealer", text: "Everyone passed again. What about this one?", shown: holding("9H KS 10S JC 9D", "QH"), words: ["Pick it up", "Pass"], answer: 1, right: "Right. Only 2 small trump and no Ace. Let it go.", wrong: "That's only 2 small trump, and no Ace. You'd get euchred most of the time." },
+      { kind: "tell", title: "Who gets the card?", parts: ["When anyone says yes, the dealer takes the turned-up card.", { point: "If Partner deals, that helps your team. If an opponent deals, it helps them." }, "So you can be braver when Partner deals, and pickier when they do."] },
+      { kind: "choose", title: "Partner deals", text: "S1 passed. What do you say?", shown: holding("JD KD AC 9C QS", "10D"), words: ["Yes, pick it up", "Pass"], answer: 0, right: "Yes! You have the right bower, the King and an Ace, and Partner gets a trump too.", wrong: "You have the right bower and the King, and Partner gets one more trump. That's plenty." },
+      { kind: "choose", title: "An opponent deals", text: "S4 dealt, and you go first. What do you say?", shown: holding("AS 10S KH QD 9C", "JS"), words: ["Yes, pick it up", "Pass"], answer: 1, right: "Right. You'd be handing S4 the right bower.", wrong: "Think about who gets that Jack. S4 would have the right bower." },
+      { kind: "tell", title: "The second time around", parts: ["If everyone passes, you can name any other suit. The same rule works.", { point: "If an opponent turned a card down, look at the other suit of the same color." }, "They probably don't have the Jacks of that color, or they would have picked it up."] },
+      { kind: "choose", title: "Name a suit", text: "S4 dealt and turned down the 9 of hearts. You go first. What do you say?", shown: holding("JD AD 10D KS 9C", "9H", "Turned down"), words: ["Diamonds", "Spades", "Pass"], answer: 0, right: "Yes! 3 diamonds with the right bower, and it's the same color they turned down.", wrong: "Which suit do you have 3 of? One of them is the right bower." },
+      { kind: "choose", title: "Name a suit", text: "S4 dealt and turned down the Ace of hearts. You go first. What do you say?", shown: holding("9C 10S KD QC 9S", "AH", "Turned down"), words: ["Spades", "Clubs", "Pass"], answer: 2, right: "Right. There's nothing here to win 3 tricks with. It's fine to pass.", wrong: "You'd have 2 small trump and no Ace. That gets euchred most of the time." },
+    ],
+  },
+  {
+    name: "4. What to throw away",
+    about: "when you deal and pick it up",
+    minutes: 2,
+    done: "Your hand is in good shape!",
+    steps: [
+      { kind: "tell", title: "Six cards, keep five", parts: ["When the dealer picks up the card, they throw one away.", { point: "Keep your trump. Keep your Aces." }, "Then try to get rid of a suit completely. When someone starts with it, you can trump it."] },
+      { kind: "choose", title: "Throw one away", text: "Hearts are trump. Tap the card to throw away.", cards: ["9H", "JH", "AH", "AS", "KS", "10C"], answer: 5, right: "Yes! It was your only club. Now you can trump clubs.", wrong: "Keep your trump and your Ace. Which card is all alone in its suit?" },
+      { kind: "choose", title: "Throw one away", text: "Diamonds are trump. Two cards are alone in their suit. Which one goes?", cards: ["9D", "KD", "AH", "QC", "10C", "JS"], answer: 5, right: "Right. The Ace can win a trick, so the Jack goes.", wrong: "Keep your trump and your Ace. Which other card is alone in its suit?" },
+      { kind: "choose", title: "Throw one away", text: "Spades are trump. This one is harder. Which card goes?", cards: ["10S", "JS", "KS", "QD", "9D", "KH"], answer: 5, right: "Yes! It's high, but it's your only heart. Without it you can trump hearts.", wrong: "A King alone doesn't win much. Is there a suit you could get rid of completely?" },
+      { kind: "choose", title: "Throw one away", text: "Hearts are trump. Last one.", cards: ["KH", "JH", "9H", "AC", "9C", "10S"], answer: 5, right: "Right. Your only spade goes, and you keep the Ace of clubs.", wrong: "The 9 is lower, but you'd still have a club left. Which suit can you get rid of completely?" },
+    ],
+  },
+  {
+    name: "5. What to play first",
+    about: "starting a trick, and helping Partner",
+    minutes: 3,
+    done: "You know where to start!",
+    steps: [
+      { kind: "tell", title: "If you called trump", parts: ["Starting with trump makes everyone else use theirs up. Then your other cards are safer.", { point: "With the right bower, play it first. Nothing can beat it." }] },
+      { kind: "choose", title: "You called hearts", text: "You go first. Which card do you play?", cards: ["JH", "AH", "10H", "AC", "9C"], answer: 0, right: "Yes! It wins for sure, and everyone has to play a trump if they have one.", wrong: "You have the best card in the game. Use it to pull out their trump." },
+      { kind: "tell", title: "With only the left bower", parts: ["The right bower can still beat your left bower. So don't start with it.", { point: "Start with a smaller trump. It can pull out the right bower and leave yours the highest." }] },
+      { kind: "choose", title: "You called hearts", text: "Which of these do you play first?", cards: ["JD", "QH", "10C"], answer: 1, right: "Right. If the right bower comes out, your left bower is now the highest.", wrong: "Start with a trump, but save the left bower while the right one is still out there." },
+      { kind: "tell", title: "If they called trump", parts: ["Don't start with trump. That only helps them.", { point: "Start with an Ace of another suit. It wins if nobody can trump it." }] },
+      { kind: "choose", title: "S4 called hearts", text: "You go first. Which card do you play?", cards: ["AS", "KH", "10C", "QC", "9D"], answer: 0, right: "Yes! An Ace is your best chance to win a trick.", wrong: "They called hearts, so leave hearts alone. Which other card is the highest of its suit?" },
+      { kind: "tell", title: "When Partner is winning", parts: ["You're a team. If Partner is winning the trick, you don't have to.", { point: "Don't trump Partner's Ace. Save your trump for later." }] },
+      { kind: "choose", title: "Partner is winning", text: "Hearts are trump. You go last, and you have no clubs. Which card do you play?", shown: [{ card: c("10C"), caption: "S1" }, { card: c("AC"), caption: "Partner", mark: true }, { card: c("9C"), caption: "S3" }], cards: ["9H", "AS", "9D"], answer: 2, right: "Right. Partner has it, so throw away your lowest card.", wrong: "Partner's Ace is already winning. Throw away a card you don't need." },
+    ],
+  },
+  {
+    name: "6. Going alone",
+    about: "4 points on your own",
+    minutes: 2,
+    done: "That's the whole course. Go win some!",
+    steps: [
+      { kind: "tell", title: "Going alone", parts: ["When you call trump, you can say you're going alone. Partner puts their cards down and sits out.", { point: "Win all 5 tricks alone and you get 4 points, instead of 2." }, "If you win 3 or 4, it's still just 1 point."] },
+      { kind: "tell", title: "When to do it", parts: ["Go alone when you hardly need Partner: high trump, and no weak cards or just one.", { point: "If you'd probably win 3 anyway, going alone risks very little." }, "With two weak cards, keep Partner. They might cover one."] },
+      { kind: "choose", title: "Alone or not?", text: "Hearts are trump. This is your hand.", shown: holding("JH JD AH KH AC"), words: ["Go alone", "Keep Partner"], answer: 0, right: "Yes! The 4 highest trump and an Ace. Nobody can beat this.", wrong: "Look again: the 4 highest trump and an Ace. What could you lose?" },
+      { kind: "choose", title: "Alone or not?", text: "Hearts are trump, and you go first.", shown: holding("JH JD AH 10C 9C"), words: ["Go alone", "Keep Partner"], answer: 1, right: "Right. You have 3 sure tricks, but those clubs won't win. Partner might help.", wrong: "3 great trump, but how would a 10 and a 9 of clubs win? You'd need Partner's help." },
+      { kind: "choose", title: "Alone or not?", text: "You're the dealer, and you'll throw away the 10 of spades.", shown: holding("JH JD AH KC 10S", "9H"), words: ["Go alone", "Keep Partner"], answer: 0, right: "Yes! 4 trump, and only the King of clubs to worry about.", wrong: "With the 9 you have 4 trump, and the 3 highest. Only one card could lose." },
+      { kind: "choose", title: "Alone or not?", text: "You're the dealer, and you'll throw away the 10 of spades.", shown: holding("JH AH AC QC 10S", "9H"), words: ["Go alone", "Keep Partner"], answer: 0, right: "Yes, it's worth a try. You nearly always get at least 1 point, and often all 4.", wrong: "It's close to sure that you win 3 tricks here. So why not try for all 5?" },
+      { kind: "choose", title: "Alone or not?", text: "You're the dealer, and you'd pick up the 9.", shown: holding("JH QH KC 9D 10S", "9H"), words: ["Go alone", "Keep Partner"], answer: 1, right: "Right. It's good enough to call, but you need Partner for this one.", wrong: "You have one sure trick, and the rest could lose. Call it, but keep Partner." },
     ],
   },
 ];

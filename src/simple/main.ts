@@ -1092,7 +1092,7 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   const next = course[n];
   const title = lesson.done;
   const playNow = press("Play a game", () => void playGame());
-  const go2 = next ? [press(`Next: ${next.name.slice(3)}`, () => void playLearn(n + 1), { quiet: n === 2 })] : [];
+  const go2 = next ? [press(`Next: ${next.name.slice(3)}`, () => void playLearn(n + 1), { quiet: n > 1 })] : [];
   showEnd(title, n === 1 ? [...go2, press("All the lessons", showCourse, { quiet: true })] : [playNow, ...go2, press("All the lessons", showCourse, { quiet: true })], leave());
   fit();
   say(title);

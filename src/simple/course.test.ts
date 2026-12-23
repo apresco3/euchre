@@ -93,6 +93,15 @@ describe("learning to play", () => {
     expect(boardRows("spades", 1).find((r) => r.suit === "spades")!.cards.map(cardKey).at(-1)).toBe("JS");
   });
 
+  it("shows hands of five, or six with a card to throw away, and no card twice", () => {
+    for (const { step, at } of steps) {
+      if (step.kind !== "choose") continue;
+      const seen = [...(step.shown ?? []).map((s) => cardKey(s.card)), ...(step.cards ?? [])];
+      expect(new Set(seen).size, `${at}: ${step.text}`).toBe(seen.length);
+      if (step.words && step.shown && step.shown.length > 3) expect(step.shown.filter((s) => !s.mark), at).toHaveLength(5);
+    }
+  });
+
   it("has questions with an answer among the choices", () => {
     for (const { step, at } of steps) if (step.kind === "choose") expect((step.cards ?? step.words)!.length, at).toBeGreaterThan(step.answer);
   });

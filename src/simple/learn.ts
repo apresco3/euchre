@@ -133,7 +133,7 @@ function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: strin
         break;
       }
       case "choose": {
-        const row = el("div", "choices");
+        const row = el("div", `choices${(step.words?.length ?? 0) > 2 ? " three" : ""}`);
         const pick = (i: number, at: HTMLElement) => {
           if (!on.classList.contains("later")) return;
           if (i === step.answer) {
