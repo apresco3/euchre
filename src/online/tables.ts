@@ -2,19 +2,19 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { BotLevel } from "../ai/search";
 import type { Card } from "../engine/cards";
 import type { Seat } from "../engine/hand";
-import type { DealKey } from "../engine/match";
-import { packKey, unpackKey } from "../engine/record";
 import { isBotLevel } from "../game/save";
+import { HERE_MS, type TableAnswer, type TableCall } from "./calls";
+
+export { BOT_NAMES, seatNames } from "./calls";
 import { errorText, supabase } from "./client";
 import type { PrivateHand, PublicState } from "./protocol";
 
 /**
- * A friend table's rows in Supabase, and the live feed of changes to them. What each of these may
- * read and write is decided by the policies in supabase/migrations, not here:
- *   tables.state   the public state, written by the host, read by the players;
- *   table_hands    each player's own cards, written by the host, read only by that player;
- *   table_intents  moves asked for by players, read by the host;
- *   table_secrets  the seed and the moves so far, the host's alone.
+ * A friend table's rows in Supabase, the live feed of changes to them, and what is asked of the server that
+ * runs the game (api/table.ts). A browser here can only read, and only what the policies in
+ * supabase/migrations let it:
+ *   tables.state   the public state, read by the players;
+ *   table_hands    each player's own cards, read only by that player.
  */
 
 export interface TableRow {
@@ -31,30 +31,6 @@ export interface SeatRow {
   readonly seat: Seat;
   readonly user_id: string;
   readonly name: string;
-}
-
-export interface IntentRow {
-  readonly id: number;
-  readonly user_id: string;
-  readonly hand_number: number;
-  readonly step: number;
-  readonly action: number;
-}
-
-export interface Secret {
-  readonly seed: number;
-  /** Set once the table is shown with everyone's cards. It is stored in front of the moves, which have a column to themselves. */
-  readonly key?: DealKey | undefined;
-  readonly firstDealer: Seat;
-  readonly actions: string;
-}
-
-/** The bots that fill the empty chairs, by table seat. */
-export const BOT_NAMES = ["Wren (bot)", "Finch (bot)", "Lark (bot)", "Jay (bot)"];
-
-/** The name at each table seat: the player sitting there, or its bot. */
-export function seatNames(seats: readonly SeatRow[]): string[] {
-  return BOT_NAMES.map((bot, seat) => seats.find((s) => s.seat === seat)?.name ?? bot);
 }
 
 function asTable(raw: unknown): TableRow {
@@ -116,69 +92,40 @@ export async function fetchHand(id: string, user: string): Promise<PrivateHand |
   return row ? { handNumber: row.hand_number, cards: row.cards, discarded: row.discarded } : null;
 }
 
-/** Leaves a table (or, as host, removes someone from it). */
-export async function leaveSeat(id: string, user: string): Promise<void> {
-  await supabase.from("table_seats").delete().eq("table_id", id).eq("user_id", user);
+/** Gets up from a table. The game goes on: a bot takes the chair, and if this was the host the next player is. */
+export async function leaveSeat(id: string): Promise<void> {
+  await supabase.rpc("leave_table", { p_table: id });
 }
 
-/** The host closes the table for everyone. */
+/** The host closes a table that hasn't begun, for everyone. */
 export async function closeTable(id: string): Promise<void> {
   await supabase.from("tables").delete().eq("id", id);
 }
 
-export async function sendIntent(id: string, handNumber: number, step: number, action: number): Promise<void> {
-  const { error } = await supabase.from("table_intents").insert({ table_id: id, hand_number: handNumber, step, action });
-  if (error) fail(error);
+/** Says that this browser is still at the table. */
+export async function sayHere(id: string): Promise<void> {
+  await supabase.rpc("table_here", { p_table: id });
 }
 
-// --- The host's writes -----------------------------------------------------------------------
-
-export async function updateTable(id: string, changes: Partial<Pick<TableRow, "status" | "bot_level" | "turn_seconds" | "state">>): Promise<void> {
-  const { error } = await supabase.from("tables").update(changes).eq("id", id);
-  if (error) fail(error);
+/** Asks the server for something. Rejects when it can't be reached; what it refuses comes back with `ok: false`. */
+export async function askTable(id: string, call: TableCall): Promise<TableAnswer> {
+  const { data } = await supabase.auth.getSession();
+  const response = await fetch("/api/table", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    body: JSON.stringify({ table: id, ...call }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(12_000),
+  });
+  const answer = (await response.json().catch(() => null)) as TableAnswer | null;
+  if (!answer || typeof answer.ok !== "boolean" || response.status >= 500 || response.status === 409) throw new Error(answer?.why ?? "The table can't be reached just now");
+  return answer;
 }
 
-/**
- * Puts a finished table back in its lobby for another game: same code, same seats. The last game's cards,
- * moves and secret go first, so that nothing of it is taken for part of the next.
- */
+/** Puts a finished table back in its lobby for another game: same code, same seats. */
 export async function reopenTable(id: string): Promise<void> {
-  for (const table of ["table_intents", "table_hands", "table_secrets"] as const) {
-    const { error } = await supabase.from(table).delete().eq("table_id", id);
-    if (error) fail(error);
-  }
-  await updateTable(id, { status: "lobby", state: null });
-}
-
-export async function writeHands(id: string, hands: readonly { user: string; hand: PrivateHand }[]): Promise<void> {
-  if (hands.length === 0) return;
-  const rows = hands.map(({ user, hand }) => ({ table_id: id, user_id: user, hand_number: hand.handNumber, cards: hand.cards, discarded: hand.discarded }));
-  const { error } = await supabase.from("table_hands").upsert(rows, { onConflict: "table_id,user_id" });
-  if (error) fail(error);
-}
-
-export async function writeSecret(id: string, secret: Secret): Promise<void> {
-  const { error } = await supabase.from("table_secrets").upsert({ table_id: id, seed: secret.seed, first_dealer: secret.firstDealer, actions: secret.key ? `${packKey(secret.key)}.${secret.actions}` : secret.actions }, { onConflict: "table_id" });
-  if (error) fail(error);
-}
-
-export async function readSecret(id: string): Promise<Secret | null> {
-  const { data, error } = await supabase.from("table_secrets").select("seed, first_dealer, actions").eq("table_id", id).maybeSingle();
-  if (error) fail(error);
-  const row = data as { seed: number; first_dealer: number; actions: string } | null;
-  if (!row) return null;
-  const [actions, key] = row.actions.split(".").reverse();
-  return { seed: Number(row.seed), firstDealer: row.first_dealer as Seat, actions: actions ?? "", ...(key ? { key: unpackKey(key) } : {}) };
-}
-
-export async function fetchIntents(id: string, after: number): Promise<IntentRow[]> {
-  const { data, error } = await supabase.from("table_intents").select("id, user_id, hand_number, step, action").eq("table_id", id).gt("id", after).order("id");
-  if (error) fail(error);
-  return (data ?? []) as IntentRow[];
-}
-
-export async function clearIntents(id: string, upTo: number): Promise<void> {
-  await supabase.from("table_intents").delete().eq("table_id", id).lte("id", upTo);
+  const { ok, why } = await askTable(id, { do: "again" });
+  if (!ok) throw new Error(why);
 }
 
 // --- The live feed ---------------------------------------------------------------------------
@@ -189,8 +136,6 @@ export interface FeedEvents {
   onSeats(seats: SeatRow[]): void;
   /** This player's own cards changed. */
   onHand(hand: PrivateHand | null): void;
-  /** Host only: a player asked for a move. */
-  onIntent?(row: IntentRow): void;
   /** Who has the table open right now. */
   onPresence(users: ReadonlySet<string>): void;
   /** Whether the live connection is up. */
@@ -205,15 +150,14 @@ export interface FeedEvents {
 export class TableFeed {
   private channel: RealtimeChannel | null = null;
   private timer = 0;
+  private beat = 0;
   private stopped = false;
-  private lastIntent = 0;
   private reading = false;
 
   constructor(
     private readonly id: string,
     private readonly user: string,
     private readonly events: FeedEvents,
-    private readonly host: boolean,
   ) {}
 
   start(): void {
@@ -230,9 +174,6 @@ export class TableFeed {
         if (row.user_id === this.user && row.cards) this.events.onHand({ handNumber: row.hand_number!, cards: row.cards, discarded: row.discarded ?? null });
       })
       .on("presence", { event: "sync" }, () => this.events.onPresence(new Set(Object.keys(channel.presenceState()))));
-    if (this.host && this.events.onIntent) {
-      channel.on("postgres_changes", { event: "INSERT", schema: "public", table: "table_intents", filter }, (change) => this.intent(change.new as IntentRow));
-    }
     channel.subscribe((status) => {
       if (this.stopped) return;
       this.events.onConnection(status === "SUBSCRIBED");
@@ -242,14 +183,10 @@ export class TableFeed {
       }
     });
     this.channel = channel;
-    this.timer = window.setInterval(() => void this.refresh(), this.host ? 2500 : 4000);
+    this.timer = window.setInterval(() => void this.refresh(), 4000);
+    this.beat = window.setInterval(() => void sayHere(this.id).catch(() => {}), HERE_MS);
+    void sayHere(this.id).catch(() => {});
     void this.refresh();
-  }
-
-  private intent(row: IntentRow): void {
-    if (row.id <= this.lastIntent) return;
-    this.lastIntent = row.id;
-    this.events.onIntent?.(row);
   }
 
   private async readSeats(): Promise<void> {
@@ -271,10 +208,6 @@ export class TableFeed {
       this.events.onSeats(seats);
       this.events.onHand(hand);
       this.events.onTable(table);
-      if (this.host && this.events.onIntent && table) {
-        const asked = await fetchIntents(this.id, this.lastIntent);
-        if (!this.stopped) for (const row of asked) this.intent(row);
-      }
     } catch {
       // Offline or a hiccup: the next round will do.
     } finally {
@@ -285,6 +218,7 @@ export class TableFeed {
   stop(): void {
     this.stopped = true;
     window.clearInterval(this.timer);
+    window.clearInterval(this.beat);
     if (this.channel) void supabase.removeChannel(this.channel);
     this.channel = null;
   }

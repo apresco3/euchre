@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "scripts", "arena", "vite.config.ts", "vitest.arena.config.ts"]
+  "include": ["src", "scripts", "arena", "vite.config.ts", "vitest.arena.config.ts", "server.vite.config.ts"]
 }

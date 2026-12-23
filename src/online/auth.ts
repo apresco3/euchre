@@ -14,6 +14,8 @@ export interface Account {
 
 let account: Account | null = null;
 let ready: Promise<void> | null = null;
+/** The profile's name on its way. */
+let naming: Promise<void> = Promise.resolve();
 const listeners = new Set<(account: Account | null) => void>();
 
 /** The name this device's player goes by before they have a profile: the one they share games under, if any. */
@@ -48,8 +50,8 @@ async function adopt(session: Session | null): Promise<void> {
   } else {
     const guest = user.is_anonymous === true;
     account = { id: user.id, email: user.email ?? null, guest, name: (guest ? null : account?.name) ?? localName() };
-    // The profile's name arrives a moment later; nothing waits for it.
-    void profileName(user.id).then(
+    // The profile's name arrives a moment later; nothing waits for it but a table about to be joined (accountNamed).
+    naming = profileName(user.id).then(
       (name) => {
         if (name && account?.id === user.id && !guest) {
           account = { ...account, name };
@@ -82,6 +84,12 @@ export function startAuth(): Promise<void> {
     // The sign-in tokens have been read; they shouldn't stay in the address bar.
     if (location.hash.includes("access_token=") || location.hash.includes("error_description=") || location.href.endsWith("#")) history.replaceState(null, "", location.pathname + location.search);
   })());
+}
+
+/** Resolves once the signed-in player's own name is known, or can't be had soon. */
+export async function accountNamed(): Promise<void> {
+  await startAuth();
+  await Promise.race([naming, new Promise((resolve) => setTimeout(resolve, 2500))]);
 }
 
 export function currentAccount(): Account | null {

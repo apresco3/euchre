@@ -20,18 +20,18 @@ import { type PlayerView, observe } from "../engine/view";
 
 /**
  * The rules of a table shared by several browsers. Nothing here talks to a server, so all of it is
- * unit tested (protocol.test.ts); tables.ts and host.ts carry these messages over Supabase.
+ * unit tested (protocol.test.ts); server/run.ts runs a table with it, and tables.ts carries it over Supabase.
  *
  * Who knows what:
- *   - The host's browser runs the real match. It alone holds the seed and the secret every hand is
- *     dealt from (DealKey in engine/match.ts), so it alone can work out every hand.
+ *   - The server runs the real match. It alone holds the seed and the secret every hand is dealt from
+ *     (DealKey in engine/match.ts), so it alone can work out every hand.
  *   - Everyone gets the PublicState: what a person standing at the table could see.
  *   - Each player also gets their own PrivateHand, and nobody else's.
  *   - When the match is over both are published, so everyone can replay and review it.
- * A player's browser never receives a hidden card, so reading its memory gives nothing away. The
- * host's browser does hold them: a host who opens the developer tools can see every hand.
+ * No browser ever receives a hidden card, the host's no more than anyone's, so reading its memory gives
+ * nothing away.
  *
- * Seats: the host numbers the seats 0 to 3 round the table. Each browser turns that round so its own
+ * Seats: the table numbers the seats 0 to 3 round the table. Each browser turns that round so its own
  * player is seat 0 (South, "You"), which is the chair the rest of the app always draws you in.
  * A match turned this way is the same match (same seed, same moves, the first dealer turned too),
  * so the review, the replay and the history work on it unchanged.
@@ -39,7 +39,7 @@ import { type PlayerView, observe } from "../engine/view";
 
 /** What the whole table can see. Seats here are the table's own numbering. */
 export interface PublicState {
-  /** Goes up with every change the host publishes. */
+  /** Goes up with every move and every deal. */
   readonly v: number;
   readonly handNumber: number;
   readonly scores: readonly [number, number];
@@ -54,7 +54,7 @@ export interface PublicState {
    * counted from the first move of the match. Left out when there are none.
    */
   readonly covered?: readonly number[];
-  /** The host asks to show, or is showing, everyone's cards to people watching (see openTable.ts). */
+  /** The host asks to show, or is showing, everyone's cards to people watching (see server/run.ts). */
   readonly open?: OpenNotice;
 }
 
@@ -106,12 +106,6 @@ export interface Intent {
   readonly action: Action;
 }
 
-/** The code a player sends to say they have seen a hand's result and are ready for the next deal. */
-export const READY_CODE = 63;
-/** A player's answer to the host asking to show everyone's cards. A host on an older version ignores both. */
-export const OPEN_YES_CODE = 62;
-export const OPEN_NO_CODE = 61;
-
 // ---------------------------------------------------------------------------------------------
 // Turning the table.
 // ---------------------------------------------------------------------------------------------
@@ -150,12 +144,12 @@ function turnResult(result: HandResult | null, me: Seat): HandResult | null {
 const turnScores = (scores: readonly [number, number], me: Seat): [number, number] => (me % 2 === 0 ? [scores[0], scores[1]] : [scores[1], scores[0]]);
 
 // ---------------------------------------------------------------------------------------------
-// The host's side.
+// The server's side.
 // ---------------------------------------------------------------------------------------------
 
 export type Refusal = "over" | "not-your-turn" | "stale" | "illegal";
 
-/** The real match, held by the host. */
+/** The real match, held by the server. */
 export class TableGame {
   private version = 0;
   /** See PublicState.covered. */
@@ -245,7 +239,7 @@ export class TableGame {
     return refusal;
   }
 
-  /** Makes a move for whoever's turn it is (the host's own bots; `cover`: in a chair somebody sits in). Throws on an illegal one. */
+  /** Makes a move for whoever's turn it is (the bots; `cover`: in a chair somebody sits in). Throws on an illegal one. */
   play(action: Action, cover = false): void {
     const n = this.actions.length;
     this.match = applyMatchAction(this.match, action);
@@ -299,7 +293,7 @@ function plays(view: PlayerView): { seat: Seat; card: Card }[] {
 /**
  * What the player in table seat `me` sees: the public state with their own cards put in, turned
  * to their chair. Null while their cards for this hand haven't arrived (or don't add up yet).
- * `pendingDiscard` is a discard this player has just asked for that the host hasn't confirmed.
+ * `pendingDiscard` is a discard this player has just asked for that the server hasn't confirmed.
  */
 export function buildFrame(pub: PublicState, mine: PrivateHand | null, me: Seat, names: readonly string[], pendingDiscard: Card | null = null): Frame | null {
   if (!mine || mine.handNumber !== pub.handNumber) return null;
@@ -464,7 +458,7 @@ export function imaginedState(frame: Frame, hidden: Hidden): HandState {
 
 /**
  * The frame after the viewer's own move, worked out on the spot so their card moves at once instead
- * of waiting for the host. Only what they can see goes into it, so it matches what the host sends next.
+ * of waiting for the server. Only what they can see goes into it, so it matches what the server sends next.
  */
 export function afterOwnMove(frame: Frame, state: HandState, action: Action): Frame {
   const next = applyAction(state, action);

@@ -19,13 +19,15 @@ export const SUPABASE_KEY: string = typeof __SUPABASE_KEY__ === "string" ? __SUP
  */
 export const EMAIL_SIGN_IN = false;
 
-/** A link into the online features: a friend's table (#t=CODE) or a game to watch (#w=TOKEN). */
-export type OnlineLink = { readonly kind: "table"; readonly code: string } | { readonly kind: "watch"; readonly token: string };
+/** A link into the online features: a friend's table (#t=CODE), a game to watch (#w=TOKEN) or somebody to have as a friend (#f=CODE). */
+export type OnlineLink = { readonly kind: "table"; readonly code: string } | { readonly kind: "watch"; readonly token: string } | { readonly kind: "friend"; readonly code: string };
 
 export function readOnlineLink(hash: string = location.hash): OnlineLink | null {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const table = params.get("t");
   if (table && /^[A-Za-z0-9]{4,12}$/.test(table)) return { kind: "table", code: table.toUpperCase() };
+  const friend = params.get("f");
+  if (friend && /^[A-Za-z0-9]{8,24}$/.test(friend)) return { kind: "friend", code: friend.toUpperCase() };
   const watch = params.get("w");
   if (watch && /^[A-Za-z0-9_-]{8,64}$/.test(watch)) return { kind: "watch", token: watch };
   return null;

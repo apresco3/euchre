@@ -112,8 +112,8 @@ export class LiveTable {
   }
 
   /**
-   * The time for a move counts from when the position arrives, not from when its animation ends. The host
-   * waits a little longer than this (host.ts), so a move made at the last second still counts.
+   * The time for a move counts from when the position arrives, not from when its animation ends. The
+   * server waits a little longer than this (server/run.ts), so a move made at the last second still counts.
    */
   private startClock(frame: Frame): void {
     const seconds = this.options.onAction ? (this.options.turnSeconds?.() ?? 0) : 0;

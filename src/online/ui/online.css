@@ -198,6 +198,101 @@
   color: var(--muted);
 }
 
+/* The friends list: a dot for who is here, the name and where they are, and what can be done at the right. */
+.friend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.friend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+}
+
+.friend-who {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: 18px;
+  line-height: 1.25;
+}
+
+.friend-who::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.friend-row.here .friend-who::before {
+  background: #5fd38a;
+}
+
+.friend-name {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.friend-note {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.friend-side {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.friend-btn,
+.friend-more {
+  min-height: 44px;
+  padding: 6px 14px;
+}
+
+.friend-more {
+  min-width: 44px;
+  padding: 6px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.friend-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.friend-add > * {
+  max-width: 100%;
+}
+
+.friend-add .share-row {
+  width: 100%;
+}
+
+.friend-mates {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* While a friend table or a watched game is on screen, its own bar stands in for the game's menu. */
 
 body.online-live .menu > :not(.online-bar) {

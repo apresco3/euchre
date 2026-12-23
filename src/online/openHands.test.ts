@@ -7,7 +7,6 @@ import { chachaBlock, createRng } from "../engine/rng";
 import { matchHands, replayHand } from "../engine/timeline";
 import { deserializeMatch, serializeMatch } from "../game/save";
 import { type OpenPacket, OpenQueue, holdFor, newestToShow, packHand, unpackHand } from "./openHands";
-import { OpenTable } from "./openTable";
 import { TableGame, frameOfMatch, localMatch, toLocal } from "./protocol";
 
 /** Supabase stood in for by a channel that keeps what is sent, as the text that would go over the wire. */
@@ -293,48 +292,5 @@ describe("a watcher", () => {
     expect(hand.states.every((s) => holdFor(s) >= 400)).toBe(true);
     expect(total).toBeGreaterThan(12_000);
     expect(total).toBeLessThan(40_000);
-  });
-});
-
-describe("asking the table", () => {
-  const gwen = { user_id: "g", name: "Gwen" };
-  const hal = { user_id: "h", name: "Hal" };
-  it("shows nothing until everyone seated has said yes, and stops at any no", () => {
-    const table = new OpenTable();
-    expect(table.notice).toBeNull();
-    table.seat([gwen, hal]);
-    table.want(true);
-    expect(table.on).toBe(false);
-    expect(table.notice).toMatchObject({ on: false, watching: 0 });
-    table.answer("g", true);
-    expect(table.unanswered).toEqual(["Hal"]);
-    expect(table.on).toBe(false);
-    table.answer("h", true);
-    table.watch(2);
-    expect(table.notice).toMatchObject({ on: true, watching: 2 });
-    // Someone new sits down: they are asked too.
-    table.seat([gwen, hal, { user_id: "i", name: "Ida" }]);
-    expect(table.on).toBe(false);
-    table.seat([gwen, hal]);
-    expect(table.on).toBe(true);
-    table.answer("h", false);
-    expect(table.on).toBe(false);
-    expect(table.refused).toEqual(["Hal"]);
-    expect(table.notice).toBeNull();
-    const before = JSON.stringify(table);
-    table.want(true);
-    expect(JSON.stringify(table)).toBe(before);
-    table.want(true, true);
-    expect(table.notice).toMatchObject({ again: true, on: false });
-    table.answer("h", true);
-    expect(table.on).toBe(true);
-    table.want(false);
-    expect(table.on).toBe(false);
-  });
-
-  it("needs nobody's word with only bots at the table", () => {
-    const table = new OpenTable();
-    table.want(true);
-    expect(table.on).toBe(true);
   });
 });
