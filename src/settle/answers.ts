@@ -129,7 +129,7 @@ export const ANSWERS: readonly SettleAnswer[] = [
     question: "Two aces to lead. Is the suit the dealer turned down a bad one?",
     draft: draft("AH AC KD 10D 9D, JH turned down, S1, 0-0", { by: 3, suit: "spades", alone: false }),
     answer: "Yes, a little. Lead the other ace.", sure: "lean",
-    why: "After turning a suit down, the dealer is out of it about half the time and can trump your ace.",
+    why: "The dealer usually turns a suit down because they have little or none of it, so they can trump your ace. When it was a jack, they're out of the suit about 9 times in 10.",
     turns: ["If it wasn't a jack that was turned down, the difference is small.", "Against casual players it hardly matters."],
     see: "lead-trump",
   },

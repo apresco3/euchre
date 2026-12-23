@@ -309,7 +309,7 @@ const example = (file: string) =>
       }))
     : undefined;
 
-const seedsOf = (rows: readonly Row[]) => ({ rows: rows.length, seeds: `${Math.min(...rows.map((r) => r.seed))}-${Math.max(...rows.map((r) => r.seed))}`, deals: rows[0]!.points[0]!.length });
+const seedsOf = (rows: readonly Row[]) => ({ rows: rows.length, seeds: rows.length === 0 ? "none" : `${Math.min(...rows.map((r) => r.seed))}-${Math.max(...rows.map((r) => r.seed))}`, deals: rows[0]?.points[0]!.length ?? 0 });
 
 export function report({ dir }: { dir: string }): void {
   const lead = { a: read<Row>(dir, "lead-a"), b: read<Row>(dir, "lead-b") };
