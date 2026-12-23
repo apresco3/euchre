@@ -101,7 +101,7 @@ export function fittingDeals(view: PlayerView, count: number, seed: number): Han
     for (const [i, bid] of view.bids.entries()) {
       // The player's own earlier bids are a given; everyone else's must be what a bot would do.
       if (bid.seat !== view.seat) {
-        const would = chooseAction(observe(s, s.turn), { ...BOT_LEVELS.expert, samples: 48, seed: mixSeed(seed, tries * 16 + i) }).action;
+        const would = chooseAction(observe(s, s.turn), { ...BOT_LEVELS.expert, samples: 48, bidSamples: 48, seed: mixSeed(seed, tries * 16 + i) }).action;
         if (!actionEquals(would, bid.action)) {
           fits = false;
           break;

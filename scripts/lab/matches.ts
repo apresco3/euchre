@@ -89,14 +89,16 @@ const POINTS = [-2, 1, 2, 4, 2, -1, -2, -4, 0];
 function chooser(salt: number, level: BotLevel = "expert"): (hand: HandState, h: number, k: number, leaf: readonly number[]) => Action {
   const seen = new Map<string, { view: PlayerView; actions: Action[]; endings: number[][] }>();
   const whole = new Map<string, Action>();
-  if (level !== "expert")
-    return (hand, h, k, leaf) => {
-      const key = `${h} ${leaf.join()} ${JSON.stringify(hand.log)}`;
-      let action = whole.get(key);
-      if (!action) whole.set(key, (action = chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS[level], seed: mixSeed(mixSeed(salt, h), k), leaf: [leaf, leaf] }).action));
-      return action;
-    };
+  const entire = (hand: HandState, h: number, k: number, leaf: readonly number[]): Action => {
+    const key = `${h} ${leaf.join()} ${JSON.stringify(hand.log)}`;
+    let action = whole.get(key);
+    if (!action) whole.set(key, (action = chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS[level], seed: mixSeed(mixSeed(salt, h), k), leaf: [leaf, leaf] }).action));
+    return action;
+  };
+  if (level !== "expert") return entire;
   return (hand, h, k, leaf) => {
+    // A bid, and a lone caller's card, is scored by chances of each ending and not by one ending a deal.
+    if (hand.phase === "bid1" || hand.phase === "bid2" || hand.alone) return entire(hand, h, k, leaf);
     const key = `${h} ${JSON.stringify(hand.log)}`;
     let e = seen.get(key);
     if (!e) {

@@ -2,6 +2,7 @@ import { type Card, type Suit, cardEquals, createDeck, effectiveSuit } from "../
 import { type HandState, type LoggedAction, type Seat, SEATS } from "../engine/hand";
 import { type PlayerView, bidRounds } from "../engine/view";
 import { type BidStyle, type HoldingTable, SUIT_BIT, bidLikelihood, cardValue, shapeValue } from "./heuristic";
+import { modelLikelihood } from "./bidmodel";
 import { PLAY_MODELS, type PlayContext, type TrickFacts, playLikelihood, trickFacts } from "./playmodel";
 
 /**
@@ -283,6 +284,14 @@ export interface BidTrust {
   readonly floors?: readonly (number | undefined)[];
   /** Read round-1 bids by what a hand holds in the turned-up suit as well (HoldingTable); left out, by strength alone. */
   readonly holding?: HoldingTable;
+  /**
+   * Read every bid card by card (modelLikelihood in bidmodel.ts) and not by
+   * the strength of the hand: the closest reading of how the bots bid, and
+   * takes the place of `bySuit` and `holding`. A Casual bot's bids are
+   * read as before: it counts its hand its own way. (The Strong bots' bids
+   * fit the Experts' numbers as they are.)
+   */
+  readonly cards?: boolean;
 }
 
 /** The plain bid model taken at its word: the sampler's default, and how the Strong bots read the bidding. */
@@ -293,6 +302,8 @@ interface SeenBid {
   readonly entry: LoggedAction;
   readonly ctx: Parameters<typeof bidLikelihood>[2];
   readonly floor: number;
+  /** Read card by card (BidTrust.cards) and not by strength. */
+  readonly cards: boolean;
 }
 
 interface BidPlan {
@@ -309,7 +320,7 @@ function planBids(view: PlayerView, trust: BidTrust): BidPlan {
     const round = rounds[i]!;
     const stuck = round === 2 && view.rules.stickTheDealer && entry.seat === view.dealer;
     const ctx = { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck, bySuit: trust.bySuit, style: trust.styles?.[entry.seat], ...(trust.holding ? { holding: trust.holding } : {}) };
-    bids.push({ entry, ctx, floor: trust.floors?.[entry.seat] ?? trust.floor });
+    bids.push({ entry, ctx, floor: trust.floors?.[entry.seat] ?? trust.floor, cards: trust.cards === true && ctx.style !== "casual" });
   });
   return { bids, played: playedBySeat(view), pickedUp: view.pickedUp };
 }
@@ -324,7 +335,7 @@ function weighBids(plan: BidPlan, deal: HandState): number {
       seat = bid.entry.seat;
       hand = biddingHand(deal, bid.entry.seat, plan.pickedUp, plan.played[seat]!);
     }
-    weight *= bid.floor + (1 - bid.floor) * bidLikelihood(hand, bid.entry, bid.ctx);
+    weight *= bid.floor + (1 - bid.floor) * (bid.cards ? modelLikelihood(hand, bid.entry.action, bid.ctx) : bidLikelihood(hand, bid.entry, bid.ctx));
   }
   return weight;
 }

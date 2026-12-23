@@ -21,13 +21,13 @@ export type BidLooseness = "standard" | "loose" | "tight";
 
 /**
  * What each looseness does to a seat's search: the edge a call must show
- * over passing (the bots' own is 0.25 expected points). A Casual seat bids
+ * over passing (the bots' own is CALL_MARGIN, 0.05 expected points). A Casual seat bids
  * by rule and is not affected.
  */
 export const BID_STYLES: Record<BidLooseness, Partial<SearchOptions>> = {
   standard: {},
-  loose: { callMargin: 0.1 },
-  tight: { callMargin: 0.4 },
+  loose: { callMargin: -0.1 },
+  tight: { callMargin: 0.2 },
 };
 
 export interface SeatModel {

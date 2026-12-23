@@ -39,7 +39,7 @@ export function play({ out, seeds, first = 1, hand = "two-and-ace" }: { out: str
     const end = (s: HandState) => rollout(s, me, rolls, seed, new Map());
     const row: Record<string, unknown> = { n, order: end(applyAction(deal, PICK)) };
     let s = applyAction(deal, PASS);
-    const expert = (x: HandState) => chooseAction(observe(x, x.turn), { ...BOT_LEVELS.expert, samples: 48, seed: mixSeed(seed, x.log.length) }).action;
+    const expert = (x: HandState) => chooseAction(observe(x, x.turn), { ...BOT_LEVELS.expert, samples: 48, bidSamples: 48, seed: mixSeed(seed, x.log.length) }).action;
     const third = expert(s);
     s = applyAction(s, third);
     if (third.type !== "pass") {

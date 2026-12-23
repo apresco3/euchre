@@ -103,27 +103,27 @@ export const bidPosition = (seat: Seat, dealer: Seat): number => (seat - dealer 
 /**
  * How the table's search bots bid, summed up as hand-strength cut-offs by
  * round and position. They call lighter than the plain rule-based player
- * above (who waits for 7 whatever the seat): the dealer picks up on 5.5,
- * and in round 2 most hands with anything in a suit get named. Fitted to the bots' own bids by `RUN=bid-model npm run arena`:
+ * above (who waits for 7 whatever the seat): the dealer picks up on 5.2,
+ * and in round 2 most hands with anything in a suit get named. Fitted to the bots' own bids by scripts/lab/bidfit.ts (`cutoffs`):
  * `call` is the strength at which a bot is as likely to call as to pass,
  * `soft` how gradual the switch is, and `floor` the strength under which a
  * bot practically never calls.
  */
 export const BOT_BIDDING = {
   round1: [
-    { call: 7.0, soft: 0.7, floor: 3.9 },
-    { call: 6.0, soft: 0.6, floor: 3.7 },
-    { call: 6.2, soft: 0.4, floor: 4.5 },
-    { call: 5.5, soft: 0.5, floor: 4.0 },
+    { call: 6.7, soft: 0.7, floor: 3.7 },
+    { call: 6.0, soft: 0.6, floor: 3.5 },
+    { call: 6.4, soft: 0.4, floor: 4.0 },
+    { call: 5.2, soft: 0.5, floor: 3.8 },
   ],
   round2: [
-    { call: 3.8, soft: 1.3, floor: 1.5 },
-    { call: 4.0, soft: 1.2, floor: 2.4 },
-    { call: 4.5, soft: 1.2, floor: 2.5 },
+    { call: 3.7, soft: 1.3, floor: 1.6 },
+    { call: 2.7, soft: 1.5, floor: 1.6 },
+    { call: 4.0, soft: 1.1, floor: 1.8 },
     // The dealer in round 2 is usually stuck; these apply when stick the dealer is off.
     { call: 4.5, soft: 1.0, floor: 2.5 },
   ],
-  alone: 8.2,
+  alone: 7.9,
   aloneSoft: 0.6,
 } as const;
 
@@ -135,14 +135,14 @@ export const BOT_BIDDING = {
  * dealer's partner names next only on much more and prefers the other
  * colour. `next` is added to the strength of the next suit before the
  * cut-off applies. With it the model says who is likely to hold what after
- * a passed-out round far better (see `RUN=bid-model npm run arena`). The
- * review and the Expert bots deal the hidden cards with it; the Strong bots
- * keep the plain summary above.
+ * a passed-out round far better. The review and the Expert bots have since come to
+ * read bids card by card (bidmodel.ts), which is closer still; this is kept
+ * for the Hand lab's comparisons. The Strong bots keep the plain summary above.
  */
 export const BOT_BIDDING_BY_SUIT = [
-  { call: 5.1, soft: 1.1, next: 1.75 },
-  { call: 3.5, soft: 1.1, next: -1.5 },
-  { call: 3.9, soft: 1.8, next: 1.75 },
+  { call: 4.7, soft: 0.9, next: 1.5 },
+  { call: 2.5, soft: 1.4, next: -1 },
+  { call: 4.3, soft: 1.0, next: 0.5 },
   // The dealer in round 2 is usually stuck; unfitted.
   { call: 4.5, soft: 1.0, next: 0 },
 ] as const;
@@ -287,8 +287,9 @@ const SUIT_SOFTNESS = 0.8;
  * counts: with the same trump, side aces make an order likelier. Fitted to
  * the Expert bots' own bids; it fits the Strong bots' too, and the Casual
  * bots, who count their hand another way, are never read with it. It is
- * handed in by whoever deals the hidden cards (BidTrust.holding): the
- * review and the Hand lab do, the bots at the table do not.
+ * handed in by whoever deals the hidden cards (BidTrust.holding). Nothing
+ * in the game does any longer: reading bids card by card (bidmodel.ts) is
+ * closer. It stays for the Hand lab's comparisons (LabOptions.reading).
  * src/ai/holding.ts holds the table and scripts/lab/reading.ts makes it.
  */
 export type HoldingTable = readonly Readonly<Record<string, number>>[];
@@ -359,36 +360,16 @@ function looseStrength(card: Card, trump: Suit): number {
 const lowest = (cards: Card[], trump: Suit) =>
   cards.reduce((a, b) => (looseStrength(b, trump) < looseStrength(a, trump) ? b : a));
 
-/** The rule-based player's choice for the seat to move. */
-export function heuristicAction(view: PlayerView): Action {
-  return ruleAction(view, CALL_ROUND_1, CALL_ROUND_2, GO_ALONE);
-}
-
 /**
- * A fast guess at a table bot's move: the rule-based player, but bidding at
- * the bots' own cut-offs. The search uses it to fill in bids still to come.
+ * The rule-based player's choice for the seat to move. A dealer who turns up
+ * the right bower and holds one more trump picks it up, whatever the rest of
+ * the hand counts to: every player knows that one.
  */
-export function botLikeAction(view: PlayerView): Action {
-  if (view.phase !== "bid1" && view.phase !== "bid2") return heuristicAction(view);
-  const position = bidPosition(view.seat, view.dealer);
-  return ruleAction(view, BOT_BIDDING.round1[position]!.call, BOT_BIDDING.round2[position]!.call, BOT_BIDDING.alone);
-}
-
-/** The same, with round 2 bid suit by suit (BOT_BIDDING_BY_SUIT): "next" named on less against the dealer, on more by the dealer's partner. */
-export function botLikeActionBySuit(view: PlayerView): Action {
-  if (view.phase !== "bid2") return botLikeAction(view);
-  const { hand, seat, dealer, upcard } = view;
-  const model = BOT_BIDDING_BY_SUIT[bidPosition(seat, dealer)]!;
-  const next = nextSuit(upcard.suit);
-  let best: { suit: Suit; s: number; raw: number } | null = null;
-  for (const suit of round2Suits(upcard)) {
-    const raw = bidStrength(hand, suit, { seat, dealer, upcard, round: 2 });
-    const s = raw + (suit === next ? model.next : 0);
-    if (best === null || s > best.s) best = { suit, s, raw };
+export function heuristicAction(view: PlayerView): Action {
+  if (view.phase === "bid1" && view.seat === view.dealer && view.upcard.rank === "J" && view.hand.some((c) => effectiveSuit(c, view.upcard.suit) === view.upcard.suit)) {
+    return { type: "orderUp", alone: bidStrength(view.hand, view.upcard.suit, { seat: view.seat, dealer: view.dealer, upcard: view.upcard, round: 1 }) >= GO_ALONE };
   }
-  const stuck = view.rules.stickTheDealer && seat === dealer;
-  if (best!.s < model.call && !stuck) return { type: "pass" };
-  return { type: "callTrump", suit: best!.suit, alone: best!.raw >= BOT_BIDDING.alone };
+  return ruleAction(view, CALL_ROUND_1, CALL_ROUND_2, GO_ALONE);
 }
 
 type Strength = (hand: readonly Card[], trump: Suit, ctx: BidContext) => number;
