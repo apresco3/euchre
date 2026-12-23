@@ -192,6 +192,65 @@ dialog.map::backdrop {
   width: 18px;
   height: 18px;
 }
+/* Changing the words (edit.ts), at /learn#edit. */
+.edit-button {
+  flex: none;
+  padding-inline: 12px;
+  background: #ffe88f;
+}
+dialog.edit {
+  width: min(96vw, 520px);
+}
+dialog.words-in {
+  width: 100vw;
+}
+.words-in form {
+  display: grid;
+  gap: 16px;
+  max-width: 340px;
+  margin: 12vh auto 0;
+}
+.map label {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+.map :is(textarea, input) {
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.map .changed textarea {
+  border-color: var(--yellow);
+}
+.map small {
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.map .save {
+  position: sticky;
+  bottom: calc(-20px - env(safe-area-inset-bottom));
+  display: grid;
+  gap: 6px;
+  margin-inline: -14px;
+  padding: 10px 14px calc(env(safe-area-inset-bottom) + 20px);
+  background: #10331f;
+}
+.map .save .big,
+.map form .big {
+  flex: none;
+  width: 100%;
+}
 .course .big:disabled {
   opacity: 0.55;
 }

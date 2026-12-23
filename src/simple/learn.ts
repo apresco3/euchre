@@ -380,5 +380,6 @@ export function showMap(lessons: readonly { readonly name: string; readonly stop
 /** Leaves nothing of it on a screen that is not a lesson's: the table's top is the same one in a game. */
 export function closeMap(): void {
   document.querySelector("dialog.map")?.remove();
-  for (const node of document.querySelectorAll(".map-button")) node.remove();
+  for (const node of document.querySelectorAll(".map-button, .edit-button")) node.remove();
+  document.getElementById("page")!.onclick = null;
 }

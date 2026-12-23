@@ -116,6 +116,8 @@ export interface Lesson {
   /** What it is about, under its name on the list. */
   readonly about: string;
   readonly minutes: number;
+  /** Said when it is done. */
+  readonly done: string;
   readonly steps: readonly Step[];
 }
 
@@ -125,6 +127,7 @@ export const COURSE: readonly Lesson[] = [
   {
     name: "1. The basics",
     about: "cards, tricks and trump",
+    done: "Nice! Next, scoring and picking trump.",
     minutes: 5,
     steps: [
       { kind: "tell", title: "Welcome to euchre", parts: ["Euchre is a 4 person card game, popular in the Midwest.", [{ card: c("JS") }, { card: c("JC") }, { card: c("AS") }], "It's said to come from German immigrants who played a version called Juckerspiel (“Yooker”), which became the euchre we know today."], button: "Let's go" },
@@ -190,6 +193,7 @@ export const COURSE: readonly Lesson[] = [
   {
     name: "2. Your first hand",
     about: "scoring, picking trump, and a whole hand",
+    done: "You're ready to play!",
     minutes: 5,
     steps: [
       { kind: "tell", title: "Winning a hand", parts: ["Everyone has 5 cards, so there are 5 tricks in a hand.", "One team picks trump. That team needs at least 3 of the 5.", { point: "3 or 4 tricks is 1 point. All 5 is 2 points." }] },

@@ -18,8 +18,17 @@ export interface Backend {
 const backend = (): Backend => ({ url: SUPABASE_URL, key: SUPABASE_KEY, fetch: (...args) => fetch(...args) });
 
 /** Resolves with the HTTP status; rejects when there was no answer. */
-export async function callLaunch(name: "send_feedback" | "count_visit" | "count_use", body: Record<string, unknown>, to: Backend = backend(), timeout = 15_000): Promise<number> {
-  const response = await to.fetch(`${to.url.replace(/\/$/, "")}/rest/v1/rpc/${name}`, {
+export const callLaunch = async (name: "send_feedback" | "count_visit" | "count_use", body: Record<string, unknown>, to: Backend = backend(), timeout = 15_000): Promise<number> => (await call(name, body, to, timeout)).status;
+
+/** Resolves with what the function gave; rejects when it gave nothing. */
+export async function callForAnswer(name: "lesson_words", body: Record<string, unknown>, to: Backend = backend(), timeout = 15_000): Promise<unknown> {
+  const response = await call(name, body, to, timeout);
+  if (!response.ok) throw new Error(`${name} answered ${response.status}`);
+  return response.json();
+}
+
+function call(name: string, body: Record<string, unknown>, to: Backend, timeout: number): Promise<Response> {
+  return to.fetch(`${to.url.replace(/\/$/, "")}/rest/v1/rpc/${name}`, {
     method: "POST",
     headers: { apikey: to.key, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -28,5 +37,4 @@ export async function callLaunch(name: "send_feedback" | "count_visit" | "count_
     cache: "no-store",
     signal: AbortSignal.timeout(timeout),
   });
-  return response.status;
 }

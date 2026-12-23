@@ -30,7 +30,8 @@ import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
 import { Picker } from "./picker";
 import { reason, why } from "./why";
-import { COURSE } from "./course";
+import { COURSE, type Lesson } from "./course";
+import type { Editor } from "./edit";
 import { closeMap, putMap, runLesson, showMap, stopsOf } from "./learn";
 
 /** The simple page: a game or a puzzle, one thing to do at a time. */
@@ -941,6 +942,10 @@ async function playMemory(): Promise<void> {
 
 /** Learning to play (course.ts), a place for each lesson; and the lessons in keeping track of the cards. */
 type LearnPlace = `learn${number}`;
+/** The lessons, in new words while they are being edited (edit.ts). */
+let course: readonly Lesson[] = COURSE;
+let editor: Editor | null = null;
+let editing: typeof import("./edit") | null = null;
 const LEARN_PLACES: readonly LearnPlace[] = COURSE.map((_, i) => `learn${i + 1}` as const);
 const TRACK_PLACES = ["count", ...TAUGHT, "memory"] as const;
 type TrackPlace = (typeof TRACK_PLACES)[number];
@@ -1025,19 +1030,35 @@ const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(
 function showCourse(): void {
   go("lessons");
   const learned = learnedOf(read(LEARNED_KEY));
-  const lessons = COURSE.map(({ name, about, minutes }, i) => press(`${learned.includes(i + 1) ? "✓ " : ""}${name}`, () => openLesson(LEARN_PLACES[i]!), { under: learned.includes(i + 1) ? "done" : reached(i + 1, 0) ? `${about}, ${minutes} min` : `after lesson ${i}` }));
+  const lessons = course.map(({ name, about, minutes }, i) => press(`${learned.includes(i + 1) ? "✓ " : ""}${name}`, () => openLesson(LEARN_PLACES[i]!), { under: learned.includes(i + 1) ? "done" : reached(i + 1, 0) ? `${about}, ${minutes} min` : `after lesson ${i}` }));
   showList("Lessons", lessons, press("Keep track of the cards", showLessons, { under: "for when you know the rules" }), home);
   document.querySelector(".end.list")!.classList.add("course");
-  document.querySelectorAll<HTMLButtonElement>(".course > .big").forEach((b, i) => (b.disabled = i < COURSE.length && !reached(i + 1, 0)));
+  document.querySelectorAll<HTMLButtonElement>(".course > .big").forEach((b, i) => (b.disabled = i < course.length && !reached(i + 1, 0)));
   putMap(() => openMap(0, 0));
+  editWords(COURSE.map((_, i) => [i + 1, -1] as const), showCourse);
   fit();
   say("Lessons");
   focusFirst();
 }
 
 /** One lesson of learning to play, from where it was left. */
+/** While the words are being edited: the way to change what a screen says (a step, or -1 for what a lesson is called), and then to see it again. */
+function editWords(what: readonly (readonly [lesson: number, step: number])[], again: () => void): void {
+  if (!editor || !editing) return;
+  const { fieldsOf, lessonFields, reworded } = editing;
+  const by = editor;
+  const groups = what.map(([n, i]) => {
+    const lesson = COURSE[n - 1]!;
+    return { name: i < 0 ? lesson.name : `${lesson.name}, step ${i + 1}: ${lesson.steps[i]!.title}`, fields: i < 0 ? lessonFields(lesson) : fieldsOf(lesson.steps[i]!) };
+  });
+  by.put({ name: groups.length > 1 ? "the list of lessons" : groups[0]!.name, groups }, () => {
+    course = reworded(COURSE, by.words);
+    again();
+  });
+}
 /** Whether a step has been come to: any of a lesson that is done, and what follows only once the lesson before it is. */
 const reached = (n: number, step: number): boolean => {
+  if (editor) return true;
   const learned = learnedOf(read(LEARNED_KEY));
   if (learned.includes(n)) return true;
   const far = Math.max(-1, ...[reachKey(n), learnKey(n)].map((key) => Number(read(key) ?? -1)).filter(Number.isInteger));
@@ -1045,14 +1066,14 @@ const reached = (n: number, step: number): boolean => {
 };
 /** All the steps of all the lessons, to go to any that has been come to. */
 const openMap = (n: number, at: number): void =>
-  showMap(COURSE.map((lesson, i) => {
+  showMap(course.map((lesson, i) => {
     const stops = stopsOf(lesson);
     const here = i + 1 === n ? stops.filter(({ step }) => step <= at).at(-1) : undefined;
     return { name: lesson.name, stops: stops.map((stop) => ({ name: stop.name, open: reached(i + 1, stop.step), here: stop === here, go: () => void playLearn(i + 1, stop.step) })) };
   }));
 async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0): Promise<void> {
   const now = go(LEARN_PLACES[n - 1]!);
-  const lesson = COURSE[n - 1]!;
+  const lesson = course[n - 1]!;
   let at = from;
   const step = (i: number) => {
     at = i;
@@ -1060,13 +1081,16 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
     write(learnKey(n), i > 0 ? String(i) : null);
     stepBack = i > 0 ? () => void playLearn(n, i - 1) : null;
   };
-  await runLesson(lesson, from, step, { press, leave, say, fit, focusFirst, wait, here: () => now === visit, tableReady: () => tableReady(now), showTable, tableOf, showCall: (table) => showCall(table, now), map: () => putMap(() => openMap(n, at)) });
+  await runLesson(lesson, from, step, { press, leave, say, fit, focusFirst, wait, here: () => now === visit, tableReady: () => tableReady(now), showTable, tableOf, showCall: (table) => showCall(table, now), map: () => {
+    putMap(() => openMap(n, at));
+    editWords([[n, at]], () => void playLearn(n, at));
+  } });
   stepBack = null;
   closeMap();
   write(learnKey(n), null);
   write(LEARNED_KEY, [...new Set([...learnedOf(read(LEARNED_KEY)), n])].join(","));
-  const next = COURSE[n];
-  const title = n === 1 ? "Nice! Next, scoring and picking trump." : n === 2 ? "You're ready to play!" : "Lesson done.";
+  const next = course[n];
+  const title = lesson.done;
   const playNow = press("Play a game", () => void playGame());
   const go2 = next ? [press(`Next: ${next.name.slice(3)}`, () => void playLearn(n + 1), { quiet: n === 2 })] : [];
   showEnd(title, n === 1 ? [...go2, press("All the lessons", showCourse, { quiet: true })] : [playNow, ...go2, press("All the lessons", showCourse, { quiet: true })], leave());
@@ -1161,7 +1185,7 @@ function resume(): void {
   else if (LESSON_PLACES.some((name) => name === here)) openLesson(here as LessonPlace);
   // The address to send to someone who has never played: straight into the first lesson, or the list once that is done.
   else if (here === null && location.pathname.startsWith("/learn")) {
-    if (learnedOf(read(LEARNED_KEY)).includes(1)) showCourse();
+    if (editor || learnedOf(read(LEARNED_KEY)).includes(1)) showCourse();
     else void playLearn(1);
   } else start();
 }
@@ -1171,6 +1195,14 @@ addEventListener("resize", () => {
   cancelAnimationFrame(resizing);
   resizing = requestAnimationFrame(() => (document.querySelector(".start, .end") ? fit() : view?.refit()));
 });
-resume();
+/** The lessons with a way to change their words, for whoever has the password. */
+async function edit(): Promise<void> {
+  editing = await import("./edit");
+  editor = await editing.letIn();
+  course = editing.reworded(COURSE, editor.words);
+  resume();
+}
+if (location.hash === "#edit" && location.pathname.startsWith("/learn")) void edit();
+else resume();
 // One more for today's count of visits (launch/counts.ts), once the page has settled.
 setTimeout(() => void countVisit("simple"), 2000);
