@@ -71,7 +71,7 @@ export function explain({ n = 400 }: { n?: number }): void {
           const key = `${w.seat}|${w.hand.map(cardKey).sort().join()}|${w.bids.length}`;
           return bids.get(key) ?? (() => { throw new Error("bid missing"); })();
         });
-        return { real, same, quick: faceUp(s, modelBid, true), true: faceUp(s, (w) => bids.get(`${w.seat}|${w.hand.map(cardKey).sort().join()}|${w.bids.length}`)!, true) };
+        return { real, same, quick: faceUp(s, (view) => modelBid(view), true), true: faceUp(s, (w) => bids.get(`${w.seat}|${w.hand.map(cardKey).sort().join()}|${w.bids.length}`)!, true) };
       });
       for (const k of ["quick", "true", "same", "real"] as const) {
         const paths = new Map<string, number[]>();

@@ -3,7 +3,7 @@ import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { RANKS, type Suit } from "../engine/cards";
 import { bidPosition, cardValue, casualBid, heuristicAction, plausibleBid, quickPass } from "./heuristic";
-import { honestResult, modelBid } from "./bidmodel";
+import { type BidShift, honestResult, modelBid } from "./bidmodel";
 import { blindTricks } from "./blind";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { DoubleDummy, cardIndex, makerTricksSoFar, positionOf, teamPoints } from "./solver";
@@ -190,8 +190,8 @@ export interface ActionValue {
 }
 
 /** Plays bidding (and the dealer's discard) forward with a fast stand-in for the other players. */
-function finishBidding(state: HandState, laterBids: NonNullable<SearchOptions["laterBids"]>): HandState {
-  const act = (view: PlayerView) => (view.phase === "discard" || laterBids === "rules" ? heuristicAction(view) : modelBid(view));
+function finishBidding(state: HandState, laterBids: NonNullable<SearchOptions["laterBids"]>, shift?: BidShift): HandState {
+  const act = (view: PlayerView) => (view.phase === "discard" || laterBids === "rules" ? heuristicAction(view) : modelBid(view, shift));
   let s = state;
   while (s.phase === "bid1" || s.phase === "bid2" || s.phase === "discard") {
     s = applyAction(s, act(observe(s, s.turn)));
@@ -277,7 +277,7 @@ export function evaluatePerDeal(
       });
     } else {
       actions.forEach((action, i) => {
-        perDeal[i]!.push(playValue(finishBidding(applyAction(deal, action), options.laterBids ?? "model"), team, solvers, options.leaf, options.honest && deal.phase !== "discard"));
+        perDeal[i]!.push(playValue(finishBidding(applyAction(deal, action), options.laterBids ?? "model", options.sampling?.trust?.shift), team, solvers, options.leaf, options.honest && deal.phase !== "discard"));
       });
     }
   }

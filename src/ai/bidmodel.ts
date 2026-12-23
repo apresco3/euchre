@@ -76,12 +76,21 @@ export const playingHand = (hand: readonly Card[], seat: Seat, dealer: Seat, upc
   return six.filter((c) => c !== thrown);
 };
 
+/**
+ * How a table of other players bids where it is not as our own bots do: for each round and place in the bidding
+ * (round 1 first, 0 left of the dealer), what to add to the log-odds of a call with partner and of one alone, and
+ * how much the hand counts (1 as with ours, less where their calls say less about it). Fitted by scripts/lab/field.ts.
+ */
+export type BidShift = readonly (readonly [partner: number, alone: number, scale: number])[];
+const AS_OURS = [0, 0, 1] as const;
+
 /** The bid a table bot most likely makes with this hand. */
-export function modelBid(view: PlayerView): Action {
+export function modelBid(view: PlayerView, shift?: BidShift): Action {
   const { hand, seat, dealer, upcard } = view;
   const round = view.phase === "bid1" ? 1 : 2;
   const place = bidPosition(seat, dealer);
   const weights = BID_WEIGHTS[round === 1 ? "round1" : "round2"][place]!;
+  const [more, moreAlone, scale] = shift?.[(round - 1) * 4 + place] ?? AS_OURS;
   const stuck = round === 2 && view.rules.stickTheDealer && seat === dealer;
   let best!: Action;
   let top = -Infinity;
@@ -90,8 +99,8 @@ export function modelBid(view: PlayerView): Action {
   for (const suit of round === 1 ? [upcard.suit] : SUITS) {
     if (round === 2 && suit === upcard.suit) continue;
     bidFeatures(cards, suit, upcard, round, scratch);
-    const partner = dot(weights.partner, scratch);
-    const alone = dot(weights.alone, scratch);
+    const partner = more + scale * dot(weights.partner, scratch);
+    const alone = moreAlone + scale * dot(weights.alone, scratch);
     const call = Math.exp(partner) + Math.exp(alone);
     calls += call;
     if (call > top) {
@@ -113,17 +122,19 @@ export interface BidMoment {
 }
 
 /** How likely a table bot is to make this bid with this hand . */
-export function modelLikelihood(hand: readonly Card[], action: Action, ctx: BidMoment): number {
+export function modelLikelihood(hand: readonly Card[], action: Action, ctx: BidMoment, shift?: BidShift): number {
   const { seat, dealer, upcard, round, stuck } = ctx;
-  const weights = BID_WEIGHTS[round === 1 ? "round1" : "round2"][bidPosition(seat, dealer)]!;
+  const place = bidPosition(seat, dealer);
+  const weights = BID_WEIGHTS[round === 1 ? "round1" : "round2"][place]!;
+  const [more, moreAlone, scale] = shift?.[(round - 1) * 4 + place] ?? AS_OURS;
   const cards = playingHand(hand, seat, dealer, upcard, round);
   let sum = stuck ? 0 : 1;
   let mine = action.type === "pass" ? sum : 0;
   for (const suit of round === 1 ? [upcard.suit] : SUITS) {
     if (round === 2 && suit === upcard.suit) continue;
     bidFeatures(cards, suit, upcard, round, scratch);
-    const partner = Math.exp(dot(weights.partner, scratch));
-    const alone = Math.exp(dot(weights.alone, scratch));
+    const partner = Math.exp(more + scale * dot(weights.partner, scratch));
+    const alone = Math.exp(moreAlone + scale * dot(weights.alone, scratch));
     sum += partner + alone;
     if (action.type === "orderUp" || (action.type === "callTrump" && action.suit === suit)) mine = action.alone ? alone : partner;
   }

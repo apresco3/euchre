@@ -2,7 +2,7 @@ import { type Card, type Suit, cardEquals, createDeck, effectiveSuit } from "../
 import { type HandState, type LoggedAction, type Seat, SEATS } from "../engine/hand";
 import { type PlayerView, bidRounds } from "../engine/view";
 import { type BidStyle, type HoldingTable, SUIT_BIT, bidLikelihood, cardValue, shapeValue } from "./heuristic";
-import { modelLikelihood } from "./bidmodel";
+import { type BidShift, modelLikelihood } from "./bidmodel";
 import { PLAY_MODELS, type PlayContext, type TrickFacts, playLikelihood, trickFacts } from "./playmodel";
 
 /**
@@ -292,6 +292,8 @@ export interface BidTrust {
    * fit the Experts' numbers as they are.)
    */
   readonly cards?: boolean;
+  /** With `cards`: how the others at this table bid, where it is not as our own bots do. */
+  readonly shift?: BidShift;
 }
 
 /** The plain bid model taken at its word: the sampler's default, and how the Strong bots read the bidding. */
@@ -308,6 +310,7 @@ interface SeenBid {
 
 interface BidPlan {
   readonly bids: readonly SeenBid[];
+  readonly shift?: BidShift | undefined;
   readonly played: readonly (readonly Card[])[];
   readonly pickedUp: boolean;
 }
@@ -322,7 +325,7 @@ function planBids(view: PlayerView, trust: BidTrust): BidPlan {
     const ctx = { seat: entry.seat, dealer: view.dealer, upcard: view.upcard, round, stuck, bySuit: trust.bySuit, style: trust.styles?.[entry.seat], ...(trust.holding ? { holding: trust.holding } : {}) };
     bids.push({ entry, ctx, floor: trust.floors?.[entry.seat] ?? trust.floor, cards: trust.cards === true && ctx.style !== "casual" });
   });
-  return { bids, played: playedBySeat(view), pickedUp: view.pickedUp };
+  return { bids, played: playedBySeat(view), pickedUp: view.pickedUp, shift: trust.shift };
 }
 
 function weighBids(plan: BidPlan, deal: HandState): number {
@@ -335,7 +338,7 @@ function weighBids(plan: BidPlan, deal: HandState): number {
       seat = bid.entry.seat;
       hand = biddingHand(deal, bid.entry.seat, plan.pickedUp, plan.played[seat]!);
     }
-    weight *= bid.floor + (1 - bid.floor) * (bid.cards ? modelLikelihood(hand, bid.entry.action, bid.ctx) : bidLikelihood(hand, bid.entry, bid.ctx));
+    weight *= bid.floor + (1 - bid.floor) * (bid.cards ? modelLikelihood(hand, bid.entry.action, bid.ctx, plan.shift) : bidLikelihood(hand, bid.entry, bid.ctx));
   }
   return weight;
 }
