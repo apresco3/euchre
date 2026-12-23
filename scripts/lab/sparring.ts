@@ -203,3 +203,134 @@ export function check({ weights, hands = 1500 }: { weights: string; hands?: numb
   for (const [kind, r] of rows) console.log(`${kind.padEnd(8)} n ${r.n}: expects ${(r.said / r.n).toFixed(3)}, gets ${(r.got / r.n).toFixed(3)} (±${Math.sqrt(r.sq / r.n / r.n).toFixed(3)}); explains ${(100 * (1 - r.sq / r.miss)).toFixed(0)}% of the result`);
   console.log(`${calls} hands: alone ${((100 * lone) / calls).toFixed(1)}%, euchred ${((100 * euchred) / calls).toFixed(1)}%; ${(ms / moves).toFixed(1)} ms a move`);
 }
+
+/**
+ * Where the difference between a bot of ours and the stranger comes from. Every deal is played by four of ours;
+ * then once more for each kind of decision (`kinds`) with the first team's decisions of that kind alone made by the
+ * stranger. What the team gains by it is what the stranger knows better there (or, below zero, worse).
+ *
+ *   node scripts/lab/run.mjs scripts/lab/sparring.ts swap weights=.. out=.. first=1 seeds=1000 a=expert
+ */
+type Kind = "bid1" | "bid2" | "discard" | "lead" | "follow" | "lone";
+const kindOf = (s: HandState): Kind => (s.phase !== "play" ? (s.phase as "bid1" | "bid2" | "discard") : s.alone ? "lone" : s.trick && s.trick.plays.length > 0 ? "follow" : "lead");
+
+export async function swap({ weights, out, first = 1, seeds = 200, a = "expert", kinds = "bid1,bid2,discard,lead,follow,lone" }: { weights: string; out: string; first?: number; seeds?: number; a?: string; kinds?: string }): Promise<void> {
+  const { appendFileSync } = await import("node:fs");
+  const { bot } = await import("./duel");
+  const { mixSeed } = await import("../../src/engine/rng");
+  const [ours, theirs] = [await bot(a), stranger(weights)];
+  for (let n = first; n < first + seeds; n++) {
+    const deal = dealHand(deckFor(n, 0x5a7), (n % 4) as Seat);
+    const seed = mixSeed(n, 0x5a7);
+    // A position met before is not thought over again: most of a hand is the same whichever kind is changed.
+    const known = new Map<string, Action>();
+    const hand = (kind: Kind | null, team: number): { points: number; changed: number } => {
+      let s = deal;
+      let key = "";
+      let changed = 0;
+      while (s.phase !== "done") {
+        let mine = known.get(key);
+        if (!mine) known.set(key, (mine = ours(s, mixSeed(seed, s.log.length))));
+        let act = mine;
+        if (kind !== null && teamOf(s.turn) === team && kindOf(s) === kind) {
+          act = theirs(s, 0);
+          if (JSON.stringify(act) !== JSON.stringify(mine)) changed++;
+        }
+        key += `${JSON.stringify(act)};`;
+        s = applyAction(s, act);
+      }
+      const r = s.result!;
+      return { points: r.kind !== "played" ? 0 : r.scoringTeam === team ? r.points : -r.points, changed };
+    };
+    const base = [hand(null, 0).points, hand(null, 1).points];
+    const row: Record<string, number | number[]> = { n };
+    for (const kind of kinds.split(",") as Kind[]) {
+      const got = [0, 1].map((team) => hand(kind, team));
+      row[kind] = [(got[0]!.points - base[0]! + got[1]!.points - base[1]!) / 2, (got[0]!.changed + got[1]!.changed) / 2];
+    }
+    appendFileSync(out, `${JSON.stringify(row)}\n`);
+  }
+}
+
+export function swapReport({ files }: { files: string }): void {
+  const rows = files.split(",").flatMap((f) => (readFileSync(f, "utf8") as string).trim().split("\n").map((l) => JSON.parse(l) as Record<string, [number, number]>));
+  for (const kind of Object.keys(rows[0]!).filter((k) => k !== "n")) {
+    const xs = rows.map((r) => r[kind]![0]);
+    const m = xs.reduce((p, c) => p + c, 0) / xs.length;
+    const e = Math.sqrt(xs.reduce((p, x) => p + (x - m) ** 2, 0)) / xs.length;
+    console.log(`${kind.padEnd(8)} ${m >= 0 ? "+" : ""}${m.toFixed(4)} ±${e.toFixed(4)} a hand to the team that borrows it; ${(rows.reduce((p, r) => p + r[kind]![1], 0) / rows.length).toFixed(3)} choices a hand differ`);
+  }
+  console.log(`${rows.length} deals`);
+}
+
+/**
+ * The bids alone, on many more deals: only a hand that is bid differently is played out. Each is logged with the
+ * first bid that differed (who, what ours said, what the stranger said) and what the whole change came to.
+ */
+export async function bidswap({ weights, out, first = 1, seeds = 1000, a = "expert" }: { weights: string; out: string; first?: number; seeds?: number; a?: string }): Promise<void> {
+  const { appendFileSync } = await import("node:fs");
+  const { bot } = await import("./duel");
+  const { mixSeed } = await import("../../src/engine/rng");
+  const [ours, theirs] = [await bot(a), stranger(weights)];
+  const name = (x: Action) => (x.type === "pass" ? "pass" : x.type === "orderUp" ? (x.alone ? "alone" : "order") : x.type === "callTrump" ? `${x.suit}${x.alone ? "+alone" : ""}` : x.type);
+  for (let n = first; n < first + seeds; n++) {
+    const deal = dealHand(deckFor(n, 0x5a7), (n % 4) as Seat);
+    const seed = mixSeed(n, 0x5a7);
+    const mine = (s: HandState) => ours(s, mixSeed(seed, s.log.length));
+    const isBid = (s: HandState) => s.phase === "bid1" || s.phase === "bid2";
+    let base = deal;
+    while (isBid(base)) base = applyAction(base, mine(base));
+    const finish = (from: HandState): HandState => {
+      let s = from;
+      while (s.phase !== "done") s = applyAction(s, mine(s));
+      return s;
+    };
+    const points = (s: HandState, team: number) => (s.result!.kind !== "played" ? 0 : s.result!.scoringTeam === team ? s.result!.points : -s.result!.points);
+    let ended: HandState | null = null;
+    const rows: unknown[] = [];
+    for (const team of [0, 1]) {
+      let s = deal;
+      let where: Record<string, unknown> | null = null;
+      while (isBid(s)) {
+        const own = teamOf(s.turn) === team ? theirs(s, 0) : mine(s);
+        if (!where && teamOf(s.turn) === team) {
+          const we = mine(s);
+          if (JSON.stringify(we) !== JSON.stringify(own))
+            where = { round: s.phase === "bid1" ? 1 : 2, place: ((s.turn - s.dealer + 3) % 4) + 1, we: name(we), they: name(own), up: s.upcard.rank + s.upcard.suit[0], hand: s.hands[s.turn]!.map((c) => c.rank + c.suit[0]).join(" ") };
+        }
+        s = applyAction(s, own);
+      }
+      if (!where) continue;
+      ended ??= finish(base);
+      rows.push({ n, team, ...where, gain: points(finish(s), team) - points(ended, team) });
+    }
+    appendFileSync(out, `${JSON.stringify({ n, rows })}\n`);
+  }
+}
+
+export function bidswapReport({ files }: { files: string }): void {
+  const deals = files.split(",").flatMap((f) => (readFileSync(f, "utf8") as string).trim().split("\n").map((l) => JSON.parse(l) as { n: number; rows: { round: number; place: number; we: string; they: string; up: string; gain: number }[] }));
+  const tell = (label: string, pick: (r: (typeof deals)[number]["rows"][number]) => boolean) => {
+    const xs = deals.map((d) => d.rows.filter(pick).reduce((p, r) => p + r.gain, 0) / 2);
+    const of = deals.reduce((p, d) => p + d.rows.filter(pick).length, 0);
+    if (of === 0) return;
+    const m = xs.reduce((p, c) => p + c, 0) / xs.length;
+    const e = Math.sqrt(xs.reduce((p, x) => p + (x - m) ** 2, 0)) / xs.length;
+    console.log(`${label.padEnd(44)} ${String(of).padStart(5)} times  ${m >= 0 ? "+" : ""}${m.toFixed(4)} ±${e.toFixed(4)} a hand  (${((2 * m * deals.length) / of).toFixed(2)} each)`);
+  };
+  console.log(`${deals.length} deals`);
+  tell("all", () => true);
+  const call = (x: string) => x !== "pass";
+  const lone = (x: string) => x.endsWith("alone");
+  for (const round of [1, 2])
+    for (const place of [1, 2, 3, 4]) {
+      const at = (r: { round: number; place: number }) => r.round === round && r.place === place;
+      tell(`round ${round} S${place}`, at);
+      tell("    we call, they pass", (r) => at(r) && call(r.we) && !call(r.they));
+      tell("    we pass, they call", (r) => at(r) && !call(r.we) && call(r.they) && !lone(r.they));
+      tell("    we pass, they go alone", (r) => at(r) && !call(r.we) && lone(r.they));
+      tell("    we take partner, they go alone", (r) => at(r) && call(r.we) && !lone(r.we) && lone(r.they));
+      tell("    we go alone, they take partner", (r) => at(r) && lone(r.we) && call(r.they) && !lone(r.they));
+      tell("    another suit", (r) => at(r) && call(r.we) && call(r.they) && lone(r.we) === lone(r.they));
+    }
+}
