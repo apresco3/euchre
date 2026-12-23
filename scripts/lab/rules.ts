@@ -261,7 +261,8 @@ export function rules({ dir }: { dir: string }): void {
       points: table(nine.a, nine.b, pointGap, NINE_GROUPS),
       ...Object.fromEntries([[0, 0], [0, 9], [3, 9], [6, 9], [7, 9], [8, 9], [9, 9]].map(([us, them]) => [`${us}-${them}`, table(nine.a, nine.b, callGap(us!, them!), NINE_GROUPS, WIN, 2)])),
     },
-    beforeTheDiscardWasRead: {
+    // Only where the rows of the older engine are still at hand.
+    ...(existsSync(`${dir}/old`) ? { beforeTheDiscardWasRead: {
       about: "leadTrump and s3order were first played with the lab dealing a picked-up card's discard as any unseen card (lab-1); every figure above is from lab-2, which deals it as a dealer would throw it. The same seeds under both, both sets together: trump minus the best other lead. Spots differ a little, as the Experts that play the hands read the discard too.",
       ...Object.fromEntries(
         ([["leadTrump", "lead", [...lead.a, ...lead.b], ["S1 opens after S3 ordered into the dealer's hand", "S1 opens after S3 named a suit in round 2", "S4 (dealer) to S2's order", "S2 to the dealer's pick-up", "one trump", "two or more trump"]], ["s3order", "s3order", [...s3.a, ...s3.b], []]] as const).map(([label, file, now, groups]) => {
@@ -270,7 +271,7 @@ export function rules({ dir }: { dir: string }): void {
           return [label, { all: at(() => true), ...Object.fromEntries(groups.map((g) => [g, at(LEAD_GROUPS[g]!)])), onTheSameSpots: samePlace(before, now, trumpGap) }];
         }),
       ),
-    },
+    } } : {}),
     checks: {
       about: "The first positions of the held-out set again. manyDeals: on 600 other deals each. fullStrength: with the table's own bots in the playouts. playedToTheScore: everyone in the playouts plays to the score instead of for points (win chance).",
       manyDeals: {
@@ -373,13 +374,6 @@ export function donationSweep({ dir, name = "donation-sweep.json" }: { dir: stri
   };
   const full = read<DonationRow>(dir, "full-don1jack");
   out.checks = {
-    afterTheDiscardWasRead: {
-      about: "The first held-out hands played again, same seeds, once the lab dealt a dealer's hidden discard as a dealer would throw it (lab-2; the sweeps above are lab-1).",
-      "jack up, points": paired(base, read<DonationRow>(dir, "recheck-don1jack"), pointGap),
-      "jack up, win at 9-6": paired(base, read<DonationRow>(dir, "recheck-don1jack"), callGap(9, 6), undefined, 2),
-      "no jack up, points": paired(plain, read<DonationRow>(dir, "recheck-don1none"), pointGap),
-      "no jack up, win at 9-6": paired(plain, read<DonationRow>(dir, "recheck-don1none"), callGap(9, 6), undefined, 2),
-    },
     manyDeals: shareCheck(base, read<DonationRow>(dir, "many-don1jack"), pointGap),
     fullStrength: { points: paired(base, full, pointGap), "win at 9-6": paired(base, full, callGap(9, 6), undefined, 2), "win at 9-7": paired(base, full, callGap(9, 7), undefined, 2) },
     playedToTheScore: { "9-6, jack up": aware(base, "aware96-don1jack", 9, 6), "9-7, jack up": aware(base, "aware97-don1jack", 9, 7), "8-6, jack up": aware(base, "aware86-don1jack", 8, 6), "9-6, no jack up": aware(plain, "aware96-don1none", 9, 6) },
