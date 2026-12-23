@@ -1,5 +1,6 @@
 import type { Action } from "../src/engine/hand";
 import { type Decision, ProtocolError, type ArenaRules, readBinary, readCompact, readJson, readRules, writeBinary, writeCompact, writeJson } from "./protocol";
+import type { Recorder } from "./record";
 
 export interface BotCard {
   readonly name: string;
@@ -20,6 +21,7 @@ export class Session {
   constructor(
     private readonly bot: BotCard,
     private readonly decide: Decide,
+    private readonly record?: Recorder,
   ) {}
 
   health(): Bag {
@@ -74,12 +76,14 @@ export class Session {
     this.count.decisions += decisions.length;
     this.count.batches++;
     this.count.slowest = Math.max(this.count.slowest, (Date.now() - start) / timeoutMs);
+    this.record?.moves(decisions, moves);
     return moves;
   }
 
   private async answer(m: Bag): Promise<Bag> {
     const p = (m.payload ?? {}) as Bag;
     const timeout = Number(m.timeoutMs) || 1000;
+    if (m.op === "tournament_start" || m.op === "game_end") this.record?.said(m.op, p);
     switch (m.op) {
       case "health":
         return this.health();

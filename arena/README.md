@@ -22,11 +22,14 @@ Plays Euchre Room's Expert bot at [NextSuit Arena](https://nextsuit.org/arena), 
 
 **Before stopping it, press Pause on its page.** A bot that is active and doesn't answer loses games and is suspended after five misses in a row.
 
-Optional, in the same file: `BOT_AUTHOR` (shown on the leaderboard), `ARENA_WORKERS` (processor cores to use; all but two if left out), `ARENA_EFFORT` (the most deals to think over, as a multiple of what the Expert uses at the table; 4 if left out).
+Optional, in the same file: `BOT_AUTHOR` (shown on the leaderboard), `ARENA_WORKERS` (processor cores to use; all but two if left out), `ARENA_EFFORT` (the most deals to think over, as a multiple of what the Expert uses at the table; 4 if left out), `ARENA_RECORD=0` (keep no record).
+
+It keeps a record of every decision it is asked for, with the move it made, in `arena/games/` (one file a day, ignored by Git). Bids and plays by the other seats show up in the decisions that follow them.
 
 ## How it works
 
 - `protocol.ts` reads a decision in any of the arena's three spellings into what a seat can see at our own table (`PlayerView`), and writes the move back. No memory of earlier hands is used.
 - `think.ts` asks the Expert bot. Games to 10 are played to the score, fixed-hand games for points. Whatever happens, the move sent is a legal one.
 - `pool.ts` shares a batch among worker threads and thinks as deep as the deadline allows: it aims for under half the time given, and plays by rule anything not reached by 70% of it.
+- `record.ts` writes down the decisions and moves between answers.
 - `session.ts` is the conversation: health, a tournament's announcement (declined where lone defenders or the Canadian rule are on), decisions, one or many. `main.ts` keeps the line up and signs in.

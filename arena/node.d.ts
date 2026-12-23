@@ -24,5 +24,5 @@ declare const process: {
   readonly env: Record<string, string | undefined>;
   exit(code?: number): never;
   loadEnvFile(path: string): void;
-  on(signal: "SIGINT" | "SIGTERM", listener: () => void): void;
+  on(signal: "SIGINT" | "SIGTERM" | "exit", listener: () => void): void;
 };

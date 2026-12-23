@@ -6,6 +6,7 @@ import { deckFor } from "../src/engine/match";
 import { createRng } from "../src/engine/rng";
 import { observe } from "../src/engine/view";
 import { type ArenaRules, type Decision, ProtocolError, cardAt, cardCode, cardId, readBinary, readCompact, readJson, writeBinary, writeCompact, writeJson } from "./protocol";
+import { Recorder } from "./record";
 import { Session } from "./session";
 import { type Asked, askBinary, askCompact, askJson } from "./testing";
 import { legalFor, think } from "./think";
@@ -151,5 +152,33 @@ describe("the bot there", () => {
     const reply = await s.binary(frame);
     expect([...reply.slice(0, 12)]).toEqual([0, 0, 1, 44, 0, 200, 0x45, 0x52, 1, 0, 0, 40]);
     expect([...(await s.binary(frame.slice(0, 50))).slice(0, 6)]).toEqual([0, 0, 1, 44, 1, 144]);
+  });
+
+  it("records what it was asked and did, and plays on when the disk fails", async () => {
+    let kept = "";
+    const recorder = new Recorder((_, text) => void (kept += text));
+    const asked = all.slice(0, 40);
+    const session = new Session({ name: "x", version: "1", author: "x" }, async (ds) => ds.map((d) => think(d, 0)), recorder);
+    const answer = JSON.parse(await session.text(JSON.stringify({ corrId: 1, op: "decide_batch", encoding: "compact-json", timeoutMs: 1000, payload: askCompact(asked, RULES) })));
+    await session.text(JSON.stringify({ corrId: 2, op: "game_end", payload: { gameId: "g_1" } }));
+    expect(kept).toBe("");
+    recorder.flush();
+    recorder.flush();
+    const lines = kept.trimEnd().split("\n").map((l) => JSON.parse(l));
+    expect(lines).toHaveLength(41);
+    expect(lines[40]).toMatchObject({ what: "game_end", payload: { gameId: "g_1" } });
+    asked.forEach((a, i) => {
+      expect(lines[i]).toMatchObject({ what: "move", game: `g_${a.game}`, hand: a.handNumber, scores: a.scores });
+      expect(lines[i].view.hand).toEqual(observe(a.state, a.state.turn).hand.map(cardCode));
+    });
+    expect(answer.payload.res).toHaveLength(40);
+
+    let problems = 0;
+    const broken = new Recorder(() => { throw new Error("full"); }, () => problems++);
+    broken.said("a", 1);
+    broken.flush();
+    broken.said("b", 2);
+    broken.flush();
+    expect(problems).toBe(1);
   });
 });

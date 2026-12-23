@@ -1,8 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isMainThread, parentPort } from "node:worker_threads";
 import { type Done, Pool, type Task } from "./pool";
+import { Recorder } from "./record";
 import { Session } from "./session";
 import { think } from "./think";
 
@@ -29,18 +30,34 @@ const FINAL: Record<number, string> = {
 
 const say = (...words: unknown[]) => console.log(new Date().toISOString().slice(0, 19).replace("T", " "), ...words);
 
+/** Records to a file a day in arena/games, which Git ignores. */
+function keep(): Recorder {
+  const folder = fileURLToPath(new URL("../games/", import.meta.url));
+  const recorder = new Recorder(
+    (day, text) => {
+      mkdirSync(folder, { recursive: true });
+      appendFileSync(`${folder}${day}.jsonl`, text, { mode: 0o600 });
+    },
+    (error) => say("Recording stopped:", error),
+  );
+  setInterval(() => recorder.flush(), 2000);
+  process.on("exit", () => recorder.flush());
+  return recorder;
+}
+
 function run(): void {
   // From arena/dist, where this is built to, up to arena/.
   const file = fileURLToPath(new URL("../.env.arena", import.meta.url));
   if (existsSync(file)) process.loadEnvFile(file);
-  const { ARENA_BOT_ID: id, ARENA_HMAC_SECRET: secret, ARENA_WS_URL: url = "wss://arena.nextsuit.org/ws/bot", BOT_AUTHOR: author = "Euchre Room", ARENA_EFFORT, ARENA_WORKERS } = process.env;
+  const { ARENA_BOT_ID: id, ARENA_HMAC_SECRET: secret, ARENA_WS_URL: url = "wss://arena.nextsuit.org/ws/bot", BOT_AUTHOR: author = "Euchre Room", ARENA_EFFORT, ARENA_WORKERS, ARENA_RECORD } = process.env;
   if (!id || !secret) {
     console.error("No ARENA_BOT_ID and ARENA_HMAC_SECRET yet. Put them in arena/.env.arena (see arena/README.md).");
     process.exit(2);
   }
   const pool = new Pool(new URL(import.meta.url), Number(ARENA_EFFORT) || 4, ...(Number(ARENA_WORKERS) ? [Number(ARENA_WORKERS)] : []));
-  const session = new Session({ name: "Euchre Room", version: "1.0.0", author }, (d, ms) => pool.decide(d, ms));
-  say(`${pool.size} workers ready`);
+  const recorder = ARENA_RECORD === "0" ? undefined : keep();
+  const session = new Session({ name: "Euchre Room", version: "1.0.0", author }, (d, ms) => pool.decide(d, ms), recorder);
+  say(`${pool.size} workers ready${recorder ? ", recording to arena/games" : ""}`);
   let tries = 0;
   let live: WebSocket | null = null;
   let stopping = false;
