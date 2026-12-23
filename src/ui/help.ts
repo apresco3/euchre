@@ -239,6 +239,11 @@ export async function openWelcome(hud: Hud): Promise<BotLevel> {
     question.id = "welcome-question";
     ask.setAttribute("aria-labelledby", question.id);
     ask.append(question);
+    // (A page of its own; coming back from it, the home page is up.)
+    const never = el("a", "btn secondary welcome-choice");
+    never.href = "/learn";
+    never.append(el("span", "welcome-choice-name", "I've never played"), el("span", "welcome-choice-table", "Short lessons: learn it by playing"));
+    ask.append(never);
     for (const [level, name, table] of WELCOME_LEVELS) {
       const b = el("button", "btn secondary welcome-choice");
       b.type = "button";

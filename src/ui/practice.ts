@@ -207,6 +207,8 @@ export class PracticeView {
     private readonly exits: Exits = {},
     /** The puzzle to begin with, answered before or not (a link to it); the set goes on from there. */
     private readonly first: PuzzleData | null = null,
+    /** Whoever came by a link may not know there is a game here: asked for from under an answer, once this screen has closed. */
+    private readonly playGame: (() => void) | null = null,
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
     this.spot.dock(this.panel);
@@ -576,9 +578,17 @@ export class PracticeView {
     again.title = "The same puzzle again (R)";
     const answer = button("btn secondary", "Show answer", () => this.showAnswer());
     answer.title = "Show the best move (B)";
-    const next = button(`btn ${c.state !== "asking" ? "primary" : "secondary"} retry-next forward`, [c.state === "asking" ? "Skip " : "Next puzzle ", el("span", "", "▶")], () => this.next());
+    const next = button(`btn ${c.state !== "asking" ? "primary" : "secondary"} retry-next forward`, [c.state === "asking" ? "Skip " : this.playGame ? "Another hand " : "Next puzzle ", el("span", "", "▶")], () => this.next());
     next.title = c.state === "asking" ? "Another puzzle; this one isn't counted (N or →)" : "The next puzzle (N or →)";
-    if (c.state !== "asking") actions.append(again);
+    // Solved by somebody who came by a link: the game itself, in the place of the same hand again.
+    if (this.playGame && solved) {
+      const play = button("btn secondary", "Play a full game", () => {
+        this.playGame!();
+        this.close();
+      });
+      play.title = "A game against bots, with every move looked at";
+      actions.append(play);
+    } else if (c.state !== "asking") actions.append(again);
     if (c.state === "asking" && s.phase === "play" && s.tricks.length > 0) {
       const watch = button("btn secondary", [againIcon(), "Watch again"], () => void this.lead());
       watch.title = "The tricks before this, once more";

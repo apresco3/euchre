@@ -87,9 +87,9 @@ else {
 }
 
 // Which parts of the game were used (supabase/migrations/20261223000000_use_counts.sql): devices a day, and nothing that ties one to another.
-const PARTS = [["game", "Started a game"], ["hand", "Played a hand out"], ["finish", "Finished a game"], ["review", "Opened a review"], ["puzzle", "Answered a puzzle"], ["rush", "Puzzle Rush"], ["daily", "Daily puzzle"], ["today", "Today's deal"], ["lesson", "Lessons"], ["lab", "Hand lab"], ["settle", "Settle it"], ["stats", "Stats"], ["open", "Opened a game file"], ["friends", "Friends' table"], ["linked", "Hand from a link"]];
+const PARTS = [["game", "Started a game"], ["hand", "Played a hand out"], ["finish", "Finished a game"], ["review", "Opened a review"], ["puzzle", "Answered a puzzle"], ["rush", "Puzzle Rush"], ["daily", "Daily puzzle"], ["today", "Today's deal"], ["lesson", "Lessons"], ["lab", "Hand lab"], ["settle", "Settle it"], ["stats", "Stats"], ["open", "Opened a game file"], ["friends", "Friends' table"], ["linked", "Hand from a link"], ["onward", "  then a full game"], ["learn", "Began a lesson"], ...[1, 2, 3, 4, 5, 6].map((n) => [`learn${n}`, `  finished lesson ${n}`])];
 const uses = await read(`use_counts?select=day,part,devices&day=gte.${from}&order=day.asc,part.asc`);
-console.log(`\nWhat was used on the main page (devices a day; counted since December 23, 2026)\n`);
+console.log(`\nWhat was used (devices a day; counted since December 23, 2026)\n`);
 if (uses.length === 0) console.log("  None yet.");
 else {
   const dates = [...new Set(uses.map((r) => r.day))].slice(-7);

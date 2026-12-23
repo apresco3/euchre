@@ -1221,17 +1221,22 @@ async function dailyDirect(): Promise<boolean> {
   });
 }
 
-/** The hand of a link to one (#puzzle=ID), as posted somewhere: straight onto the table, and the rest of the pack after it. */
-async function linkedHand(id: string): Promise<void> {
+/** The hand of a link to one (#puzzle=ID), as posted somewhere: straight onto the table, and the rest of the pack after it. Resolves with whether a game was asked for from there. */
+async function linkedHand(id: string): Promise<boolean> {
   const practice = await need(loadPractice);
   const puzzle = practice.linkedPuzzle(id);
-  if (!puzzle) return;
+  if (!puzzle) return false;
+  let play = false;
   used("linked");
   loadProgress().catch(() => {});
   await asYou(async () => {
     game.show(game.current);
-    await open((done) => new practice.PracticeView("all", () => practice.PACK, table, hud, done, false, {}, puzzle));
+    await open((done) => new practice.PracticeView("all", () => practice.PACK, table, hud, done, false, {}, puzzle, () => {
+      play = true;
+      used("onward");
+    }));
   });
+  return play;
 }
 
 /** The best three-minute Rush so far, once the part that keeps it has been fetched; 0 before a first run. */
@@ -2044,9 +2049,15 @@ if (labLink !== null) {
   void sheet(() => settleLoop({ id: settleLink }, undefined)).then(begin);
 } else if (puzzleLink !== null) {
   game.clearTable();
-  void sheet(() => linkedHand(puzzleLink))
-    .then(clearSharedLink)
-    .then(begin);
+  let play = false;
+  void sheet(async () => {
+    play = await linkedHand(puzzleLink);
+  }).then(() => {
+    clearSharedLink();
+    // Straight to the deal, unless there is a game to go back to, or a new player's one question to ask first.
+    if (play && !firstVisit && !todayOpen && !(saved && playerMoved(saved.match))) void game.newMatch();
+    else begin();
+  });
 } else if (openLink) {
   game.clearTable();
   void showRow("open").then(() => {

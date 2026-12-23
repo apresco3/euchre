@@ -10,6 +10,7 @@ import { actionChar } from "../engine/record";
 import { replayHand } from "../engine/timeline";
 import { observe } from "../engine/view";
 import { countVisit } from "../launch/counts";
+import { type UsedPart, countUse } from "../launch/uses";
 import { feedbackEnabled, feedbackFacts, sendFeedback } from "../launch/feedback";
 import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
@@ -1077,6 +1078,8 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   let at = from;
   const step = (i: number) => {
     at = i;
+    // (Begun once past its first screen: opening it to look is not yet that.)
+    if (i > 0 && !editor) void countUse("learn");
     if (!reached(n, i) || read(reachKey(n)) === null) write(reachKey(n), String(i));
     write(learnKey(n), i > 0 ? String(i) : null);
     stepBack = i > 0 ? () => void playLearn(n, i - 1) : null;
@@ -1087,6 +1090,7 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   } });
   stepBack = null;
   closeMap();
+  if (!editor) void countUse(`learn${n}` as UsedPart);
   write(learnKey(n), null);
   write(LEARNED_KEY, [...new Set([...learnedOf(read(LEARNED_KEY)), n])].join(","));
   const next = course[n];

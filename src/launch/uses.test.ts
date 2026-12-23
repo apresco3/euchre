@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import sql from "../../supabase/migrations/20261223010000_use_linked.sql?raw";
+import sql from "../../supabase/migrations/20261223030000_use_learn.sql?raw";
 import { COUNTS_OFF_KEY, USES_KEY, setCounts } from "./counts";
 import type { Backend } from "./rpc";
 import { PARTS, countUse, usesOn } from "./uses";

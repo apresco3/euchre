@@ -29,6 +29,8 @@ import { NAME_KEY, cleanName } from "./share";
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
 /** The same game with big cards and few words, a page of its own. */
 export const SIMPLE_PAGE = "/simple";
+/** Lessons for someone who has never played (src/simple/course.ts). */
+export const LEARN_PAGE = "/learn";
 
 export type HomePlace = "today" | "daily" | "lessons" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "open" | "feedback";
 
@@ -430,7 +432,9 @@ export class HomePage {
     const row = el("div", "home-tells");
     const simple = el("a", "home-link home-tell home-simple", "Simpler version, bigger cards");
     simple.href = SIMPLE_PAGE;
-    row.append(simple, open);
+    const learn = el("a", "home-link home-tell", "New to euchre? Learn to play");
+    learn.href = LEARN_PAGE;
+    row.append(learn, simple, open);
     if (!menuRow("feedback")) return [row];
     const go = this.button("home-link home-tell", "feedback", () => this.actions.open("feedback"));
     go.textContent = "Send feedback";

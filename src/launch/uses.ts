@@ -11,7 +11,8 @@ import { type Backend, callLaunch, launchEnabled } from "./rpc";
  *   countUse("review")     when the part has really been used. Never throws, never makes anything wait.
  */
 
-export const PARTS = ["game", "hand", "finish", "review", "puzzle", "rush", "daily", "today", "lesson", "lab", "settle", "stats", "open", "friends", "linked"] as const;
+/** (The last eight: a game asked for from under a linked hand, a lesson of learning to play begun, and each of the six finished.) */
+export const PARTS = ["game", "hand", "finish", "review", "puzzle", "rush", "daily", "today", "lesson", "lab", "settle", "stats", "open", "friends", "linked", "onward", "learn", "learn1", "learn2", "learn3", "learn4", "learn5", "learn6"] as const;
 export type UsedPart = (typeof PARTS)[number];
 
 interface UseLog {
