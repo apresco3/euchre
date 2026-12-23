@@ -159,6 +159,8 @@ export class PracticeView {
   /** Stored puzzles that didn't read back as a position, passed over from then on. */
   private readonly broken = new Set<string>();
   private closed = false;
+  /** Whether the numbers behind an answer were last left open: they stay as you like them. */
+  private numbersOpen = false;
   /** What has been up since the set was opened, oldest first (see nextPuzzle). */
   private shown: string[] = [];
   /** Today's board under the daily puzzle's result, drawn once the result is in. */
@@ -440,10 +442,11 @@ export class PracticeView {
         else text.append(strong(c.picked!), ` is worth about ${signed(v!.value!)} expected points; the best move is worth ${v!.gap.toFixed(2)} more.`);
         if (v!.same) text.append(mine ? " It is the move you made in the game." : " That is the move this puzzle is built around: the usual one, but not the best here.");
       }
-      box.append(head, text);
-      // Once solved, what the score did is said first; before that it would give the answer away.
+      box.append(head);
+      // One sentence on why; the figures are behind "The numbers". Once solved, what the score did is said first; before that it would give the answer away.
       const why = solved ? (scoreSentence(d) ?? insightOf(d, d.chosen)) : c.picked ? ((scored ? null : hintFor(d, c.picked)) ?? nudge(p.cat, d, c.picked)) : null;
       if (why) box.append(el("p", "retry-why", why));
+      else box.append(text);
       // The first answer is the one that counts: say what it did to the rating.
       if (c.result !== null && c.counted) {
         const change = Math.round(this.progress.rating) - Math.round(c.ratingBefore);
@@ -464,6 +467,11 @@ export class PracticeView {
         }
       }
       body.append(box);
+      const numbers = el("details", "practice-numbers");
+      numbers.open = this.numbersOpen;
+      numbers.addEventListener("toggle", () => (this.numbersOpen = numbers.open));
+      numbers.append(el("summary", "", "The numbers"));
+      if (why) numbers.append(text);
       if (daily && c.result !== null && this.boardShown) body.append(this.board);
       else if (daily && c.result !== null && this.boardHint) body.append(el("p", "practice-counted practice-board-hint", "Sign in under Online to see today's board."));
       if (solved) {
@@ -471,16 +479,18 @@ export class PracticeView {
         const options = optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true });
         // Which way the puzzle was judged: a spot from a game at the score it was played at, one of the pack's on the hand's points alone.
         options.append(el("p", "options-note", d.match ? `Judged at the score it was played at, ${d.match.score[0]}–${d.match.score[1]}, as the review of that game judged it.` : mine ? "Judged on the points of the hand alone." : "A puzzle from the pack has no match score: the best move is the one worth the most points in the hand."));
-        body.append(options);
+        numbers.append(options);
         const facts = factsOf(d, HUMAN);
         if (facts.length > 0) {
           const ul = el("ul", "detail-reasons");
           for (const t of facts) ul.append(el("li", "", t));
-          body.append(ul);
+          numbers.append(ul);
         }
       }
+      numbers.append(contextBox(d));
+      body.append(numbers);
     }
-    body.append(contextBox(d));
+    if (c.state === "asking") body.append(contextBox(d));
 
     // The way forward is the one gold button, at the right; what looks back at this puzzle is beside it, plain.
     const again = button("btn secondary", [againIcon(), "Try again"], () => this.again());

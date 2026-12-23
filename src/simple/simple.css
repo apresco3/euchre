@@ -313,6 +313,11 @@ button:focus-visible {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
 /* (As high as what can be seen of it over the phone's keyboard: showNote.) */
 .end.note-page {
   position: fixed;
@@ -1560,13 +1565,13 @@ h1.good {
   }
   .start h1,
   .start .setting,
-  .start .link {
+  .start .links {
     grid-column: 1 / 3;
   }
   .start .big {
     min-height: 72px;
   }
-  .start .link {
+  .start .links {
     justify-self: center;
   }
   .end.list {

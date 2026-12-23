@@ -1001,7 +1001,7 @@ function start(): void {
   place = null;
   stepBack = null;
   write(HERE_KEY, null, session);
-  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons), press(WORDS_TITLE, openWords)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), feedbackEnabled ? press(TITLE, writeNote) : undefined);
+  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showLessons), press(WORDS_TITLE, openWords)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), [press("The full game", () => void location.assign("/")), ...(feedbackEnabled ? [press(TITLE, writeNote)] : [])]);
   fit();
   focusFirst();
 }

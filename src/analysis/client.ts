@@ -1,4 +1,4 @@
-import { type HandState, type Seat, legalActions } from "../engine/hand";
+import { type HandState, type Seat, actionEquals, legalActions } from "../engine/hand";
 import type { MatchState } from "../engine/match";
 import { matchHands, replayHand } from "../engine/timeline";
 import {
@@ -155,9 +155,12 @@ export class MatchAnalysis {
     if (this.options.level !== level) this.options = withTable({ ...this.options, level }, this.seat);
   }
 
-  /** Queues a finished hand of the match (numbered from 1). Does nothing if it is already queued. */
-  addHand(match: MatchState, handNumber: number): void {
-    this.queueHand(match, handNumber);
+  /**
+   * Queues a finished hand of the match (numbered from 1). Does nothing if it is already queued. `known`: the player's
+   * decisions in it that were reviewed as they were made, with these same settings (game/feedback.ts): not done again.
+   */
+  addHand(match: MatchState, handNumber: number, known: readonly DecisionReview[] = []): void {
+    this.queueHand(match, handNumber, known);
     try {
       this.dispatch();
     } catch (error) {
@@ -168,7 +171,7 @@ export class MatchAnalysis {
   }
 
   /** Puts a hand's decisions in the queue without starting on them. */
-  private queueHand(match: MatchState, handNumber: number): void {
+  private queueHand(match: MatchState, handNumber: number, known: readonly DecisionReview[] = []): void {
     if (this.isDisposed || this.hands.has(handNumber)) return;
     const finished = matchHands(match)[handNumber - 1];
     if (!finished || finished.phase !== "done") return;
@@ -188,7 +191,9 @@ export class MatchAnalysis {
       const options = optionsFor(this.options, own);
       const seed = decisionSeed(match.seed, handNumber, step);
       // A move with no alternative needs no worker.
-      if (legalActions(before).length === 1) this.record(job, reviewDecision(before, action, step, options, seed, scores));
+      const done = own ? known.find((d) => d.step === step && !d.provisional && actionEquals(d.chosen, action)) : undefined;
+      if (done) this.record(job, { ...done, before });
+      else if (legalActions(before).length === 1) this.record(job, reviewDecision(before, action, step, options, seed, scores));
       else {
         // Every decision gets a first batch of deals before any gets more: the player's own, then the other seats'.
         const request = { type: "decision", before, chosen: action, step, seed, scores, options: { ...options, firstLook: true } } as const;

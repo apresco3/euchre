@@ -333,6 +333,11 @@ export class Hud {
   }
 
   /** Screen y of the top of your hand: the bid buttons and notes sit just above it. */
+  /** Adds a chip of the game's own under the score box. */
+  addChip(chip: HTMLElement): void {
+    this.chips.prepend(chip);
+  }
+
   setHandTop(y: number): void {
     this.root.style.setProperty("--hand-edge", `${Math.round(y / uiScale)}px`);
   }

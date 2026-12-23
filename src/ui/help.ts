@@ -252,7 +252,7 @@ export async function openWelcome(hud: Hud): Promise<BotLevel> {
     rules.addEventListener("click", () => choosePanel(rules, "rules"));
     const links = el("div", "welcome-links");
     links.append(rules);
-    body.append(el("p", "welcome-intro", "Four-player euchre against bots. No hints while you play; a full review after."), strip, ask, foot, links);
+    body.append(el("p", "welcome-intro", "Four-player euchre against bots. Each move is marked once you make it, with a full review after."), strip, ask, foot, links);
     const picked = await hud.showPanel("Welcome to Euchre Room", [body], [], { className: "welcome-panel" });
     if (picked === "casual" || picked === "strong" || picked === "expert") return picked;
     await openHelp(hud, { backLabel: "the welcome", only: true });

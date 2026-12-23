@@ -27,6 +27,9 @@ import { NAME_KEY, cleanName } from "./share";
  */
 
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
+/** The same game with big cards and few words, a page of its own. */
+export const SIMPLE_PAGE = "/simple";
+
 export type HomePlace = "today" | "daily" | "lessons" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "open" | "feedback";
 
 export interface HomeActions {
@@ -420,12 +423,14 @@ export class HomePage {
     return [line];
   }
 
-  /** Two quiet ways on, last on the page: a game brought from another app, and writing in (only where messages can be sent: the Menu has the row then). */
+  /** Quiet ways on, last on the page: the simple page (src/simple), a game brought from another app, and writing in (only where messages can be sent: the Menu has the row then). */
   private tell(): HTMLElement[] {
     const open = this.button("home-link home-tell", "open", () => this.actions.open("open"));
     open.textContent = "Review a game from another app";
     const row = el("div", "home-tells");
-    row.append(open);
+    const simple = el("a", "home-link home-tell home-simple", "Simpler version, bigger cards");
+    simple.href = SIMPLE_PAGE;
+    row.append(simple, open);
     if (!menuRow("feedback")) return [row];
     const go = this.button("home-link home-tell", "feedback", () => this.actions.open("feedback"));
     go.textContent = "Send feedback";

@@ -1,4 +1,5 @@
 import "./style.css";
+import { cardKey } from "./engine/cards";
 import { SEATS } from "./engine/hand";
 import type { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
@@ -171,6 +172,13 @@ function applySettings(s: Settings, redraw: boolean): void {
     document.body.classList.toggle("four-color", s.fourColor);
     if (redraw) table.redrawFaces();
   }
+  // (Once the page's own script is through, the first time.)
+  queueMicrotask(() => {
+    if (s.feedback === false) feedback?.moves.stop();
+    // (Not before the page is up: see warmUp.)
+    else if (analysisKit) void startFeedback().catch(() => {});
+    followFeedback();
+  });
 }
 applySettings(settings, true);
 
@@ -222,8 +230,77 @@ const used = (part: UsedPart): void => {
   if (__ONLINE__ && !autoplay) void countUse(part);
 };
 
+/**
+ * Feedback as you play: a grade for each of your moves once it stands, and the count of them under the score.
+ * For your own games against the bots, and not Today's deal, which is a score set beside other people's.
+ */
+let feedback: { readonly moves: import("./game/feedback").Feedback; readonly view: import("./ui/feedbackView").FeedbackView; readonly sheet: typeof import("./ui/feedbackView").openFeedbackSheet } | null = null;
+/** When the trick the last card went into leaves the middle of the table: a mark on a card there is gone by then. */
+let trickLeaves = Infinity;
+const wantsFeedback = (): boolean => settings.feedback !== false && !autoplay && !game.idle && !todayActive();
+
+async function startFeedback(): Promise<void> {
+  if (feedback || autoplay || settings.feedback === false) return;
+  const [{ Feedback, lookOptions }, { FeedbackView, openFeedbackSheet }, { Reviewer }, { DEFAULT_ANALYSIS }] = await Promise.all([import("./game/feedback"), import("./ui/feedbackView"), import("./simple/review"), import("./analysis/analyze")]);
+  if (feedback) return;
+  const looker = new Reviewer(undefined, undefined, () => lookOptions(DEFAULT_ANALYSIS, game.level));
+  const view = new FeedbackView(hud, table, () => void feedbackSheet());
+  const moves = new Feedback(
+    looker,
+    (graded) => {
+      if (!wantsFeedback()) return;
+      followFeedback(false);
+      // Behind a sheet, a review or the home page it is counted and no more. A card forced on you needs no comment.
+      if (graded.grade === "forced" || overlay || homePage.shown || hud.modalOpen) return;
+      const { hand } = game.current;
+      const { action } = graded;
+      const lying = action.type === "play" && [hand.trick, hand.tricks.at(-1)].some((t) => t?.plays.some((p) => p.seat === HUMAN && cardKey(p.card) === cardKey(action.card)));
+      const left = lying ? Math.min(1800, trickLeaves - performance.now()) : 0;
+      view.say(graded, left > 350 ? left : 0);
+    },
+    localStorageOrNull(),
+  );
+  feedback = { moves, view, sheet: openFeedbackSheet };
+  followFeedback();
+}
+
+function localStorageOrNull(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Brings the count (and, with `match`, what is being waited for) up to the game as it is. */
+function followFeedback(moved = true): void {
+  if (!feedback) return;
+  if (!wantsFeedback()) {
+    feedback.view.show(null);
+    return;
+  }
+  if (moved) feedback.moves.follow(game.current);
+  feedback.view.show(homePage.shown ? null : feedback.moves.count(game.current));
+}
+
+async function feedbackSheet(): Promise<void> {
+  if (!feedback || hud.modalOpen || overlay) return;
+  const resume = game.pause();
+  const { moves, sheet } = feedback;
+  try {
+    if ((await sheet(hud, moves.count(game.current), moves.graded(game.current))) === "off") {
+      settings.feedback = false;
+      saveSettings(settings);
+      applySettings(settings, false);
+    }
+  } finally {
+    resume();
+  }
+}
+
 const game = new GameController(table, hud, gameSettings, afterMatch, {
   onMatchStart(match) {
+    startFeedback().then(() => followFeedback(), () => {});
     atHome = false;
     cameFromGame = false;
     refreshDots();
@@ -248,13 +325,19 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
       }
       live.match = match;
       live.analysis.setLevel(game.level);
-      live.analysis.addHand(match, match.history.length + 1);
+      const n = match.history.length + 1;
+      live.analysis.addHand(match, n, feedback?.moves.graded(match).flatMap((g) => (g.hand === n && g.review ? [g.review] : [])));
     });
   },
   onChange(match) {
     // Today's deal is the same cards for everyone: it isn't sent to people watching this device's games.
     if (!todayActive()) online?.soloChanged(match);
     if (playerMoved(match)) used(todayActive() ? "today" : "game");
+    const { trick, tricks, phase } = match.hand;
+    // A finished trick lies there for a moment (GameController.apply); any other card stays until its trick is finished.
+    trickLeaves = tricks.length > 0 && (phase === "done" || trick?.plays.length === 0) ? performance.now() + 1250 * table.speed : Infinity;
+    if (trickLeaves === Infinity && trick?.plays.length === 1) feedback?.view.unmark();
+    followFeedback();
   },
   resultNote: soundOffer,
   sameCards(ended) {
@@ -1861,6 +1944,7 @@ function refreshDots(): void {
   menuButton.classList.toggle("waiting", any);
   menuButton.setAttribute("aria-label", any ? "Menu: something new today" : "Menu");
   homePage.refresh();
+  followFeedback(false);
 }
 onMenuChange(refreshDots);
 refreshDots();

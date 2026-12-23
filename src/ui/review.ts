@@ -1,5 +1,6 @@
 import type { FeedbackStart } from "../launch/feedbackSheet";
 import { moveRef, moveWords } from "../launch/reviewRef";
+import { GRADE_COLORS, GRADE_GLYPHS } from "./grades";
 import "./review.css";
 import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview, showsWinChance } from "../analysis/analyze";
 import { insightFor, reasonsFor, scoreInsight } from "../analysis/reasons";
@@ -27,25 +28,7 @@ export { clearKitty };
  * option was worth and why.
  */
 
-export const GRADE_COLORS: Record<Grade, string> = {
-  great: "#4fa6e3",
-  best: "#6dbb4f",
-  good: "#98b97f",
-  inaccuracy: "#e3bd3d",
-  mistake: "#e8893a",
-  blunder: "#dc4148",
-  forced: "#8b8b8b",
-};
-
-const GRADE_GLYPHS: Record<Grade, string> = {
-  great: "!",
-  best: "★",
-  good: "✓",
-  inaccuracy: "?!",
-  mistake: "?",
-  blunder: "??",
-  forced: "→",
-};
+export { GRADE_COLORS };
 
 /** The green a best card is marked out in on the table. */
 export const MARK_BEST = 0x74d455;

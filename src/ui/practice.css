@@ -773,3 +773,45 @@
     height: 46px;
   }
 }
+
+/* The figures behind an answer, out of the way until asked for. */
+.practice-numbers {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.practice-numbers > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.practice-numbers > summary::-webkit-details-marker {
+  display: none;
+}
+
+.practice-numbers > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 3px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.practice-numbers[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.practice-numbers > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}

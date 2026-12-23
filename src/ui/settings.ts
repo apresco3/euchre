@@ -23,6 +23,8 @@ export interface Settings {
   fourColor: boolean;
   /** Each seat's place from the dealer beside its name ("West S1"). On unless it says false. */
   seatNumbers?: boolean;
+  /** Each of your moves is graded as you make it, and the grades are counted (game/feedback.ts). On unless it says false. */
+  feedback?: boolean;
   /** How strong the bots are, from the next game dealt. */
   botLevel: BotLevel;
 }
@@ -42,7 +44,7 @@ const KEY = "euchre.settings";
 
 export function defaultSettings(): Settings {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, takeBack: true, sound: false, fourColor: false, seatNumbers: true, botLevel: DEFAULT_LEVEL };
+  return { speed: calm ? "fast" : "normal", pauseAfterTrick: false, autoPlayLast: true, takeBack: true, sound: false, fourColor: false, seatNumbers: true, feedback: true, botLevel: DEFAULT_LEVEL };
 }
 
 export function loadSettings(): Settings {
@@ -51,7 +53,7 @@ export function loadSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<keyof Settings, unknown>>;
     if (isBotLevel(saved.botLevel)) settings.botLevel = saved.botLevel;
     if (typeof saved.speed === "string" && saved.speed in SPEED_FACTORS) settings.speed = saved.speed as AnimationSpeed;
-    for (const key of ["pauseAfterTrick", "autoPlayLast", "takeBack", "sound", "fourColor", "seatNumbers"] as const) {
+    for (const key of ["pauseAfterTrick", "autoPlayLast", "takeBack", "sound", "fourColor", "seatNumbers", "feedback"] as const) {
       if (typeof saved[key] === "boolean") settings[key] = saved[key];
     }
   } catch {
@@ -163,12 +165,13 @@ function settingsPanel(hud: Hud, settings: Settings, apply: (settings: Settings)
     body.append(row);
     return input;
   };
-  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor" | "seatNumbers", name: string, hint: string) => {
+  const toggle = (key: "pauseAfterTrick" | "autoPlayLast" | "takeBack" | "sound" | "fourColor" | "seatNumbers" | "feedback", name: string, hint: string) => {
     toggleRow(name, hint, settings[key] ?? true, (on) => {
       settings[key] = on;
       changed();
     });
   };
+  toggle("feedback", "Feedback as you play", "Says how each move was once you've made it, and keeps count under the score");
   toggle("pauseAfterTrick", "Pause after each trick", "The trick stays on the table until you tap");
   toggle("autoPlayLast", "Auto-play your last card", "When it's the only card you have left");
   toggle("takeBack", "Take back a card", "For a second after you play it: tap it again, or press Backspace");
@@ -201,7 +204,7 @@ function settingsPanel(hud: Hud, settings: Settings, apply: (settings: Settings)
     action("feedback", "Feedback", "Say what works and what doesn't", "Write");
   }
   const links = el("div", "setting setting-links");
-  for (const [name, path] of [["Privacy", "/privacy"], ["Terms", "/terms"]] as const) {
+  for (const [name, path] of [["Simpler version", "/simple"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const) {
     const a = el("a", "link-btn", name);
     a.href = path;
     links.append(a);

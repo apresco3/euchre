@@ -125,8 +125,8 @@ export function show(screen: HTMLElement): void {
   page().replaceChildren(screen);
 }
 
-export function showStart(buttons: readonly Button[], setting: Button, link?: Button): void {
-  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting"), ...(link ? [button(link, "link")] : [])]));
+export function showStart(buttons: readonly Button[], setting: Button, links: readonly Button[] = []): void {
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting"), ...(links.length > 0 ? [el("div", "links", links.map((b) => button(b, "link")))] : [])]));
 }
 
 /** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
