@@ -470,7 +470,7 @@
 
 .home-more {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   margin: 8px -8px 0;
 }
 
@@ -891,5 +891,13 @@
   from {
     opacity: 0;
     transform: translateY(10px);
+  }
+}
+
+/* The narrowest phones: six names in a row, each on one line. */
+@media (max-width: 350px) {
+  .home .home-place {
+    padding-inline: 0;
+    font-size: 11px;
   }
 }

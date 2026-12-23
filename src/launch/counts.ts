@@ -16,6 +16,8 @@ export type VisitPage = "main" | "simple";
 
 /** Not among the keys that make a browser "one that has had the game open" (isFirstVisit in ui/settings.ts). */
 export const VISITS_KEY = "euchre.launch.visits";
+/** The parts of the game counted today (uses.ts). */
+export const USES_KEY = "euchre.launch.uses";
 export const COUNTS_OFF_KEY = "euchre.launch.countsOff";
 
 /** The site itself. Any other address at vercel.app is a preview of it. */
@@ -121,13 +123,14 @@ export function countsOff(): boolean {
   }
 }
 
-/** The switch in Settings, for this device and both pages. Off also forgets the dates kept for it. */
+/** The switch in Settings, for this device and both pages, and for the parts used (uses.ts). Off also forgets the dates kept for it. */
 export function setCounts(on: boolean): void {
   try {
     if (on) localStorage.removeItem(COUNTS_OFF_KEY);
     else {
       localStorage.setItem(COUNTS_OFF_KEY, "1");
       localStorage.removeItem(VISITS_KEY);
+      localStorage.removeItem(USES_KEY);
     }
   } catch {
     // Storage unavailable: nothing is counted then either.

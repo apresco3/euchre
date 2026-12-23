@@ -27,7 +27,7 @@ import { NAME_KEY, cleanName } from "./share";
  */
 
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
-export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "open" | "feedback";
+export type HomePlace = "today" | "daily" | "lessons" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "open" | "feedback";
 
 export interface HomeActions {
   /** The gold button: deal a game, or go back to the one under way. */
@@ -380,8 +380,9 @@ export class HomePage {
   private more(model: HomeModel): HTMLElement {
     const nav = el("nav", "home-more");
     nav.setAttribute("aria-label", "More to do");
-    // The header or the Menu has all of them, Stats included; here are the four to pick up on a whim.
+    // The header or the Menu has all of them, Stats included; here are the ones to pick up on a whim.
     const places: [HomePlace, string][] = [
+      ["lessons", "Lessons"],
       ["practice", "Practice"],
       ["rush", "Rush"],
       ["lab", "Lab"],

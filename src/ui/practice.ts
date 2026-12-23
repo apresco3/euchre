@@ -8,12 +8,15 @@ import { type MineScan, harvest, scanHistory } from "../puzzles/mine";
 import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
 import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
 import packText from "../puzzles/pack.json?raw";
+import { countUse } from "../launch/uses";
 import { recordEvent, streak as dayStreak, streakName } from "../progress";
 import type { Table3D } from "../table/scene";
 import { RUSH_LABELS, RUSH_MODES, RUSH_SECONDS, type RushMode } from "../puzzles/rush";
 import { loadBests } from "../puzzles/rushStore";
 import { loadBestRun } from "../puzzles/countRun";
 import { CountView } from "./count";
+import { LessonView } from "./lesson";
+import { NOTES, TABLE_LESSONS, TITLES, type TableLesson, loadLessons } from "./lessonModel";
 import { type Exits, exitHeader } from "./exits";
 import { type Hud, choosePanel, el } from "./hud";
 import { RushView, shareText } from "./rush";
@@ -268,6 +271,7 @@ export class PracticeView {
     const c = this.current;
     if (!c || c.result !== null || this.review) return;
     c.result = solved;
+    void countUse(this.set === "daily" ? "daily" : "puzzle");
     c.ratingBefore = this.progress.rating;
     // The day's puzzle: the first answer of the day is the day's result, and the only one that counts.
     // Opened again later it is there to look at, and moves neither the rating nor the streak.
@@ -616,21 +620,27 @@ function rushRow(): HTMLElement {
   return wrap;
 }
 
-/** Count trump: a hand you called, a few tricks in, and whether any trump could still be out. */
-function countRow(): HTMLElement {
-  const best = loadBestRun();
-  const wrap = el("div", "practice-count");
-  const note = "Watch the first tricks of a hand you called. Could anyone still have trump?";
-  const b = el("button", "practice-set practice-rush-go");
-  b.type = "button";
-  const text = el("span", "practice-set-text");
-  text.append(el("span", "practice-set-name", "Count trump"), el("span", "practice-set-note", note));
-  const count = el("span", "practice-set-count", best > 0 ? `Best ${best}` : "Play");
-  if (best > 0) count.title = `Best run: ${best} right in a row`;
-  b.append(text, count);
-  b.setAttribute("aria-label", `Count trump: ${note}${best > 0 ? ` Best run: ${best} right in a row` : ""}`);
-  b.addEventListener("click", () => choosePanel(b, "count"));
-  wrap.append(b);
+/** The lessons in keeping track of the cards: Count trump, the three others, and the Memory game of all of them. */
+function lessonRows(): HTMLElement {
+  const wrap = el("div", "practice-sets practice-lessons");
+  const run = loadBestRun();
+  const memory = loadLessons().memory?.best ?? 0;
+  for (const [id, name, best] of [
+    ["count", "Count trump", run],
+    ...TABLE_LESSONS.map((l) => [l, TITLES[l], l === "memory" ? memory : 0] as const),
+  ] as const) {
+    const note = NOTES[id];
+    const b = el("button", "practice-set");
+    b.type = "button";
+    const text = el("span", "practice-set-text");
+    text.append(el("span", "practice-set-name", name), el("span", "practice-set-note", note));
+    const count = el("span", "practice-set-count", best > 0 ? `Best ${best}` : "");
+    if (best > 0) count.title = `Best run: ${best} right in a row`;
+    b.append(text, count);
+    b.setAttribute("aria-label", `${name}: ${note}${best > 0 ? ` Best run: ${best} right in a row` : ""}`);
+    b.addEventListener("click", () => choosePanel(b, `lesson:${id}`));
+    wrap.append(b);
+  }
   return wrap;
 }
 
@@ -660,7 +670,7 @@ function homeSheet(progress: Progress, scan: MineScan, today: boolean): Home {
         if (shown) scroll.querySelector(".practice-daily")?.after(box);
       });
     }
-    scroll.append(el("div", "sheet-heading", "Card counting"), countRow());
+    scroll.append(el("div", "sheet-heading", "Lessons"), lessonRows());
     scroll.append(el("div", "sheet-heading", "Puzzle Rush"), rushRow());
   }
   scroll.append(tiles, el("p", "practice-intro", "Each puzzle is one decision where the best move is not the usual one: it is worth at least 0.3 expected points more, checked on hundreds of deals of the unseen cards."));
@@ -730,6 +740,30 @@ export interface PracticeHost {
   readonly today?: () => void;
   /** A kind of puzzle to go straight to (from the skill profile in Stats); the sheet is there on the way back. */
   readonly start?: Category;
+}
+
+type LessonHost = Pick<PracticeHost, "hud" | "table" | "open" | "takeTable">;
+
+/** Puts a lesson on the table; resolves when it is left. */
+const openLesson = ({ table, hud, open }: LessonHost, lesson: "count" | TableLesson, exits: Exits): Promise<void> =>
+  open((done) => (lesson === "count" ? new CountView(table, hud, done, exits) : new LessonView(lesson, table, hud, done, exits)));
+
+/** The lessons on a sheet of their own (the Menu's row and the home page). Resolves as practiceLoop does, and with whether the sheet's way back was taken. */
+export async function lessonsLoop(host: LessonHost, backLabel?: string): Promise<{ borrowed: boolean; back: boolean }> {
+  let borrowed = false;
+  let left = false;
+  for (;;) {
+    const body = el("div", "sheet practice-sheet");
+    const scroll = el("div", "sheet-scroll");
+    scroll.append(el("p", "practice-intro", "Short lessons in keeping track of the cards. Watch a hand, then answer from memory."), lessonRows());
+    body.append(scroll);
+    const choice = await host.hud.showPanel("Lessons", [body], [{ id: "back", label: backLabel ?? "Done" }], { escapeId: "back", closeId: "close", className: "sheet-panel" });
+    if (!choice.startsWith("lesson:")) return { borrowed, back: choice === "back" && backLabel !== undefined };
+    if (!borrowed) host.takeTable();
+    borrowed = true;
+    await openLesson(host, choice.slice(7) as "count" | TableLesson, { up: "Lessons", leave: () => (left = true) });
+    if (left) return { borrowed, back: false };
+  }
 }
 
 /**
@@ -814,10 +848,10 @@ export async function practiceLoop(host: PracticeHost): Promise<boolean> {
         if (left) break;
         continue;
       }
-      if (choice === "count") {
+      if (choice.startsWith("lesson:")) {
         if (!borrowed) host.takeTable();
         borrowed = true;
-        await host.open((done) => new CountView(host.table, host.hud, done, exits));
+        await openLesson(host, choice.slice(7) as "count" | TableLesson, exits);
         if (left) break;
         continue;
       }

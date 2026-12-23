@@ -86,6 +86,20 @@ else {
   spread("Different days used       ", "days_used", ["1", "2", "3-5", "6-10", "11+"]);
 }
 
+// Which parts of the game were used (supabase/migrations/20261223000000_use_counts.sql): devices a day, and nothing that ties one to another.
+const PARTS = [["game", "Started a game"], ["hand", "Played a hand out"], ["finish", "Finished a game"], ["review", "Opened a review"], ["puzzle", "Answered a puzzle"], ["rush", "Puzzle Rush"], ["daily", "Daily puzzle"], ["today", "Today's deal"], ["lesson", "Lessons"], ["lab", "Hand lab"], ["settle", "Settle it"], ["stats", "Stats"], ["open", "Opened a game file"], ["friends", "Friends' table"]];
+const uses = await read(`use_counts?select=day,part,devices&day=gte.${from}&order=day.asc,part.asc`);
+console.log(`\nWhat was used on the main page (devices a day; counted since December 23, 2026)\n`);
+if (uses.length === 0) console.log("  None yet.");
+else {
+  const dates = [...new Set(uses.map((r) => r.day))].slice(-7);
+  console.log(`  ${"".padEnd(20)}${dates.map((d) => plain(d).slice(5).padStart(8)).join("")}${"all".padStart(8)}`);
+  for (const [part, name] of PARTS) {
+    const of = uses.filter((r) => r.part === part);
+    console.log(`  ${name.padEnd(20)}${dates.map((d) => String(of.find((r) => r.day === d)?.devices ?? 0).padStart(8)).join("")}${String(of.reduce((n, r) => n + r.devices, 0)).padStart(8)}`);
+  }
+}
+
 const notes = (await read(`feedback?select=id,created_at,message,contact,screen,version,viewport,browser,game&order=created_at.desc&limit=${messages}`)).slice(0, messages);
 console.log(`\nFeedback, newest first (${messages} at most)\n`);
 if (notes.length === 0) console.log("  None yet.");

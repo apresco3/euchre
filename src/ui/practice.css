@@ -620,3 +620,156 @@
 .practice-panel .retry-actions .btn.forward {
   margin-left: auto;
 }
+
+/* The lessons (lesson.ts), in the panel Count trump uses */
+
+.practice-lessons {
+  margin-bottom: 10px;
+}
+
+.lesson-now {
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.lesson-slot .btn {
+  white-space: normal;
+}
+
+.lesson-slot .mini-card {
+  width: 34px;
+  height: 46px;
+}
+
+.lesson-slot .mini-rank,
+.lesson-slot .mini-suit {
+  font-size: 16px;
+}
+
+.lesson-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.lesson-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+}
+
+.lesson-card .mini-card {
+  width: 38px;
+  height: 50px;
+}
+
+.lesson-card .mini-rank,
+.lesson-card .mini-suit {
+  font-size: 18px;
+}
+
+.lesson-card.mark .mini-card {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.lesson-card.dim .mini-card {
+  opacity: 0.38;
+}
+
+.lesson-card figcaption {
+  max-width: 92px;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--muted);
+}
+
+.lesson-card.mark figcaption {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.lesson-aside {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.lesson-point {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+
+.lesson-picks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.lesson-picks.one {
+  grid-template-columns: repeat(12, 1fr);
+}
+
+.lesson-picks .btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 4px;
+  text-transform: capitalize;
+}
+
+.lesson-picks.one .btn[data-kind="suit"] {
+  grid-column: span 3;
+}
+
+.lesson-picks.one .btn[data-kind="value"] {
+  grid-column: span 2;
+}
+
+.lesson-picks .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(224, 181, 82, 0.28);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lesson-picks .lesson-check {
+  grid-column: 1 / -1;
+}
+
+.lesson-score {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.lesson-marks {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.lesson-marks span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-weight: 700;
+  background: #7a2f2a;
+}
+
+.lesson-marks .good {
+  background: #2f6f35;
+}
+
+@media (max-width: 350px) {
+  .lesson-cards {
+    gap: 4px;
+  }
+  .lesson-card .mini-card {
+    width: 34px;
+    height: 46px;
+  }
+}

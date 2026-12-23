@@ -196,7 +196,7 @@ function settingsPanel(hud: Hud, settings: Settings, apply: (settings: Settings)
   if (__ONLINE__) {
     // Nothing is counted where the browser asks for that, whatever the switch says; so it says off.
     const asked = asksNotToTrack();
-    const counts = toggleRow("Count my visits", asked ? "Off: your browser asks sites not to track" : "One number a day, added to a total. Nothing about you", !asked && !countsOff(), setCounts);
+    const counts = toggleRow("Count my visits", asked ? "Off: your browser asks sites not to track" : "Adds one to daily totals: visits, and which parts get used. Nothing about you", !asked && !countsOff(), setCounts);
     counts.disabled = asked;
     action("feedback", "Feedback", "Say what works and what doesn't", "Write");
   }

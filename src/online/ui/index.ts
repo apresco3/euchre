@@ -4,6 +4,7 @@ import { cardKey, createDeck } from "../../engine/cards";
 import type { Seat } from "../../engine/hand";
 import type { MatchState } from "../../engine/match";
 import type { CoveredMove } from "../../game/covered";
+import { countUse } from "../../launch/uses";
 import { type Placement, deckPlacement } from "../../table/layout";
 import type { Table3D } from "../../table/scene";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, choosePanel, el } from "../../ui/hud";
@@ -590,6 +591,7 @@ export function startOnline(ctx: OnlineContext): Online {
     try {
       const account = await player(name);
       const row = await createTable(account.name, "strong");
+      void countUse("friends");
       return await playTable(row, account);
     } catch (error) {
       await problem("Couldn't open a table", error);
@@ -601,6 +603,7 @@ export function startOnline(ctx: OnlineContext): Online {
     try {
       const account = await player(name);
       const row = await joinTable(code, account.name);
+      void countUse("friends");
       return await playTable(row, account);
     } catch (error) {
       await problem("Couldn't join that table", error);

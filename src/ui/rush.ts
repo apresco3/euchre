@@ -1,5 +1,6 @@
 import type { DecisionReview } from "../analysis/analyze";
 import type { Action, Seat } from "../engine/hand";
+import { countUse } from "../launch/uses";
 import { MAX_STRIKES, RUSH_LABELS, RUSH_SECONDS, type RushMode, type RushRun, answered, finish, rng, rushOrder, rushShareText, startRun } from "../puzzles/rush";
 import { loadBests, recordRush } from "../puzzles/rushStore";
 import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
@@ -158,6 +159,7 @@ export class RushView {
   /** Starts a run (or the next one): a fresh order, the clock, the first puzzle. One tap from anywhere that has the screen up. */
   start(): void {
     if (this.closed) return;
+    void countUse("rush");
     this.stopTimers();
     this.run = startRun(this.mode);
     this.queue = rushOrder(this.pack, rng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0));

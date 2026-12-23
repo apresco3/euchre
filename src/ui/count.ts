@@ -2,6 +2,7 @@ import { type Card, cardKey } from "../engine/cards";
 import { type HandState, type Seat, type Trick, teamOf } from "../engine/hand";
 import { type CountPuzzle, nextCount } from "../puzzles/count";
 import { type Words, countSteps, leftBower, lessonText, loadBestRun, pickedUpBy, recordRun, whereText } from "../puzzles/countRun";
+import { countUse } from "../launch/uses";
 import { type Placement, layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Exits, exitHeader } from "./exits";
@@ -234,6 +235,7 @@ export class CountView {
   private answer(yes: boolean): void {
     if (!this.asking || performance.now() - this.askedAt < GUARD_MS) return;
     this.right = yes === this.puzzle.left;
+    void countUse("lesson");
     this.run = this.right ? this.run + 1 : 0;
     this.best = recordRun(this.run);
     this.render();

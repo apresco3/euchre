@@ -30,6 +30,7 @@ import type { Action } from "./engine/hand";
 import { seatNumbersOn, setSeatNumbers } from "./ui/seatPlace";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
 import { countVisit } from "./launch/counts";
+import { type UsedPart, countUse } from "./launch/uses";
 import { askInstall, dismissTip, installWay, tipDismissed, tipFor, watchInstall } from "./launch/install";
 import { openHelp, openWelcome } from "./ui/help";
 import { HomePage, type HomePlace, readHome } from "./ui/home";
@@ -216,6 +217,11 @@ function withAnalysis(queue: (kit: AnalysisKit) => void): void {
   );
 }
 
+/** One more in the day's total for a part of the game (launch/uses.ts), unless that is off. */
+const used = (part: UsedPart): void => {
+  if (__ONLINE__ && !autoplay) void countUse(part);
+};
+
 const game = new GameController(table, hud, gameSettings, afterMatch, {
   onMatchStart(match) {
     atHome = false;
@@ -233,6 +239,7 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
     }
   },
   onHandFinished(match) {
+    if (!todayActive()) used("hand");
     withAnalysis((kit) => {
       // Each hand makes a new match object; the seed and the hands so far tell whether it is the same match.
       if (!live || live.match.seed !== match.seed) {
@@ -247,6 +254,7 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
   onChange(match) {
     // Today's deal is the same cards for everyone: it isn't sent to people watching this device's games.
     if (!todayActive()) online?.soloChanged(match);
+    if (playerMoved(match)) used(todayActive() ? "today" : "game");
   },
   resultNote: soundOffer,
   sameCards(ended) {
@@ -409,6 +417,7 @@ async function afterMatch(match: MatchState, level: BotLevel = game.level, fresh
   // history (so Stats, the win count, the week's goals and the day streak never see it), it does nothing
   // for the rating or the badges, and its review counts only the moves you made yourself.
   const skipped = autoplay ? [] : (loadSameCards(match)?.skipped ?? []);
+  if (fresh) used("finish");
   if (!autoplay) {
     // Kept until you move on, so a reload at the end of a game doesn't lose its review.
     saveFinishedMatch(match, level);
@@ -577,6 +586,7 @@ async function openFromFile(): Promise<MenuOutcome> {
   const opened = await askForGame(hud, backLabel());
   if (opened === "back") return { back: true };
   if (!opened) return {};
+  used("open");
   const { match, players } = opened;
   const before = guestName;
   guestName = players[0];
@@ -751,6 +761,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     gotReview(study, review);
   }
   const kit = await need(loadReviewUi);
+  used("review");
   const { ReviewView, ReplayView } = kit;
   const { latestReview } = await need(loadAnalysis);
   let at = start;
@@ -932,6 +943,7 @@ async function statsLoop(): Promise<boolean> {
   const studies = new Map<string, Study>();
   let borrowed = false;
   const { openStats } = await need(loadStats);
+  used("stats");
   for (;;) {
     const choice = await openStats(hud, loadHistory());
     if (choice.type === "close") break;
@@ -994,20 +1006,25 @@ async function practiceLoop(start?: PracticeStart): Promise<boolean> {
 /** A kind of puzzle to open Practice on (asked for from the skill profile in Stats). */
 type PracticeStart = Parameters<Awaited<ReturnType<typeof loadPractice>>["practiceLoop"]>[0]["start"];
 
+/** What Practice and the lessons need to have the table for a while. */
+const tableHost = {
+  hud,
+  table,
+  // The game on the table stops there (it is saved after every move) and gives the table up.
+  takeTable: () => game.show(game.current),
+  open: async (make: (done: () => void) => Overlay): Promise<void> => {
+    await open(make);
+    game.restore();
+  },
+};
+
 function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>, start?: PracticeStart): Promise<boolean> {
   return practice.practiceLoop({
     ...(start ? { start } : {}),
-    hud,
-    table,
+    ...tableHost,
     history: loadHistory,
-    // The game on the table stops there (it is saved after every move) and gives the table up.
-    takeTable: () => game.show(game.current),
     // Picked from the sheet's Today rows: it opens once the sheet is out of the way (see resumeOwn).
     today: () => (todayWanted = true),
-    open: async (make) => {
-      await open(make);
-      game.restore();
-    },
   });
 }
 
@@ -1038,6 +1055,7 @@ type LabStart = import("./ui/lab").LabStart;
  */
 async function labLoop(start: LabStart = {}, back = backLabel(), from: "place" | "review" | "answer" = "place"): Promise<import("./ui/lab").LabOutcome> {
   const lab = await need(loadLab);
+  used("lab");
   const workers = Number(params.get("labWorkers")) || 0;
   let borrowed = false;
   for (;;) {
@@ -1076,6 +1094,7 @@ async function labLoop(start: LabStart = {}, back = backLabel(), from: "place" |
  */
 async function settleLoop(start: import("./ui/settle").SettleStart = {}, back = backLabel()): Promise<{ borrowed: boolean; back: boolean }> {
   const settle = await need(loadSettle);
+  used("settle");
   let borrowed = false;
   for (;;) {
     let outcome: import("./ui/settle").SettleOutcome = { back: false };
@@ -1570,6 +1589,19 @@ registerMenuRow({
   run: async () => {
     todayWanted = true;
     return {};
+  },
+});
+registerMenuRow({
+  id: "lessons",
+  order: MENU_ORDER.lessons,
+  label: "Lessons",
+  icon: '<path d="M12 6.500c-2-1.500-4.800-2-8.500-2v13.500c3.700 0 6.500.500 8.500 2 2-1.500 4.800-2 8.500-2V4.500c-3.700 0-6.500.500-8.500 2zM12 6.500V20"/>',
+  status: () => "Count trump and keep track of the cards",
+  available: tableFree,
+  run: async () => {
+    const back = backLabel();
+    const practice = await need(loadPractice);
+    return asYou(() => practice.lessonsLoop(tableHost, back));
   },
 });
 registerMenuRow({
