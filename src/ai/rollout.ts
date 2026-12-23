@@ -3,7 +3,6 @@ import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { cardKey } from "../engine/cards";
-import { EXPERT_HOLDING } from "./holding";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { type ActionValue, BOT_LEVELS, type BotLevel, CALL_MARGIN, type LeafValues, type Outcomes, type SearchOptions, chooseAction } from "./search";
 import { DoubleDummy, makerTricksSoFar, positionOf } from "./solver";
@@ -39,7 +38,7 @@ export interface RolloutOptions {
    * own choice and much faster.
    */
   readonly discardSamples?: number;
-  /** Solve exactly once this many tricks or fewer remain. */
+  /** Solve exactly once this many tricks or fewer remain (in a lone hand, the last one at most). */
   readonly exactTricks: number;
   readonly seed: number;
   /** How the deals are drawn. Defaults to REVIEW_SAMPLING. */
@@ -135,11 +134,10 @@ export const BID_SAMPLES = 12;
  * as gospel; see SamplingOptions. The cards the others have played are read
  * as the Expert bots read them, so a play an Expert makes on such a reading
  * is not marked down by a review that knows less than the bot did, and so
- * is what the dealer threw after picking up. Round-1
- * bids are read by what a seat holds in the turned-up suit as well
- * (HoldingTable), which the bots do not do.
+ * is what the dealer threw after picking up. Bids are read card by card
+ * (BidTrust.cards), as the Expert bots read them.
  */
-export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, bySuit: true, holding: EXPERT_HOLDING }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
+export const REVIEW_SAMPLING: SamplingOptions = { oversample: 8, spread: 6, maxOversample: 256, trust: { floor: 0.02, cards: true }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
 
 /** Ways a hand can end, in the order of the fields of Outcomes; 8 is a hand thrown in. */
 export const OUTCOME_KEYS = ["euchred", "makerOne", "march", "loner", "oppEuchred", "oppOne", "oppMarch", "oppLoner"] as const satisfies readonly (keyof Outcomes)[];
@@ -203,8 +201,6 @@ function ownLeader(bid: OwnBid, worth: readonly number[]): number {
 const OWN_BID_TRIALS = 24;
 /** An option is dropped once it trails the best by this many standard errors, deal for deal. */
 const OWN_BID_CONFIDENCE = 2.5;
-/** Deals a table bot uses for a bid; used for the deciding player's later bids in "bot" mode. */
-const TABLE_BID_SAMPLES = 96;
 
 /**
  * A bot's bid depends only on its own cards and the bids so far, never on
@@ -216,11 +212,11 @@ function bidKey(view: PlayerView): string {
 }
 
 /** True when the best call's edge over passing is within sampling noise of the bots' call margin. */
-function closeCall(values: readonly ActionValue[]): boolean {
+function closeCall(values: readonly ActionValue[], margin = CALL_MARGIN): boolean {
   const pass = values.find((v) => v.action.type === "pass");
   if (!pass) return false;
   const best = Math.max(...values.filter((v) => v !== pass).map((v) => v.value));
-  return Math.abs(best - pass.value - CALL_MARGIN) < CLOSE_BAND;
+  return Math.abs(best - pass.value - margin) < CLOSE_BAND;
 }
 const CLOSE_BAND = 0.5;
 export const DISCARD_SAMPLES = 0;
@@ -235,7 +231,7 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
       // Hands nowhere near a call pass without a search, as the bots do.
       if (options.bidder === "rules" || quickPass(view)) return heuristicAction(view);
       // The deciding player's own later bid, played as a table bot would: thought through afresh each deal.
-      if (view.seat === bids.decider) return chooseAction(view, { ...BOT_LEVELS.expert, samples: TABLE_BID_SAMPLES, ...(options.leaf ? { leaf: options.leaf } : {}), seed }).action;
+      if (view.seat === bids.decider) return chooseAction(view, { ...BOT_LEVELS.expert, ...(options.leaf ? { leaf: options.leaf } : {}), seed }).action;
       const own = searchOptions(options.table, view.seat, options.bidSamples ?? BID_SAMPLES, seed, options.leaf);
       // A bid made by rule is cheap, and its line moves from deal to deal: nothing to remember.
       if (own.bidding === "rules") return chooseAction(view, own).action;
@@ -247,7 +243,7 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
         action = first.action;
         // A few deals leave a close call to luck, and luck calls too often (the best of
         // several noisy options looks better than it is). Look again, harder, when close.
-        if (closeCall(first.values)) action = chooseAction(view, { ...searchOptions(options.table, view.seat, CLOSE_BID_SAMPLES, seed + 1, options.leaf) }, consider).action;
+        if (closeCall(first.values, own.callMargin)) action = chooseAction(view, { ...searchOptions(options.table, view.seat, CLOSE_BID_SAMPLES, seed + 1, options.leaf) }, consider).action;
         bids.known.set(key, action);
       }
       return action;
@@ -273,13 +269,20 @@ function botMove(view: PlayerView, legal: Action[], options: Omit<RolloutOptions
 }
 
 /**
+ * A lone hand is played on to its last trick whatever `exactTricks` says: a
+ * sweep is often won with two tricks to go, by a defender keeping the wrong
+ * card, and face-up defenders never do.
+ */
+const LONE_EXACT_TRICKS = 1;
+
+/**
  * Bids and plays a hand to the end with informed players; returns the
  * outcome code for `team` (an index into OUTCOME_POINTS).
  */
 export function rollout(start: HandState, team: Team, options: Omit<RolloutOptions, "deals">, seed: number, solvers: Solvers, bids: BidCache = newCache(null)): number {
   let s = start;
   while (s.phase !== "done") {
-    if (s.phase === "play" && 5 - s.tricks.length <= options.exactTricks) {
+    if (s.phase === "play" && 5 - s.tricks.length <= (s.alone ? Math.min(options.exactTricks, LONE_EXACT_TRICKS) : options.exactTricks)) {
       const future = solverFor(s, solvers).solve(positionOf(s));
       return outcomeCode(makerTricksSoFar(s) + future, s.alone, teamOf(s.maker!), team);
     }

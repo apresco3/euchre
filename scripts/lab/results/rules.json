@@ -4,763 +4,712 @@
  "limits": "Expert bots in every seat with lighter playouts, played for points, stick the dealer on. Errors are one standard error over positions. A gap under 0.05 points or 1 point of win chance is not a finding.",
  "seeds": {
   "leadTrump": [
-   { "rows": 1005, "seeds": "1000001-1005100", "deals": 96 },
-   { "rows": 1014, "seeds": "1500003-1505100", "deals": 96 }
+   { "rows": 1052, "seeds": "1000001-1005103", "deals": 96 },
+   { "rows": 1025, "seeds": "1500003-1505100", "deals": 96 }
   ],
   "s3order": [
-   { "rows": 338, "seeds": "8000010-8013481", "deals": 96 },
-   { "rows": 310, "seeds": "8500018-8513484", "deals": 96 }
+   { "rows": 354, "seeds": "8000010-8013481", "deals": 96 },
+   { "rows": 295, "seeds": "8500012-8513448", "deals": 96 }
   ],
   "nextWithJack": [
-   { "rows": 961, "seeds": "2000001-2004499", "deals": 96 },
-   { "rows": 956, "seeds": "2500003-2504500", "deals": 96 }
+   { "rows": 937, "seeds": "2000001-2004499", "deals": 96 },
+   { "rows": 926, "seeds": "2500003-2504500", "deals": 96 }
   ],
   "callAtNine": [
-   { "rows": 1333, "seeds": "3000006-3003150", "deals": 96 },
-   { "rows": 1389, "seeds": "3500001-3503150", "deals": 96 }
+   { "rows": 1108, "seeds": "3000004-3003150", "deals": 96 },
+   { "rows": 1174, "seeds": "3500001-3503150", "deals": 96 }
   ]
  },
  "leadTrump": {
   "about": "Partner named trump, no trump has been led, and you are on lead with a choice: the best trump lead minus the best other lead, in points. Spots come from hands bid and played by Expert bots.",
   "all": {
-   "lookedAt": { "n": 1005, "mean": 0.032, "error": 0.006 },
-   "heldOut": { "n": 1014, "mean": 0.049, "error": 0.006 },
-   "shares": "better 46±2, about equal 43, worse 11±2"
+   "lookedAt": { "n": 1052, "mean": 0.029, "error": 0.006 },
+   "heldOut": { "n": 1025, "mean": 0.033, "error": 0.005 },
+   "shares": "better 43±2.9, about equal 45, worse 12±1.8"
   },
   "S1 opens after S3 ordered into the dealer's hand": {
-   "lookedAt": { "n": 98, "mean": 0.088, "error": 0.017 },
-   "heldOut": { "n": 116, "mean": 0.102, "error": 0.016 },
-   "shares": "better 74±10, about equal 19, worse 7±4.3"
+   "lookedAt": { "n": 113, "mean": 0.045, "error": 0.018 },
+   "heldOut": { "n": 115, "mean": 0.028, "error": 0.018 },
+   "shares": "better 65±12.2, about equal 14, worse 21±5.4"
   },
   "S1 opens after S3 named a suit in round 2": {
-   "lookedAt": { "n": 91, "mean": 0.009, "error": 0.022 },
-   "heldOut": { "n": 113, "mean": 0.065, "error": 0.017 },
-   "shares": "better 62±7.4, about equal 21, worse 17±6.7"
+   "lookedAt": { "n": 37, "mean": 0.021, "error": 0.029 },
+   "heldOut": { "n": 40, "mean": 0.019, "error": 0.031 }
   },
   "S3 to S1's round-2 call (trump not led yet)": {
-   "lookedAt": { "n": 97, "mean": -0.044, "error": 0.021 },
-   "heldOut": { "n": 85, "mean": 0.003, "error": 0.022 },
-   "shares": "better 17±7, about equal 66, worse 17±5.7"
+   "lookedAt": { "n": 84, "mean": -0.033, "error": 0.021 },
+   "heldOut": { "n": 73, "mean": 0.044, "error": 0.024 },
+   "shares": "better 39±6.5, about equal 48, worse 13±8.7"
   },
   "S4 (dealer) to S2's order": {
-   "lookedAt": { "n": 344, "mean": 0.026, "error": 0.01 },
-   "heldOut": { "n": 347, "mean": 0.047, "error": 0.01 },
-   "shares": "better 46±4.3, about equal 44, worse 10±3.7"
+   "lookedAt": { "n": 475, "mean": 0.027, "error": 0.009 },
+   "heldOut": { "n": 460, "mean": 0.034, "error": 0.008 },
+   "shares": "better 46±4.5, about equal 42, worse 12±2.2"
   },
   "S2 to the dealer's pick-up": {
-   "lookedAt": { "n": 299, "mean": 0.056, "error": 0.008 },
-   "heldOut": { "n": 268, "mean": 0.045, "error": 0.01 },
-   "shares": "better 45±4.8, about equal 41, worse 14±2.8"
+   "lookedAt": { "n": 277, "mean": 0.06, "error": 0.009 },
+   "heldOut": { "n": 275, "mean": 0.039, "error": 0.009 },
+   "shares": "better 42±4.7, about equal 47, worse 11±2.7"
   },
   "one trump": {
-   "lookedAt": { "n": 721, "mean": 0.02, "error": 0.007 },
-   "heldOut": { "n": 728, "mean": 0.034, "error": 0.007 },
-   "shares": "better 39±3.6, about equal 46, worse 15±1.8"
+   "lookedAt": { "n": 737, "mean": 0.013, "error": 0.007 },
+   "heldOut": { "n": 721, "mean": 0.017, "error": 0.007 },
+   "shares": "better 36±3.7, about equal 49, worse 15±2"
   },
   "two or more trump": {
-   "lookedAt": { "n": 284, "mean": 0.063, "error": 0.008 },
-   "heldOut": { "n": 286, "mean": 0.087, "error": 0.009 },
-   "shares": "better 61±4.4, about equal 37, worse 2±1.7"
+   "lookedAt": { "n": 315, "mean": 0.068, "error": 0.008 },
+   "heldOut": { "n": 304, "mean": 0.071, "error": 0.008 },
+   "shares": "better 59±3.3, about equal 34, worse 7±3.1"
   },
   "one trump, no off-suit ace": {
-   "lookedAt": { "n": 365, "mean": 0.001, "error": 0.01 },
-   "heldOut": { "n": 372, "mean": 0.011, "error": 0.01 },
-   "shares": "better 32±3.6, about equal 50, worse 18±2.7"
+   "lookedAt": { "n": 361, "mean": -0.003, "error": 0.011 },
+   "heldOut": { "n": 380, "mean": -0.011, "error": 0.01 },
+   "shares": "better 28±4.3, about equal 53, worse 19±3.3"
   },
   "one trump, one off-suit ace": {
-   "lookedAt": { "n": 310, "mean": 0.025, "error": 0.012 },
-   "heldOut": { "n": 304, "mean": 0.044, "error": 0.01 },
-   "shares": "better 41±4.6, about equal 44, worse 15±4.3"
+   "lookedAt": { "n": 335, "mean": 0.018, "error": 0.01 },
+   "heldOut": { "n": 291, "mean": 0.039, "error": 0.01 },
+   "shares": "better 43±3.1, about equal 44, worse 13±3"
   },
   "two or more trump, no off-suit ace": {
-   "lookedAt": { "n": 164, "mean": 0.023, "error": 0.01 },
-   "heldOut": { "n": 163, "mean": 0.059, "error": 0.011 },
-   "shares": "better 50±4.8, about equal 42, worse 8±4.3"
+   "lookedAt": { "n": 172, "mean": 0.025, "error": 0.01 },
+   "heldOut": { "n": 166, "mean": 0.031, "error": 0.011 },
+   "shares": "better 43±6.2, about equal 43, worse 14±4.5"
   },
   "two or more trump and an off-suit ace": {
-   "lookedAt": { "n": 120, "mean": 0.116, "error": 0.011 },
-   "heldOut": { "n": 123, "mean": 0.125, "error": 0.012 },
-   "shares": "better 76±6.1, about equal 23, worse 1±0.9"
+   "lookedAt": { "n": 143, "mean": 0.119, "error": 0.011 },
+   "heldOut": { "n": 138, "mean": 0.119, "error": 0.011 },
+   "shares": "better 76±5.3, about equal 23, worse 1±0.9"
   },
   "two off-suit aces": {
-   "lookedAt": { "n": 57, "mean": 0.151, "error": 0.015 },
-   "heldOut": { "n": 66, "mean": 0.139, "error": 0.015 },
-   "shares": "better 84±9.6, about equal 16, worse 0±1.4"
+   "lookedAt": { "n": 56, "mean": 0.123, "error": 0.011 },
+   "heldOut": { "n": 64, "mean": 0.107, "error": 0.015 },
+   "shares": "better 73±6.7, about equal 27, worse 0±1.2"
   },
   "holding the right": {
-   "lookedAt": { "n": 188, "mean": 0.081, "error": 0.011 },
-   "heldOut": { "n": 178, "mean": 0.066, "error": 0.01 },
-   "shares": "better 51±3.6, about equal 45, worse 4±2.2"
+   "lookedAt": { "n": 208, "mean": 0.097, "error": 0.01 },
+   "heldOut": { "n": 204, "mean": 0.091, "error": 0.011 },
+   "shares": "better 59±4.3, about equal 37, worse 4±1.6"
   },
   "holding the left, not the right": {
-   "lookedAt": { "n": 217, "mean": 0.036, "error": 0.011 },
-   "heldOut": { "n": 226, "mean": 0.043, "error": 0.01 },
-   "shares": "better 46±4.9, about equal 43, worse 11±3.1"
+   "lookedAt": { "n": 236, "mean": 0.032, "error": 0.012 },
+   "heldOut": { "n": 223, "mean": 0.037, "error": 0.011 },
+   "shares": "better 44±6.3, about equal 45, worse 11±3.1"
   },
   "one trump, the ace or king": {
-   "lookedAt": { "n": 228, "mean": -0.021, "error": 0.012 },
-   "heldOut": { "n": 230, "mean": 0.007, "error": 0.013 },
-   "shares": "better 27±4.2, about equal 52, worse 21±4.5"
+   "lookedAt": { "n": 244, "mean": -0.025, "error": 0.012 },
+   "heldOut": { "n": 219, "mean": -0.021, "error": 0.011 },
+   "shares": "better 28±5.3, about equal 48, worse 24±5.3"
   },
   "one trump, the ace or king, no off-suit ace": {
-   "lookedAt": { "n": 111, "mean": -0.036, "error": 0.018 },
-   "heldOut": { "n": 111, "mean": -0.023, "error": 0.02 },
-   "shares": "better 23±7, about equal 50, worse 27±5.8"
+   "lookedAt": { "n": 116, "mean": -0.031, "error": 0.021 },
+   "heldOut": { "n": 115, "mean": -0.047, "error": 0.014 },
+   "shares": "better 12±6.8, about equal 58, worse 30±9.3"
   },
   "S3 to S1's round-2 call with one trump": {
-   "lookedAt": { "n": 72, "mean": -0.07, "error": 0.025 },
-   "heldOut": { "n": 60, "mean": -0.024, "error": 0.028 },
-   "shares": "better 8±5.9, about equal 70, worse 22±7.7"
+   "lookedAt": { "n": 64, "mean": -0.045, "error": 0.025 },
+   "heldOut": { "n": 55, "mean": 0.03, "error": 0.03 }
   },
   "first trick": {
-   "lookedAt": { "n": 189, "mean": 0.05, "error": 0.014 },
-   "heldOut": { "n": 229, "mean": 0.084, "error": 0.011 },
-   "shares": "better 70±7.7, about equal 16, worse 14±5.6"
+   "lookedAt": { "n": 150, "mean": 0.039, "error": 0.015 },
+   "heldOut": { "n": 155, "mean": 0.025, "error": 0.016 },
+   "shares": "better 63±6.4, about equal 13, worse 24±6.4"
   },
   "second trick": {
-   "lookedAt": { "n": 522, "mean": 0.032, "error": 0.007 },
-   "heldOut": { "n": 473, "mean": 0.044, "error": 0.007 },
-   "shares": "better 58±4.5, about equal 21, worse 21±3.8"
+   "lookedAt": { "n": 568, "mean": 0.035, "error": 0.007 },
+   "heldOut": { "n": 542, "mean": 0.045, "error": 0.006 },
+   "shares": "better 55±3.5, about equal 29, worse 16±3.2"
   },
   "third or fourth trick": {
-   "lookedAt": { "n": 294, "mean": 0.021, "error": 0.012 },
-   "heldOut": { "n": 312, "mean": 0.029, "error": 0.013 },
-   "shares": "better 33±3.5, about equal 51, worse 16±2"
+   "lookedAt": { "n": 334, "mean": 0.016, "error": 0.011 },
+   "heldOut": { "n": 328, "mean": 0.016, "error": 0.011 },
+   "shares": "better 30±3.1, about equal 56, worse 14±2.6"
   },
   "the Expert led trump": {
-   "lookedAt": { "n": 507, "mean": 0.107, "error": 0.007 },
-   "heldOut": { "n": 528, "mean": 0.124, "error": 0.007 },
-   "shares": "better 73±3.1, about equal 26, worse 1±0.1"
+   "lookedAt": { "n": 552, "mean": 0.103, "error": 0.006 },
+   "heldOut": { "n": 538, "mean": 0.108, "error": 0.006 },
+   "shares": "better 67±3, about equal 32, worse 1±0.2"
   },
   "the Expert led something else": {
-   "lookedAt": { "n": 498, "mean": -0.045, "error": 0.008 },
-   "heldOut": { "n": 486, "mean": -0.033, "error": 0.008 },
-   "shares": "better 17±2.2, about equal 55, worse 28±3.7"
+   "lookedAt": { "n": 500, "mean": -0.052, "error": 0.008 },
+   "heldOut": { "n": 487, "mean": -0.05, "error": 0.008 },
+   "shares": "better 14±2.7, about equal 57, worse 29±2.9"
   }
  },
  "leadTrumpAgainstAnOffAce": {
   "about": "The same spots where you hold an off-suit ace: the best trump lead minus leading the ace.",
   "all": {
-   "lookedAt": { "n": 476, "mean": 0.05, "error": 0.008 },
-   "heldOut": { "n": 479, "mean": 0.066, "error": 0.007 },
-   "shares": "better 51±3.7, about equal 42, worse 7±2.3"
+   "lookedAt": { "n": 519, "mean": 0.046, "error": 0.008 },
+   "heldOut": { "n": 479, "mean": 0.062, "error": 0.007 },
+   "shares": "better 53±4.2, about equal 40, worse 7±2"
   },
   "one trump": {
-   "lookedAt": { "n": 356, "mean": 0.031, "error": 0.01 },
-   "heldOut": { "n": 356, "mean": 0.047, "error": 0.009 },
-   "shares": "better 42±3.6, about equal 46, worse 12±4.1"
+   "lookedAt": { "n": 376, "mean": 0.018, "error": 0.009 },
+   "heldOut": { "n": 341, "mean": 0.039, "error": 0.009 },
+   "shares": "better 43±4.4, about equal 47, worse 10±2.7"
   },
   "two or more trump": {
-   "lookedAt": { "n": 120, "mean": 0.108, "error": 0.011 },
-   "heldOut": { "n": 123, "mean": 0.121, "error": 0.012 },
-   "shares": "better 77±6, about equal 22, worse 1±0.9"
+   "lookedAt": { "n": 143, "mean": 0.118, "error": 0.01 },
+   "heldOut": { "n": 138, "mean": 0.119, "error": 0.011 },
+   "shares": "better 76±5.4, about equal 23, worse 1±0.7"
   }
  },
  "s3order": {
   "about": "S3 orders the upcard into the opposing dealer's hand and S1, holding a trump and something else, opens: trump minus the best other lead. A sweep of its own, as these are rare.",
   "all": {
-   "lookedAt": { "n": 338, "mean": 0.117, "error": 0.01 },
-   "heldOut": { "n": 310, "mean": 0.09, "error": 0.011 },
-   "shares": "better 68±4.8, about equal 8, worse 24±4.2"
+   "lookedAt": { "n": 354, "mean": 0.051, "error": 0.01 },
+   "heldOut": { "n": 295, "mean": 0.054, "error": 0.011 },
+   "shares": "better 50±5.2, about equal 27, worse 23±5.5"
   },
   "one trump": {
-   "lookedAt": { "n": 249, "mean": 0.139, "error": 0.012 },
-   "heldOut": { "n": 204, "mean": 0.124, "error": 0.013 },
-   "shares": "better 69±7, about equal 21, worse 10±5.7"
+   "lookedAt": { "n": 248, "mean": 0.066, "error": 0.012 },
+   "heldOut": { "n": 193, "mean": 0.063, "error": 0.014 },
+   "shares": "better 57±7.5, about equal 20, worse 23±6.5"
   },
   "two or more trump": {
-   "lookedAt": { "n": 89, "mean": 0.055, "error": 0.018 },
-   "heldOut": { "n": 106, "mean": 0.025, "error": 0.021 },
-   "shares": "better 61±6.8, about equal 2, worse 37±5.4"
+   "lookedAt": { "n": 106, "mean": 0.016, "error": 0.018 },
+   "heldOut": { "n": 102, "mean": 0.035, "error": 0.018 },
+   "shares": "better 38±9.3, about equal 38, worse 24±7.7"
   },
   "an off-suit ace": {
-   "lookedAt": { "n": 189, "mean": 0.125, "error": 0.013 },
-   "heldOut": { "n": 151, "mean": 0.143, "error": 0.013 },
-   "shares": "better 80±5.5, about equal 14, worse 6±4.2"
+   "lookedAt": { "n": 209, "mean": 0.097, "error": 0.012 },
+   "heldOut": { "n": 162, "mean": 0.094, "error": 0.014 },
+   "shares": "better 60±8.6, about equal 27, worse 13±7.1"
   },
   "no off-suit ace": {
-   "lookedAt": { "n": 149, "mean": 0.106, "error": 0.016 },
-   "heldOut": { "n": 159, "mean": 0.04, "error": 0.017 },
-   "shares": "better 55±4.2, about equal 9, worse 36±5.8"
+   "lookedAt": { "n": 145, "mean": -0.016, "error": 0.016 },
+   "heldOut": { "n": 133, "mean": 0.004, "error": 0.017 },
+   "shares": "better 43±8.5, about equal 20, worse 37±9.8"
   },
   "holding the right": {
-   "lookedAt": { "n": 13, "mean": 0.04, "error": 0.066 },
-   "heldOut": { "n": 18, "mean": -0.136, "error": 0.055 }
+   "lookedAt": { "n": 19, "mean": 0.027, "error": 0.06 },
+   "heldOut": { "n": 29, "mean": 0.016, "error": 0.046 }
   },
   "holding the left, not the right": {
-   "lookedAt": { "n": 59, "mean": 0.08, "error": 0.018 },
-   "heldOut": { "n": 46, "mean": 0.102, "error": 0.026 }
+   "lookedAt": { "n": 80, "mean": 0.03, "error": 0.018 },
+   "heldOut": { "n": 53, "mean": 0.058, "error": 0.022 }
   },
   "no bower": {
-   "lookedAt": { "n": 266, "mean": 0.128, "error": 0.012 },
-   "heldOut": { "n": 246, "mean": 0.105, "error": 0.012 },
-   "shares": "better 71±4.4, about equal 6, worse 23±5.6"
+   "lookedAt": { "n": 255, "mean": 0.059, "error": 0.012 },
+   "heldOut": { "n": 213, "mean": 0.058, "error": 0.013 },
+   "shares": "better 59±6.7, about equal 11, worse 30±6.2"
   }
  },
  "whichTrump": {
   "about": "Leading trump to partner's call with a bower and a lower trump: the bower minus the best lower trump. Both sweeps of leads together.",
   "with the right": {
-   "lookedAt": { "n": 63, "mean": 0.156, "error": 0.019 },
-   "heldOut": { "n": 64, "mean": 0.203, "error": 0.016 },
-   "shares": "better 85±4.2, about equal 14, worse 1±2"
+   "lookedAt": { "n": 88, "mean": 0.223, "error": 0.014 },
+   "heldOut": { "n": 86, "mean": 0.238, "error": 0.018 },
+   "shares": "better 91±3.3, about equal 8, worse 1±1.1"
   },
   "with the left only": {
-   "lookedAt": { "n": 103, "mean": -0.021, "error": 0.008 },
-   "heldOut": { "n": 113, "mean": -0.021, "error": 0.007 },
-   "shares": "better 2±0.1, about equal 92, worse 6±4.2"
+   "lookedAt": { "n": 117, "mean": -0.019, "error": 0.009 },
+   "heldOut": { "n": 114, "mean": -0.003, "error": 0.007 },
+   "shares": "better 3±1.2, about equal 93, worse 4±2.3"
   }
  },
  "nextWithJack": {
   "about": "First to act in round 2 with the jack of the turned-down suit's colour: naming next minus passing, in points. Hands an Expert would have ordered up on in round 1 are left out; going alone is not tried.",
   "all": {
-   "lookedAt": { "n": 961, "mean": 0.657, "error": 0.029 },
-   "heldOut": { "n": 956, "mean": 0.691, "error": 0.029 },
-   "shares": "better 77±1.9, about equal 1, worse 22±1.6"
+   "lookedAt": { "n": 937, "mean": 0.615, "error": 0.029 },
+   "heldOut": { "n": 926, "mean": 0.639, "error": 0.028 },
+   "shares": "better 73±2.3, about equal 4, worse 23±2.3"
   },
   "the jack alone": {
-   "lookedAt": { "n": 261, "mean": -0.235, "error": 0.036 },
-   "heldOut": { "n": 245, "mean": -0.242, "error": 0.041 },
-   "shares": "better 46±5, about equal 5, worse 49±4.8"
+   "lookedAt": { "n": 251, "mean": -0.244, "error": 0.037 },
+   "heldOut": { "n": 239, "mean": -0.241, "error": 0.04 },
+   "shares": "better 43±6.3, about equal 3, worse 54±6"
   },
   "the jack alone, no off-suit ace": {
-   "lookedAt": { "n": 99, "mean": -0.444, "error": 0.052 },
-   "heldOut": { "n": 104, "mean": -0.505, "error": 0.057 },
-   "shares": "better 19±11.1, about equal 19, worse 62±7.5"
+   "lookedAt": { "n": 98, "mean": -0.476, "error": 0.056 },
+   "heldOut": { "n": 102, "mean": -0.474, "error": 0.058 },
+   "shares": "better 12±7.5, about equal 14, worse 74±8"
   },
   "the jack alone, one off-suit ace": {
-   "lookedAt": { "n": 128, "mean": -0.173, "error": 0.052 },
-   "heldOut": { "n": 114, "mean": -0.114, "error": 0.055 },
-   "shares": "better 54±7, about equal 1, worse 45±6.3"
+   "lookedAt": { "n": 120, "mean": -0.144, "error": 0.051 },
+   "heldOut": { "n": 110, "mean": -0.123, "error": 0.057 },
+   "shares": "better 57±8, about equal 1, worse 42±7.5"
   },
   "the jack alone, two or more off-suit aces": {
-   "lookedAt": { "n": 34, "mean": 0.142, "error": 0.096 },
-   "heldOut": { "n": 27, "mean": 0.23, "error": 0.121 }
+   "lookedAt": { "n": 33, "mean": 0.079, "error": 0.1 },
+   "heldOut": { "n": 27, "mean": 0.154, "error": 0.102 }
   },
   "the jack and one more": {
-   "lookedAt": { "n": 444, "mean": 0.592, "error": 0.03 },
-   "heldOut": { "n": 434, "mean": 0.645, "error": 0.029 },
-   "shares": "better 82±2.7, about equal 0, worse 18±2.2"
+   "lookedAt": { "n": 438, "mean": 0.554, "error": 0.03 },
+   "heldOut": { "n": 423, "mean": 0.605, "error": 0.029 },
+   "shares": "better 77±2.8, about equal 7, worse 16±3.9"
   },
   "the jack and one more, no off-suit ace": {
-   "lookedAt": { "n": 234, "mean": 0.401, "error": 0.038 },
-   "heldOut": { "n": 223, "mean": 0.429, "error": 0.039 },
-   "shares": "better 72±2.8, about equal 1, worse 27±2.8"
+   "lookedAt": { "n": 231, "mean": 0.367, "error": 0.039 },
+   "heldOut": { "n": 221, "mean": 0.413, "error": 0.04 },
+   "shares": "better 68±3.8, about equal 8, worse 24±4.5"
   },
   "the jack and one more, an off-suit ace": {
-   "lookedAt": { "n": 210, "mean": 0.806, "error": 0.042 },
-   "heldOut": { "n": 211, "mean": 0.873, "error": 0.038 },
-   "shares": "better 91±1.9, about equal 0, worse 9±2.3"
+   "lookedAt": { "n": 207, "mean": 0.762, "error": 0.043 },
+   "heldOut": { "n": 202, "mean": 0.816, "error": 0.038 },
+   "shares": "better 87±3, about equal 4, worse 9±3.5"
   },
   "the jack and two or more": {
-   "lookedAt": { "n": 256, "mean": 1.678, "error": 0.028 },
-   "heldOut": { "n": 277, "mean": 1.587, "error": 0.031 },
+   "lookedAt": { "n": 248, "mean": 1.592, "error": 0.03 },
+   "heldOut": { "n": 264, "mean": 1.491, "error": 0.032 },
    "shares": "better 100±0.4, about equal 0, worse 0±0.4"
   },
   "both bowers": {
-   "lookedAt": { "n": 147, "mean": 1.503, "error": 0.055 },
-   "heldOut": { "n": 152, "mean": 1.425, "error": 0.054 },
-   "shares": "better 94±1.8, about equal 5, worse 1±1.7"
+   "lookedAt": { "n": 139, "mean": 1.472, "error": 0.057 },
+   "heldOut": { "n": 148, "mean": 1.351, "error": 0.055 },
+   "shares": "better 93±2.8, about equal 4, worse 3±2.6"
   },
   "the other suit looks as good or better": {
-   "lookedAt": { "n": 281, "mean": -0.366, "error": 0.032 },
-   "heldOut": { "n": 246, "mean": -0.41, "error": 0.036 },
-   "shares": "better 23±4.8, about equal 5, worse 72±5.5"
+   "lookedAt": { "n": 274, "mean": -0.386, "error": 0.032 },
+   "heldOut": { "n": 241, "mean": -0.403, "error": 0.036 },
+   "shares": "better 18±4.5, about equal 7, worse 75±6.4"
   },
   "the other suit looks better by a point or more": {
-   "lookedAt": { "n": 194, "mean": -0.513, "error": 0.038 },
-   "heldOut": { "n": 156, "mean": -0.624, "error": 0.044 },
-   "shares": "better 12±5.6, about equal 9, worse 79±4.8"
+   "lookedAt": { "n": 188, "mean": -0.525, "error": 0.039 },
+   "heldOut": { "n": 151, "mean": -0.622, "error": 0.045 },
+   "shares": "better 14±4, about equal 2, worse 84±3.5"
   },
   "againstTheOtherSuit": {
    "about": "Naming next minus naming your strongest other suit.",
    "all": {
-    "lookedAt": { "n": 961, "mean": 0.998, "error": 0.034 },
-    "heldOut": { "n": 956, "mean": 1.039, "error": 0.033 },
-    "shares": "better 84±2.2, about equal 2, worse 14±1.7"
+    "lookedAt": { "n": 937, "mean": 0.976, "error": 0.035 },
+    "heldOut": { "n": 926, "mean": 1.023, "error": 0.034 },
+    "shares": "better 85±1.3, about equal 1, worse 14±1.4"
    },
    "the jack alone": {
-    "lookedAt": { "n": 261, "mean": -0.038, "error": 0.05 },
-    "heldOut": { "n": 245, "mean": -0.036, "error": 0.053 },
-    "shares": "better 48±5.4, about equal 11, worse 41±4.9"
+    "lookedAt": { "n": 251, "mean": -0.059, "error": 0.052 },
+    "heldOut": { "n": 239, "mean": -0.031, "error": 0.053 },
+    "shares": "better 51±3.8, about equal 3, worse 46±4.2"
    },
    "the jack alone, no off-suit ace": {
-    "lookedAt": { "n": 99, "mean": -0.311, "error": 0.08 },
-    "heldOut": { "n": 104, "mean": -0.307, "error": 0.078 },
-    "shares": "better 30±8.1, about equal 17, worse 53±7"
+    "lookedAt": { "n": 98, "mean": -0.373, "error": 0.077 },
+    "heldOut": { "n": 102, "mean": -0.28, "error": 0.078 },
+    "shares": "better 46±6.3, about equal 0, worse 54±6"
    },
    "the jack alone, one off-suit ace": {
-    "lookedAt": { "n": 128, "mean": 0.063, "error": 0.069 },
-    "heldOut": { "n": 114, "mean": 0.076, "error": 0.075 },
-    "shares": "better 53±6.2, about equal 8, worse 39±7.7"
+    "lookedAt": { "n": 120, "mean": 0.081, "error": 0.072 },
+    "heldOut": { "n": 110, "mean": 0.072, "error": 0.076 },
+    "shares": "better 55±6, about equal 10, worse 35±6.7"
    },
    "the jack alone, two or more off-suit aces": {
-    "lookedAt": { "n": 34, "mean": 0.374, "error": 0.125 },
-    "heldOut": { "n": 27, "mean": 0.532, "error": 0.143 }
+    "lookedAt": { "n": 33, "mean": 0.366, "error": 0.134 },
+    "heldOut": { "n": 27, "mean": 0.489, "error": 0.133 }
    },
    "the jack and one more": {
-    "lookedAt": { "n": 444, "mean": 0.952, "error": 0.034 },
-    "heldOut": { "n": 434, "mean": 1.013, "error": 0.033 },
-    "shares": "better 92±1.9, about equal 1, worse 7±1.5"
+    "lookedAt": { "n": 438, "mean": 0.931, "error": 0.036 },
+    "heldOut": { "n": 423, "mean": 1.004, "error": 0.034 },
+    "shares": "better 93±1.9, about equal 0, worse 7±1.8"
    },
    "the jack and one more, no off-suit ace": {
-    "lookedAt": { "n": 234, "mean": 0.728, "error": 0.043 },
-    "heldOut": { "n": 223, "mean": 0.779, "error": 0.044 },
-    "shares": "better 90±2.4, about equal 0, worse 10±1.9"
+    "lookedAt": { "n": 231, "mean": 0.721, "error": 0.045 },
+    "heldOut": { "n": 221, "mean": 0.781, "error": 0.045 },
+    "shares": "better 92±1.8, about equal 0, worse 8±2"
    },
    "the jack and one more, an off-suit ace": {
-    "lookedAt": { "n": 210, "mean": 1.201, "error": 0.048 },
-    "heldOut": { "n": 211, "mean": 1.26, "error": 0.044 },
-    "shares": "better 95±2.1, about equal 1, worse 4±2"
+    "lookedAt": { "n": 207, "mean": 1.165, "error": 0.052 },
+    "heldOut": { "n": 202, "mean": 1.247, "error": 0.046 },
+    "shares": "better 95±1.8, about equal 0, worse 5±1.9"
    },
    "the jack and two or more": {
-    "lookedAt": { "n": 256, "mean": 2.135, "error": 0.033 },
-    "heldOut": { "n": 277, "mean": 2.03, "error": 0.035 },
-    "shares": "better 100±0, about equal 0, worse 0±0"
+    "lookedAt": { "n": 248, "mean": 2.103, "error": 0.034 },
+    "heldOut": { "n": 264, "mean": 2.007, "error": 0.038 },
+    "shares": "better 100±0.4, about equal 0, worse 0±0.4"
    },
    "both bowers": {
-    "lookedAt": { "n": 147, "mean": 1.949, "error": 0.057 },
-    "heldOut": { "n": 152, "mean": 1.808, "error": 0.064 },
-    "shares": "better 99±1, about equal 0, worse 1±0.7"
+    "lookedAt": { "n": 139, "mean": 1.952, "error": 0.062 },
+    "heldOut": { "n": 148, "mean": 1.795, "error": 0.066 },
+    "shares": "better 98±1.7, about equal 1, worse 1±1.7"
    },
    "the other suit looks as good or better": {
-    "lookedAt": { "n": 281, "mean": -0.269, "error": 0.037 },
-    "heldOut": { "n": 246, "mean": -0.273, "error": 0.044 },
-    "shares": "better 36±6.2, about equal 7, worse 57±5.1"
+    "lookedAt": { "n": 274, "mean": -0.299, "error": 0.038 },
+    "heldOut": { "n": 241, "mean": -0.263, "error": 0.044 },
+    "shares": "better 45±4.1, about equal 1, worse 54±3.7"
    },
    "the other suit looks better by a point or more": {
-    "lookedAt": { "n": 194, "mean": -0.514, "error": 0.042 },
-    "heldOut": { "n": 156, "mean": -0.632, "error": 0.047 },
-    "shares": "better 1±1.5, about equal 5, worse 94±5.3"
+    "lookedAt": { "n": 188, "mean": -0.538, "error": 0.043 },
+    "heldOut": { "n": 151, "mean": -0.61, "error": 0.05 },
+    "shares": "better 13±5.3, about equal 6, worse 81±4.8"
    }
   },
   "theOtherSuitAgainstPassing": {
    "about": "Only where next is the jack alone: naming your strongest other suit minus passing.",
    "all": {
-    "lookedAt": { "n": 261, "mean": -0.197, "error": 0.027 },
-    "heldOut": { "n": 245, "mean": -0.206, "error": 0.028 },
-    "shares": "better 24±4.7, about equal 3, worse 73±4.3"
+    "lookedAt": { "n": 251, "mean": -0.186, "error": 0.026 },
+    "heldOut": { "n": 239, "mean": -0.21, "error": 0.027 },
+    "shares": "better 16±2.6, about equal 12, worse 72±5.8"
    }
   },
-  "euchredNamingTheBareJack": 45.3
+  "euchredNamingTheBareJack": 45.9
  },
  "callAtNine": {
   "about": "Bidding spots where an Expert passed a hand that isn't hopeless (strength within about 2.5 of its calling line): calling minus passing. In points, then in percentage points of the chance of winning, your score first.",
   "points": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -0.33, "error": 0.012 },
-    "heldOut": { "n": 1389, "mean": -0.335, "error": 0.011 },
-    "shares": "better 13±2.5, about equal 7, worse 80±3.2"
+    "lookedAt": { "n": 1108, "mean": -0.415, "error": 0.011 },
+    "heldOut": { "n": 1174, "mean": -0.411, "error": 0.011 },
+    "shares": "better 1±1, about equal 9, worse 90±2.3"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": -0.529, "error": 0.026 },
-    "heldOut": { "n": 311, "mean": -0.513, "error": 0.027 },
-    "shares": "better 9±2.4, about equal 2, worse 89±2"
+    "lookedAt": { "n": 292, "mean": -0.635, "error": 0.022 },
+    "heldOut": { "n": 281, "mean": -0.63, "error": 0.023 },
+    "shares": "better 0±0.3, about equal 0, worse 100±0.4"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": -0.167, "error": 0.015 },
-    "heldOut": { "n": 530, "mean": -0.191, "error": 0.013 },
-    "shares": "better 14±3.5, about equal 16, worse 70±4.3"
+    "lookedAt": { "n": 375, "mean": -0.245, "error": 0.013 },
+    "heldOut": { "n": 454, "mean": -0.256, "error": 0.012 },
+    "shares": "better 2±1.8, about equal 14, worse 84±3.5"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": -0.402, "error": 0.022 },
-    "heldOut": { "n": 239, "mean": -0.395, "error": 0.022 },
-    "shares": "better 7±2.4, about equal 1, worse 92±2.6"
+    "lookedAt": { "n": 187, "mean": -0.475, "error": 0.02 },
+    "heldOut": { "n": 218, "mean": -0.462, "error": 0.019 },
+    "shares": "better 0±0, about equal 0, worse 100±1.2"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": -0.344, "error": 0.034 },
-    "heldOut": { "n": 231, "mean": -0.403, "error": 0.036 },
-    "shares": "better 16±3.7, about equal 1, worse 83±3.7"
+    "lookedAt": { "n": 200, "mean": -0.414, "error": 0.035 },
+    "heldOut": { "n": 177, "mean": -0.428, "error": 0.038 },
+    "shares": "better 7±4.6, about equal 19, worse 74±9.1"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": -0.23, "error": 0.031 },
-    "heldOut": { "n": 78, "mean": -0.22, "error": 0.034 },
-    "shares": "better 6±10.6, about equal 32, worse 62±10.2"
+    "lookedAt": { "n": 54, "mean": -0.202, "error": 0.037 },
+    "heldOut": { "n": 44, "mean": -0.285, "error": 0.038 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": -0.405, "error": 0.014 },
-    "heldOut": { "n": 901, "mean": -0.4, "error": 0.013 },
-    "shares": "better 5±2.5, about equal 15, worse 80±3.4"
+    "lookedAt": { "n": 745, "mean": -0.467, "error": 0.013 },
+    "heldOut": { "n": 815, "mean": -0.441, "error": 0.013 },
+    "shares": "better 0±0.5, about equal 7, worse 93±2.7"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": -0.198, "error": 0.02 },
-    "heldOut": { "n": 488, "mean": -0.215, "error": 0.02 },
-    "shares": "better 20±3.7, about equal 4, worse 76±4.6"
+    "lookedAt": { "n": 363, "mean": -0.309, "error": 0.021 },
+    "heldOut": { "n": 359, "mean": -0.343, "error": 0.02 },
+    "shares": "better 4±2.7, about equal 12, worse 84±5.3"
    }
   },
   "0-0": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -2.35, "error": 0.08 },
-    "heldOut": { "n": 1389, "mean": -2.38, "error": 0.08 },
-    "shares": "better 7±1.4, about equal 24, worse 69±2.4"
+    "lookedAt": { "n": 1108, "mean": -2.9, "error": 0.08 },
+    "heldOut": { "n": 1174, "mean": -2.87, "error": 0.07 },
+    "shares": "better 1±0.3, about equal 17, worse 82±1.7"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": -3.72, "error": 0.18 },
-    "heldOut": { "n": 311, "mean": -3.61, "error": 0.19 },
-    "shares": "better 5±1.5, about equal 8, worse 87±2.9"
+    "lookedAt": { "n": 292, "mean": -4.4, "error": 0.15 },
+    "heldOut": { "n": 281, "mean": -4.37, "error": 0.16 },
+    "shares": "better 0±0.1, about equal 0, worse 100±0.4"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": -1.21, "error": 0.11 },
-    "heldOut": { "n": 530, "mean": -1.38, "error": 0.09 },
-    "shares": "better 8±1.8, about equal 37, worse 55±3.1"
+    "lookedAt": { "n": 375, "mean": -1.73, "error": 0.09 },
+    "heldOut": { "n": 454, "mean": -1.8, "error": 0.08 },
+    "shares": "better 1±0.7, about equal 27, worse 72±2.8"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": -2.85, "error": 0.15 },
-    "heldOut": { "n": 239, "mean": -2.8, "error": 0.15 },
-    "shares": "better 7±2.2, about equal 7, worse 86±4.2"
+    "lookedAt": { "n": 187, "mean": -3.31, "error": 0.14 },
+    "heldOut": { "n": 218, "mean": -3.23, "error": 0.13 },
+    "shares": "better 0±0, about equal 7, worse 93±3.4"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": -2.47, "error": 0.23 },
-    "heldOut": { "n": 231, "mean": -2.87, "error": 0.25 },
-    "shares": "better 9±3.2, about equal 25, worse 66±3.9"
+    "lookedAt": { "n": 200, "mean": -2.92, "error": 0.24 },
+    "heldOut": { "n": 177, "mean": -3.01, "error": 0.26 },
+    "shares": "better 3±2.7, about equal 32, worse 65±7.5"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": -1.67, "error": 0.21 },
-    "heldOut": { "n": 78, "mean": -1.6, "error": 0.24 },
-    "shares": "better 2±3.7, about equal 39, worse 59±9.4"
+    "lookedAt": { "n": 54, "mean": -1.47, "error": 0.26 },
+    "heldOut": { "n": 44, "mean": -2.03, "error": 0.26 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": -2.87, "error": 0.1 },
-    "heldOut": { "n": 901, "mean": -2.83, "error": 0.09 },
-    "shares": "better 1±1, about equal 26, worse 73±2.1"
+    "lookedAt": { "n": 745, "mean": -3.26, "error": 0.09 },
+    "heldOut": { "n": 815, "mean": -3.07, "error": 0.09 },
+    "shares": "better 0±0.2, about equal 15, worse 85±1.7"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": -1.43, "error": 0.14 },
-    "heldOut": { "n": 488, "mean": -1.55, "error": 0.14 },
-    "shares": "better 17±2.5, about equal 25, worse 58±3.6"
+    "lookedAt": { "n": 363, "mean": -2.18, "error": 0.14 },
+    "heldOut": { "n": 359, "mean": -2.41, "error": 0.14 },
+    "shares": "better 2±1.2, about equal 24, worse 74±3.5"
    }
   },
   "0-9": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -0.15, "error": 0.01 },
-    "heldOut": { "n": 1389, "mean": -0.16, "error": 0.01 },
+    "lookedAt": { "n": 1108, "mean": -0.22, "error": 0.01 },
+    "heldOut": { "n": 1174, "mean": -0.22, "error": 0.01 },
     "shares": "better 2±0, about equal 95, worse 3±0.2"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": -0.28, "error": 0.03 },
-    "heldOut": { "n": 311, "mean": -0.29, "error": 0.03 },
-    "shares": "better 2±0.1, about equal 91, worse 7±1.3"
+    "lookedAt": { "n": 292, "mean": -0.37, "error": 0.03 },
+    "heldOut": { "n": 281, "mean": -0.38, "error": 0.03 },
+    "shares": "better 2±0.1, about equal 88, worse 10±1.6"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": -0.13, "error": 0.01 },
-    "heldOut": { "n": 530, "mean": -0.15, "error": 0.01 },
+    "lookedAt": { "n": 375, "mean": -0.21, "error": 0.01 },
+    "heldOut": { "n": 454, "mean": -0.2, "error": 0.01 },
     "shares": "better 2±0, about equal 96, worse 2±0"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": -0.16, "error": 0.01 },
-    "heldOut": { "n": 239, "mean": -0.16, "error": 0.01 },
+    "lookedAt": { "n": 187, "mean": -0.21, "error": 0.01 },
+    "heldOut": { "n": 218, "mean": -0.21, "error": 0.01 },
     "shares": "better 2±0, about equal 96, worse 2±0"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": -0.07, "error": 0.02 },
-    "heldOut": { "n": 231, "mean": -0.1, "error": 0.02 },
+    "lookedAt": { "n": 200, "mean": -0.11, "error": 0.02 },
+    "heldOut": { "n": 177, "mean": -0.12, "error": 0.02 },
     "shares": "better 2±0, about equal 96, worse 2±0"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": 0.04, "error": 0.02 },
-    "heldOut": { "n": 78, "mean": 0.05, "error": 0.02 },
-    "shares": "better 2±0, about equal 96, worse 2±0"
+    "lookedAt": { "n": 54, "mean": 0.11, "error": 0.03 },
+    "heldOut": { "n": 44, "mean": 0.05, "error": 0.03 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": -0.18, "error": 0.01 },
-    "heldOut": { "n": 901, "mean": -0.18, "error": 0.01 },
-    "shares": "better 2±0, about equal 96, worse 2±0.1"
+    "lookedAt": { "n": 745, "mean": -0.23, "error": 0.01 },
+    "heldOut": { "n": 815, "mean": -0.22, "error": 0.01 },
+    "shares": "better 2±0, about equal 96, worse 2±0"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": -0.1, "error": 0.02 },
-    "heldOut": { "n": 488, "mean": -0.13, "error": 0.02 },
-    "shares": "better 2±0, about equal 94, worse 4±0.5"
+    "lookedAt": { "n": 363, "mean": -0.2, "error": 0.02 },
+    "heldOut": { "n": 359, "mean": -0.25, "error": 0.02 },
+    "shares": "better 2±0, about equal 94, worse 4±0.8"
    }
   },
   "3-9": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -0.48, "error": 0.03 },
-    "heldOut": { "n": 1389, "mean": -0.53, "error": 0.03 },
-    "shares": "better 1±0.3, about equal 76, worse 23±1.3"
+    "lookedAt": { "n": 1108, "mean": -0.71, "error": 0.03 },
+    "heldOut": { "n": 1174, "mean": -0.73, "error": 0.03 },
+    "shares": "better 1±0, about equal 66, worse 33±1"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": -0.93, "error": 0.09 },
-    "heldOut": { "n": 311, "mean": -0.96, "error": 0.11 },
-    "shares": "better 2±0.7, about equal 65, worse 33±2.8"
+    "lookedAt": { "n": 292, "mean": -1.2, "error": 0.09 },
+    "heldOut": { "n": 281, "mean": -1.22, "error": 0.1 },
+    "shares": "better 1±0.1, about equal 55, worse 44±1.9"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": -0.45, "error": 0.04 },
-    "heldOut": { "n": 530, "mean": -0.49, "error": 0.03 },
-    "shares": "better 1±0.1, about equal 74, worse 25±1.8"
+    "lookedAt": { "n": 375, "mean": -0.7, "error": 0.03 },
+    "heldOut": { "n": 454, "mean": -0.69, "error": 0.03 },
+    "shares": "better 1±0.1, about equal 61, worse 38±1.5"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": -0.49, "error": 0.05 },
-    "heldOut": { "n": 239, "mean": -0.49, "error": 0.05 },
-    "shares": "better 1±0.2, about equal 73, worse 26±3.2"
+    "lookedAt": { "n": 187, "mean": -0.64, "error": 0.04 },
+    "heldOut": { "n": 218, "mean": -0.64, "error": 0.05 },
+    "shares": "better 1±0.1, about equal 64, worse 35±3"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": -0.22, "error": 0.06 },
-    "heldOut": { "n": 231, "mean": -0.33, "error": 0.06 },
-    "shares": "better 2±0.7, about equal 79, worse 19±2.9"
+    "lookedAt": { "n": 200, "mean": -0.38, "error": 0.06 },
+    "heldOut": { "n": 177, "mean": -0.4, "error": 0.07 },
+    "shares": "better 2±0.1, about equal 78, worse 20±2.9"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": 0.22, "error": 0.07 },
-    "heldOut": { "n": 78, "mean": 0.25, "error": 0.09 },
-    "shares": "better 13±4, about equal 85, worse 2±0.8"
+    "lookedAt": { "n": 54, "mean": 0.5, "error": 0.1 },
+    "heldOut": { "n": 44, "mean": 0.29, "error": 0.1 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": -0.59, "error": 0.03 },
-    "heldOut": { "n": 901, "mean": -0.59, "error": 0.03 },
-    "shares": "better 1±0.1, about equal 71, worse 28±1.2"
+    "lookedAt": { "n": 745, "mean": -0.75, "error": 0.03 },
+    "heldOut": { "n": 815, "mean": -0.7, "error": 0.03 },
+    "shares": "better 1±0.1, about equal 64, worse 35±1.8"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": -0.29, "error": 0.06 },
-    "heldOut": { "n": 488, "mean": -0.4, "error": 0.07 },
-    "shares": "better 4±1.1, about equal 79, worse 17±1.6"
+    "lookedAt": { "n": 363, "mean": -0.61, "error": 0.07 },
+    "heldOut": { "n": 359, "mean": -0.78, "error": 0.08 },
+    "shares": "better 1±0.1, about equal 69, worse 30±2.5"
    }
   },
   "6-9": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -3.01, "error": 0.13 },
-    "heldOut": { "n": 1389, "mean": -3.27, "error": 0.14 },
-    "shares": "better 10±2.2, about equal 17, worse 73±2.4"
+    "lookedAt": { "n": 1108, "mean": -3.96, "error": 0.14 },
+    "heldOut": { "n": 1174, "mean": -4.1, "error": 0.14 },
+    "shares": "better 6±1.3, about equal 10, worse 84±2.6"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": -4.58, "error": 0.41 },
-    "heldOut": { "n": 311, "mean": -4.75, "error": 0.48 },
-    "shares": "better 6±2.6, about equal 22, worse 72±5.7"
+    "lookedAt": { "n": 292, "mean": -5.62, "error": 0.41 },
+    "heldOut": { "n": 281, "mean": -5.72, "error": 0.45 },
+    "shares": "better 2±1.4, about equal 10, worse 88±3.7"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": -3.67, "error": 0.17 },
-    "heldOut": { "n": 530, "mean": -3.85, "error": 0.15 },
-    "shares": "better 7±1.8, about equal 6, worse 87±2.7"
+    "lookedAt": { "n": 375, "mean": -4.97, "error": 0.18 },
+    "heldOut": { "n": 454, "mean": -4.84, "error": 0.15 },
+    "shares": "better 2±0.9, about equal 1, worse 97±1.7"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": -2.81, "error": 0.18 },
-    "heldOut": { "n": 239, "mean": -2.84, "error": 0.18 },
-    "shares": "better 4±2.6, about equal 7, worse 89±4.2"
+    "lookedAt": { "n": 187, "mean": -3.37, "error": 0.17 },
+    "heldOut": { "n": 218, "mean": -3.37, "error": 0.17 },
+    "shares": "better 0±0.8, about equal 11, worse 89±3.7"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": -1.07, "error": 0.22 },
-    "heldOut": { "n": 231, "mean": -1.51, "error": 0.23 },
-    "shares": "better 18±4.8, about equal 42, worse 40±5.5"
+    "lookedAt": { "n": 200, "mean": -1.55, "error": 0.23 },
+    "heldOut": { "n": 177, "mean": -1.62, "error": 0.25 },
+    "shares": "better 22±6.5, about equal 28, worse 50±6.4"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": 0.04, "error": 0.27 },
-    "heldOut": { "n": 78, "mean": 0.1, "error": 0.33 },
-    "shares": "better 28±10, about equal 45, worse 27±9.1"
+    "lookedAt": { "n": 54, "mean": 0.99, "error": 0.36 },
+    "heldOut": { "n": 44, "mean": 0.19, "error": 0.39 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": -3.48, "error": 0.13 },
-    "heldOut": { "n": 901, "mean": -3.51, "error": 0.13 },
-    "shares": "better 5±1.7, about equal 13, worse 82±2.6"
+    "lookedAt": { "n": 745, "mean": -4.17, "error": 0.14 },
+    "heldOut": { "n": 815, "mean": -3.98, "error": 0.13 },
+    "shares": "better 4±1, about equal 6, worse 90±1.8"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": -2.18, "error": 0.28 },
-    "heldOut": { "n": 488, "mean": -2.81, "error": 0.31 },
-    "shares": "better 19±4.1, about equal 26, worse 55±4.9"
+    "lookedAt": { "n": 363, "mean": -3.54, "error": 0.33 },
+    "heldOut": { "n": 359, "mean": -4.38, "error": 0.36 },
+    "shares": "better 10±3.8, about equal 21, worse 69±3.8"
    }
   },
   "7-9": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -2.95, "error": 0.16 },
-    "heldOut": { "n": 1389, "mean": -3.15, "error": 0.16 },
-    "shares": "better 19±1.7, about equal 15, worse 66±2.5"
+    "lookedAt": { "n": 1108, "mean": -4.61, "error": 0.18 },
+    "heldOut": { "n": 1174, "mean": -4.71, "error": 0.17 },
+    "shares": "better 10±2, about equal 13, worse 77±2.4"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": -6.61, "error": 0.42 },
-    "heldOut": { "n": 311, "mean": -6.51, "error": 0.46 },
-    "shares": "better 6±2.9, about equal 12, worse 82±4.5"
+    "lookedAt": { "n": 292, "mean": -8.74, "error": 0.39 },
+    "heldOut": { "n": 281, "mean": -8.77, "error": 0.42 },
+    "shares": "better 0±0.3, about equal 4, worse 96±3.2"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": -2.14, "error": 0.2 },
-    "heldOut": { "n": 530, "mean": -2.37, "error": 0.18 },
-    "shares": "better 14±2.7, about equal 17, worse 69±3.6"
+    "lookedAt": { "n": 375, "mean": -3.78, "error": 0.2 },
+    "heldOut": { "n": 454, "mean": -3.71, "error": 0.17 },
+    "shares": "better 2±1.4, about equal 19, worse 79±4.1"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": -4.42, "error": 0.31 },
-    "heldOut": { "n": 239, "mean": -4.38, "error": 0.3 },
-    "shares": "better 3±2.7, about equal 10, worse 87±6.1"
+    "lookedAt": { "n": 187, "mean": -6.13, "error": 0.3 },
+    "heldOut": { "n": 218, "mean": -5.9, "error": 0.28 },
+    "shares": "better 0±1.5, about equal 2, worse 98±2.4"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": 0.6, "error": 0.31 },
-    "heldOut": { "n": 231, "mean": -0.1, "error": 0.31 },
-    "shares": "better 52±6, about equal 13, worse 35±5.8"
+    "lookedAt": { "n": 200, "mean": 0, "error": 0.31 },
+    "heldOut": { "n": 177, "mean": -0.15, "error": 0.34 },
+    "shares": "better 48±7.4, about equal 18, worse 34±4.7"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": -0.42, "error": 0.46 },
-    "heldOut": { "n": 78, "mean": -0.28, "error": 0.56 },
-    "shares": "better 33±10.4, about equal 13, worse 54±8.6"
+    "lookedAt": { "n": 54, "mean": 0.17, "error": 0.63 },
+    "heldOut": { "n": 44, "mean": -1.5, "error": 0.7 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": -3.85, "error": 0.18 },
-    "heldOut": { "n": 901, "mean": -3.78, "error": 0.17 },
-    "shares": "better 11±3, about equal 16, worse 73±3.5"
+    "lookedAt": { "n": 745, "mean": -5.19, "error": 0.18 },
+    "heldOut": { "n": 815, "mean": -4.89, "error": 0.17 },
+    "shares": "better 5±1.7, about equal 11, worse 84±2.5"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": -1.35, "error": 0.31 },
-    "heldOut": { "n": 488, "mean": -1.97, "error": 0.32 },
-    "shares": "better 35±3.5, about equal 11, worse 54±4.7"
+    "lookedAt": { "n": 363, "mean": -3.4, "error": 0.38 },
+    "heldOut": { "n": 359, "mean": -4.31, "error": 0.38 },
+    "shares": "better 22±3.2, about equal 15, worse 63±3.9"
    }
   },
   "8-9": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -5.49, "error": 0.25 },
-    "heldOut": { "n": 1389, "mean": -5.36, "error": 0.23 },
-    "shares": "better 23±2.3, about equal 6, worse 71±2.6"
+    "lookedAt": { "n": 1108, "mean": -6.62, "error": 0.25 },
+    "heldOut": { "n": 1174, "mean": -6.42, "error": 0.23 },
+    "shares": "better 8±2.1, about equal 12, worse 80±2.9"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": -6.25, "error": 0.52 },
-    "heldOut": { "n": 311, "mean": -5.76, "error": 0.53 },
-    "shares": "better 23±4.7, about equal 7, worse 70±6.4"
+    "lookedAt": { "n": 292, "mean": -7.84, "error": 0.44 },
+    "heldOut": { "n": 281, "mean": -7.73, "error": 0.46 },
+    "shares": "better 11±4.1, about equal 2, worse 87±4.4"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": -4.12, "error": 0.32 },
-    "heldOut": { "n": 530, "mean": -4.55, "error": 0.29 },
-    "shares": "better 25±3.9, about equal 5, worse 70±2.4"
+    "lookedAt": { "n": 375, "mean": -4.82, "error": 0.3 },
+    "heldOut": { "n": 454, "mean": -4.91, "error": 0.27 },
+    "shares": "better 8±2.4, about equal 13, worse 79±4.8"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": -3.31, "error": 0.48 },
-    "heldOut": { "n": 239, "mean": -3.15, "error": 0.46 },
-    "shares": "better 20±6.4, about equal 10, worse 70±4.8"
+    "lookedAt": { "n": 187, "mean": -4.61, "error": 0.44 },
+    "heldOut": { "n": 218, "mean": -4.18, "error": 0.42 },
+    "shares": "better 11±5.3, about equal 16, worse 73±6.5"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": -11.28, "error": 0.66 },
-    "heldOut": { "n": 231, "mean": -11.65, "error": 0.67 },
-    "shares": "better 8±3.1, about equal 2, worse 90±3.3"
+    "lookedAt": { "n": 200, "mean": -13.13, "error": 0.72 },
+    "heldOut": { "n": 177, "mean": -13.1, "error": 0.79 },
+    "shares": "better 0±0.2, about equal 2, worse 98±4.4"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": 1.93, "error": 0.74 },
-    "heldOut": { "n": 78, "mean": 2.49, "error": 0.86 },
-    "shares": "better 41±9.7, about equal 40, worse 19±12"
+    "lookedAt": { "n": 54, "mean": 4.59, "error": 0.94 },
+    "heldOut": { "n": 44, "mean": 2.18, "error": 1.03 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": -5.44, "error": 0.29 },
-    "heldOut": { "n": 901, "mean": -5.6, "error": 0.27 },
-    "shares": "better 23±3.2, about equal 6, worse 71±3.9"
+    "lookedAt": { "n": 745, "mean": -6.19, "error": 0.28 },
+    "heldOut": { "n": 815, "mean": -5.97, "error": 0.27 },
+    "shares": "better 7±2.7, about equal 13, worse 80±4.2"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": -5.57, "error": 0.44 },
-    "heldOut": { "n": 488, "mean": -4.93, "error": 0.44 },
-    "shares": "better 22±4.4, about equal 4, worse 74±4"
+    "lookedAt": { "n": 363, "mean": -7.52, "error": 0.49 },
+    "heldOut": { "n": 359, "mean": -7.43, "error": 0.47 },
+    "shares": "better 11±3.7, about equal 7, worse 82±3.1"
    }
   },
   "9-9": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": 6.5, "error": 0.33 },
-    "heldOut": { "n": 1389, "mean": 6.1, "error": 0.31 },
-    "shares": "better 60±4.1, about equal 24, worse 16±3.6"
+    "lookedAt": { "n": 1108, "mean": 4.41, "error": 0.31 },
+    "heldOut": { "n": 1174, "mean": 4.09, "error": 0.29 },
+    "shares": "better 47±2.6, about equal 38, worse 15±3.4"
    },
    "S1, round 1": {
-    "lookedAt": { "n": 320, "mean": 1.66, "error": 0.63 },
-    "heldOut": { "n": 311, "mean": 2.33, "error": 0.64 },
-    "shares": "better 37±6.1, about equal 36, worse 27±7.7"
+    "lookedAt": { "n": 292, "mean": 0.95, "error": 0.51 },
+    "heldOut": { "n": 281, "mean": 1.24, "error": 0.54 },
+    "shares": "better 28±4.5, about equal 47, worse 25±5.8"
    },
    "S2, round 1 (partner deals)": {
-    "lookedAt": { "n": 456, "mean": 8.22, "error": 0.5 },
-    "heldOut": { "n": 530, "mean": 7.56, "error": 0.44 },
-    "shares": "better 82±5.8, about equal 3, worse 15±4.1"
+    "lookedAt": { "n": 375, "mean": 4.56, "error": 0.42 },
+    "heldOut": { "n": 454, "mean": 4.06, "error": 0.38 },
+    "shares": "better 57±5.3, about equal 27, worse 16±4.4"
    },
    "S3, round 1": {
-    "lookedAt": { "n": 216, "mean": 5.3, "error": 0.6 },
-    "heldOut": { "n": 239, "mean": 5.6, "error": 0.59 },
-    "shares": "better 66±7.5, about equal 16, worse 18±7.6"
+    "lookedAt": { "n": 187, "mean": 4.69, "error": 0.55 },
+    "heldOut": { "n": 218, "mean": 5.03, "error": 0.51 },
+    "shares": "better 78±8.1, about equal 7, worse 15±5.8"
    },
    "S4, round 1 (picking up)": {
-    "lookedAt": { "n": 256, "mean": 8.69, "error": 1.03 },
-    "heldOut": { "n": 231, "mean": 6.17, "error": 1.07 },
-    "shares": "better 67±5.5, about equal 4, worse 29±5.1"
+    "lookedAt": { "n": 200, "mean": 5.88, "error": 1.05 },
+    "heldOut": { "n": 177, "mean": 5.2, "error": 1.13 },
+    "shares": "better 70±5.2, about equal 4, worse 26±6.4"
    },
    "round 2 (nearly all S1)": {
-    "lookedAt": { "n": 85, "mean": 11.9, "error": 0.97 },
-    "heldOut": { "n": 78, "mean": 12.43, "error": 1.04 },
-    "shares": "better 98±3.5, about equal 0, worse 2±1.8"
+    "lookedAt": { "n": 54, "mean": 15.61, "error": 1.13 },
+    "heldOut": { "n": 44, "mean": 13.54, "error": 1.19 }
    },
    "the weaker half (strength under 5.5)": {
-    "lookedAt": { "n": 850, "mean": 3.69, "error": 0.4 },
-    "heldOut": { "n": 901, "mean": 3.57, "error": 0.36 },
-    "shares": "better 59±4.5, about equal 11, worse 30±3.2"
+    "lookedAt": { "n": 745, "mean": 2.45, "error": 0.35 },
+    "heldOut": { "n": 815, "mean": 2.61, "error": 0.33 },
+    "shares": "better 55±3.9, about equal 16, worse 29±5.5"
    },
    "the stronger half (5.5 or more)": {
-    "lookedAt": { "n": 483, "mean": 11.43, "error": 0.54 },
-    "heldOut": { "n": 488, "mean": 10.75, "error": 0.53 },
-    "shares": "better 74±4.2, about equal 21, worse 5±2.9"
+    "lookedAt": { "n": 363, "mean": 8.42, "error": 0.53 },
+    "heldOut": { "n": 359, "mean": 7.45, "error": 0.53 },
+    "shares": "better 56±5.2, about equal 41, worse 3±3.2"
    }
-  }
- },
- "beforeTheDiscardWasRead": {
-  "about": "leadTrump and s3order were first played with the lab dealing a picked-up card's discard as any unseen card (lab-1); every figure above is from lab-2, which deals it as a dealer would throw it. The same seeds under both, both sets together: trump minus the best other lead. Spots differ a little, as the Experts that play the hands read the discard too.",
-  "leadTrump": {
-   "all": {
-    "before": { "n": 2002, "mean": 0.037, "error": 0.004 },
-    "after": { "n": 2019, "mean": 0.04, "error": 0.004 }
-   },
-   "S1 opens after S3 ordered into the dealer's hand": {
-    "before": { "n": 214, "mean": 0.1, "error": 0.01 },
-    "after": { "n": 214, "mean": 0.096, "error": 0.012 }
-   },
-   "S1 opens after S3 named a suit in round 2": {
-    "before": { "n": 204, "mean": 0.04, "error": 0.014 },
-    "after": { "n": 204, "mean": 0.04, "error": 0.014 }
-   },
-   "S4 (dealer) to S2's order": {
-    "before": { "n": 693, "mean": 0.043, "error": 0.007 },
-    "after": { "n": 691, "mean": 0.036, "error": 0.007 }
-   },
-   "S2 to the dealer's pick-up": {
-    "before": { "n": 552, "mean": 0.027, "error": 0.008 },
-    "after": { "n": 567, "mean": 0.051, "error": 0.007 }
-   },
-   "one trump": {
-    "before": { "n": 1422, "mean": 0.021, "error": 0.005 },
-    "after": { "n": 1449, "mean": 0.027, "error": 0.005 }
-   },
-   "two or more trump": {
-    "before": { "n": 580, "mean": 0.076, "error": 0.006 },
-    "after": { "n": 570, "mean": 0.075, "error": 0.006 }
-   },
-   "onTheSameSpots": { "positions": 1292, "sweep": 0.039, "check": 0.041, "change": 0.002, "changeError": 0.003 }
-  },
-  "s3order": {
-   "all": {
-    "before": { "n": 648, "mean": 0.115, "error": 0.006 },
-    "after": { "n": 648, "mean": 0.104, "error": 0.008 }
-   },
-   "onTheSameSpots": { "positions": 648, "sweep": 0.115, "check": 0.104, "change": -0.011, "changeError": 0.007 }
   }
  },
  "checks": {
   "about": "The first positions of the held-out set again. manyDeals: on 600 other deals each. fullStrength: with the table's own bots in the playouts. playedToTheScore: everyone in the playouts plays to the score instead of for points (win chance).",
   "manyDeals": {
-   "leadTrump": { "positions": 87, "deals": 600, "fromTheSweep": "better 44±6.5, worse 13±7", "fromManyDeals": "better 49±5.2, worse 19±5.6", "countedOnTheSweep": "better 48, worse 23", "countedOnManyDeals": "better 49, worse 25" },
-   "nextWithJack": { "positions": 71, "deals": 600, "fromTheSweep": "better 81±6.3, worse 19±6.2", "fromManyDeals": "better 79±4.9, worse 19±4.8", "countedOnTheSweep": "better 80, worse 18", "countedOnManyDeals": "better 79, worse 18" },
-   "callAtNine": { "positions": 112, "deals": 600, "fromTheSweep": "better 13±5.1, worse 85±5.3", "fromManyDeals": "better 11±4.2, worse 73±6", "countedOnTheSweep": "better 16, worse 79", "countedOnManyDeals": "better 13, worse 75" }
+   "leadTrump": { "positions": 85, "deals": 600, "fromTheSweep": "better 42±9.7, worse 10±6.5", "fromManyDeals": "better 42±5.6, worse 20±5.5", "countedOnTheSweep": "better 46, worse 24", "countedOnManyDeals": "better 44, worse 20" },
+   "nextWithJack": { "positions": 70, "deals": 600, "fromTheSweep": "better 73±6.8, worse 18±5.4", "fromManyDeals": "better 78±5, worse 22±4.9", "countedOnTheSweep": "better 77, worse 20", "countedOnManyDeals": "better 77, worse 21" },
+   "callAtNine": { "positions": 97, "deals": 600, "fromTheSweep": "better 4±4.5, worse 92±5.4", "fromManyDeals": "better 2±2, worse 91±3.8", "countedOnTheSweep": "better 9, worse 85", "countedOnManyDeals": "better 4, worse 90" }
   },
   "fullStrength": {
-   "leadTrump": { "positions": 133, "sweep": 0.047, "check": 0.042, "change": -0.005, "changeError": 0.011 },
-   "nextWithJack": { "positions": 53, "sweep": 0.781, "check": 0.819, "change": 0.038, "changeError": 0.038 },
-   "callAtNine": { "positions": 83, "sweep": -0.359, "check": -0.349, "change": 0.01, "changeError": 0.028 },
-   "callAtNine, win chance at 6-9": { "positions": 83, "sweep": -3.32, "check": -3.19, "change": 0.14, "changeError": 0.26 },
-   "callAtNine, win chance at 9-9": { "positions": 83, "sweep": 5.35, "check": 4.96, "change": -0.39, "changeError": 0.85 }
+   "leadTrump": { "positions": 128, "sweep": 0.035, "check": 0.031, "change": -0.004, "changeError": 0.014 },
+   "nextWithJack": { "positions": 52, "sweep": 0.71, "check": 0.775, "change": 0.065, "changeError": 0.038 },
+   "callAtNine": { "positions": 71, "sweep": -0.376, "check": -0.419, "change": -0.043, "changeError": 0.031 },
+   "callAtNine, win chance at 6-9": { "positions": 71, "sweep": -3.53, "check": -4.14, "change": -0.61, "changeError": 0.36 },
+   "callAtNine, win chance at 9-9": { "positions": 71, "sweep": 5.36, "check": 3.46, "change": -1.89, "changeError": 0.86 }
   },
   "playedToTheScore": {
    "callAtNine at 6-9": {
-    "all": { "positions": 177, "sweep": -3.22, "check": -3.54, "change": -0.32, "changeError": 0.14 },
-    "S1, round 1": { "positions": 40, "sweep": -3.24, "check": -3.77, "change": -0.52, "changeError": 0.25 },
-    "S2, round 1 (partner deals)": { "positions": 66, "sweep": -4.11, "check": -4.78, "change": -0.67, "changeError": 0.3 },
-    "S3, round 1": { "positions": 30, "sweep": -3.68, "check": -3.76, "change": -0.09, "changeError": 0.25 },
-    "S4, round 1 (picking up)": { "positions": 32, "sweep": -1.39, "check": -1.31, "change": 0.08, "changeError": 0.18 },
-    "round 2 (nearly all S1)": { "positions": 9, "sweep": -1.65, "check": -0.67, "change": 0.98, "changeError": 0.53 }
+    "all": { "positions": 158, "sweep": -3.47, "check": -4.11, "change": -0.64, "changeError": 0.13 },
+    "S1, round 1": { "positions": 36, "sweep": -4.68, "check": -5.64, "change": -0.96, "changeError": 0.31 },
+    "S2, round 1 (partner deals)": { "positions": 57, "sweep": -4.56, "check": -5.84, "change": -1.27, "changeError": 0.2 },
+    "S3, round 1": { "positions": 28, "sweep": -3.47, "check": -3.74, "change": -0.27, "changeError": 0.28 },
+    "S4, round 1 (picking up)": { "positions": 30, "sweep": -0.53, "check": -0.11, "change": 0.42, "changeError": 0.18 },
+    "round 2 (nearly all S1)": { "positions": 7, "sweep": -1.01, "check": -0.86, "change": 0.15, "changeError": 0.46 }
    },
    "callAtNine at 8-9": {
-    "all": { "positions": 177, "sweep": -6.01, "check": -5.01, "change": 1, "changeError": 0.32 },
-    "S1, round 1": { "positions": 40, "sweep": -4.62, "check": -5.21, "change": -0.58, "changeError": 0.64 },
-    "S2, round 1 (partner deals)": { "positions": 66, "sweep": -4.75, "check": -2.75, "change": 2, "changeError": 0.58 },
-    "S3, round 1": { "positions": 30, "sweep": -6.12, "check": -6.3, "change": -0.18, "changeError": 0.7 },
-    "S4, round 1 (picking up)": { "positions": 32, "sweep": -11.25, "check": -9.58, "change": 1.67, "changeError": 0.61 },
-    "round 2 (nearly all S1)": { "positions": 9, "sweep": -2.44, "check": -0.12, "change": 2.31, "changeError": 1.13 }
+    "all": { "positions": 158, "sweep": -6.03, "check": -5.41, "change": 0.62, "changeError": 0.36 },
+    "S1, round 1": { "positions": 36, "sweep": -7.22, "check": -9.28, "change": -2.06, "changeError": 0.49 },
+    "S2, round 1 (partner deals)": { "positions": 57, "sweep": -4.37, "check": -2.77, "change": 1.6, "changeError": 0.67 },
+    "S3, round 1": { "positions": 28, "sweep": -4.9, "check": -5.08, "change": -0.18, "changeError": 0.53 },
+    "S4, round 1 (picking up)": { "positions": 30, "sweep": -9.94, "check": -7.04, "change": 2.89, "changeError": 0.91 },
+    "round 2 (nearly all S1)": { "positions": 7, "sweep": -1.27, "check": -1.37, "change": -0.1, "changeError": 1.27 }
    },
    "callAtNine at 9-9": {
-    "all": { "positions": 177, "sweep": 5.26, "check": 5.76, "change": 0.51, "changeError": 0.56 },
-    "S1, round 1": { "positions": 40, "sweep": 2.21, "check": 2.24, "change": 0.03, "changeError": 1.31 },
-    "S2, round 1 (partner deals)": { "positions": 66, "sweep": 8.05, "check": 5.79, "change": -2.26, "changeError": 0.87 },
-    "S3, round 1": { "positions": 30, "sweep": 1.84, "check": 1.98, "change": 0.14, "changeError": 1.1 },
-    "S4, round 1 (picking up)": { "positions": 32, "sweep": 6.35, "check": 11.49, "change": 5.14, "changeError": 1.07 },
-    "round 2 (nearly all S1)": { "positions": 9, "sweep": 5.79, "check": 13.43, "change": 7.64, "changeError": 0.97 }
+    "all": { "positions": 158, "sweep": 5.09, "check": 5.37, "change": 0.28, "changeError": 0.51 },
+    "S1, round 1": { "positions": 36, "sweep": 0.9, "check": 0.29, "change": -0.61, "changeError": 1.05 },
+    "S2, round 1 (partner deals)": { "positions": 57, "sweep": 5.04, "check": 2.63, "change": -2.41, "changeError": 0.77 },
+    "S3, round 1": { "positions": 28, "sweep": 3.91, "check": 3.5, "change": -0.41, "changeError": 1.14 },
+    "S4, round 1 (picking up)": { "positions": 30, "sweep": 10.1, "check": 16.22, "change": 6.11, "changeError": 0.78 },
+    "round 2 (nearly all S1)": { "positions": 7, "sweep": 10.27, "check": 14.88, "change": 4.61, "changeError": 1.18 }
    }
   }
  }

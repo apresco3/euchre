@@ -1,3 +1,5 @@
+import type { FeedbackStart } from "../launch/feedbackSheet";
+import { moveRef, moveWords } from "../launch/reviewRef";
 import "./review.css";
 import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview, showsWinChance } from "../analysis/analyze";
 import { insightFor, reasonsFor, scoreInsight } from "../analysis/reasons";
@@ -70,6 +72,8 @@ export interface ReviewUi {
 }
 
 export interface ReviewOptions {
+  /** The game as it may be sent with a message about its review (gameNote in ui/share.ts); null where it isn't offered. */
+  readonly game?: string | null;
   /** Open on this decision instead of the summary. */
   readonly startAt?: ReviewSpot | null;
   /** The reader's settings from the last time this review was open, kept up to date. */
@@ -173,6 +177,9 @@ const isYou = (seat: Seat) => seat === 0 && playerIsYou();
 const subj = (seat: Seat) => (isYou(seat) ? "you" : SEAT_NAMES[seat]!);
 const Subj = (seat: Seat) => (isYou(seat) ? "You" : SEAT_NAMES[seat]!);
 /** "your" / "Partner's". */
+/** Whether the online part, which takes the messages, is built in. */
+declare const __ONLINE__: boolean;
+
 const poss = (seat: Seat) => (isYou(seat) ? "your" : `${SEAT_NAMES[seat]!}'s`);
 const capitalPoss = (seat: Seat) => (isYou(seat) ? "Your" : `${SEAT_NAMES[seat]!}'s`);
 
@@ -596,6 +603,7 @@ export class ReviewView {
     const focused = document.activeElement instanceof HTMLElement && this.panel.contains(document.activeElement) ? document.activeElement : null;
     const onRow = focused?.classList.contains("move-row") ?? false;
     const onSeat = focused?.classList.contains("review-seat") ?? false;
+    const onTell = focused?.classList.contains("review-tell") ?? false;
     const onLuck = focused?.classList.contains("luck-chart") ?? false;
 
     this.items.length = 0;
@@ -641,7 +649,7 @@ export class ReviewView {
       this.detail.scrollTop = scroll.detail;
     }
     if (focused && !this.panel.contains(document.activeElement)) {
-      const to = onSeat ? this.seatButtons.get(this.seat) : onRow && now ? now.row : onLuck ? this.summaryView.querySelector<HTMLElement>(".luck-chart") : null;
+      const to = onTell ? this.tellLink() : onSeat ? this.seatButtons.get(this.seat) : onRow && now ? now.row : onLuck ? this.summaryView.querySelector<HTMLElement>(".luck-chart") : null;
       (to ?? this.panel).focus({ preventScroll: true });
     }
   }
@@ -970,6 +978,7 @@ export class ReviewView {
     const how = el("p", "summary-note summary-how");
     how.textContent = `Every move is judged only on what ${you()} could see at the time, plus what could be worked out from the bidding and the cards already played. Numbers are expected points for ${whose} team in that hand, weighed by what they did to the chance of winning at the score.`;
     view.append(how);
+    if (__ONLINE__) view.append(this.tellUs(() => ({ screen: "review:summary", place: "the review's summary", about: "the review of this game", ask: "What looks wrong?" })));
   }
 
   /** Whether the hands of "Cards or play?" are showing, across rebuilds and reviews. */
@@ -1377,6 +1386,10 @@ export class ReviewView {
       lab.title = "Run this decision on thousands of deals: points, chance of winning from this score, and every score";
       this.detail.append(lab);
     }
+    if (__ONLINE__ && d.grade !== "forced") {
+      const about = moveWords(hand.handNumber, poss(d.seat), d.chosen, d.before);
+      this.detail.append(this.tellUs(() => ({ screen: `review:${moveRef(hand.handNumber, d.seat, d.before)}`, place: `the review, ${about}`, about, ask: "What looks wrong? What would you do, and why?" })));
+    }
     const bot = this.botLine(d, hand);
     if (bot) this.detail.append(bot);
 
@@ -1398,6 +1411,30 @@ export class ReviewView {
 
     this.detail.scrollTop = 0;
     this.movesView.scrollTop = 0;
+  }
+
+  /**
+   * The way to say that a grade looks wrong. The sheet opens over the review, which stays as it is under
+   * it; the focus comes back to this link, or to the one in its place if a fuller review came in meanwhile.
+   */
+  private tellUs(about: () => FeedbackStart): HTMLButtonElement {
+    const link = button("link-btn review-tell", "Does this look wrong? Tell us", () => {
+      void import("../launch/feedbackSheet")
+        .then(({ openFeedback }) => openFeedback({ ...about(), game: this.options.game ?? null }))
+        .then(
+          () => {
+            if (!this.closed && !link.isConnected) (this.tellLink() ?? this.panel).focus({ preventScroll: true });
+          },
+          // Its files didn't download: the link is still there to try again.
+          (error: unknown) => console.error(error),
+        );
+    });
+    return link;
+  }
+
+  /** That link on the tab in view. */
+  private tellLink(): HTMLElement | null {
+    return (this.tab === "summary" ? this.summaryView : this.detail).querySelector<HTMLElement>(".review-tell");
   }
 
   /** What the table's bot would have done at each decision, once asked: the move, or null if it couldn't be worked out. */

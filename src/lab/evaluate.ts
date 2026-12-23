@@ -25,7 +25,7 @@ import { type LabPosition, type Place, type ValidPosition, requirePosition } fro
  */
 
 /** Changes whenever the same position, seed and options could give different numbers than before. */
-export const LAB_ENGINE = "lab-2";
+export const LAB_ENGINE = "lab-4";
 
 export const CHUNK_DEALS = 8;
 
@@ -47,12 +47,13 @@ export interface LabOptions {
    */
   readonly scoreAware?: boolean;
   /**
-   * How the round-1 bids so far are read when the hidden cards are dealt:
-   * "holding" (the default, as in the review) also goes by what each seat
-   * holds in the turned-up suit (HoldingTable in src/ai/heuristic.ts);
-   * "cutoffs" goes by the hand's strength alone, for comparison.
+   * How the bids so far are read when the hidden cards are dealt:
+   * "cards" (the default, as in the review) goes by every card a seat holds
+   * (modelLikelihood in src/ai/bidmodel.ts). For comparison, "cutoffs" goes
+   * by the hand's strength alone, and "holding" by that and what the seat
+   * holds in the turned-up suit (HoldingTable in src/ai/heuristic.ts).
    */
-  readonly reading?: "holding" | "cutoffs";
+  readonly reading?: "cards" | "holding" | "cutoffs";
   /** Options to leave out (going alone on nothing, say). Everything legal is scored where left out. */
   readonly only?: readonly Action[];
 }
@@ -124,13 +125,13 @@ export function dominated(view: PlayerView, actions: readonly Action[]): number[
 }
 
 /** How the lab draws its deals: many candidates per deal kept, so that a chunk's few deals are a fair draw even after a long auction. */
-const LAB_SAMPLING: SamplingOptions = { oversample: 32, spread: 24, maxOversample: 1024, trust: { floor: 0.02, bySuit: true }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
+const LAB_SAMPLING: SamplingOptions = { oversample: 32, spread: 24, maxOversample: 1024, trust: { floor: 0.02 }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
 
 /** How the lab deals the hidden cards for a position (for anything that wants to look at the deals themselves). */
 export function samplingFor(valid: ValidPosition, report?: SamplingOptions["report"], reading?: LabOptions["reading"]): SamplingOptions {
   return {
     ...LAB_SAMPLING,
-    trust: { ...LAB_SAMPLING.trust!, styles: valid.styles, ...(reading === "cutoffs" ? {} : { holding: EXPERT_HOLDING }) },
+    trust: { ...LAB_SAMPLING.trust!, styles: valid.styles, ...(reading === "cutoffs" ? { bySuit: true } : reading === "holding" ? { bySuit: true, holding: EXPERT_HOLDING } : { cards: true }) },
     plays: { ...LAB_SAMPLING.plays!, styles: valid.styles },
     discard: { ...LAB_SAMPLING.discard!, styles: valid.styles },
     ...(valid.known.holds || valid.known.voids ? { known: valid.known } : {}),

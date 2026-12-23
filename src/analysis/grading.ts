@@ -14,8 +14,11 @@
  * while they leave it in doubt (AnalysisOptions.maxDoubtSamples; a doubtful bid has since got
  * more as well, which makes the same figures surer and is no new grading). 4: after another player
  * has picked up, the card they threw is read as a dealer would throw it (SamplingOptions.discard).
+ * 5: the bots bid better (ai/bidmodel.ts), and the review plays hands on with them and reads their bids card by card.
+ * 6: they play their lone hands better (ai/blind.ts), and what the review knows of their play and of the
+ * worth of each score was counted again from the new bots' games.
  */
-export const GRADING = 4;
+export const GRADING = 6;
 
 /** Whether something kept from a review was made with the grading in use now. */
 export const currentGrading = (mark: unknown): boolean => mark === GRADING;

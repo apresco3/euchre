@@ -37,6 +37,8 @@ export interface FeedbackDraft {
   readonly contact: string;
   /** Made up for this message (newKey), and the same each time it is tried, so that it is never stored twice. */
   readonly key: string;
+  /** A game to look at with it (gameNote in ui/share.ts), when the writer left that ticked. */
+  readonly game?: string | null;
 }
 
 export function newKey(): string {
@@ -76,6 +78,8 @@ export async function sendFeedback(draft: FeedbackDraft, facts: FeedbackFacts, t
         p_version: facts.version,
         p_viewport: facts.viewport,
         p_browser: facts.browser,
+        // Only when there is one: a message without a game asks for nothing the database may not have yet.
+        ...(draft.game ? { p_game: draft.game } : {}),
       },
       to,
     );

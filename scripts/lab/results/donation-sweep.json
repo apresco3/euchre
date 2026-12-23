@@ -8,1002 +8,1002 @@
    { "rows": 1333, "seeds": "4000003-4008249", "deals": 120 },
    { "rows": 1354, "seeds": "4500002-4508246", "deals": 120 }
   ],
-  "euchredWhenDonating": 81,
-  "loneSweepAfterPassing": 8.8,
+  "euchredWhenDonating": 80.9,
+  "loneSweepAfterPassing": 10.3,
   "points": {
    "all": {
-    "lookedAt": { "n": 1333, "mean": -0.528, "error": 0.008 },
-    "heldOut": { "n": 1354, "mean": -0.519, "error": 0.008 },
-    "shares": "better 0±0.2, about equal 0, worse 100±0.2"
+    "lookedAt": { "n": 1333, "mean": -0.5, "error": 0.007 },
+    "heldOut": { "n": 1354, "mean": -0.49, "error": 0.007 },
+    "shares": "better 0±0, about equal 0, worse 100±0.5"
    },
    "no stopper, no off-suit ace": {
-    "lookedAt": { "n": 327, "mean": -0.33, "error": 0.01 },
-    "heldOut": { "n": 347, "mean": -0.318, "error": 0.008 },
-    "shares": "better 0±0, about equal 0, worse 100±0"
+    "lookedAt": { "n": 327, "mean": -0.278, "error": 0.009 },
+    "heldOut": { "n": 347, "mean": -0.267, "error": 0.009 },
+    "shares": "better 0±0, about equal 0, worse 100±0.4"
    },
    "no stopper, no off-suit ace, no round-2 call (under 4)": {
-    "lookedAt": { "n": 117, "mean": -0.263, "error": 0.014 },
-    "heldOut": { "n": 127, "mean": -0.277, "error": 0.013 },
-    "shares": "better 0±0, about equal 0, worse 100±0"
+    "lookedAt": { "n": 117, "mean": -0.233, "error": 0.013 },
+    "heldOut": { "n": 127, "mean": -0.229, "error": 0.014 },
+    "shares": "better 0±0, about equal 1, worse 99±3.2"
    },
    "no stopper, one off-suit ace": {
-    "lookedAt": { "n": 384, "mean": -0.469, "error": 0.009 },
-    "heldOut": { "n": 365, "mean": -0.472, "error": 0.009 },
-    "shares": "better 0±0.3, about equal 0, worse 100±0.3"
+    "lookedAt": { "n": 384, "mean": -0.43, "error": 0.008 },
+    "heldOut": { "n": 365, "mean": -0.435, "error": 0.008 },
+    "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, two or more off-suit aces": {
-    "lookedAt": { "n": 107, "mean": -0.657, "error": 0.015 },
-    "heldOut": { "n": 123, "mean": -0.731, "error": 0.014 },
+    "lookedAt": { "n": 107, "mean": -0.62, "error": 0.016 },
+    "heldOut": { "n": 123, "mean": -0.666, "error": 0.014 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "a stopper, no off-suit ace": {
-    "lookedAt": { "n": 277, "mean": -0.665, "error": 0.018 },
-    "heldOut": { "n": 283, "mean": -0.62, "error": 0.019 },
-    "shares": "better 1±0.9, about equal 0, worse 99±0.9"
+    "lookedAt": { "n": 277, "mean": -0.66, "error": 0.019 },
+    "heldOut": { "n": 283, "mean": -0.612, "error": 0.018 },
+    "shares": "better 2±1.2, about equal 0, worse 98±1.4"
    },
    "a stopper": {
-    "lookedAt": { "n": 515, "mean": -0.671, "error": 0.014 },
-    "heldOut": { "n": 519, "mean": -0.638, "error": 0.014 },
-    "shares": "better 1±0.7, about equal 0, worse 99±0.7"
+    "lookedAt": { "n": 515, "mean": -0.668, "error": 0.013 },
+    "heldOut": { "n": 519, "mean": -0.635, "error": 0.013 },
+    "shares": "better 1±0.4, about equal 0, worse 99±0.6"
    },
    "no trump": {
-    "lookedAt": { "n": 228, "mean": -0.464, "error": 0.012 },
-    "heldOut": { "n": 238, "mean": -0.507, "error": 0.014 },
-    "shares": "better 0±0, about equal 0, worse 100±0"
+    "lookedAt": { "n": 228, "mean": -0.416, "error": 0.012 },
+    "heldOut": { "n": 238, "mean": -0.438, "error": 0.013 },
+    "shares": "better 0±0, about equal 0, worse 100±0.9"
    },
    "one trump, not a bower": {
-    "lookedAt": { "n": 506, "mean": -0.432, "error": 0.009 },
-    "heldOut": { "n": 492, "mean": -0.431, "error": 0.009 },
-    "shares": "better 0±0, about equal 0, worse 100±0"
+    "lookedAt": { "n": 506, "mean": -0.385, "error": 0.009 },
+    "heldOut": { "n": 492, "mean": -0.382, "error": 0.009 },
+    "shares": "better 0±0, about equal 0, worse 100±0.1"
    },
    "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-    "lookedAt": { "n": 358, "mean": -0.471, "error": 0.009 },
-    "heldOut": { "n": 377, "mean": -0.45, "error": 0.009 },
+    "lookedAt": { "n": 358, "mean": -0.405, "error": 0.009 },
+    "heldOut": { "n": 377, "mean": -0.404, "error": 0.009 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, at most one ace, no round-2 call (under 5)": {
-    "lookedAt": { "n": 353, "mean": -0.339, "error": 0.009 },
-    "heldOut": { "n": 335, "mean": -0.336, "error": 0.009 },
-    "shares": "better 0±0.2, about equal 0, worse 100±0.2"
+    "lookedAt": { "n": 353, "mean": -0.316, "error": 0.009 },
+    "heldOut": { "n": 335, "mean": -0.296, "error": 0.009 },
+    "shares": "better 0±0, about equal 0, worse 100±1.1"
    }
   },
   "win": {
    "9-6": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": 0.9, "error": 0.12 },
-     "heldOut": { "n": 1354, "mean": 0.97, "error": 0.12 },
-     "shares": "better 44±1.9, about equal 25, worse 31±2.6"
+     "lookedAt": { "n": 1333, "mean": 2.08, "error": 0.14 },
+     "heldOut": { "n": 1354, "mean": 2.17, "error": 0.14 },
+     "shares": "better 56±2.8, about equal 17, worse 27±1.8"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 327, "mean": 4.85, "error": 0.18 },
-     "heldOut": { "n": 347, "mean": 5.2, "error": 0.16 },
-     "shares": "better 94±2.2, about equal 3, worse 3±1.4"
+     "lookedAt": { "n": 327, "mean": 6.89, "error": 0.18 },
+     "heldOut": { "n": 347, "mean": 7.27, "error": 0.18 },
+     "shares": "better 98±1.3, about equal 0, worse 2±0.8"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 117, "mean": 5.39, "error": 0.28 },
-     "heldOut": { "n": 127, "mean": 5.23, "error": 0.25 },
-     "shares": "better 94±3, about equal 3, worse 3±1.6"
+     "lookedAt": { "n": 117, "mean": 7.1, "error": 0.3 },
+     "heldOut": { "n": 127, "mean": 7.22, "error": 0.33 },
+     "shares": "better 96±1.9, about equal 0, worse 4±1.8"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 384, "mean": 2.18, "error": 0.15 },
-     "heldOut": { "n": 365, "mean": 1.98, "error": 0.15 },
-     "shares": "better 60±6.1, about equal 33, worse 7±3.6"
+     "lookedAt": { "n": 384, "mean": 3.5, "error": 0.15 },
+     "heldOut": { "n": 365, "mean": 3.21, "error": 0.15 },
+     "shares": "better 81±4.1, about equal 17, worse 2±1.5"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 107, "mean": -1.78, "error": 0.23 },
-     "heldOut": { "n": 123, "mean": -2.45, "error": 0.22 },
-     "shares": "better 0±0.2, about equal 3, worse 97±5.4"
+     "lookedAt": { "n": 107, "mean": -0.62, "error": 0.26 },
+     "heldOut": { "n": 123, "mean": -1.26, "error": 0.22 },
+     "shares": "better 0±2.1, about equal 34, worse 66±8.7"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 277, "mean": -2.28, "error": 0.27 },
-     "heldOut": { "n": 283, "mean": -1.62, "error": 0.27 },
-     "shares": "better 24±4.4, about equal 18, worse 58±6"
+     "lookedAt": { "n": 277, "mean": -1.57, "error": 0.3 },
+     "heldOut": { "n": 283, "mean": -0.88, "error": 0.31 },
+     "shares": "better 33±3.6, about equal 11, worse 56±4.6"
     },
     "a stopper": {
-     "lookedAt": { "n": 515, "mean": -2, "error": 0.18 },
-     "heldOut": { "n": 519, "mean": -1.77, "error": 0.18 },
-     "shares": "better 16±2.6, about equal 30, worse 54±3.6"
+     "lookedAt": { "n": 515, "mean": -1.47, "error": 0.19 },
+     "heldOut": { "n": 519, "mean": -1.17, "error": 0.2 },
+     "shares": "better 25±3.9, about equal 22, worse 53±3.5"
     },
     "no trump": {
-     "lookedAt": { "n": 228, "mean": 2.99, "error": 0.24 },
-     "heldOut": { "n": 238, "mean": 2.36, "error": 0.27 },
-     "shares": "better 66±4.3, about equal 9, worse 25±3.4"
+     "lookedAt": { "n": 228, "mean": 4.62, "error": 0.26 },
+     "heldOut": { "n": 238, "mean": 4.25, "error": 0.3 },
+     "shares": "better 68±3.5, about equal 20, worse 12±3.2"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 506, "mean": 2.74, "error": 0.17 },
-     "heldOut": { "n": 492, "mean": 2.89, "error": 0.17 },
-     "shares": "better 63±4, about equal 22, worse 15±4.1"
+     "lookedAt": { "n": 506, "mean": 4.33, "error": 0.18 },
+     "heldOut": { "n": 492, "mean": 4.49, "error": 0.19 },
+     "shares": "better 80±3.9, about equal 9, worse 11±2"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 358, "mean": 2.92, "error": 0.17 },
-     "heldOut": { "n": 377, "mean": 3.17, "error": 0.18 },
-     "shares": "better 64±4.3, about equal 31, worse 5±2.6"
+     "lookedAt": { "n": 358, "mean": 4.74, "error": 0.18 },
+     "heldOut": { "n": 377, "mean": 4.78, "error": 0.19 },
+     "shares": "better 86±4.7, about equal 11, worse 3±1.8"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 353, "mean": 3.9, "error": 0.18 },
-     "heldOut": { "n": 335, "mean": 3.98, "error": 0.17 },
-     "shares": "better 83±4, about equal 14, worse 3±1.9"
+     "lookedAt": { "n": 353, "mean": 5.38, "error": 0.19 },
+     "heldOut": { "n": 335, "mean": 5.65, "error": 0.21 },
+     "shares": "better 92±3, about equal 6, worse 2±1.4"
     }
    },
    "9-7": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": 2.13, "error": 0.11 },
-     "heldOut": { "n": 1354, "mean": 2.23, "error": 0.11 },
-     "shares": "better 62±2.7, about equal 19, worse 19±1.8"
+     "lookedAt": { "n": 1333, "mean": 3.78, "error": 0.13 },
+     "heldOut": { "n": 1354, "mean": 3.91, "error": 0.13 },
+     "shares": "better 75±1.6, about equal 10, worse 15±1.4"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 327, "mean": 5.62, "error": 0.17 },
-     "heldOut": { "n": 347, "mean": 5.96, "error": 0.15 },
-     "shares": "better 95±1.9, about equal 5, worse 0±0.8"
+     "lookedAt": { "n": 327, "mean": 8.06, "error": 0.17 },
+     "heldOut": { "n": 347, "mean": 8.45, "error": 0.17 },
+     "shares": "better 98±0.8, about equal 2, worse 0±0.4"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 117, "mean": 6.22, "error": 0.27 },
-     "heldOut": { "n": 127, "mean": 6.07, "error": 0.24 },
-     "shares": "better 96±1.9, about equal 3, worse 1±1"
+     "lookedAt": { "n": 117, "mean": 8.37, "error": 0.27 },
+     "heldOut": { "n": 127, "mean": 8.51, "error": 0.3 },
+     "shares": "better 97±1.4, about equal 2, worse 1±0.7"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 384, "mean": 3.28, "error": 0.14 },
-     "heldOut": { "n": 365, "mean": 3.15, "error": 0.14 },
-     "shares": "better 86±4.8, about equal 14, worse 0±0.2"
+     "lookedAt": { "n": 384, "mean": 5.09, "error": 0.14 },
+     "heldOut": { "n": 365, "mean": 4.89, "error": 0.14 },
+     "shares": "better 97±1.7, about equal 3, worse 0±0"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 107, "mean": -0.18, "error": 0.22 },
-     "heldOut": { "n": 123, "mean": -0.92, "error": 0.21 },
-     "shares": "better 1±3, about equal 50, worse 49±9.4"
+     "lookedAt": { "n": 107, "mean": 1.52, "error": 0.25 },
+     "heldOut": { "n": 123, "mean": 0.91, "error": 0.21 },
+     "shares": "better 47±7.3, about equal 35, worse 18±4.8"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 277, "mean": -0.71, "error": 0.26 },
-     "heldOut": { "n": 283, "mean": 0, "error": 0.26 },
-     "shares": "better 36±4.5, about equal 26, worse 38±5.4"
+     "lookedAt": { "n": 277, "mean": 0.45, "error": 0.29 },
+     "heldOut": { "n": 283, "mean": 1.18, "error": 0.29 },
+     "shares": "better 48±4.9, about equal 12, worse 40±4.8"
     },
     "a stopper": {
-     "lookedAt": { "n": 515, "mean": -0.46, "error": 0.18 },
-     "heldOut": { "n": 519, "mean": -0.16, "error": 0.18 },
-     "shares": "better 39±4.2, about equal 23, worse 38±3.8"
+     "lookedAt": { "n": 515, "mean": 0.55, "error": 0.19 },
+     "heldOut": { "n": 519, "mean": 0.89, "error": 0.19 },
+     "shares": "better 49±3.8, about equal 16, worse 35±3.5"
     },
     "no trump": {
-     "lookedAt": { "n": 228, "mean": 3.98, "error": 0.21 },
-     "heldOut": { "n": 238, "mean": 3.37, "error": 0.24 },
-     "shares": "better 73±4.1, about equal 15, worse 12±3.7"
+     "lookedAt": { "n": 228, "mean": 6.08, "error": 0.23 },
+     "heldOut": { "n": 238, "mean": 5.77, "error": 0.26 },
+     "shares": "better 93±2.5, about equal 2, worse 5±1.5"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 506, "mean": 3.75, "error": 0.15 },
-     "heldOut": { "n": 492, "mean": 3.86, "error": 0.16 },
-     "shares": "better 76±4.5, about equal 19, worse 5±2.3"
+     "lookedAt": { "n": 506, "mean": 5.8, "error": 0.16 },
+     "heldOut": { "n": 492, "mean": 5.95, "error": 0.17 },
+     "shares": "better 90±2, about equal 8, worse 2±1.7"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 358, "mean": 3.78, "error": 0.16 },
-     "heldOut": { "n": 377, "mean": 4.06, "error": 0.16 },
-     "shares": "better 87±3.4, about equal 13, worse 0±1.1"
+     "lookedAt": { "n": 358, "mean": 6.07, "error": 0.16 },
+     "heldOut": { "n": 377, "mean": 6.12, "error": 0.17 },
+     "shares": "better 98±1.8, about equal 2, worse 0±0.1"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 353, "mean": 4.94, "error": 0.17 },
-     "heldOut": { "n": 335, "mean": 5.04, "error": 0.16 },
-     "shares": "better 93±2.3, about equal 7, worse 0±0.6"
+     "lookedAt": { "n": 353, "mean": 6.85, "error": 0.17 },
+     "heldOut": { "n": 335, "mean": 7.19, "error": 0.19 },
+     "shares": "better 97±1.3, about equal 3, worse 0±0.2"
     }
    },
    "8-6": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -3.88, "error": 0.12 },
-     "heldOut": { "n": 1354, "mean": -3.82, "error": 0.12 },
-     "shares": "better 4±1.7, about equal 29, worse 67±1.8"
+     "lookedAt": { "n": 1333, "mean": -3, "error": 0.13 },
+     "heldOut": { "n": 1354, "mean": -2.9, "error": 0.13 },
+     "shares": "better 18±2.6, about equal 21, worse 61±2.6"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 327, "mean": -0.04, "error": 0.16 },
-     "heldOut": { "n": 347, "mean": 0.24, "error": 0.14 },
-     "shares": "better 24±5.1, about equal 65, worse 11±4"
+     "lookedAt": { "n": 327, "mean": 1.54, "error": 0.16 },
+     "heldOut": { "n": 347, "mean": 1.84, "error": 0.16 },
+     "shares": "better 68±6.9, about equal 29, worse 3±2.9"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 117, "mean": 0.71, "error": 0.25 },
-     "heldOut": { "n": 127, "mean": 0.51, "error": 0.23 },
-     "shares": "better 32±10.8, about equal 61, worse 7±4.4"
+     "lookedAt": { "n": 117, "mean": 1.95, "error": 0.26 },
+     "heldOut": { "n": 127, "mean": 2.01, "error": 0.29 },
+     "shares": "better 62±9.6, about equal 34, worse 4±3.6"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 384, "mean": -2.63, "error": 0.13 },
-     "heldOut": { "n": 365, "mean": -2.81, "error": 0.14 },
-     "shares": "better 0±1.2, about equal 15, worse 85±4"
+     "lookedAt": { "n": 384, "mean": -1.56, "error": 0.13 },
+     "heldOut": { "n": 365, "mean": -1.79, "error": 0.14 },
+     "shares": "better 0±0.6, about equal 22, worse 78±5.4"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 107, "mean": -6.37, "error": 0.21 },
-     "heldOut": { "n": 123, "mean": -7.17, "error": 0.21 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 107, "mean": -5.42, "error": 0.24 },
+     "heldOut": { "n": 123, "mean": -6.01, "error": 0.21 },
+     "shares": "better 0±0, about equal 0, worse 100±0.9"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 277, "mean": -6.82, "error": 0.27 },
-     "heldOut": { "n": 283, "mean": -6.16, "error": 0.27 },
-     "shares": "better 3±1.7, about equal 8, worse 89±3.8"
+     "lookedAt": { "n": 277, "mean": -6.38, "error": 0.3 },
+     "heldOut": { "n": 283, "mean": -5.67, "error": 0.29 },
+     "shares": "better 7±3.5, about equal 14, worse 79±4.8"
     },
     "a stopper": {
-     "lookedAt": { "n": 515, "mean": -6.73, "error": 0.19 },
-     "heldOut": { "n": 519, "mean": -6.46, "error": 0.19 },
-     "shares": "better 1±0.9, about equal 7, worse 92±2.6"
+     "lookedAt": { "n": 515, "mean": -6.45, "error": 0.2 },
+     "heldOut": { "n": 519, "mean": -6.1, "error": 0.2 },
+     "shares": "better 2±1.8, about equal 12, worse 86±2.5"
     },
     "no trump": {
-     "lookedAt": { "n": 228, "mean": -2.06, "error": 0.22 },
-     "heldOut": { "n": 238, "mean": -2.7, "error": 0.25 },
-     "shares": "better 6±5.2, about equal 34, worse 60±5.1"
+     "lookedAt": { "n": 228, "mean": -0.71, "error": 0.23 },
+     "heldOut": { "n": 238, "mean": -1.07, "error": 0.26 },
+     "shares": "better 36±7.6, about equal 19, worse 45±3.8"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 506, "mean": -2.02, "error": 0.16 },
-     "heldOut": { "n": 492, "mean": -1.93, "error": 0.16 },
-     "shares": "better 9±4.8, about equal 43, worse 48±4.9"
+     "lookedAt": { "n": 506, "mean": -0.74, "error": 0.16 },
+     "heldOut": { "n": 492, "mean": -0.63, "error": 0.17 },
+     "shares": "better 27±4.5, about equal 31, worse 42±5.4"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 358, "mean": -2.14, "error": 0.16 },
-     "heldOut": { "n": 377, "mean": -1.88, "error": 0.16 },
-     "shares": "better 4±4, about equal 42, worse 54±4.6"
+     "lookedAt": { "n": 358, "mean": -0.57, "error": 0.16 },
+     "heldOut": { "n": 377, "mean": -0.56, "error": 0.17 },
+     "shares": "better 28±6.2, about equal 27, worse 45±6.1"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 353, "mean": -0.73, "error": 0.16 },
-     "heldOut": { "n": 335, "mean": -0.69, "error": 0.16 },
-     "shares": "better 13±5.6, about equal 53, worse 34±6.5"
+     "lookedAt": { "n": 353, "mean": 0.32, "error": 0.17 },
+     "heldOut": { "n": 335, "mean": 0.58, "error": 0.18 },
+     "shares": "better 33±4.9, about equal 39, worse 28±7.7"
     }
    },
    "9-5": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -2.31, "error": 0.04 },
-     "heldOut": { "n": 1354, "mean": -2.27, "error": 0.04 },
-     "shares": "better 0±0.3, about equal 13, worse 87±1.1"
+     "lookedAt": { "n": 1333, "mean": -2.13, "error": 0.04 },
+     "heldOut": { "n": 1354, "mean": -2.08, "error": 0.04 },
+     "shares": "better 0±0.2, about equal 16, worse 84±1.3"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 327, "mean": -1.34, "error": 0.06 },
-     "heldOut": { "n": 347, "mean": -1.26, "error": 0.05 },
-     "shares": "better 0±0, about equal 40, worse 60±2.9"
+     "lookedAt": { "n": 327, "mean": -1.06, "error": 0.05 },
+     "heldOut": { "n": 347, "mean": -0.98, "error": 0.05 },
+     "shares": "better 0±0, about equal 50, worse 50±0.8"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 117, "mean": -0.99, "error": 0.09 },
-     "heldOut": { "n": 127, "mean": -1.06, "error": 0.08 },
-     "shares": "better 0±0, about equal 49, worse 51±1.6"
+     "lookedAt": { "n": 117, "mean": -0.85, "error": 0.08 },
+     "heldOut": { "n": 127, "mean": -0.78, "error": 0.08 },
+     "shares": "better 0±0.2, about equal 57, worse 43±4.7"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 384, "mean": -2.11, "error": 0.05 },
-     "heldOut": { "n": 365, "mean": -2.13, "error": 0.05 },
-     "shares": "better 0±0, about equal 4, worse 96±1.3"
+     "lookedAt": { "n": 384, "mean": -1.92, "error": 0.05 },
+     "heldOut": { "n": 365, "mean": -1.95, "error": 0.05 },
+     "shares": "better 0±0.3, about equal 3, worse 97±1"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 107, "mean": -3.24, "error": 0.09 },
-     "heldOut": { "n": 123, "mean": -3.59, "error": 0.08 },
+     "lookedAt": { "n": 107, "mean": -2.99, "error": 0.1 },
+     "heldOut": { "n": 123, "mean": -3.28, "error": 0.08 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 277, "mean": -3.05, "error": 0.1 },
-     "heldOut": { "n": 283, "mean": -2.82, "error": 0.1 },
-     "shares": "better 1±0.8, about equal 6, worse 93±2.1"
+     "lookedAt": { "n": 277, "mean": -2.94, "error": 0.1 },
+     "heldOut": { "n": 283, "mean": -2.69, "error": 0.1 },
+     "shares": "better 2±1.1, about equal 6, worse 92±2.6"
     },
     "a stopper": {
-     "lookedAt": { "n": 515, "mean": -2.88, "error": 0.07 },
-     "heldOut": { "n": 519, "mean": -2.72, "error": 0.08 },
-     "shares": "better 2±0.7, about equal 6, worse 92±1.4"
+     "lookedAt": { "n": 515, "mean": -2.8, "error": 0.07 },
+     "heldOut": { "n": 519, "mean": -2.62, "error": 0.07 },
+     "shares": "better 1±0.7, about equal 7, worse 92±2.3"
     },
     "no trump": {
-     "lookedAt": { "n": 228, "mean": -2.12, "error": 0.07 },
-     "heldOut": { "n": 238, "mean": -2.36, "error": 0.08 },
-     "shares": "better 0±0, about equal 6, worse 94±3.2"
+     "lookedAt": { "n": 228, "mean": -1.91, "error": 0.07 },
+     "heldOut": { "n": 238, "mean": -2.03, "error": 0.08 },
+     "shares": "better 0±0.1, about equal 15, worse 85±4"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 506, "mean": -1.92, "error": 0.05 },
-     "heldOut": { "n": 492, "mean": -1.9, "error": 0.05 },
-     "shares": "better 0±0, about equal 17, worse 83±3.5"
+     "lookedAt": { "n": 506, "mean": -1.67, "error": 0.05 },
+     "heldOut": { "n": 492, "mean": -1.65, "error": 0.05 },
+     "shares": "better 0±0, about equal 24, worse 76±2.7"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 358, "mean": -2.05, "error": 0.05 },
-     "heldOut": { "n": 377, "mean": -1.96, "error": 0.05 },
-     "shares": "better 0±0, about equal 7, worse 93±2.3"
+     "lookedAt": { "n": 358, "mean": -1.73, "error": 0.05 },
+     "heldOut": { "n": 377, "mean": -1.74, "error": 0.05 },
+     "shares": "better 0±0, about equal 12, worse 88±3.1"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 353, "mean": -1.45, "error": 0.06 },
-     "heldOut": { "n": 335, "mean": -1.41, "error": 0.06 },
-     "shares": "better 0±0, about equal 29, worse 71±2.1"
+     "lookedAt": { "n": 353, "mean": -1.32, "error": 0.05 },
+     "heldOut": { "n": 335, "mean": -1.18, "error": 0.06 },
+     "shares": "better 0±0.1, about equal 40, worse 60±2.5"
     }
    },
    "9-0": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -0.17, "error": 0.01 },
-     "heldOut": { "n": 1354, "mean": -0.16, "error": 0.01 },
+     "lookedAt": { "n": 1333, "mean": -0.14, "error": 0.01 },
+     "heldOut": { "n": 1354, "mean": -0.14, "error": 0.01 },
      "shares": "better 2±0, about equal 96, worse 2±0"
     }
    },
    "8-7": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -8.51, "error": 0.12 },
-     "heldOut": { "n": 1354, "mean": -8.43, "error": 0.12 },
-     "shares": "better 0±0.1, about equal 0, worse 100±0.1"
+     "lookedAt": { "n": 1333, "mean": -8.62, "error": 0.12 },
+     "heldOut": { "n": 1354, "mean": -8.49, "error": 0.12 },
+     "shares": "better 0±0, about equal 0, worse 100±0.5"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 327, "mean": -5.04, "error": 0.16 },
-     "heldOut": { "n": 347, "mean": -4.82, "error": 0.14 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 327, "mean": -4.67, "error": 0.14 },
+     "heldOut": { "n": 347, "mean": -4.47, "error": 0.15 },
+     "shares": "better 0±0, about equal 0, worse 100±0.6"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 117, "mean": -4.03, "error": 0.23 },
-     "heldOut": { "n": 127, "mean": -4.26, "error": 0.21 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 117, "mean": -4.03, "error": 0.22 },
+     "heldOut": { "n": 127, "mean": -3.97, "error": 0.26 },
+     "shares": "better 0±0, about equal 6, worse 94±4.1"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 384, "mean": -7.46, "error": 0.13 },
-     "heldOut": { "n": 365, "mean": -7.58, "error": 0.14 },
+     "lookedAt": { "n": 384, "mean": -7.39, "error": 0.13 },
+     "heldOut": { "n": 365, "mean": -7.55, "error": 0.13 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 107, "mean": -10.87, "error": 0.22 },
-     "heldOut": { "n": 123, "mean": -11.85, "error": 0.21 },
+     "lookedAt": { "n": 107, "mean": -10.89, "error": 0.25 },
+     "heldOut": { "n": 123, "mean": -11.52, "error": 0.21 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 277, "mean": -11.03, "error": 0.28 },
-     "heldOut": { "n": 283, "mean": -10.35, "error": 0.29 },
-     "shares": "better 1±0.9, about equal 0, worse 99±1.1"
+     "lookedAt": { "n": 277, "mean": -11.52, "error": 0.3 },
+     "heldOut": { "n": 283, "mean": -10.77, "error": 0.29 },
+     "shares": "better 0±0.6, about equal 1, worse 99±1.4"
     },
     "a stopper": {
-     "lookedAt": { "n": 515, "mean": -11, "error": 0.21 },
-     "heldOut": { "n": 519, "mean": -10.64, "error": 0.21 },
-     "shares": "better 1±0.6, about equal 0, worse 99±0.7"
+     "lookedAt": { "n": 515, "mean": -11.58, "error": 0.2 },
+     "heldOut": { "n": 519, "mean": -11.13, "error": 0.2 },
+     "shares": "better 0±0.3, about equal 1, worse 99±0.4"
     },
     "no trump": {
-     "lookedAt": { "n": 228, "mean": -7.25, "error": 0.2 },
-     "heldOut": { "n": 238, "mean": -7.92, "error": 0.23 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 228, "mean": -7.03, "error": 0.21 },
+     "heldOut": { "n": 238, "mean": -7.39, "error": 0.23 },
+     "shares": "better 0±0.2, about equal 0, worse 100±1"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 506, "mean": -6.82, "error": 0.15 },
-     "heldOut": { "n": 492, "mean": -6.79, "error": 0.15 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 506, "mean": -6.6, "error": 0.15 },
+     "heldOut": { "n": 492, "mean": -6.54, "error": 0.16 },
+     "shares": "better 0±0, about equal 0, worse 100±0.3"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 358, "mean": -7.28, "error": 0.15 },
-     "heldOut": { "n": 377, "mean": -7.01, "error": 0.15 },
+     "lookedAt": { "n": 358, "mean": -6.74, "error": 0.15 },
+     "heldOut": { "n": 377, "mean": -6.77, "error": 0.15 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 353, "mean": -5.39, "error": 0.15 },
-     "heldOut": { "n": 335, "mean": -5.37, "error": 0.15 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 353, "mean": -5.53, "error": 0.15 },
+     "heldOut": { "n": 335, "mean": -5.24, "error": 0.16 },
+     "shares": "better 0±0, about equal 2, worse 98±2.1"
     }
    },
    "9-8": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -36.03, "error": 0.2 },
-     "heldOut": { "n": 1354, "mean": -35.87, "error": 0.22 },
-     "shares": "better 0±0.2, about equal 0, worse 100±0.3"
-    }
-   },
-   "7-7": {
-    "all": {
-     "lookedAt": { "n": 1333, "mean": -8.78, "error": 0.1 },
-     "heldOut": { "n": 1354, "mean": -8.67, "error": 0.1 },
+     "lookedAt": { "n": 1333, "mean": -37.07, "error": 0.19 },
+     "heldOut": { "n": 1354, "mean": -36.88, "error": 0.2 },
      "shares": "better 0±0.2, about equal 0, worse 100±0.2"
     }
    },
+   "7-7": {
+    "all": {
+     "lookedAt": { "n": 1333, "mean": -8.45, "error": 0.1 },
+     "heldOut": { "n": 1354, "mean": -8.31, "error": 0.1 },
+     "shares": "better 0±0.1, about equal 0, worse 100±0.1"
+    }
+   },
    "7-2": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -2.03, "error": 0.04 },
-     "heldOut": { "n": 1354, "mean": -2, "error": 0.04 },
-     "shares": "better 0±0.1, about equal 23, worse 77±0.8"
+     "lookedAt": { "n": 1333, "mean": -1.83, "error": 0.04 },
+     "heldOut": { "n": 1354, "mean": -1.78, "error": 0.04 },
+     "shares": "better 0±0.1, about equal 29, worse 71±1.5"
     }
    },
    "6-6": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -6.5, "error": 0.1 },
-     "heldOut": { "n": 1354, "mean": -6.41, "error": 0.1 },
-     "shares": "better 0±0.1, about equal 0, worse 100±0.1"
+     "lookedAt": { "n": 1333, "mean": -5.95, "error": 0.1 },
+     "heldOut": { "n": 1354, "mean": -5.84, "error": 0.1 },
+     "shares": "better 0±0, about equal 2, worse 98±0.9"
     }
    },
    "0-0": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -3.73, "error": 0.05 },
-     "heldOut": { "n": 1354, "mean": -3.67, "error": 0.05 },
-     "shares": "better 0±0.1, about equal 1, worse 99±0.2"
+     "lookedAt": { "n": 1333, "mean": -3.49, "error": 0.05 },
+     "heldOut": { "n": 1354, "mean": -3.42, "error": 0.05 },
+     "shares": "better 0±0, about equal 2, worse 98±0.7"
     }
    },
    "6-9": {
     "all": {
-     "lookedAt": { "n": 1333, "mean": -2.64, "error": 0.08 },
-     "heldOut": { "n": 1354, "mean": -2.49, "error": 0.07 },
-     "shares": "better 0±0.2, about equal 20, worse 80±1.5"
+     "lookedAt": { "n": 1333, "mean": -2.33, "error": 0.07 },
+     "heldOut": { "n": 1354, "mean": -2.2, "error": 0.07 },
+     "shares": "better 0±0.2, about equal 26, worse 74±1.8"
     }
    }
   },
-  "scoresWhereItGainsAPointInBothSets": { "all": "9-7", "no stopper, no off-suit ace": "9-6 9-7", "no stopper, no off-suit ace, no round-2 call (under 4)": "9-6 9-7", "no stopper, one off-suit ace": "9-6 9-7", "no stopper, two or more off-suit aces": "none", "a stopper, no off-suit ace": "none", "a stopper": "none", "no trump": "9-6 9-7", "one trump, not a bower": "9-6 9-7", "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": "9-6 9-7", "no stopper, at most one ace, no round-2 call (under 5)": "9-6 9-7" },
-  "winAtEveryScore": { "about": "Rows: your points 0 to 9; columns: theirs. All hands, both sets.", "grid": [ "-3.7 -3.8 -3.8 -3.7 -3.4 -3 -2.4 -1.7 -1 -0.2", "-3.7 -3.9 -4.1 -4.1 -3.9 -3.5 -3.1 -2.3 -1.5 -0.3", "-3.5 -3.9 -4.2 -4.4 -4.5 -4.1 -3.8 -3.2 -2.2 -0.4", "-3.2 -3.7 -4.2 -4.5 -4.8 -4.8 -4.7 -4 -3.4 -0.6", "-2.8 -3.3 -3.9 -4.5 -5 -5.1 -5.7 -5.3 -5 -1.3", "-2.3 -2.9 -3.5 -4.1 -5.2 -5.1 -6 -6.9 -6.9 -1.2", "-1.7 -2.1 -2.9 -3.6 -4.4 -5.4 -6.5 -6.8 -12.1 -2.6", "-1.1 -1.5 -2 -2.8 -4 -4 -6.3 -8.7 -15.2 -4.4", "-0.5 -0.9 -1.1 -1.5 -3.2 -2.5 -3.9 -8.5 -24.1 -5.3", "-0.2 -0.1 -0.5 -0.6 -0.5 -2.3 0.9 2.2 -36 -1.8" ], "no stopper, no off-suit ace": [ "-2.3 -2.4 -2.5 -2.5 -2.4 -2.1 -1.8 -1.3 -0.8 -0.1", "-2.2 -2.4 -2.6 -2.7 -2.7 -2.5 -2.3 -1.8 -1.2 -0.2", "-2.1 -2.4 -2.6 -2.8 -3 -2.8 -2.8 -2.5 -1.8 -0.2", "-1.8 -2.1 -2.5 -2.8 -3.1 -3.2 -3.4 -3 -2.8 -0.3", "-1.5 -1.8 -2.3 -2.7 -3.1 -3.2 -3.9 -4 -4.2 -0.7", "-1.1 -1.5 -1.9 -2.3 -3.1 -2.9 -3.9 -5.3 -5.9 -0.8", "-0.8 -1 -1.5 -1.9 -2.4 -3.1 -3.7 -4.5 -10.5 -1.5", "-0.4 -0.6 -0.8 -1.3 -2 -1.6 -3 -6.2 -13.4 -2.6", "-0.1 -0.3 -0.2 -0.4 -1.6 -0.3 0.1 -4.9 -21.4 -3.5", "0 0.1 -0.1 0 0.4 -1.3 5 5.8 -34.1 -2.3" ] }
+  "scoresWhereItGainsAPointInBothSets": { "all": "9-6 9-7", "no stopper, no off-suit ace": "8-6 9-6 9-7", "no stopper, no off-suit ace, no round-2 call (under 4)": "8-6 9-6 9-7", "no stopper, one off-suit ace": "9-6 9-7", "no stopper, two or more off-suit aces": "9-7", "a stopper, no off-suit ace": "none", "a stopper": "none", "no trump": "9-6 9-7", "one trump, not a bower": "9-6 9-7", "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": "9-6 9-7", "no stopper, at most one ace, no round-2 call (under 5)": "9-6 9-7" },
+  "winAtEveryScore": { "about": "Rows: your points 0 to 9; columns: theirs. All hands, both sets.", "grid": [ "-3.5 -3.6 -3.6 -3.5 -3.3 -2.9 -2.4 -1.7 -1 -0.2", "-3.4 -3.7 -3.8 -3.9 -3.7 -3.4 -3.1 -2.3 -1.5 -0.3", "-3.3 -3.6 -3.9 -4.1 -4.3 -3.9 -3.7 -3.2 -2.2 -0.4", "-3 -3.4 -3.9 -4.2 -4.5 -4.5 -4.5 -4 -3.5 -0.5", "-2.6 -3.1 -3.6 -4.2 -4.6 -4.8 -5.4 -5.2 -5.1 -1.3", "-2.1 -2.6 -3.2 -3.7 -4.9 -4.6 -5.5 -7 -7 -1", "-1.6 -1.9 -2.7 -3.4 -4.1 -5 -5.9 -6.4 -12.4 -2.3", "-1 -1.3 -1.8 -2.6 -3.7 -3.5 -5.7 -8.4 -15.5 -4.4", "-0.4 -0.8 -1 -1.3 -3.1 -2 -2.9 -8.6 -24.1 -4.8", "-0.1 0 -0.5 -0.5 -0.3 -2.1 2.1 3.8 -37 -0.7" ], "no stopper, no off-suit ace": [ "-1.9 -2.1 -2.2 -2.2 -2.1 -2 -1.7 -1.3 -0.8 -0.1", "-1.8 -2 -2.2 -2.4 -2.4 -2.3 -2.2 -1.8 -1.3 -0.2", "-1.6 -1.9 -2.2 -2.4 -2.6 -2.5 -2.6 -2.5 -1.9 -0.2", "-1.4 -1.7 -2 -2.4 -2.6 -2.8 -3.1 -3 -2.9 -0.3", "-1.1 -1.4 -1.8 -2.2 -2.5 -2.7 -3.5 -3.8 -4.3 -0.7", "-0.7 -1.1 -1.4 -1.7 -2.6 -2.2 -3.2 -5.3 -6 -0.6", "-0.5 -0.6 -1 -1.4 -1.7 -2.4 -2.8 -4 -10.8 -1.3", "-0.2 -0.3 -0.4 -0.8 -1.4 -0.8 -1.9 -5.5 -13.7 -2.5", "0.1 -0.1 0.1 0 -1.3 0.7 1.7 -4.6 -21.4 -3", "0.1 0.3 0 0.2 0.8 -1 7.1 8.3 -35.3 -1.5" ] }
  },
  "S1, no jack turned up": {
   "seeds": [
-   { "rows": 1246, "seeds": "5000001-5001650", "deals": 120 },
-   { "rows": 1246, "seeds": "5500001-5501650", "deals": 120 }
+   { "rows": 1250, "seeds": "5000001-5001655", "deals": 120 },
+   { "rows": 1251, "seeds": "5500001-5501656", "deals": 120 }
   ],
-  "euchredWhenDonating": 71.1,
-  "loneSweepAfterPassing": 5.2,
+  "euchredWhenDonating": 70.9,
+  "loneSweepAfterPassing": 5.4,
   "points": {
    "all": {
-    "lookedAt": { "n": 1246, "mean": -0.567, "error": 0.009 },
-    "heldOut": { "n": 1246, "mean": -0.58, "error": 0.008 },
-    "shares": "better 1±0.4, about equal 0, worse 99±0.5"
+    "lookedAt": { "n": 1250, "mean": -0.554, "error": 0.008 },
+    "heldOut": { "n": 1251, "mean": -0.558, "error": 0.007 },
+    "shares": "better 1±0.3, about equal 0, worse 99±0.3"
    },
    "no stopper, no off-suit ace": {
-    "lookedAt": { "n": 261, "mean": -0.47, "error": 0.013 },
-    "heldOut": { "n": 266, "mean": -0.485, "error": 0.013 },
-    "shares": "better 0±0.1, about equal 0, worse 100±0.6"
+    "lookedAt": { "n": 263, "mean": -0.433, "error": 0.011 },
+    "heldOut": { "n": 267, "mean": -0.442, "error": 0.011 },
+    "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, no off-suit ace, no round-2 call (under 4)": {
-    "lookedAt": { "n": 89, "mean": -0.323, "error": 0.016 },
-    "heldOut": { "n": 83, "mean": -0.315, "error": 0.017 },
-    "shares": "better 0±0.4, about equal 0, worse 100±1.4"
+    "lookedAt": { "n": 90, "mean": -0.319, "error": 0.016 },
+    "heldOut": { "n": 84, "mean": -0.324, "error": 0.017 },
+    "shares": "better 0±0, about equal 0, worse 100±0.1"
    },
    "no stopper, one off-suit ace": {
-    "lookedAt": { "n": 319, "mean": -0.564, "error": 0.012 },
-    "heldOut": { "n": 355, "mean": -0.56, "error": 0.011 },
+    "lookedAt": { "n": 320, "mean": -0.538, "error": 0.01 },
+    "heldOut": { "n": 357, "mean": -0.534, "error": 0.009 },
     "shares": "better 0±0.3, about equal 0, worse 100±0.3"
    },
    "no stopper, two or more off-suit aces": {
-    "lookedAt": { "n": 102, "mean": -0.673, "error": 0.022 },
-    "heldOut": { "n": 95, "mean": -0.711, "error": 0.022 },
+    "lookedAt": { "n": 102, "mean": -0.636, "error": 0.018 },
+    "heldOut": { "n": 95, "mean": -0.67, "error": 0.022 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "a stopper, no off-suit ace": {
-    "lookedAt": { "n": 310, "mean": -0.585, "error": 0.023 },
-    "heldOut": { "n": 284, "mean": -0.608, "error": 0.021 },
-    "shares": "better 1±0.6, about equal 0, worse 99±1.1"
+    "lookedAt": { "n": 310, "mean": -0.588, "error": 0.021 },
+    "heldOut": { "n": 284, "mean": -0.597, "error": 0.018 },
+    "shares": "better 3±1.3, about equal 0, worse 97±1.4"
    },
    "a stopper": {
-    "lookedAt": { "n": 564, "mean": -0.595, "error": 0.017 },
-    "heldOut": { "n": 530, "mean": -0.617, "error": 0.015 },
-    "shares": "better 1±0.8, about equal 2, worse 97±1.9"
+    "lookedAt": { "n": 565, "mean": -0.604, "error": 0.015 },
+    "heldOut": { "n": 532, "mean": -0.613, "error": 0.013 },
+    "shares": "better 1±0.6, about equal 1, worse 98±0.9"
    },
    "no trump": {
-    "lookedAt": { "n": 243, "mean": -0.61, "error": 0.013 },
-    "heldOut": { "n": 260, "mean": -0.62, "error": 0.011 },
+    "lookedAt": { "n": 244, "mean": -0.557, "error": 0.01 },
+    "heldOut": { "n": 262, "mean": -0.57, "error": 0.01 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "one trump, not a bower": {
-    "lookedAt": { "n": 395, "mean": -0.534, "error": 0.011 },
-    "heldOut": { "n": 400, "mean": -0.535, "error": 0.011 },
-    "shares": "better 0±0, about equal 0, worse 100±0"
+    "lookedAt": { "n": 397, "mean": -0.509, "error": 0.009 },
+    "heldOut": { "n": 401, "mean": -0.504, "error": 0.01 },
+    "shares": "better 0±0, about equal 0, worse 100±0.1"
    },
    "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-    "lookedAt": { "n": 309, "mean": -0.627, "error": 0.012 },
-    "heldOut": { "n": 344, "mean": -0.631, "error": 0.01 },
+    "lookedAt": { "n": 309, "mean": -0.574, "error": 0.009 },
+    "heldOut": { "n": 345, "mean": -0.571, "error": 0.008 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, at most one ace, no round-2 call (under 5)": {
-    "lookedAt": { "n": 271, "mean": -0.401, "error": 0.01 },
-    "heldOut": { "n": 277, "mean": -0.401, "error": 0.01 },
-    "shares": "better 0±0.3, about equal 0, worse 100±0.3"
+    "lookedAt": { "n": 274, "mean": -0.396, "error": 0.009 },
+    "heldOut": { "n": 279, "mean": -0.4, "error": 0.01 },
+    "shares": "better 0±0.4, about equal 0, worse 100±0.4"
    }
   },
   "win": {
    "9-6": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -1.33, "error": 0.1 },
-     "heldOut": { "n": 1246, "mean": -1.47, "error": 0.1 },
-     "shares": "better 15±1.9, about equal 25, worse 60±3.2"
+     "lookedAt": { "n": 1250, "mean": -0.87, "error": 0.1 },
+     "heldOut": { "n": 1251, "mean": -0.98, "error": 0.1 },
+     "shares": "better 19±3, about equal 28, worse 53±4"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 261, "mean": 1.4, "error": 0.18 },
-     "heldOut": { "n": 266, "mean": 1.2, "error": 0.17 },
-     "shares": "better 42±9.3, about equal 50, worse 8±4.8"
+     "lookedAt": { "n": 263, "mean": 2.13, "error": 0.16 },
+     "heldOut": { "n": 267, "mean": 2.05, "error": 0.17 },
+     "shares": "better 66±7.4, about equal 34, worse 0±1.3"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 89, "mean": 2.74, "error": 0.25 },
-     "heldOut": { "n": 83, "mean": 2.79, "error": 0.3 },
-     "shares": "better 78±11.6, about equal 22, worse 0±1.5"
+     "lookedAt": { "n": 90, "mean": 3.24, "error": 0.26 },
+     "heldOut": { "n": 84, "mean": 3.25, "error": 0.31 },
+     "shares": "better 89±7.6, about equal 11, worse 0±0"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 319, "mean": -0.53, "error": 0.14 },
-     "heldOut": { "n": 355, "mean": -0.6, "error": 0.13 },
-     "shares": "better 7±4.7, about equal 48, worse 45±5.1"
+     "lookedAt": { "n": 320, "mean": -0.1, "error": 0.13 },
+     "heldOut": { "n": 357, "mean": -0.1, "error": 0.12 },
+     "shares": "better 10±5.7, about equal 60, worse 30±4.7"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 102, "mean": -2.64, "error": 0.22 },
-     "heldOut": { "n": 95, "mean": -3.12, "error": 0.17 },
-     "shares": "better 0±0, about equal 0, worse 100±0.1"
+     "lookedAt": { "n": 102, "mean": -1.96, "error": 0.2 },
+     "heldOut": { "n": 95, "mean": -2.61, "error": 0.22 },
+     "shares": "better 0±0.5, about equal 8, worse 92±6.7"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 310, "mean": -2.86, "error": 0.22 },
-     "heldOut": { "n": 284, "mean": -3.13, "error": 0.21 },
-     "shares": "better 4±2.2, about equal 25, worse 71±4.7"
+     "lookedAt": { "n": 310, "mean": -2.53, "error": 0.21 },
+     "heldOut": { "n": 284, "mean": -2.74, "error": 0.21 },
+     "shares": "better 7±2.3, about equal 15, worse 78±4.7"
     },
     "a stopper": {
-     "lookedAt": { "n": 564, "mean": -2.81, "error": 0.15 },
-     "heldOut": { "n": 530, "mean": -3.11, "error": 0.14 },
-     "shares": "better 8±2.3, about equal 11, worse 81±3.1"
+     "lookedAt": { "n": 565, "mean": -2.51, "error": 0.14 },
+     "heldOut": { "n": 532, "mean": -2.79, "error": 0.14 },
+     "shares": "better 6±2.1, about equal 14, worse 80±3.8"
     },
     "no trump": {
-     "lookedAt": { "n": 243, "mean": -0.29, "error": 0.18 },
-     "heldOut": { "n": 260, "mean": -0.56, "error": 0.17 },
-     "shares": "better 4±3.1, about equal 59, worse 37±6.5"
+     "lookedAt": { "n": 244, "mean": 0.31, "error": 0.17 },
+     "heldOut": { "n": 262, "mean": 0.02, "error": 0.17 },
+     "shares": "better 20±6.6, about equal 55, worse 25±4.3"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 395, "mean": -0.19, "error": 0.14 },
-     "heldOut": { "n": 400, "mean": -0.19, "error": 0.15 },
-     "shares": "better 26±4.3, about equal 30, worse 44±5.8"
+     "lookedAt": { "n": 397, "mean": 0.39, "error": 0.14 },
+     "heldOut": { "n": 401, "mean": 0.48, "error": 0.15 },
+     "shares": "better 30±6.5, about equal 42, worse 28±4.8"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 309, "mean": -0.54, "error": 0.15 },
-     "heldOut": { "n": 344, "mean": -0.68, "error": 0.14 },
-     "shares": "better 1±2.3, about equal 53, worse 46±5.7"
+     "lookedAt": { "n": 309, "mean": 0.04, "error": 0.14 },
+     "heldOut": { "n": 345, "mean": 0.15, "error": 0.13 },
+     "shares": "better 5±4.8, about equal 82, worse 13±5"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 271, "mean": 1.34, "error": 0.15 },
-     "heldOut": { "n": 277, "mean": 1.23, "error": 0.16 },
-     "shares": "better 45±7.4, about equal 43, worse 12±4.6"
+     "lookedAt": { "n": 274, "mean": 1.87, "error": 0.16 },
+     "heldOut": { "n": 279, "mean": 1.65, "error": 0.17 },
+     "shares": "better 54±4.9, about equal 31, worse 15±3.5"
     }
    },
    "9-7": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -0.18, "error": 0.1 },
-     "heldOut": { "n": 1246, "mean": -0.34, "error": 0.1 },
-     "shares": "better 25±2.9, about equal 36, worse 39±2.4"
+     "lookedAt": { "n": 1250, "mean": 0.81, "error": 0.1 },
+     "heldOut": { "n": 1251, "mean": 0.72, "error": 0.1 },
+     "shares": "better 47±4.1, about equal 22, worse 31±2.3"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 261, "mean": 2.12, "error": 0.18 },
-     "heldOut": { "n": 266, "mean": 1.9, "error": 0.18 },
-     "shares": "better 61±6.8, about equal 36, worse 3±3.2"
+     "lookedAt": { "n": 263, "mean": 3.43, "error": 0.17 },
+     "heldOut": { "n": 267, "mean": 3.38, "error": 0.17 },
+     "shares": "better 97±2.6, about equal 3, worse 0±0.7"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 89, "mean": 3.74, "error": 0.24 },
-     "heldOut": { "n": 83, "mean": 3.79, "error": 0.3 },
-     "shares": "better 95±4.7, about equal 5, worse 0±0.4"
+     "lookedAt": { "n": 90, "mean": 4.7, "error": 0.26 },
+     "heldOut": { "n": 84, "mean": 4.74, "error": 0.31 },
+     "shares": "better 100±0.2, about equal 0, worse 0±0"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 319, "mean": 0.46, "error": 0.14 },
-     "heldOut": { "n": 355, "mean": 0.36, "error": 0.14 },
-     "shares": "better 24±5.6, about equal 61, worse 15±4.1"
+     "lookedAt": { "n": 320, "mean": 1.46, "error": 0.13 },
+     "heldOut": { "n": 357, "mean": 1.45, "error": 0.13 },
+     "shares": "better 58±6, about equal 37, worse 5±4"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 102, "mean": -1.33, "error": 0.24 },
-     "heldOut": { "n": 95, "mean": -1.79, "error": 0.2 },
-     "shares": "better 0±0.2, about equal 20, worse 80±8.6"
+     "lookedAt": { "n": 102, "mean": -0.16, "error": 0.22 },
+     "heldOut": { "n": 95, "mean": -0.73, "error": 0.24 },
+     "shares": "better 21±6.3, about equal 16, worse 63±8.2"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 310, "mean": -1.43, "error": 0.25 },
-     "heldOut": { "n": 284, "mean": -1.71, "error": 0.24 },
-     "shares": "better 21±3.8, about equal 14, worse 65±5.2"
+     "lookedAt": { "n": 310, "mean": -0.57, "error": 0.23 },
+     "heldOut": { "n": 284, "mean": -0.75, "error": 0.21 },
+     "shares": "better 26±5.1, about equal 20, worse 54±4"
     },
     "a stopper": {
-     "lookedAt": { "n": 564, "mean": -1.39, "error": 0.17 },
-     "heldOut": { "n": 530, "mean": -1.67, "error": 0.16 },
-     "shares": "better 17±3.2, about equal 21, worse 62±4.4"
+     "lookedAt": { "n": 565, "mean": -0.61, "error": 0.16 },
+     "heldOut": { "n": 532, "mean": -0.85, "error": 0.15 },
+     "shares": "better 24±4.1, about equal 20, worse 56±2.6"
     },
     "no trump": {
-     "lookedAt": { "n": 243, "mean": 0.57, "error": 0.18 },
-     "heldOut": { "n": 260, "mean": 0.26, "error": 0.16 },
-     "shares": "better 25±6.2, about equal 51, worse 24±6.1"
+     "lookedAt": { "n": 244, "mean": 1.81, "error": 0.15 },
+     "heldOut": { "n": 262, "mean": 1.51, "error": 0.16 },
+     "shares": "better 70±4.9, about equal 12, worse 18±3.9"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 395, "mean": 0.72, "error": 0.15 },
-     "heldOut": { "n": 400, "mean": 0.75, "error": 0.15 },
-     "shares": "better 37±5.6, about equal 44, worse 19±4.7"
+     "lookedAt": { "n": 397, "mean": 1.85, "error": 0.14 },
+     "heldOut": { "n": 401, "mean": 1.98, "error": 0.15 },
+     "shares": "better 66±6.1, about equal 25, worse 9±3.2"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 309, "mean": 0.09, "error": 0.16 },
-     "heldOut": { "n": 344, "mean": -0.04, "error": 0.14 },
-     "shares": "better 11±5.5, about equal 70, worse 19±4.9"
+     "lookedAt": { "n": 309, "mean": 1.34, "error": 0.14 },
+     "heldOut": { "n": 345, "mean": 1.46, "error": 0.13 },
+     "shares": "better 66±5.7, about equal 27, worse 7±3.9"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 271, "mean": 2.48, "error": 0.15 },
-     "heldOut": { "n": 277, "mean": 2.33, "error": 0.16 },
-     "shares": "better 74±6.6, about equal 23, worse 3±1.9"
+     "lookedAt": { "n": 274, "mean": 3.49, "error": 0.15 },
+     "heldOut": { "n": 279, "mean": 3.28, "error": 0.17 },
+     "shares": "better 81±3.7, about equal 19, worse 0±0.2"
     }
    },
    "8-6": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -5.29, "error": 0.11 },
-     "heldOut": { "n": 1246, "mean": -5.46, "error": 0.1 },
-     "shares": "better 0±0.2, about equal 5, worse 95±1.4"
+     "lookedAt": { "n": 1250, "mean": -4.91, "error": 0.1 },
+     "heldOut": { "n": 1251, "mean": -5.01, "error": 0.1 },
+     "shares": "better 1±1, about equal 5, worse 94±1.5"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 261, "mean": -2.85, "error": 0.18 },
-     "heldOut": { "n": 266, "mean": -3.06, "error": 0.17 },
-     "shares": "better 1±1.5, about equal 10, worse 89±3.7"
+     "lookedAt": { "n": 263, "mean": -2.14, "error": 0.16 },
+     "heldOut": { "n": 267, "mean": -2.22, "error": 0.16 },
+     "shares": "better 2±2.7, about equal 15, worse 83±6"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 89, "mean": -1.17, "error": 0.23 },
-     "heldOut": { "n": 83, "mean": -1.07, "error": 0.27 },
-     "shares": "better 2±5.6, about equal 40, worse 58±11.3"
+     "lookedAt": { "n": 90, "mean": -0.78, "error": 0.23 },
+     "heldOut": { "n": 84, "mean": -0.82, "error": 0.28 },
+     "shares": "better 10±5.9, about equal 28, worse 62±9.1"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 319, "mean": -4.71, "error": 0.14 },
-     "heldOut": { "n": 355, "mean": -4.73, "error": 0.14 },
-     "shares": "better 0±0, about equal 2, worse 98±2"
+     "lookedAt": { "n": 320, "mean": -4.23, "error": 0.13 },
+     "heldOut": { "n": 357, "mean": -4.2, "error": 0.12 },
+     "shares": "better 0±0.3, about equal 1, worse 99±1.6"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 102, "mean": -6.8, "error": 0.24 },
-     "heldOut": { "n": 95, "mean": -7.29, "error": 0.2 },
+     "lookedAt": { "n": 102, "mean": -6.09, "error": 0.22 },
+     "heldOut": { "n": 95, "mean": -6.7, "error": 0.24 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 310, "mean": -6.42, "error": 0.26 },
-     "heldOut": { "n": 284, "mean": -6.76, "error": 0.24 },
-     "shares": "better 1±0.8, about equal 1, worse 98±1.8"
+     "lookedAt": { "n": 310, "mean": -6.29, "error": 0.24 },
+     "heldOut": { "n": 284, "mean": -6.53, "error": 0.23 },
+     "shares": "better 4±1.5, about equal 0, worse 96±1.2"
     },
     "a stopper": {
-     "lookedAt": { "n": 564, "mean": -6.47, "error": 0.18 },
-     "heldOut": { "n": 530, "mean": -6.82, "error": 0.17 },
-     "shares": "better 1±0.8, about equal 3, worse 96±1.7"
+     "lookedAt": { "n": 565, "mean": -6.38, "error": 0.17 },
+     "heldOut": { "n": 532, "mean": -6.65, "error": 0.15 },
+     "shares": "better 2±1, about equal 1, worse 97±1.2"
     },
     "no trump": {
-     "lookedAt": { "n": 243, "mean": -4.8, "error": 0.18 },
-     "heldOut": { "n": 260, "mean": -5, "error": 0.16 },
-     "shares": "better 0±0.1, about equal 0, worse 100±0.5"
+     "lookedAt": { "n": 244, "mean": -4.03, "error": 0.16 },
+     "heldOut": { "n": 262, "mean": -4.26, "error": 0.16 },
+     "shares": "better 0±0.2, about equal 0, worse 100±1.2"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 395, "mean": -4.31, "error": 0.15 },
-     "heldOut": { "n": 400, "mean": -4.3, "error": 0.15 },
-     "shares": "better 0±0.1, about equal 6, worse 94±3.3"
+     "lookedAt": { "n": 397, "mean": -3.73, "error": 0.14 },
+     "heldOut": { "n": 401, "mean": -3.66, "error": 0.14 },
+     "shares": "better 0±1, about equal 10, worse 90±3.3"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 309, "mean": -5.01, "error": 0.15 },
-     "heldOut": { "n": 344, "mean": -5.12, "error": 0.13 },
-     "shares": "better 0±0, about equal 0, worse 100±0.7"
+     "lookedAt": { "n": 309, "mean": -4.27, "error": 0.13 },
+     "heldOut": { "n": 345, "mean": -4.18, "error": 0.12 },
+     "shares": "better 0±0.2, about equal 0, worse 100±0.2"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 271, "mean": -2.58, "error": 0.15 },
-     "heldOut": { "n": 277, "mean": -2.63, "error": 0.15 },
-     "shares": "better 0±0.7, about equal 13, worse 87±5.2"
+     "lookedAt": { "n": 274, "mean": -2.18, "error": 0.15 },
+     "heldOut": { "n": 279, "mean": -2.33, "error": 0.16 },
+     "shares": "better 0±0.9, about equal 25, worse 75±5.8"
     }
    },
    "9-5": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -2.59, "error": 0.04 },
-     "heldOut": { "n": 1246, "mean": -2.7, "error": 0.04 },
-     "shares": "better 1±0.3, about equal 5, worse 94±1.4"
+     "lookedAt": { "n": 1250, "mean": -2.46, "error": 0.04 },
+     "heldOut": { "n": 1251, "mean": -2.54, "error": 0.04 },
+     "shares": "better 1±0.3, about equal 5, worse 94±1.3"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 261, "mean": -2.21, "error": 0.07 },
-     "heldOut": { "n": 266, "mean": -2.31, "error": 0.07 },
-     "shares": "better 0±0, about equal 4, worse 96±1.4"
+     "lookedAt": { "n": 263, "mean": -2.02, "error": 0.06 },
+     "heldOut": { "n": 267, "mean": -2.09, "error": 0.06 },
+     "shares": "better 0±0, about equal 3, worse 97±1.5"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 89, "mean": -1.43, "error": 0.09 },
-     "heldOut": { "n": 83, "mean": -1.39, "error": 0.1 },
-     "shares": "better 0±0, about equal 28, worse 72±7"
+     "lookedAt": { "n": 90, "mean": -1.42, "error": 0.09 },
+     "heldOut": { "n": 84, "mean": -1.43, "error": 0.1 },
+     "shares": "better 0±0, about equal 26, worse 74±5"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 319, "mean": -2.68, "error": 0.06 },
-     "heldOut": { "n": 355, "mean": -2.71, "error": 0.06 },
-     "shares": "better 0±0.3, about equal 2, worse 98±1.7"
+     "lookedAt": { "n": 320, "mean": -2.58, "error": 0.05 },
+     "heldOut": { "n": 357, "mean": -2.56, "error": 0.05 },
+     "shares": "better 0±0.3, about equal 1, worse 99±0.4"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 102, "mean": -3.21, "error": 0.11 },
-     "heldOut": { "n": 95, "mean": -3.37, "error": 0.09 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 102, "mean": -2.97, "error": 0.1 },
+     "heldOut": { "n": 95, "mean": -3.17, "error": 0.11 },
+     "shares": "better 0±0, about equal 0, worse 100±0.2"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 310, "mean": -2.7, "error": 0.12 },
-     "heldOut": { "n": 284, "mean": -2.86, "error": 0.11 },
-     "shares": "better 1±0.7, about equal 12, worse 87±2.8"
+     "lookedAt": { "n": 310, "mean": -2.57, "error": 0.11 },
+     "heldOut": { "n": 284, "mean": -2.69, "error": 0.1 },
+     "shares": "better 2±1, about equal 9, worse 89±2.6"
     },
     "a stopper": {
-     "lookedAt": { "n": 564, "mean": -2.61, "error": 0.08 },
-     "heldOut": { "n": 530, "mean": -2.77, "error": 0.08 },
-     "shares": "better 2±0.9, about equal 9, worse 89±2"
+     "lookedAt": { "n": 565, "mean": -2.5, "error": 0.08 },
+     "heldOut": { "n": 532, "mean": -2.63, "error": 0.07 },
+     "shares": "better 1±0.6, about equal 11, worse 88±2.4"
     },
     "no trump": {
-     "lookedAt": { "n": 243, "mean": -2.91, "error": 0.06 },
-     "heldOut": { "n": 260, "mean": -3.04, "error": 0.06 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 244, "mean": -2.7, "error": 0.05 },
+     "heldOut": { "n": 262, "mean": -2.81, "error": 0.05 },
+     "shares": "better 0±0, about equal 0, worse 100±0.1"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 395, "mean": -2.54, "error": 0.06 },
-     "heldOut": { "n": 400, "mean": -2.54, "error": 0.06 },
-     "shares": "better 0±0, about equal 1, worse 99±1"
+     "lookedAt": { "n": 397, "mean": -2.4, "error": 0.05 },
+     "heldOut": { "n": 401, "mean": -2.37, "error": 0.05 },
+     "shares": "better 0±0, about equal 2, worse 98±0.9"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 309, "mean": -2.99, "error": 0.06 },
-     "heldOut": { "n": 344, "mean": -3.07, "error": 0.05 },
-     "shares": "better 0±0, about equal 0, worse 100±0.3"
+     "lookedAt": { "n": 309, "mean": -2.76, "error": 0.05 },
+     "heldOut": { "n": 345, "mean": -2.75, "error": 0.04 },
+     "shares": "better 0±0, about equal 0, worse 100±0.1"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 271, "mean": -1.88, "error": 0.06 },
-     "heldOut": { "n": 277, "mean": -1.88, "error": 0.06 },
-     "shares": "better 0±0.2, about equal 6, worse 94±2.8"
+     "lookedAt": { "n": 274, "mean": -1.83, "error": 0.05 },
+     "heldOut": { "n": 279, "mean": -1.87, "error": 0.06 },
+     "shares": "better 0±0.2, about equal 8, worse 92±2.6"
     }
    },
    "9-0": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -0.24, "error": 0.01 },
-     "heldOut": { "n": 1246, "mean": -0.25, "error": 0.01 },
+     "lookedAt": { "n": 1250, "mean": -0.23, "error": 0.01 },
+     "heldOut": { "n": 1251, "mean": -0.24, "error": 0 },
      "shares": "better 2±0, about equal 96, worse 2±0"
     }
    },
    "8-7": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -9.09, "error": 0.13 },
-     "heldOut": { "n": 1246, "mean": -9.32, "error": 0.11 },
-     "shares": "better 0±0.2, about equal 0, worse 100±0.4"
+     "lookedAt": { "n": 1250, "mean": -9.35, "error": 0.12 },
+     "heldOut": { "n": 1251, "mean": -9.48, "error": 0.11 },
+     "shares": "better 0±0.3, about equal 1, worse 99±0.4"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 261, "mean": -7.27, "error": 0.2 },
-     "heldOut": { "n": 266, "mean": -7.5, "error": 0.19 },
-     "shares": "better 0±0, about equal 0, worse 100±0.5"
+     "lookedAt": { "n": 263, "mean": -7.18, "error": 0.17 },
+     "heldOut": { "n": 267, "mean": -7.31, "error": 0.17 },
+     "shares": "better 0±0, about equal 0, worse 100±0.1"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 89, "mean": -5.1, "error": 0.24 },
-     "heldOut": { "n": 83, "mean": -4.96, "error": 0.28 },
-     "shares": "better 0±0, about equal 0, worse 100±1.1"
+     "lookedAt": { "n": 90, "mean": -5.47, "error": 0.24 },
+     "heldOut": { "n": 84, "mean": -5.55, "error": 0.27 },
+     "shares": "better 0±0, about equal 0, worse 100±0.4"
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 319, "mean": -8.93, "error": 0.16 },
-     "heldOut": { "n": 355, "mean": -8.92, "error": 0.16 },
-     "shares": "better 0±0.3, about equal 0, worse 100±0.3"
+     "lookedAt": { "n": 320, "mean": -9.04, "error": 0.14 },
+     "heldOut": { "n": 357, "mean": -8.99, "error": 0.14 },
+     "shares": "better 0±0.2, about equal 0, worse 100±0.4"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 102, "mean": -10.84, "error": 0.3 },
-     "heldOut": { "n": 95, "mean": -11.32, "error": 0.25 },
+     "lookedAt": { "n": 102, "mean": -10.73, "error": 0.26 },
+     "heldOut": { "n": 95, "mean": -11.32, "error": 0.29 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 310, "mean": -9.66, "error": 0.32 },
-     "heldOut": { "n": 284, "mean": -10.09, "error": 0.3 },
-     "shares": "better 1±0.6, about equal 0, worse 99±0.7"
+     "lookedAt": { "n": 310, "mean": -10.19, "error": 0.3 },
+     "heldOut": { "n": 284, "mean": -10.49, "error": 0.27 },
+     "shares": "better 2±1.2, about equal 1, worse 97±1.5"
     },
     "a stopper": {
-     "lookedAt": { "n": 564, "mean": -9.71, "error": 0.23 },
-     "heldOut": { "n": 530, "mean": -10.15, "error": 0.21 },
-     "shares": "better 0±0.3, about equal 1, worse 99±1.3"
+     "lookedAt": { "n": 565, "mean": -10.28, "error": 0.21 },
+     "heldOut": { "n": 532, "mean": -10.57, "error": 0.19 },
+     "shares": "better 1±0.6, about equal 1, worse 98±0.7"
     },
     "no trump": {
-     "lookedAt": { "n": 243, "mean": -9.45, "error": 0.19 },
-     "heldOut": { "n": 260, "mean": -9.65, "error": 0.16 },
+     "lookedAt": { "n": 244, "mean": -9.21, "error": 0.16 },
+     "heldOut": { "n": 262, "mean": -9.42, "error": 0.16 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "one trump, not a bower": {
-     "lookedAt": { "n": 395, "mean": -8.47, "error": 0.16 },
-     "heldOut": { "n": 400, "mean": -8.46, "error": 0.16 },
-     "shares": "better 0±0, about equal 0, worse 100±0"
+     "lookedAt": { "n": 397, "mean": -8.53, "error": 0.14 },
+     "heldOut": { "n": 401, "mean": -8.46, "error": 0.15 },
+     "shares": "better 0±0, about equal 0, worse 100±0.1"
     },
     "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-     "lookedAt": { "n": 309, "mean": -9.66, "error": 0.17 },
-     "heldOut": { "n": 344, "mean": -9.78, "error": 0.14 },
+     "lookedAt": { "n": 309, "mean": -9.4, "error": 0.14 },
+     "heldOut": { "n": 345, "mean": -9.35, "error": 0.13 },
      "shares": "better 0±0, about equal 0, worse 100±0"
     },
     "no stopper, at most one ace, no round-2 call (under 5)": {
-     "lookedAt": { "n": 271, "mean": -6.5, "error": 0.15 },
-     "heldOut": { "n": 277, "mean": -6.49, "error": 0.17 },
+     "lookedAt": { "n": 274, "mean": -6.85, "error": 0.15 },
+     "heldOut": { "n": 279, "mean": -6.94, "error": 0.17 },
      "shares": "better 0±0.1, about equal 0, worse 100±0.5"
     }
    },
    "9-8": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -32.39, "error": 0.28 },
-     "heldOut": { "n": 1246, "mean": -33.14, "error": 0.25 },
-     "shares": "better 0±0.1, about equal 0, worse 100±0.2"
+     "lookedAt": { "n": 1250, "mean": -32.88, "error": 0.26 },
+     "heldOut": { "n": 1251, "mean": -33.54, "error": 0.23 },
+     "shares": "better 0±0.2, about equal 0, worse 100±0.2"
     }
    },
    "7-7": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -9.01, "error": 0.13 },
-     "heldOut": { "n": 1246, "mean": -9.23, "error": 0.11 },
-     "shares": "better 1±0.3, about equal 0, worse 99±0.5"
+     "lookedAt": { "n": 1250, "mean": -8.79, "error": 0.11 },
+     "heldOut": { "n": 1251, "mean": -8.89, "error": 0.1 },
+     "shares": "better 1±0.3, about equal 0, worse 99±0.3"
     }
    },
    "7-2": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -2.39, "error": 0.04 },
-     "heldOut": { "n": 1246, "mean": -2.47, "error": 0.04 },
-     "shares": "better 0±0.2, about equal 7, worse 93±1.4"
+     "lookedAt": { "n": 1250, "mean": -2.31, "error": 0.04 },
+     "heldOut": { "n": 1251, "mean": -2.36, "error": 0.04 },
+     "shares": "better 0±0.2, about equal 6, worse 94±1.2"
     }
    },
    "6-6": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -7.07, "error": 0.11 },
-     "heldOut": { "n": 1246, "mean": -7.22, "error": 0.1 },
-     "shares": "better 0±0.2, about equal 1, worse 99±0.4"
+     "lookedAt": { "n": 1250, "mean": -6.81, "error": 0.1 },
+     "heldOut": { "n": 1251, "mean": -6.86, "error": 0.09 },
+     "shares": "better 0±0.3, about equal 1, worse 99±0.4"
     }
    },
    "0-0": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -4, "error": 0.06 },
-     "heldOut": { "n": 1246, "mean": -4.09, "error": 0.06 },
-     "shares": "better 0±0.2, about equal 2, worse 98±0.8"
+     "lookedAt": { "n": 1250, "mean": -3.85, "error": 0.05 },
+     "heldOut": { "n": 1251, "mean": -3.88, "error": 0.05 },
+     "shares": "better 0±0.3, about equal 1, worse 99±0.3"
     }
    },
    "6-9": {
     "all": {
-     "lookedAt": { "n": 1246, "mean": -3.09, "error": 0.11 },
-     "heldOut": { "n": 1246, "mean": -3.09, "error": 0.1 },
-     "shares": "better 2±0.9, about equal 12, worse 86±2.5"
+     "lookedAt": { "n": 1250, "mean": -2.87, "error": 0.1 },
+     "heldOut": { "n": 1251, "mean": -2.74, "error": 0.08 },
+     "shares": "better 1±0.5, about equal 15, worse 84±2.3"
     }
    }
   },
-  "scoresWhereItGainsAPointInBothSets": { "all": "none", "no stopper, no off-suit ace": "9-6 9-7", "no stopper, no off-suit ace, no round-2 call (under 4)": "9-6 9-7", "no stopper, one off-suit ace": "none", "no stopper, two or more off-suit aces": "none", "a stopper, no off-suit ace": "none", "a stopper": "none", "no trump": "none", "one trump, not a bower": "none", "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": "none", "no stopper, at most one ace, no round-2 call (under 5)": "9-6 9-7" },
-  "winAtEveryScore": { "about": "Rows: your points 0 to 9; columns: theirs. All hands, both sets.", "grid": [ "-4 -4.1 -4.1 -3.9 -3.6 -3.1 -2.5 -1.7 -1 -0.2", "-4.1 -4.3 -4.4 -4.4 -4.2 -3.7 -3.2 -2.3 -1.5 -0.3", "-3.9 -4.3 -4.6 -4.7 -4.8 -4.4 -4 -3.3 -2.2 -0.5", "-3.6 -4.1 -4.6 -4.9 -5.2 -5.1 -4.9 -4.1 -3.3 -0.7", "-3.2 -3.8 -4.4 -5 -5.5 -5.6 -6 -5.4 -4.9 -1.5", "-2.6 -3.3 -4 -4.6 -5.7 -5.7 -6.5 -7.1 -6.8 -1.6", "-2 -2.5 -3.4 -4.1 -5 -6 -7.1 -7.2 -11.6 -3.1", "-1.3 -1.8 -2.4 -3.3 -4.6 -4.8 -7.2 -9.1 -14.4 -4.9", "-0.7 -1.1 -1.5 -1.9 -3.6 -3.4 -5.4 -9.2 -22.4 -6.1", "-0.2 -0.3 -0.7 -0.9 -1 -2.6 -1.4 -0.3 -32.8 -3.1" ], "no stopper, no off-suit ace": [ "-3.4 -3.5 -3.5 -3.4 -3.2 -2.7 -2.3 -1.6 -1 -0.2", "-3.3 -3.6 -3.7 -3.8 -3.6 -3.3 -2.9 -2.2 -1.4 -0.3", "-3.2 -3.5 -3.8 -4 -4.1 -3.8 -3.6 -3 -2.1 -0.4", "-2.9 -3.3 -3.8 -4.1 -4.4 -4.4 -4.4 -3.7 -3.2 -0.6", "-2.5 -3 -3.6 -4.1 -4.5 -4.7 -5.2 -4.9 -4.7 -1.2", "-2 -2.6 -3.1 -3.7 -4.7 -4.6 -5.5 -6.5 -6.6 -1.5", "-1.5 -1.9 -2.6 -3.3 -3.9 -4.8 -5.7 -6.2 -11.2 -2.5", "-1 -1.3 -1.8 -2.5 -3.6 -3.6 -5.4 -8.1 -14.3 -4.1", "-0.4 -0.8 -1 -1.3 -2.8 -2.1 -3 -7.4 -22.2 -5.7", "-0.2 -0.1 -0.5 -0.6 -0.5 -2.3 1.3 2 -34.2 -5.2" ] }
+  "scoresWhereItGainsAPointInBothSets": { "all": "none", "no stopper, no off-suit ace": "9-6 9-7", "no stopper, no off-suit ace, no round-2 call (under 4)": "9-6 9-7", "no stopper, one off-suit ace": "9-7", "no stopper, two or more off-suit aces": "none", "a stopper, no off-suit ace": "none", "a stopper": "none", "no trump": "9-7", "one trump, not a bower": "9-7", "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": "9-7", "no stopper, at most one ace, no round-2 call (under 5)": "9-6 9-7" },
+  "winAtEveryScore": { "about": "Rows: your points 0 to 9; columns: theirs. All hands, both sets.", "grid": [ "-3.9 -4 -4 -3.8 -3.5 -3 -2.5 -1.8 -1 -0.2", "-3.9 -4.1 -4.2 -4.2 -4 -3.6 -3.2 -2.3 -1.5 -0.3", "-3.7 -4.1 -4.4 -4.5 -4.6 -4.2 -3.9 -3.3 -2.2 -0.5", "-3.5 -3.9 -4.4 -4.7 -4.9 -4.9 -4.8 -4 -3.4 -0.6", "-3.1 -3.6 -4.2 -4.8 -5.2 -5.3 -5.8 -5.3 -4.9 -1.4", "-2.5 -3.2 -3.8 -4.4 -5.5 -5.4 -6.2 -7.1 -6.7 -1.4", "-2 -2.4 -3.2 -4 -4.8 -5.7 -6.8 -7 -11.8 -2.8", "-1.3 -1.7 -2.3 -3.2 -4.4 -4.5 -6.9 -8.8 -14.4 -4.8", "-0.6 -1.1 -1.4 -1.8 -3.7 -3.1 -5 -9.4 -22 -5", "-0.2 -0.2 -0.7 -0.8 -0.9 -2.5 -0.9 0.8 -33.2 -1.1" ], "no stopper, no off-suit ace": [ "-3 -3.2 -3.2 -3.1 -2.9 -2.6 -2.2 -1.6 -0.9 -0.2", "-3 -3.2 -3.4 -3.4 -3.3 -3 -2.8 -2.1 -1.4 -0.2", "-2.9 -3.2 -3.5 -3.6 -3.8 -3.5 -3.3 -2.9 -2 -0.4", "-2.6 -3 -3.4 -3.7 -4 -4 -4.1 -3.6 -3.1 -0.5", "-2.3 -2.7 -3.2 -3.7 -4.1 -4.2 -4.8 -4.6 -4.6 -1", "-1.8 -2.3 -2.8 -3.3 -4.3 -4 -4.9 -6.3 -6.4 -1.2", "-1.4 -1.7 -2.3 -2.9 -3.5 -4.3 -5.1 -5.6 -11.2 -2.1", "-0.9 -1.1 -1.6 -2.2 -3.2 -3 -4.7 -7.4 -14 -3.4", "-0.4 -0.7 -0.8 -1.1 -2.7 -1.6 -2.2 -7.2 -21.4 -4.2", "-0.1 0 -0.4 -0.5 -0.3 -2.1 2.1 3.4 -34.4 -2.9" ] }
  },
  "S3, jack turned up": {
   "seeds": [
    { "rows": 548, "seeds": "6000012-6003300", "deals": 120 },
    { "rows": 0, "seeds": "none", "deals": 0 }
   ],
-  "euchredWhenDonating": 78.6,
-  "loneSweepAfterPassing": 9.9,
+  "euchredWhenDonating": 79.4,
+  "loneSweepAfterPassing": 10.8,
   "points": {
    "all": {
-    "lookedAt": { "n": 275, "mean": -0.541, "error": 0.014 },
-    "heldOut": { "n": 273, "mean": -0.531, "error": 0.013 },
+    "lookedAt": { "n": 275, "mean": -0.525, "error": 0.013 },
+    "heldOut": { "n": 273, "mean": -0.513, "error": 0.014 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, no off-suit ace": {
-    "lookedAt": { "n": 58, "mean": -0.33, "error": 0.02 },
-    "heldOut": { "n": 63, "mean": -0.305, "error": 0.019 },
-    "shares": "better 0±0, about equal 0, worse 100±0"
+    "lookedAt": { "n": 58, "mean": -0.353, "error": 0.026 },
+    "heldOut": { "n": 63, "mean": -0.285, "error": 0.022 },
+    "shares": "better 0±0, about equal 0, worse 100±1.5"
    },
    "no stopper, no off-suit ace, no round-2 call (under 4)": {
-    "lookedAt": { "n": 27, "mean": -0.344, "error": 0.029 },
-    "heldOut": { "n": 23, "mean": -0.3, "error": 0.033 }
+    "lookedAt": { "n": 27, "mean": -0.31, "error": 0.037 },
+    "heldOut": { "n": 23, "mean": -0.225, "error": 0.032 }
    },
    "no stopper, one off-suit ace": {
-    "lookedAt": { "n": 72, "mean": -0.507, "error": 0.018 },
-    "heldOut": { "n": 73, "mean": -0.524, "error": 0.017 },
-    "shares": "better 0±0, about equal 0, worse 100±0.3"
-   },
-   "no stopper, two or more off-suit aces": {
-    "lookedAt": { "n": 32, "mean": -0.745, "error": 0.023 },
-    "heldOut": { "n": 23, "mean": -0.72, "error": 0.03 }
-   },
-   "a stopper, no off-suit ace": {
-    "lookedAt": { "n": 63, "mean": -0.568, "error": 0.035 },
-    "heldOut": { "n": 52, "mean": -0.61, "error": 0.032 }
-   },
-   "a stopper": {
-    "lookedAt": { "n": 113, "mean": -0.613, "error": 0.024 },
-    "heldOut": { "n": 114, "mean": -0.622, "error": 0.019 },
+    "lookedAt": { "n": 72, "mean": -0.467, "error": 0.019 },
+    "heldOut": { "n": 73, "mean": -0.468, "error": 0.016 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
+   "no stopper, two or more off-suit aces": {
+    "lookedAt": { "n": 32, "mean": -0.665, "error": 0.027 },
+    "heldOut": { "n": 23, "mean": -0.675, "error": 0.024 }
+   },
+   "a stopper, no off-suit ace": {
+    "lookedAt": { "n": 63, "mean": -0.596, "error": 0.031 },
+    "heldOut": { "n": 52, "mean": -0.611, "error": 0.034 }
+   },
+   "a stopper": {
+    "lookedAt": { "n": 113, "mean": -0.61, "error": 0.021 },
+    "heldOut": { "n": 114, "mean": -0.634, "error": 0.02 },
+    "shares": "better 0±0, about equal 0, worse 100±0.1"
+   },
    "no trump": {
-    "lookedAt": { "n": 42, "mean": -0.517, "error": 0.034 },
-    "heldOut": { "n": 47, "mean": -0.464, "error": 0.035 }
+    "lookedAt": { "n": 42, "mean": -0.46, "error": 0.033 },
+    "heldOut": { "n": 47, "mean": -0.399, "error": 0.035 }
    },
    "one trump, not a bower": {
-    "lookedAt": { "n": 100, "mean": -0.475, "error": 0.021 },
-    "heldOut": { "n": 95, "mean": -0.467, "error": 0.02 },
-    "shares": "better 0±0, about equal 0, worse 100±0.1"
+    "lookedAt": { "n": 100, "mean": -0.467, "error": 0.021 },
+    "heldOut": { "n": 95, "mean": -0.428, "error": 0.019 },
+    "shares": "better 0±0, about equal 0, worse 100±0.7"
    },
    "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-    "lookedAt": { "n": 67, "mean": -0.423, "error": 0.021 },
-    "heldOut": { "n": 71, "mean": -0.412, "error": 0.021 },
-    "shares": "better 0±0, about equal 0, worse 100±0.8"
+    "lookedAt": { "n": 67, "mean": -0.452, "error": 0.02 },
+    "heldOut": { "n": 71, "mean": -0.397, "error": 0.02 },
+    "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, at most one ace, no round-2 call (under 5)": {
-    "lookedAt": { "n": 63, "mean": -0.434, "error": 0.023 },
-    "heldOut": { "n": 65, "mean": -0.434, "error": 0.025 },
-    "shares": "better 0±0, about equal 0, worse 100±0.1"
+    "lookedAt": { "n": 63, "mean": -0.378, "error": 0.025 },
+    "heldOut": { "n": 65, "mean": -0.368, "error": 0.023 },
+    "shares": "better 0±0, about equal 0, worse 100±2"
    }
   },
   "win": {
    "9-6": {
     "all": {
-     "lookedAt": { "n": 275, "mean": 1.35, "error": 0.3 },
-     "heldOut": { "n": 273, "mean": 1.83, "error": 0.31 },
-     "shares": "better 46±5.8, about equal 29, worse 25±4.6"
+     "lookedAt": { "n": 275, "mean": 2.04, "error": 0.31 },
+     "heldOut": { "n": 273, "mean": 2.68, "error": 0.33 },
+     "shares": "better 61±4.9, about equal 9, worse 30±3.4"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 58, "mean": 6.74, "error": 0.46 },
-     "heldOut": { "n": 63, "mean": 7.42, "error": 0.46 },
-     "shares": "better 100±1.9, about equal 0, worse 0±0"
+     "lookedAt": { "n": 58, "mean": 7, "error": 0.56 },
+     "heldOut": { "n": 63, "mean": 8.32, "error": 0.58 },
+     "shares": "better 97±3.4, about equal 2, worse 1±1.3"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 27, "mean": 6.34, "error": 0.66 },
-     "heldOut": { "n": 23, "mean": 7.27, "error": 0.69 }
+     "lookedAt": { "n": 27, "mean": 7.38, "error": 0.79 },
+     "heldOut": { "n": 23, "mean": 9.42, "error": 0.91 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 72, "mean": 2.71, "error": 0.33 },
-     "heldOut": { "n": 73, "mean": 2.87, "error": 0.43 },
-     "shares": "better 77±10.6, about equal 23, worse 0±1.7"
+     "lookedAt": { "n": 72, "mean": 3.99, "error": 0.39 },
+     "heldOut": { "n": 73, "mean": 4.25, "error": 0.39 },
+     "shares": "better 100±1.1, about equal 0, worse 0±0"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 32, "mean": -1.88, "error": 0.43 },
-     "heldOut": { "n": 23, "mean": -1.15, "error": 0.52 }
+     "lookedAt": { "n": 32, "mean": -0.6, "error": 0.49 },
+     "heldOut": { "n": 23, "mean": 0.46, "error": 0.58 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 63, "mean": -1.07, "error": 0.62 },
-     "heldOut": { "n": 52, "mean": -1, "error": 0.68 }
+     "lookedAt": { "n": 63, "mean": -0.99, "error": 0.67 },
+     "heldOut": { "n": 52, "mean": -0.52, "error": 0.75 }
     },
     "a stopper": {
-     "lookedAt": { "n": 113, "mean": -1.38, "error": 0.42 },
-     "heldOut": { "n": 114, "mean": -1.31, "error": 0.36 },
-     "shares": "better 14±6.4, about equal 38, worse 48±5.9"
+     "lookedAt": { "n": 113, "mean": -1, "error": 0.44 },
+     "heldOut": { "n": 114, "mean": -1, "error": 0.4 },
+     "shares": "better 25±6.5, about equal 12, worse 63±9.3"
     }
    },
    "9-7": {
     "all": {
-     "lookedAt": { "n": 275, "mean": 2.54, "error": 0.27 },
-     "heldOut": { "n": 273, "mean": 2.95, "error": 0.27 },
-     "shares": "better 69±6.5, about equal 10, worse 21±2.6"
+     "lookedAt": { "n": 275, "mean": 3.78, "error": 0.28 },
+     "heldOut": { "n": 273, "mean": 4.3, "error": 0.3 },
+     "shares": "better 72±3.5, about equal 14, worse 14±3"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 58, "mean": 7.27, "error": 0.42 },
-     "heldOut": { "n": 63, "mean": 7.86, "error": 0.41 },
-     "shares": "better 100±0.3, about equal 0, worse 0±0"
+     "lookedAt": { "n": 58, "mean": 8.02, "error": 0.52 },
+     "heldOut": { "n": 63, "mean": 9.32, "error": 0.52 },
+     "shares": "better 100±1.3, about equal 0, worse 0±0"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 27, "mean": 6.78, "error": 0.6 },
-     "heldOut": { "n": 23, "mean": 7.62, "error": 0.64 }
+     "lookedAt": { "n": 27, "mean": 8.35, "error": 0.75 },
+     "heldOut": { "n": 23, "mean": 10.28, "error": 0.83 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 72, "mean": 3.62, "error": 0.32 },
-     "heldOut": { "n": 73, "mean": 3.79, "error": 0.39 },
-     "shares": "better 99±2, about equal 1, worse 0±0"
+     "lookedAt": { "n": 72, "mean": 5.48, "error": 0.36 },
+     "heldOut": { "n": 73, "mean": 5.74, "error": 0.35 },
+     "shares": "better 100±0, about equal 0, worse 0±0"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 32, "mean": -0.38, "error": 0.38 },
-     "heldOut": { "n": 23, "mean": 0.25, "error": 0.5 }
+     "lookedAt": { "n": 32, "mean": 1.49, "error": 0.45 },
+     "heldOut": { "n": 23, "mean": 2.27, "error": 0.51 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 63, "mean": 0.65, "error": 0.57 },
-     "heldOut": { "n": 52, "mean": 0.5, "error": 0.6 }
+     "lookedAt": { "n": 63, "mean": 1.19, "error": 0.6 },
+     "heldOut": { "n": 52, "mean": 1.43, "error": 0.67 }
     },
     "a stopper": {
-     "lookedAt": { "n": 113, "mean": 0.25, "error": 0.38 },
-     "heldOut": { "n": 114, "mean": 0.25, "error": 0.33 },
-     "shares": "better 46±8.9, about equal 10, worse 44±9"
+     "lookedAt": { "n": 113, "mean": 1.16, "error": 0.39 },
+     "heldOut": { "n": 114, "mean": 1.01, "error": 0.36 },
+     "shares": "better 39±8.2, about equal 28, worse 33±8.2"
     }
    },
    "8-6": {
     "all": {
-     "lookedAt": { "n": 275, "mean": -3.76, "error": 0.27 },
-     "heldOut": { "n": 273, "mean": -3.42, "error": 0.27 },
-     "shares": "better 18±5.1, about equal 4, worse 78±4.2"
+     "lookedAt": { "n": 275, "mean": -3.22, "error": 0.28 },
+     "heldOut": { "n": 273, "mean": -2.78, "error": 0.29 },
+     "shares": "better 18±4.4, about equal 4, worse 78±3.4"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 58, "mean": 1.07, "error": 0.38 },
-     "heldOut": { "n": 63, "mean": 1.64, "error": 0.38 },
-     "shares": "better 74±11.5, about equal 13, worse 13±8.5"
+     "lookedAt": { "n": 58, "mean": 1.14, "error": 0.49 },
+     "heldOut": { "n": 63, "mean": 2.31, "error": 0.48 },
+     "shares": "better 57±12.6, about equal 31, worse 12±8.1"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 27, "mean": 0.83, "error": 0.56 },
-     "heldOut": { "n": 23, "mean": 1.7, "error": 0.61 }
+     "lookedAt": { "n": 27, "mean": 1.73, "error": 0.69 },
+     "heldOut": { "n": 23, "mean": 3.42, "error": 0.74 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 72, "mean": -2.59, "error": 0.3 },
-     "heldOut": { "n": 73, "mean": -2.66, "error": 0.36 },
-     "shares": "better 5±3.2, about equal 0, worse 95±3.2"
+     "lookedAt": { "n": 72, "mean": -1.57, "error": 0.35 },
+     "heldOut": { "n": 73, "mean": -1.43, "error": 0.32 },
+     "shares": "better 11±6.7, about equal 4, worse 85±7.6"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 32, "mean": -7.15, "error": 0.4 },
-     "heldOut": { "n": 23, "mean": -6.53, "error": 0.47 }
+     "lookedAt": { "n": 32, "mean": -5.88, "error": 0.44 },
+     "heldOut": { "n": 23, "mean": -5.19, "error": 0.46 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 63, "mean": -5.48, "error": 0.59 },
-     "heldOut": { "n": 52, "mean": -5.59, "error": 0.6 }
+     "lookedAt": { "n": 63, "mean": -5.58, "error": 0.6 },
+     "heldOut": { "n": 52, "mean": -5.3, "error": 0.68 }
     },
     "a stopper": {
-     "lookedAt": { "n": 113, "mean": -6.02, "error": 0.4 },
-     "heldOut": { "n": 114, "mean": -6.08, "error": 0.34 },
-     "shares": "better 1±1.7, about equal 3, worse 96±3.3"
+     "lookedAt": { "n": 113, "mean": -5.77, "error": 0.39 },
+     "heldOut": { "n": 114, "mean": -5.96, "error": 0.37 },
+     "shares": "better 4±2, about equal 0, worse 96±1.9"
     }
    },
    "9-5": {
     "all": {
-     "lookedAt": { "n": 275, "mean": -2.26, "error": 0.09 },
-     "heldOut": { "n": 273, "mean": -2.15, "error": 0.08 },
-     "shares": "better 0±0.1, about equal 12, worse 88±3.5"
+     "lookedAt": { "n": 275, "mean": -2.2, "error": 0.08 },
+     "heldOut": { "n": 273, "mean": -2.07, "error": 0.08 },
+     "shares": "better 0±0.3, about equal 10, worse 90±3.1"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 58, "mean": -1.03, "error": 0.12 },
-     "heldOut": { "n": 63, "mean": -0.89, "error": 0.12 },
-     "shares": "better 0±0.2, about equal 50, worse 50±5.3"
+     "lookedAt": { "n": 58, "mean": -1.31, "error": 0.15 },
+     "heldOut": { "n": 63, "mean": -0.88, "error": 0.13 },
+     "shares": "better 0±0.3, about equal 54, worse 46±5.9"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 27, "mean": -1.12, "error": 0.17 },
-     "heldOut": { "n": 23, "mean": -0.91, "error": 0.2 }
+     "lookedAt": { "n": 27, "mean": -1.13, "error": 0.22 },
+     "heldOut": { "n": 23, "mean": -0.55, "error": 0.2 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 72, "mean": -2.16, "error": 0.11 },
-     "heldOut": { "n": 73, "mean": -2.18, "error": 0.11 },
-     "shares": "better 0±0.4, about equal 2, worse 98±1.1"
+     "lookedAt": { "n": 72, "mean": -1.96, "error": 0.11 },
+     "heldOut": { "n": 73, "mean": -1.93, "error": 0.09 },
+     "shares": "better 0±0, about equal 2, worse 98±0.2"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 32, "mean": -3.41, "error": 0.14 },
-     "heldOut": { "n": 23, "mean": -3.33, "error": 0.18 }
+     "lookedAt": { "n": 32, "mean": -3, "error": 0.17 },
+     "heldOut": { "n": 23, "mean": -3.09, "error": 0.15 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 63, "mean": -2.47, "error": 0.23 },
-     "heldOut": { "n": 52, "mean": -2.8, "error": 0.2 }
+     "lookedAt": { "n": 63, "mean": -2.58, "error": 0.2 },
+     "heldOut": { "n": 52, "mean": -2.76, "error": 0.21 }
     },
     "a stopper": {
-     "lookedAt": { "n": 113, "mean": -2.64, "error": 0.15 },
-     "heldOut": { "n": 114, "mean": -2.59, "error": 0.12 },
-     "shares": "better 0±0.1, about equal 6, worse 94±3.5"
+     "lookedAt": { "n": 113, "mean": -2.58, "error": 0.13 },
+     "heldOut": { "n": 114, "mean": -2.61, "error": 0.12 },
+     "shares": "better 0±0, about equal 2, worse 98±1.7"
     }
    }
   }
@@ -1011,233 +1011,226 @@
  "S3, no jack turned up": {
   "seeds": [
    { "rows": 0, "seeds": "none", "deals": 0 },
-   { "rows": 513, "seeds": "7500002-7500660", "deals": 120 }
+   { "rows": 518, "seeds": "7500002-7500666", "deals": 120 }
   ],
-  "euchredWhenDonating": 70.4,
-  "loneSweepAfterPassing": 6.7,
+  "euchredWhenDonating": 71.1,
+  "loneSweepAfterPassing": 7.4,
   "points": {
    "all": {
-    "lookedAt": { "n": 261, "mean": -0.633, "error": 0.015 },
-    "heldOut": { "n": 252, "mean": -0.632, "error": 0.016 },
-    "shares": "better 0±0, about equal 0, worse 100±0.4"
+    "lookedAt": { "n": 264, "mean": -0.593, "error": 0.014 },
+    "heldOut": { "n": 254, "mean": -0.596, "error": 0.014 },
+    "shares": "better 0±0, about equal 0, worse 100±0.2"
    },
    "no stopper, no off-suit ace": {
-    "lookedAt": { "n": 62, "mean": -0.537, "error": 0.024 },
-    "heldOut": { "n": 62, "mean": -0.525, "error": 0.025 },
+    "lookedAt": { "n": 62, "mean": -0.48, "error": 0.024 },
+    "heldOut": { "n": 63, "mean": -0.485, "error": 0.021 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, no off-suit ace, no round-2 call (under 4)": {
-    "lookedAt": { "n": 23, "mean": -0.458, "error": 0.041 },
-    "heldOut": { "n": 18, "mean": -0.519, "error": 0.042 }
+    "lookedAt": { "n": 23, "mean": -0.431, "error": 0.034 },
+    "heldOut": { "n": 18, "mean": -0.469, "error": 0.046 }
    },
    "no stopper, one off-suit ace": {
-    "lookedAt": { "n": 70, "mean": -0.652, "error": 0.023 },
-    "heldOut": { "n": 61, "mean": -0.626, "error": 0.026 },
+    "lookedAt": { "n": 71, "mean": -0.586, "error": 0.021 },
+    "heldOut": { "n": 62, "mean": -0.588, "error": 0.021 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, two or more off-suit aces": {
-    "lookedAt": { "n": 19, "mean": -0.753, "error": 0.048 },
-    "heldOut": { "n": 16, "mean": -0.779, "error": 0.045 }
+    "lookedAt": { "n": 19, "mean": -0.687, "error": 0.041 },
+    "heldOut": { "n": 16, "mean": -0.711, "error": 0.038 }
    },
    "a stopper, no off-suit ace": {
-    "lookedAt": { "n": 56, "mean": -0.676, "error": 0.036 },
-    "heldOut": { "n": 62, "mean": -0.644, "error": 0.038 },
-    "shares": "better 1±1.3, about equal 1, worse 98±1.9"
+    "lookedAt": { "n": 56, "mean": -0.661, "error": 0.033 },
+    "heldOut": { "n": 62, "mean": -0.633, "error": 0.038 },
+    "shares": "better 0±0.1, about equal 0, worse 100±2.1"
    },
    "a stopper": {
-    "lookedAt": { "n": 110, "mean": -0.655, "error": 0.025 },
-    "heldOut": { "n": 113, "mean": -0.673, "error": 0.028 },
-    "shares": "better 0±0.6, about equal 2, worse 98±1.8"
+    "lookedAt": { "n": 112, "mean": -0.644, "error": 0.025 },
+    "heldOut": { "n": 113, "mean": -0.647, "error": 0.025 },
+    "shares": "better 0±0, about equal 0, worse 100±0.3"
    },
    "no trump": {
-    "lookedAt": { "n": 61, "mean": -0.631, "error": 0.025 },
-    "heldOut": { "n": 52, "mean": -0.582, "error": 0.024 }
+    "lookedAt": { "n": 61, "mean": -0.523, "error": 0.021 },
+    "heldOut": { "n": 52, "mean": -0.535, "error": 0.019 }
    },
    "one trump, not a bower": {
-    "lookedAt": { "n": 74, "mean": -0.655, "error": 0.022 },
-    "heldOut": { "n": 72, "mean": -0.646, "error": 0.027 },
+    "lookedAt": { "n": 75, "mean": -0.616, "error": 0.024 },
+    "heldOut": { "n": 74, "mean": -0.604, "error": 0.022 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, at most one ace, a fair round-2 call (strength 5 or more)": {
-    "lookedAt": { "n": 76, "mean": -0.634, "error": 0.022 },
-    "heldOut": { "n": 77, "mean": -0.6, "error": 0.024 },
+    "lookedAt": { "n": 76, "mean": -0.548, "error": 0.023 },
+    "heldOut": { "n": 77, "mean": -0.55, "error": 0.019 },
     "shares": "better 0±0, about equal 0, worse 100±0"
    },
    "no stopper, at most one ace, no round-2 call (under 5)": {
-    "lookedAt": { "n": 56, "mean": -0.55, "error": 0.027 },
-    "heldOut": { "n": 46, "mean": -0.534, "error": 0.028 }
+    "lookedAt": { "n": 57, "mean": -0.52, "error": 0.023 },
+    "heldOut": { "n": 48, "mean": -0.514, "error": 0.027 }
    }
   },
   "win": {
    "9-6": {
     "all": {
-     "lookedAt": { "n": 261, "mean": -0.92, "error": 0.22 },
-     "heldOut": { "n": 252, "mean": -0.99, "error": 0.25 },
-     "shares": "better 24±5.9, about equal 23, worse 53±5.8"
+     "lookedAt": { "n": 264, "mean": 0.04, "error": 0.26 },
+     "heldOut": { "n": 254, "mean": -0.21, "error": 0.25 },
+     "shares": "better 40±6.8, about equal 17, worse 43±4.2"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 62, "mean": 2.47, "error": 0.36 },
-     "heldOut": { "n": 62, "mean": 2.65, "error": 0.38 },
-     "shares": "better 68±13.6, about equal 31, worse 1±1.7"
+     "lookedAt": { "n": 62, "mean": 4.17, "error": 0.45 },
+     "heldOut": { "n": 63, "mean": 3.35, "error": 0.39 },
+     "shares": "better 89±11.9, about equal 11, worse 0±0.2"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 23, "mean": 1.88, "error": 0.65 },
-     "heldOut": { "n": 18, "mean": 2.47, "error": 0.57 }
+     "lookedAt": { "n": 23, "mean": 3.41, "error": 0.62 },
+     "heldOut": { "n": 18, "mean": 2.66, "error": 0.6 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 70, "mean": -0.12, "error": 0.34 },
-     "heldOut": { "n": 61, "mean": 0.04, "error": 0.36 },
-     "shares": "better 21±10.6, about equal 42, worse 37±15.1"
+     "lookedAt": { "n": 71, "mean": 1.14, "error": 0.37 },
+     "heldOut": { "n": 62, "mean": 1.21, "error": 0.37 },
+     "shares": "better 57±14, about equal 33, worse 10±5.1"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 19, "mean": -2.53, "error": 0.58 },
-     "heldOut": { "n": 16, "mean": -3.62, "error": 0.6 }
+     "lookedAt": { "n": 19, "mean": -1.26, "error": 0.58 },
+     "heldOut": { "n": 16, "mean": -1.39, "error": 0.71 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 56, "mean": -3.15, "error": 0.43 },
-     "heldOut": { "n": 62, "mean": -3.08, "error": 0.43 },
-     "shares": "better 3±4, about equal 9, worse 88±9.7"
+     "lookedAt": { "n": 56, "mean": -2.74, "error": 0.45 },
+     "heldOut": { "n": 62, "mean": -2.89, "error": 0.45 },
+     "shares": "better 8±5, about equal 15, worse 77±6.8"
     },
     "a stopper": {
-     "lookedAt": { "n": 110, "mean": -3.05, "error": 0.27 },
-     "heldOut": { "n": 113, "mean": -3.17, "error": 0.32 },
-     "shares": "better 7±4.3, about equal 10, worse 83±6.4"
+     "lookedAt": { "n": 112, "mean": -2.73, "error": 0.28 },
+     "heldOut": { "n": 113, "mean": -2.81, "error": 0.31 },
+     "shares": "better 6±5.3, about equal 21, worse 73±5.8"
     }
    },
    "9-7": {
     "all": {
-     "lookedAt": { "n": 261, "mean": -0.14, "error": 0.21 },
-     "heldOut": { "n": 252, "mean": -0.22, "error": 0.24 },
-     "shares": "better 29±5.8, about equal 26, worse 45±3.9"
+     "lookedAt": { "n": 264, "mean": 1.35, "error": 0.24 },
+     "heldOut": { "n": 254, "mean": 1.13, "error": 0.24 },
+     "shares": "better 54±5, about equal 15, worse 31±3.9"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 62, "mean": 2.8, "error": 0.35 },
-     "heldOut": { "n": 62, "mean": 2.92, "error": 0.39 },
-     "shares": "better 73±12.4, about equal 27, worse 0±1.1"
+     "lookedAt": { "n": 62, "mean": 4.99, "error": 0.43 },
+     "heldOut": { "n": 63, "mean": 4.31, "error": 0.38 },
+     "shares": "better 100±5, about equal 0, worse 0±0"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 23, "mean": 2.46, "error": 0.62 },
-     "heldOut": { "n": 18, "mean": 2.79, "error": 0.59 }
+     "lookedAt": { "n": 23, "mean": 4.25, "error": 0.57 },
+     "heldOut": { "n": 18, "mean": 3.63, "error": 0.62 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 70, "mean": 0.39, "error": 0.34 },
-     "heldOut": { "n": 61, "mean": 0.55, "error": 0.36 },
-     "shares": "better 42±14, about equal 31, worse 27±13.8"
+     "lookedAt": { "n": 71, "mean": 2.34, "error": 0.36 },
+     "heldOut": { "n": 62, "mean": 2.32, "error": 0.36 },
+     "shares": "better 89±6.5, about equal 2, worse 9±5"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 19, "mean": -1.56, "error": 0.6 },
-     "heldOut": { "n": 16, "mean": -2.66, "error": 0.61 }
+     "lookedAt": { "n": 19, "mean": 0.25, "error": 0.58 },
+     "heldOut": { "n": 16, "mean": -0.03, "error": 0.69 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 56, "mean": -2.04, "error": 0.43 },
-     "heldOut": { "n": 62, "mean": -1.87, "error": 0.43 },
-     "shares": "better 5±7, about equal 45, worse 50±9.1"
+     "lookedAt": { "n": 56, "mean": -1.17, "error": 0.42 },
+     "heldOut": { "n": 62, "mean": -1.19, "error": 0.43 },
+     "shares": "better 21±7.6, about equal 31, worse 48±7.6"
     },
     "a stopper": {
-     "lookedAt": { "n": 110, "mean": -1.88, "error": 0.28 },
-     "heldOut": { "n": 113, "mean": -2.02, "error": 0.32 },
-     "shares": "better 9±5.3, about equal 24, worse 67±9.3"
+     "lookedAt": { "n": 112, "mean": -1.1, "error": 0.27 },
+     "heldOut": { "n": 113, "mean": -1.12, "error": 0.3 },
+     "shares": "better 23±5.8, about equal 19, worse 58±5.7"
     }
    },
    "8-6": {
     "all": {
-     "lookedAt": { "n": 261, "mean": -5.39, "error": 0.22 },
-     "heldOut": { "n": 252, "mean": -5.41, "error": 0.24 },
-     "shares": "better 0±0.2, about equal 5, worse 95±3.9"
+     "lookedAt": { "n": 264, "mean": -4.55, "error": 0.23 },
+     "heldOut": { "n": 254, "mean": -4.7, "error": 0.23 },
+     "shares": "better 0±0.8, about equal 2, worse 98±2.7"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 62, "mean": -2.55, "error": 0.33 },
-     "heldOut": { "n": 62, "mean": -2.36, "error": 0.37 },
-     "shares": "better 0±0.8, about equal 22, worse 78±11.5"
+     "lookedAt": { "n": 62, "mean": -1.16, "error": 0.39 },
+     "heldOut": { "n": 63, "mean": -1.66, "error": 0.34 },
+     "shares": "better 2±6.5, about equal 21, worse 77±12"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 23, "mean": -2.29, "error": 0.57 },
-     "heldOut": { "n": 18, "mean": -2.37, "error": 0.57 }
+     "lookedAt": { "n": 23, "mean": -1.16, "error": 0.53 },
+     "heldOut": { "n": 18, "mean": -1.9, "error": 0.6 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 70, "mean": -4.9, "error": 0.34 },
-     "heldOut": { "n": 61, "mean": -4.69, "error": 0.35 },
-     "shares": "better 0±0.4, about equal 0, worse 100±1.4"
+     "lookedAt": { "n": 71, "mean": -3.74, "error": 0.34 },
+     "heldOut": { "n": 62, "mean": -3.71, "error": 0.34 },
+     "shares": "better 0±0, about equal 0, worse 100±0.1"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 19, "mean": -7.29, "error": 0.64 },
-     "heldOut": { "n": 16, "mean": -7.93, "error": 0.61 }
+     "lookedAt": { "n": 19, "mean": -6.05, "error": 0.56 },
+     "heldOut": { "n": 16, "mean": -6.21, "error": 0.6 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 56, "mean": -7.11, "error": 0.48 },
-     "heldOut": { "n": 62, "mean": -6.76, "error": 0.48 },
-     "shares": "better 0±1.2, about equal 3, worse 97±3.1"
+     "lookedAt": { "n": 56, "mean": -6.74, "error": 0.45 },
+     "heldOut": { "n": 62, "mean": -6.54, "error": 0.5 },
+     "shares": "better 0±0.1, about equal 5, worse 95±3.7"
     },
     "a stopper": {
-     "lookedAt": { "n": 110, "mean": -6.98, "error": 0.31 },
-     "heldOut": { "n": 113, "mean": -7.11, "error": 0.36 },
-     "shares": "better 0±0.9, about equal 4, worse 96±3.1"
+     "lookedAt": { "n": 112, "mean": -6.69, "error": 0.31 },
+     "heldOut": { "n": 113, "mean": -6.73, "error": 0.33 },
+     "shares": "better 0±0, about equal 0, worse 100±2.4"
     }
    },
    "9-5": {
     "all": {
-     "lookedAt": { "n": 261, "mean": -2.78, "error": 0.08 },
-     "heldOut": { "n": 252, "mean": -2.81, "error": 0.1 },
-     "shares": "better 0±0.4, about equal 4, worse 96±2.1"
+     "lookedAt": { "n": 264, "mean": -2.57, "error": 0.08 },
+     "heldOut": { "n": 254, "mean": -2.61, "error": 0.08 },
+     "shares": "better 0±0, about equal 4, worse 96±1.6"
     },
     "no stopper, no off-suit ace": {
-     "lookedAt": { "n": 62, "mean": -2.29, "error": 0.13 },
-     "heldOut": { "n": 62, "mean": -2.16, "error": 0.14 },
-     "shares": "better 0±0, about equal 2, worse 98±3.2"
+     "lookedAt": { "n": 62, "mean": -2, "error": 0.14 },
+     "heldOut": { "n": 63, "mean": -2.08, "error": 0.12 },
+     "shares": "better 0±0, about equal 2, worse 98±2.4"
     },
     "no stopper, no off-suit ace, no round-2 call (under 4)": {
-     "lookedAt": { "n": 23, "mean": -1.94, "error": 0.24 },
-     "heldOut": { "n": 18, "mean": -2.17, "error": 0.23 }
+     "lookedAt": { "n": 23, "mean": -1.69, "error": 0.2 },
+     "heldOut": { "n": 18, "mean": -2.1, "error": 0.25 }
     },
     "no stopper, one off-suit ace": {
-     "lookedAt": { "n": 70, "mean": -2.92, "error": 0.13 },
-     "heldOut": { "n": 61, "mean": -2.82, "error": 0.15 },
-     "shares": "better 0±0, about equal 0, worse 100±1.2"
+     "lookedAt": { "n": 71, "mean": -2.62, "error": 0.13 },
+     "heldOut": { "n": 62, "mean": -2.63, "error": 0.13 },
+     "shares": "better 0±0, about equal 1, worse 99±0.4"
     },
     "no stopper, two or more off-suit aces": {
-     "lookedAt": { "n": 19, "mean": -3.42, "error": 0.26 },
-     "heldOut": { "n": 16, "mean": -3.8, "error": 0.23 }
+     "lookedAt": { "n": 19, "mean": -3.07, "error": 0.23 },
+     "heldOut": { "n": 16, "mean": -3.22, "error": 0.21 }
     },
     "a stopper, no off-suit ace": {
-     "lookedAt": { "n": 56, "mean": -3.04, "error": 0.22 },
-     "heldOut": { "n": 62, "mean": -2.98, "error": 0.23 },
-     "shares": "better 0±1.1, about equal 5, worse 95±4.4"
+     "lookedAt": { "n": 56, "mean": -2.92, "error": 0.2 },
+     "heldOut": { "n": 62, "mean": -2.86, "error": 0.23 },
+     "shares": "better 0±0.5, about equal 11, worse 89±4.6"
     },
     "a stopper": {
-     "lookedAt": { "n": 110, "mean": -2.87, "error": 0.15 },
-     "heldOut": { "n": 113, "mean": -3.02, "error": 0.17 },
-     "shares": "better 2±1.3, about equal 3, worse 95±3.2"
+     "lookedAt": { "n": 112, "mean": -2.76, "error": 0.15 },
+     "heldOut": { "n": 113, "mean": -2.81, "error": 0.15 },
+     "shares": "better 0±0.1, about equal 11, worse 89±3.4"
     }
    }
   }
  },
  "checks": {
-  "afterTheDiscardWasRead": {
-   "about": "The first held-out hands played again, same seeds, once the lab dealt a dealer's hidden discard as a dealer would throw it (lab-2; the sweeps above are lab-1).",
-   "jack up, points": { "positions": 120, "sweep": -0.517, "check": -0.525, "change": -0.008, "changeError": 0.009 },
-   "jack up, win at 9-6": { "positions": 120, "sweep": 0.79, "check": 0.59, "change": -0.19, "changeError": 0.09 },
-   "no jack up, points": { "positions": 115, "sweep": -0.571, "check": -0.562, "change": 0.009, "changeError": 0.011 },
-   "no jack up, win at 9-6": { "positions": 115, "sweep": -1.17, "check": -1.08, "change": 0.09, "changeError": 0.1 }
-  },
-  "manyDeals": { "positions": 105, "deals": 600, "fromTheSweep": "better 1±1, worse 99±1", "fromManyDeals": "better 1±1, worse 99±1", "countedOnTheSweep": "better 1, worse 99", "countedOnManyDeals": "better 1, worse 99" },
+  "manyDeals": { "positions": 107, "deals": 600, "fromTheSweep": "better 1±0.9, worse 99±1.3", "fromManyDeals": "better 1±1, worse 99±1", "countedOnTheSweep": "better 1, worse 96", "countedOnManyDeals": "better 1, worse 99" },
   "fullStrength": {
-   "points": { "positions": 85, "sweep": -0.496, "check": -0.479, "change": 0.018, "changeError": 0.019 },
-   "win at 9-6": { "positions": 85, "sweep": 1.16, "check": 1.22, "change": 0.06, "changeError": 0.33 },
-   "win at 9-7": { "positions": 85, "sweep": 2.49, "check": 2.58, "change": 0.09, "changeError": 0.31 }
+   "points": { "positions": 85, "sweep": -0.459, "check": -0.457, "change": 0.002, "changeError": 0.019 },
+   "win at 9-6": { "positions": 85, "sweep": 2.37, "check": 2.63, "change": 0.27, "changeError": 0.35 },
+   "win at 9-7": { "positions": 85, "sweep": 4.18, "check": 4.39, "change": 0.21, "changeError": 0.33 }
   },
   "playedToTheScore": {
    "9-6, jack up": {
-    "all": { "positions": 172, "sweep": 0.64, "check": 1.77, "change": 1.14, "changeError": 0.17 },
-    "no stopper, no off-suit ace": { "positions": 42, "sweep": 5.51, "check": 8.3, "change": 2.8, "changeError": 0.33 }
+    "all": { "positions": 172, "sweep": 1.83, "check": 3.24, "change": 1.41, "changeError": 0.19 },
+    "no stopper, no off-suit ace": { "positions": 42, "sweep": 7.48, "check": 11.04, "change": 3.56, "changeError": 0.32 }
    },
    "9-7, jack up": {
-    "all": { "positions": 172, "sweep": 1.98, "check": 2.78, "change": 0.81, "changeError": 0.15 },
-    "no stopper, no off-suit ace": { "positions": 42, "sweep": 6.25, "check": 8.12, "change": 1.87, "changeError": 0.28 }
+    "all": { "positions": 172, "sweep": 3.67, "check": 4.6, "change": 0.93, "changeError": 0.17 },
+    "no stopper, no off-suit ace": { "positions": 42, "sweep": 8.68, "check": 11.3, "change": 2.61, "changeError": 0.34 }
    },
    "8-6, jack up": { "all": null, "no stopper, no off-suit ace": null },
    "9-6, no jack up": {
-    "all": { "positions": 173, "sweep": -1.45, "check": -0.52, "change": 0.93, "changeError": 0.15 },
-    "no stopper, no off-suit ace": { "positions": 42, "sweep": 1.03, "check": 2.76, "change": 1.74, "changeError": 0.33 }
+    "all": { "positions": 178, "sweep": -1, "check": 0.05, "change": 1.04, "changeError": 0.14 },
+    "no stopper, no off-suit ace": { "positions": 42, "sweep": 1.53, "check": 4.13, "change": 2.6, "changeError": 0.22 }
    }
   }
  }

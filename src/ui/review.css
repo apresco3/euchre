@@ -2469,3 +2469,14 @@ body.replaying .note {
   font-weight: 600;
   line-height: 1.4;
 }
+
+/* "Does this look wrong? Tell us": under a move's explanation and at the end of the summary. */
+.review-tell {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}

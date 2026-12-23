@@ -27,7 +27,7 @@ import { NAME_KEY, cleanName } from "./share";
  */
 
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
-export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online";
+export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "feedback";
 
 export interface HomeActions {
   /** The gold button: deal a game, or go back to the one under way. */
@@ -234,7 +234,7 @@ export class HomePage {
     const model = homeModel(this.read());
     // Nothing to report yet: a hand of cards lies where a regular's page is full.
     const fan = model.fresh ? [this.fan()] : [];
-    this.page.replaceChildren(this.head(), ...fan, this.hero(model), this.play(model), this.today(model), ...this.last(model), this.more(model), ...this.foot(model));
+    this.page.replaceChildren(this.head(), ...fan, this.hero(model), this.play(model), this.today(model), ...this.last(model), this.more(model), ...this.foot(model), ...this.tell());
     if (held) this.page.querySelector<HTMLElement>(`[data-key="${held}"]`)?.focus({ preventScroll: true });
   }
 
@@ -417,6 +417,14 @@ export class HomePage {
     }
     line.append(this.dismiss("tip-no", () => this.actions.dismissTip()));
     return [line];
+  }
+
+  /** The way to write in, last on the page (only where messages can be sent: the Menu has the row then). */
+  private tell(): HTMLElement[] {
+    if (!menuRow("feedback")) return [];
+    const go = this.button("home-link home-tell", "feedback", () => this.actions.open("feedback"));
+    go.textContent = "Send feedback";
+    return [go];
   }
 
   /** The cross at the end of such a line; the line doesn't come back. */

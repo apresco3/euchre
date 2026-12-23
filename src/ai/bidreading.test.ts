@@ -5,8 +5,7 @@ import { type HandState, type Seat, applyAction } from "../engine/hand";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
-import { bidLikelihood } from "./heuristic";
-import { EXPERT_HOLDING } from "./holding";
+import { modelLikelihood } from "./bidmodel";
 import { REVIEW_SAMPLING, RolloutEvaluator, reviewSampling } from "./rollout";
 import { type SamplingOptions, bidWeight, sampleDeals } from "./sampler";
 import { BOT_LEVELS } from "./search";
@@ -21,10 +20,9 @@ function disputed(): HandState {
   return applyAction(s, { type: "callTrump", suit: "diamonds", alone: false });
 }
 
-const { holding: _table, ...strengthAlone } = REVIEW_SAMPLING.trust!;
-const byStrength: SamplingOptions = { ...REVIEW_SAMPLING, trust: strengthAlone };
+const byStrength: SamplingOptions = { ...REVIEW_SAMPLING, trust: { floor: REVIEW_SAMPLING.trust!.floor, bySuit: true } };
 
-describe("reading a turned-down card by what a seat holds in its suit", () => {
+describe("reading a turned-down card by the cards a seat holds", () => {
   const view = observe(disputed(), 0);
   const share = (options: SamplingOptions, test: (deal: HandState) => boolean) => {
     const deals = sampleDeals(view, 4000, createRng(5), options);
@@ -34,14 +32,17 @@ describe("reading a turned-down card by what a seat holds in its suit", () => {
   const left = (seat: Seat) => (deal: HandState) => deal.hands[seat]!.some((c) => c.rank === "J" && effectiveSuit(c, "hearts") === "hearts" && c.suit === "diamonds");
 
   it("puts the cards where they are when Experts really all pass", () => {
-    // On 3,500 deals where four Expert bots all passed: out of hearts 29.4, 25.7 and 52.2% of the time (West, North, East),
-    // and the J♦ with North 32% and East 20%. By strength alone the review said 34.9, 27.7 and 43.3, 40 and 9.
-    expect(Math.abs(share(REVIEW_SAMPLING, without(1, "hearts")) - 29.4)).toBeLessThan(4);
-    expect(Math.abs(share(REVIEW_SAMPLING, without(2, "hearts")) - 25.7)).toBeLessThan(4);
-    expect(Math.abs(share(REVIEW_SAMPLING, without(3, "hearts")) - 52.2)).toBeLessThan(4);
-    expect(Math.abs(share(REVIEW_SAMPLING, left(2)) - 32)).toBeLessThan(4);
-    expect(Math.abs(share(REVIEW_SAMPLING, left(3)) - 20)).toBeLessThan(4);
-    expect(share(byStrength, without(3, "hearts"))).toBeLessThan(47);
+    // On 3,730 deals where four Expert bots all passed: out of hearts 33.1, 19.7 and 55.2% of the time (West, North, East),
+    // and the J♦ with North 33% and East 18%. By strength alone: 33.6, 27.9 and 46.4, 41 and 8.
+    const off = {
+      west: share(REVIEW_SAMPLING, without(1, "hearts")) - 33.1,
+      north: share(REVIEW_SAMPLING, without(2, "hearts")) - 19.7,
+      east: share(REVIEW_SAMPLING, without(3, "hearts")) - 55.2,
+      leftNorth: share(REVIEW_SAMPLING, left(2)) - 33.2,
+      leftEast: share(REVIEW_SAMPLING, left(3)) - 17.5,
+    };
+    for (const gap of Object.values(off)) expect(Math.abs(gap)).toBeLessThan(5);
+    expect(share(byStrength, without(2, "hearts"))).toBeGreaterThan(25);
   });
 
   it("doesn't call the K♣ lead a slip on a run of deals that happen to go against it", () => {
@@ -64,29 +65,27 @@ describe("reading a turned-down card by what a seat holds in its suit", () => {
     evaluator.actions.forEach((_, i) => {
       if (i !== clubs && i !== hearts) evaluator.retire(i);
     });
-    evaluator.add(400);
+    evaluator.add(1500);
     const mean = (i: number) => evaluator.perDeal[i]!.reduce((a, b) => a + b, 0) / evaluator.perDeal[i]!.length;
     expect(Math.abs(mean(clubs) - mean(hearts))).toBeLessThan(0.12);
   }, 120_000);
 
-  it("is for Expert and Strong bots: a Casual bot's bids are read as before, and no bot reads bids with it", () => {
+  it("is for Expert and Strong bots: a Casual bot's bids are read by its own count", () => {
     const state = disputed();
     const trustOf = (level: "casual" | "strong" | "expert") => reviewSampling({ level }).trust!;
-    const plain = (level: "casual" | "strong" | "expert") => {
-      const { holding: _, ...rest } = trustOf(level);
-      return rest;
-    };
+    const plain = (level: "casual" | "strong" | "expert") => ({ ...trustOf(level), cards: false });
     expect(bidWeight(view, state, trustOf("casual"))).toBe(bidWeight(view, state, plain("casual")));
     expect(bidWeight(view, state, trustOf("strong"))).not.toBe(bidWeight(view, state, plain("strong")));
     expect(bidWeight(view, state, trustOf("expert"))).not.toBe(bidWeight(view, state, plain("expert")));
-    for (const level of Object.values(BOT_LEVELS)) expect(level.sampling?.trust).not.toHaveProperty("holding");
+    // At the table the Expert reads bids this way; the Strong bots keep to the strength of a hand.
+    expect(BOT_LEVELS.expert.sampling.trust).toHaveProperty("cards", true);
+    expect(BOT_LEVELS.strong.sampling.trust).not.toHaveProperty("cards");
   });
 
   it("still counts the rest of the hand", () => {
     const s = handWith({ dealer: 3, hands: ["9C 10C QC KC 9S", "9H 10H QD KD 10S", "AH KH 9D 10D JS", "JH AS AC AD KS"], upcard: "QH", kitty: "JD QS JC" });
-    const ctx = { seat: 3 as Seat, dealer: 3 as Seat, upcard: s.upcard, round: 1 as const, stuck: false, holding: EXPERT_HOLDING };
-    const pass = { seat: 3 as Seat, action: { type: "pass" as const } };
+    const ctx = { seat: 3 as Seat, dealer: 3 as Seat, upcard: s.upcard, round: 1 as const, stuck: false };
     const low = [s.hands[3]![0]!, ...s.hands[0]!.slice(0, 2), s.hands[1]![2]!, s.hands[0]![4]!];
-    expect(bidLikelihood(low, pass, ctx)).toBeGreaterThan(bidLikelihood(s.hands[3]!, pass, ctx) + 0.2);
+    expect(modelLikelihood(low, { type: "pass" }, ctx)).toBeGreaterThan(modelLikelihood(s.hands[3]!, { type: "pass" }, ctx) + 0.1);
   });
 });

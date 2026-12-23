@@ -355,8 +355,9 @@ describe("puzzles", () => {
       expect(mark(d, d.chosen).right, p.id).toBe(false);
       for (const { action } of d.values) {
         if (("alone" in action && action.alone) || mark(d, action).right) continue;
-        const text = why(observe(d.before, 0), action, d.best, d.values);
-        // No figures, no symbols, no words of the trade beyond what a kitchen table uses; short enough to read.
+        // How often a side scores, "6 times in 10", is the one figure told: where nothing on the table gives a reason.
+        const text = why(observe(d.before, 0), action, d.best, d.values).replace(/ about \d+ times in 10 with (.*), and \d+ in 10 with /, " more often with $1 than with ");
+        // No other figures, no symbols, no words of the trade beyond what a kitchen table uses; short enough to read.
         expect(text, p.id).not.toMatch(/[%\d♠♥♣♦]|undefined|null|South|West|North|East|march|loner|void|ruff|boss|green|next\b.*suit/);
         expect(text.length, text).toBeLessThan(190);
         expect(text.split(/\. /).length, text).toBeLessThanOrEqual(3);

@@ -4,543 +4,509 @@
  "limits": "Expert bots in every seat with lighter playouts, played for points at 0-0, stick the dealer on, nobody alone. Errors are one standard error over positions. A gap under 0.05 points or 1 point of win chance is not a finding.",
  "seeds": {
   "lead": [
-   { "rows": 1101, "seeds": "1000002-1005038", "deals": 96 },
-   { "rows": 1150, "seeds": "1500001-1505038", "deals": 96 }
+   { "rows": 760, "seeds": "1000002-1004839", "deals": 96 },
+   { "rows": 782, "seeds": "1500001-1504857", "deals": 96 }
   ],
   "twoAcesOnly": [
-   { "rows": 678, "seeds": "3000017-3044375", "deals": 96 },
-   { "rows": 637, "seeds": "3500018-3544176", "deals": 96 }
+   { "rows": 0, "seeds": "none", "deals": 0 },
+   { "rows": 0, "seeds": "none", "deals": 0 }
   ],
   "namedByS3OrS4Only": [
-   { "rows": 404, "seeds": "5000018-5014397", "deals": 96 },
-   { "rows": 415, "seeds": "5500075-5514384", "deals": 96 }
+   { "rows": 0, "seeds": "none", "deals": 0 },
+   { "rows": 0, "seeds": "none", "deals": 0 }
   ]
  },
  "againstTheBestOtherSideSuit": {
   "about": "The best lead in the turned-down suit minus the best lead in another side suit (trump left out), in points; hands with no other side suit are left out.",
   "all": {
-   "lookedAt": { "n": 1045, "mean": -0.058, "error": 0.004 },
-   "heldOut": { "n": 1100, "mean": -0.051, "error": 0.004 },
-   "shares": "better 7±2, about equal 37, worse 56±3.2"
+   "lookedAt": { "n": 729, "mean": -0.061, "error": 0.005 },
+   "heldOut": { "n": 745, "mean": -0.062, "error": 0.005 },
+   "shares": "better 8±2.4, about equal 29, worse 63±3.7"
   },
   "best turned-down card: the ace": {
-   "lookedAt": { "n": 231, "mean": -0.039, "error": 0.01 },
-   "heldOut": { "n": 258, "mean": -0.023, "error": 0.009 },
-   "shares": "better 13±4.7, about equal 45, worse 42±5.4"
+   "lookedAt": { "n": 154, "mean": -0.04, "error": 0.012 },
+   "heldOut": { "n": 175, "mean": -0.022, "error": 0.01 },
+   "shares": "better 14±6.8, about equal 51, worse 35±10.2"
   },
   "best turned-down card: the king": {
-   "lookedAt": { "n": 240, "mean": -0.047, "error": 0.01 },
-   "heldOut": { "n": 238, "mean": -0.041, "error": 0.01 },
-   "shares": "better 8±3, about equal 36, worse 56±7"
+   "lookedAt": { "n": 175, "mean": -0.038, "error": 0.011 },
+   "heldOut": { "n": 156, "mean": -0.061, "error": 0.011 },
+   "shares": "better 5±2.4, about equal 31, worse 64±7.5"
   },
   "best turned-down card: lower": {
-   "lookedAt": { "n": 574, "mean": -0.07, "error": 0.006 },
-   "heldOut": { "n": 604, "mean": -0.067, "error": 0.006 },
-   "shares": "better 5±3, about equal 33, worse 62±4.6"
+   "lookedAt": { "n": 400, "mean": -0.078, "error": 0.006 },
+   "heldOut": { "n": 414, "mean": -0.078, "error": 0.007 },
+   "shares": "better 5±2.3, about equal 24, worse 71±5.9"
   },
   "an ace in another side suit": {
-   "lookedAt": { "n": 327, "mean": -0.088, "error": 0.008 },
-   "heldOut": { "n": 355, "mean": -0.073, "error": 0.008 },
-   "shares": "better 2±3, about equal 35, worse 63±5.3"
+   "lookedAt": { "n": 212, "mean": -0.1, "error": 0.009 },
+   "heldOut": { "n": 217, "mean": -0.107, "error": 0.009 },
+   "shares": "better 2±2.7, about equal 23, worse 75±8.9"
   },
   "no ace in another side suit": {
-   "lookedAt": { "n": 718, "mean": -0.044, "error": 0.005 },
-   "heldOut": { "n": 745, "mean": -0.04, "error": 0.005 },
-   "shares": "better 9±2.8, about equal 39, worse 52±3.7"
+   "lookedAt": { "n": 517, "mean": -0.044, "error": 0.006 },
+   "heldOut": { "n": 528, "mean": -0.043, "error": 0.006 },
+   "shares": "better 8±2.7, about equal 40, worse 52±3.9"
   },
   "the ace, an ace in another side suit": {
-   "lookedAt": { "n": 66, "mean": -0.061, "error": 0.016 },
-   "heldOut": { "n": 73, "mean": -0.036, "error": 0.015 },
-   "shares": "better 2±4.4, about equal 56, worse 42±11.8"
+   "lookedAt": { "n": 37, "mean": -0.054, "error": 0.016 },
+   "heldOut": { "n": 42, "mean": -0.056, "error": 0.02 }
   },
   "the ace, no ace in another side suit": {
-   "lookedAt": { "n": 165, "mean": -0.031, "error": 0.012 },
-   "heldOut": { "n": 185, "mean": -0.017, "error": 0.011 },
-   "shares": "better 14±6.4, about equal 47, worse 39±8.2"
+   "lookedAt": { "n": 117, "mean": -0.036, "error": 0.015 },
+   "heldOut": { "n": 133, "mean": -0.012, "error": 0.012 },
+   "shares": "better 17±7.6, about equal 55, worse 28±8.6"
   },
   "the king, an ace in another side suit": {
-   "lookedAt": { "n": 74, "mean": -0.076, "error": 0.017 },
-   "heldOut": { "n": 72, "mean": -0.074, "error": 0.018 },
-   "shares": "better 7±6.1, about equal 15, worse 78±13"
+   "lookedAt": { "n": 55, "mean": -0.092, "error": 0.021 },
+   "heldOut": { "n": 50, "mean": -0.114, "error": 0.019 }
   },
   "the king, no ace in another side suit": {
-   "lookedAt": { "n": 166, "mean": -0.034, "error": 0.012 },
-   "heldOut": { "n": 166, "mean": -0.027, "error": 0.012 },
-   "shares": "better 8±4.6, about equal 46, worse 46±9.5"
+   "lookedAt": { "n": 120, "mean": -0.013, "error": 0.011 },
+   "heldOut": { "n": 106, "mean": -0.036, "error": 0.012 },
+   "shares": "better 5±3.5, about equal 48, worse 47±7.1"
   },
   "lower, an ace in another side suit": {
-   "lookedAt": { "n": 187, "mean": -0.102, "error": 0.011 },
-   "heldOut": { "n": 210, "mean": -0.085, "error": 0.01 },
-   "shares": "better 0±1.5, about equal 30, worse 70±9.1"
+   "lookedAt": { "n": 120, "mean": -0.118, "error": 0.012 },
+   "heldOut": { "n": 125, "mean": -0.122, "error": 0.012 },
+   "shares": "better 2±2.1, about equal 8, worse 90±6"
   },
   "lower, no ace in another side suit": {
-   "lookedAt": { "n": 387, "mean": -0.054, "error": 0.006 },
-   "heldOut": { "n": 394, "mean": -0.057, "error": 0.007 },
-   "shares": "better 7±3.8, about equal 33, worse 60±7"
+   "lookedAt": { "n": 280, "mean": -0.061, "error": 0.007 },
+   "heldOut": { "n": 289, "mean": -0.06, "error": 0.008 },
+   "shares": "better 5±3.1, about equal 33, worse 62±7.3"
   },
   "S1 (the leader) named trump": {
-   "lookedAt": { "n": 668, "mean": -0.063, "error": 0.006 },
-   "heldOut": { "n": 694, "mean": -0.052, "error": 0.005 },
-   "shares": "better 5±1.8, about equal 34, worse 61±4"
+   "lookedAt": { "n": 494, "mean": -0.064, "error": 0.006 },
+   "heldOut": { "n": 489, "mean": -0.065, "error": 0.006 },
+   "shares": "better 5±2.1, about equal 28, worse 67±5.2"
   },
   "S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 235, "mean": -0.043, "error": 0.009 },
-   "heldOut": { "n": 265, "mean": -0.042, "error": 0.009 },
-   "shares": "better 7±4.3, about equal 54, worse 39±7.3"
+   "lookedAt": { "n": 185, "mean": -0.048, "error": 0.01 },
+   "heldOut": { "n": 199, "mean": -0.053, "error": 0.009 },
+   "shares": "better 6±4.8, about equal 42, worse 52±7"
   },
   "S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 97, "mean": -0.072, "error": 0.015 },
-   "heldOut": { "n": 112, "mean": -0.079, "error": 0.014 },
-   "shares": "better 3±4.2, about equal 38, worse 59±7.2"
+   "lookedAt": { "n": 34, "mean": -0.075, "error": 0.027 },
+   "heldOut": { "n": 48, "mean": -0.071, "error": 0.021 }
   },
   "S4 (the dealer) named trump": {
-   "lookedAt": { "n": 45, "mean": -0.025, "error": 0.018 },
-   "heldOut": { "n": 29, "mean": 0, "error": 0.023 }
+   "lookedAt": { "n": 16, "mean": -0.062, "error": 0.04 },
+   "heldOut": { "n": 9, "mean": -0.028, "error": 0.046 }
   },
   "the ace, S1 (the leader) named trump": {
-   "lookedAt": { "n": 137, "mean": -0.054, "error": 0.014 },
-   "heldOut": { "n": 146, "mean": -0.039, "error": 0.012 },
-   "shares": "better 17±8.5, about equal 23, worse 60±9.1"
+   "lookedAt": { "n": 104, "mean": -0.046, "error": 0.014 },
+   "heldOut": { "n": 106, "mean": -0.035, "error": 0.014 },
+   "shares": "better 13±6.1, about equal 39, worse 48±10.2"
   },
   "the ace, S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 56, "mean": -0.017, "error": 0.02 },
-   "heldOut": { "n": 78, "mean": 0.001, "error": 0.014 },
-   "shares": "better 2±6.3, about equal 94, worse 4±9.8"
+   "lookedAt": { "n": 40, "mean": -0.023, "error": 0.026 },
+   "heldOut": { "n": 50, "mean": -0.016, "error": 0.018 }
   },
   "the ace, S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 27, "mean": -0.054, "error": 0.026 },
-   "heldOut": { "n": 22, "mean": -0.007, "error": 0.033 }
+   "lookedAt": { "n": 9, "mean": -0.039, "error": 0.048 },
+   "heldOut": { "n": 15, "mean": 0.036, "error": 0.034 }
   },
   "the ace, S4 (the dealer) named trump": {
-   "lookedAt": { "n": 11, "mean": 0.07, "error": 0.025 },
-   "heldOut": { "n": 12, "mean": 0, "error": 0.04 }
+   "lookedAt": { "n": 1, "mean": -0.135, "error": 0 },
+   "heldOut": { "n": 4, "mean": 0.034, "error": 0.051 }
   },
   "the ace, no ace in another side suit, S1 (the leader) named trump": {
-   "lookedAt": { "n": 100, "mean": -0.051, "error": 0.017 },
-   "heldOut": { "n": 115, "mean": -0.031, "error": 0.014 },
-   "shares": "better 18±6.6, about equal 28, worse 54±7.9"
+   "lookedAt": { "n": 86, "mean": -0.044, "error": 0.016 },
+   "heldOut": { "n": 81, "mean": -0.023, "error": 0.015 },
+   "shares": "better 14±7.3, about equal 46, worse 40±11.5"
   },
   "the ace, no ace in another side suit, S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 43, "mean": -0.011, "error": 0.023 },
-   "heldOut": { "n": 46, "mean": -0.004, "error": 0.019 }
+   "lookedAt": { "n": 25, "mean": 0.003, "error": 0.037 },
+   "heldOut": { "n": 38, "mean": -0.01, "error": 0.021 }
   },
   "the ace, no ace in another side suit, S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 16, "mean": -0.003, "error": 0.03 },
-   "heldOut": { "n": 16, "mean": 0.024, "error": 0.039 }
+   "lookedAt": { "n": 5, "mean": -0.073, "error": 0.076 },
+   "heldOut": { "n": 12, "mean": 0.053, "error": 0.041 }
   },
   "the ace, no ace in another side suit, S4 (the dealer) named trump": {
-   "lookedAt": { "n": 6, "mean": 0.085, "error": 0.009 },
-   "heldOut": { "n": 8, "mean": 0.022, "error": 0.047 }
+   "lookedAt": { "n": 1, "mean": -0.135, "error": 0 },
+   "heldOut": { "n": 2, "mean": 0.031, "error": 0.031 }
   },
   "a jack was turned down": {
-   "lookedAt": { "n": 123, "mean": -0.071, "error": 0.013 },
-   "heldOut": { "n": 148, "mean": -0.072, "error": 0.011 },
-   "shares": "better 8±6.1, about equal 9, worse 83±9.1"
+   "lookedAt": { "n": 76, "mean": -0.087, "error": 0.017 },
+   "heldOut": { "n": 99, "mean": -0.083, "error": 0.013 },
+   "shares": "better 1±2.9, about equal 34, worse 65±11.9"
   },
   "a lower card was turned down": {
-   "lookedAt": { "n": 922, "mean": -0.056, "error": 0.005 },
-   "heldOut": { "n": 952, "mean": -0.047, "error": 0.005 },
-   "shares": "better 7±2.8, about equal 41, worse 52±3.7"
+   "lookedAt": { "n": 653, "mean": -0.058, "error": 0.005 },
+   "heldOut": { "n": 646, "mean": -0.058, "error": 0.006 },
+   "shares": "better 8±2.7, about equal 29, worse 63±4.5"
   },
   "an ace or king was turned down": {
-   "lookedAt": { "n": 390, "mean": -0.052, "error": 0.007 },
-   "heldOut": { "n": 417, "mean": -0.055, "error": 0.007 },
-   "shares": "better 4±2.1, about equal 43, worse 53±5"
+   "lookedAt": { "n": 259, "mean": -0.067, "error": 0.008 },
+   "heldOut": { "n": 247, "mean": -0.059, "error": 0.009 },
+   "shares": "better 7±4, about equal 30, worse 63±6"
   },
   "a queen, ten or nine was turned down": {
-   "lookedAt": { "n": 532, "mean": -0.059, "error": 0.006 },
-   "heldOut": { "n": 535, "mean": -0.041, "error": 0.006 },
-   "shares": "better 9±2.3, about equal 41, worse 50±4.1"
+   "lookedAt": { "n": 394, "mean": -0.051, "error": 0.007 },
+   "heldOut": { "n": 399, "mean": -0.058, "error": 0.007 },
+   "shares": "better 9±2.6, about equal 29, worse 62±4.8"
   },
   "trump is the other suit of the turned-down colour (next)": {
-   "lookedAt": { "n": 596, "mean": -0.059, "error": 0.006 },
-   "heldOut": { "n": 587, "mean": -0.055, "error": 0.006 },
-   "shares": "better 8±2.4, about equal 27, worse 65±5.5"
+   "lookedAt": { "n": 422, "mean": -0.07, "error": 0.007 },
+   "heldOut": { "n": 404, "mean": -0.066, "error": 0.007 },
+   "shares": "better 4±2.1, about equal 32, worse 64±8.1"
   },
   "trump is of the other colour": {
-   "lookedAt": { "n": 449, "mean": -0.056, "error": 0.007 },
-   "heldOut": { "n": 513, "mean": -0.046, "error": 0.006 },
-   "shares": "better 4±2.5, about equal 51, worse 45±5.9"
+   "lookedAt": { "n": 307, "mean": -0.048, "error": 0.008 },
+   "heldOut": { "n": 341, "mean": -0.056, "error": 0.007 },
+   "shares": "better 11±3.5, about equal 27, worse 62±6.3"
   }
  },
  "againstTheBestOtherLead": {
   "about": "The best lead in the turned-down suit minus the best other lead of any kind, trump included, in points.",
   "all": {
-   "lookedAt": { "n": 1101, "mean": -0.092, "error": 0.005 },
-   "heldOut": { "n": 1150, "mean": -0.089, "error": 0.005 },
-   "shares": "better 10±2.6, about equal 36, worse 54±4.1"
+   "lookedAt": { "n": 760, "mean": -0.11, "error": 0.006 },
+   "heldOut": { "n": 782, "mean": -0.1, "error": 0.007 },
+   "shares": "better 12±2.9, about equal 25, worse 63±4.4"
   },
   "best turned-down card: the ace": {
-   "lookedAt": { "n": 248, "mean": -0.108, "error": 0.013 },
-   "heldOut": { "n": 268, "mean": -0.092, "error": 0.012 },
-   "shares": "better 11±4.7, about equal 30, worse 59±7.8"
+   "lookedAt": { "n": 169, "mean": -0.129, "error": 0.015 },
+   "heldOut": { "n": 186, "mean": -0.084, "error": 0.014 },
+   "shares": "better 23±7.5, about equal 28, worse 49±7.7"
   },
   "best turned-down card: the king": {
-   "lookedAt": { "n": 248, "mean": -0.079, "error": 0.012 },
-   "heldOut": { "n": 250, "mean": -0.08, "error": 0.012 },
-   "shares": "better 7±3.7, about equal 42, worse 51±8"
+   "lookedAt": { "n": 179, "mean": -0.085, "error": 0.013 },
+   "heldOut": { "n": 168, "mean": -0.095, "error": 0.014 },
+   "shares": "better 8±4.8, about equal 27, worse 65±8.1"
   },
   "best turned-down card: lower": {
-   "lookedAt": { "n": 605, "mean": -0.09, "error": 0.007 },
-   "heldOut": { "n": 632, "mean": -0.091, "error": 0.007 },
-   "shares": "better 9±3.7, about equal 37, worse 54±3.8"
+   "lookedAt": { "n": 412, "mean": -0.113, "error": 0.008 },
+   "heldOut": { "n": 428, "mean": -0.108, "error": 0.009 },
+   "shares": "better 7±3.4, about equal 24, worse 69±5.3"
   },
   "an ace in another side suit": {
-   "lookedAt": { "n": 327, "mean": -0.119, "error": 0.009 },
-   "heldOut": { "n": 355, "mean": -0.119, "error": 0.009 },
-   "shares": "better 1±2, about equal 37, worse 62±5.4"
+   "lookedAt": { "n": 212, "mean": -0.143, "error": 0.011 },
+   "heldOut": { "n": 217, "mean": -0.141, "error": 0.012 },
+   "shares": "better 7±4.9, about equal 21, worse 72±8.5"
   },
   "no ace in another side suit": {
-   "lookedAt": { "n": 774, "mean": -0.08, "error": 0.007 },
-   "heldOut": { "n": 795, "mean": -0.075, "error": 0.007 },
-   "shares": "better 12±3.8, about equal 38, worse 50±4.3"
+   "lookedAt": { "n": 548, "mean": -0.097, "error": 0.008 },
+   "heldOut": { "n": 565, "mean": -0.084, "error": 0.008 },
+   "shares": "better 13±3.5, about equal 28, worse 59±4.9"
   },
   "the ace, an ace in another side suit": {
-   "lookedAt": { "n": 66, "mean": -0.117, "error": 0.021 },
-   "heldOut": { "n": 73, "mean": -0.103, "error": 0.019 },
-   "shares": "better 1±3.8, about equal 42, worse 57±11.7"
+   "lookedAt": { "n": 37, "mean": -0.144, "error": 0.027 },
+   "heldOut": { "n": 42, "mean": -0.14, "error": 0.033 }
   },
   "the ace, no ace in another side suit": {
-   "lookedAt": { "n": 182, "mean": -0.104, "error": 0.016 },
-   "heldOut": { "n": 195, "mean": -0.088, "error": 0.015 },
-   "shares": "better 16±5.7, about equal 22, worse 62±7.9"
+   "lookedAt": { "n": 132, "mean": -0.124, "error": 0.018 },
+   "heldOut": { "n": 144, "mean": -0.068, "error": 0.016 },
+   "shares": "better 21±8.9, about equal 34, worse 45±8.9"
   },
   "the king, an ace in another side suit": {
-   "lookedAt": { "n": 74, "mean": -0.12, "error": 0.021 },
-   "heldOut": { "n": 72, "mean": -0.12, "error": 0.019 },
-   "shares": "better 6±8.7, about equal 21, worse 73±12.2"
+   "lookedAt": { "n": 55, "mean": -0.129, "error": 0.022 },
+   "heldOut": { "n": 50, "mean": -0.149, "error": 0.021 }
   },
   "the king, no ace in another side suit": {
-   "lookedAt": { "n": 174, "mean": -0.062, "error": 0.015 },
-   "heldOut": { "n": 178, "mean": -0.063, "error": 0.014 },
-   "shares": "better 9±5.8, about equal 49, worse 42±7"
+   "lookedAt": { "n": 124, "mean": -0.065, "error": 0.016 },
+   "heldOut": { "n": 118, "mean": -0.073, "error": 0.017 },
+   "shares": "better 16±8.4, about equal 20, worse 64±10.9"
   },
   "lower, an ace in another side suit": {
-   "lookedAt": { "n": 187, "mean": -0.119, "error": 0.012 },
-   "heldOut": { "n": 210, "mean": -0.123, "error": 0.012 },
-   "shares": "better 1±3.1, about equal 37, worse 62±5.2"
+   "lookedAt": { "n": 120, "mean": -0.149, "error": 0.014 },
+   "heldOut": { "n": 125, "mean": -0.139, "error": 0.015 },
+   "shares": "better 4±4.1, about equal 20, worse 76±7.5"
   },
   "lower, no ace in another side suit": {
-   "lookedAt": { "n": 418, "mean": -0.077, "error": 0.008 },
-   "heldOut": { "n": 422, "mean": -0.074, "error": 0.009 },
-   "shares": "better 12±4.1, about equal 38, worse 50±6.4"
+   "lookedAt": { "n": 292, "mean": -0.098, "error": 0.01 },
+   "heldOut": { "n": 303, "mean": -0.096, "error": 0.01 },
+   "shares": "better 8±2.1, about equal 27, worse 65±5.9"
   },
   "S1 (the leader) named trump": {
-   "lookedAt": { "n": 724, "mean": -0.11, "error": 0.007 },
-   "heldOut": { "n": 744, "mean": -0.104, "error": 0.007 },
-   "shares": "better 9±3, about equal 28, worse 63±4.9"
+   "lookedAt": { "n": 525, "mean": -0.131, "error": 0.008 },
+   "heldOut": { "n": 526, "mean": -0.123, "error": 0.008 },
+   "shares": "better 12±3.6, about equal 20, worse 68±3.8"
   },
   "S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 235, "mean": -0.042, "error": 0.01 },
-   "heldOut": { "n": 265, "mean": -0.043, "error": 0.01 },
-   "shares": "better 6±4.3, about equal 61, worse 33±7.1"
+   "lookedAt": { "n": 185, "mean": -0.05, "error": 0.011 },
+   "heldOut": { "n": 199, "mean": -0.045, "error": 0.01 },
+   "shares": "better 13±4.4, about equal 37, worse 50±7"
   },
   "S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 97, "mean": -0.107, "error": 0.014 },
-   "heldOut": { "n": 112, "mean": -0.116, "error": 0.017 },
-   "shares": "better 2±2.1, about equal 42, worse 56±8.6"
+   "lookedAt": { "n": 34, "mean": -0.145, "error": 0.028 },
+   "heldOut": { "n": 48, "mean": -0.082, "error": 0.021 }
   },
   "S4 (the dealer) named trump": {
-   "lookedAt": { "n": 45, "mean": -0.024, "error": 0.019 },
-   "heldOut": { "n": 29, "mean": -0.008, "error": 0.025 }
+   "lookedAt": { "n": 16, "mean": -0.031, "error": 0.041 },
+   "heldOut": { "n": 9, "mean": -0.023, "error": 0.047 }
   },
   "the ace, S1 (the leader) named trump": {
-   "lookedAt": { "n": 154, "mean": -0.15, "error": 0.017 },
-   "heldOut": { "n": 156, "mean": -0.142, "error": 0.016 },
-   "shares": "better 10±4.6, about equal 5, worse 85±4.5"
+   "lookedAt": { "n": 119, "mean": -0.159, "error": 0.018 },
+   "heldOut": { "n": 117, "mean": -0.135, "error": 0.019 },
+   "shares": "better 17±8.6, about equal 17, worse 66±9.5"
   },
   "the ace, S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 56, "mean": -0.018, "error": 0.024 },
-   "heldOut": { "n": 78, "mean": -0.02, "error": 0.017 },
-   "shares": "better 3±8.9, about equal 88, worse 9±9.7"
+   "lookedAt": { "n": 40, "mean": -0.037, "error": 0.03 },
+   "heldOut": { "n": 50, "mean": -0.016, "error": 0.021 }
   },
   "the ace, S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 27, "mean": -0.12, "error": 0.028 },
-   "heldOut": { "n": 22, "mean": -0.048, "error": 0.043 }
+   "lookedAt": { "n": 9, "mean": -0.13, "error": 0.064 },
+   "heldOut": { "n": 15, "mean": 0.05, "error": 0.035 }
   },
   "the ace, S4 (the dealer) named trump": {
-   "lookedAt": { "n": 11, "mean": 0.05, "error": 0.043 },
-   "heldOut": { "n": 12, "mean": 0.006, "error": 0.041 }
+   "lookedAt": { "n": 1, "mean": -0.135, "error": 0 },
+   "heldOut": { "n": 4, "mean": 0.042, "error": 0.049 }
   },
   "the ace, no ace in another side suit, S1 (the leader) named trump": {
-   "lookedAt": { "n": 117, "mean": -0.151, "error": 0.021 },
-   "heldOut": { "n": 125, "mean": -0.133, "error": 0.019 },
-   "shares": "better 12±4.9, about equal 4, worse 84±6.2"
+   "lookedAt": { "n": 101, "mean": -0.154, "error": 0.02 },
+   "heldOut": { "n": 92, "mean": -0.109, "error": 0.021 },
+   "shares": "better 21±7.1, about equal 15, worse 64±9.9"
   },
   "the ace, no ace in another side suit, S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 43, "mean": -0.002, "error": 0.026 },
-   "heldOut": { "n": 46, "mean": -0.013, "error": 0.023 }
+   "lookedAt": { "n": 25, "mean": 0.009, "error": 0.039 },
+   "heldOut": { "n": 38, "mean": -0.013, "error": 0.022 }
   },
   "the ace, no ace in another side suit, S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 16, "mean": -0.107, "error": 0.043 },
-   "heldOut": { "n": 16, "mean": -0.015, "error": 0.055 }
+   "lookedAt": { "n": 5, "mean": -0.181, "error": 0.098 },
+   "heldOut": { "n": 12, "mean": 0.053, "error": 0.041 }
   },
   "the ace, no ace in another side suit, S4 (the dealer) named trump": {
-   "lookedAt": { "n": 6, "mean": 0.08, "error": 0.01 },
-   "heldOut": { "n": 8, "mean": 0.039, "error": 0.055 }
+   "lookedAt": { "n": 1, "mean": -0.135, "error": 0 },
+   "heldOut": { "n": 2, "mean": 0.047, "error": 0.016 }
   },
   "a jack was turned down": {
-   "lookedAt": { "n": 135, "mean": -0.147, "error": 0.019 },
-   "heldOut": { "n": 155, "mean": -0.127, "error": 0.014 },
-   "shares": "better 1±2.6, about equal 20, worse 79±5.9"
+   "lookedAt": { "n": 85, "mean": -0.171, "error": 0.023 },
+   "heldOut": { "n": 109, "mean": -0.152, "error": 0.019 },
+   "shares": "better 4±5.7, about equal 34, worse 62±12.2"
   },
   "a lower card was turned down": {
-   "lookedAt": { "n": 966, "mean": -0.084, "error": 0.006 },
-   "heldOut": { "n": 995, "mean": -0.083, "error": 0.006 },
-   "shares": "better 11±3.3, about equal 38, worse 51±3.8"
+   "lookedAt": { "n": 675, "mean": -0.102, "error": 0.007 },
+   "heldOut": { "n": 673, "mean": -0.091, "error": 0.007 },
+   "shares": "better 13±3.3, about equal 24, worse 63±5.2"
   },
   "an ace or king was turned down": {
-   "lookedAt": { "n": 411, "mean": -0.073, "error": 0.009 },
-   "heldOut": { "n": 430, "mean": -0.099, "error": 0.009 },
-   "shares": "better 9±3.9, about equal 38, worse 53±5.3"
+   "lookedAt": { "n": 271, "mean": -0.106, "error": 0.01 },
+   "heldOut": { "n": 255, "mean": -0.107, "error": 0.011 },
+   "shares": "better 11±4.3, about equal 16, worse 73±8.6"
   },
   "a queen, ten or nine was turned down": {
-   "lookedAt": { "n": 555, "mean": -0.092, "error": 0.007 },
-   "heldOut": { "n": 565, "mean": -0.07, "error": 0.007 },
-   "shares": "better 12±3.8, about equal 38, worse 50±6"
+   "lookedAt": { "n": 404, "mean": -0.099, "error": 0.009 },
+   "heldOut": { "n": 418, "mean": -0.082, "error": 0.009 },
+   "shares": "better 14±4.4, about equal 29, worse 57±5.5"
   },
   "trump is the other suit of the turned-down colour (next)": {
-   "lookedAt": { "n": 609, "mean": -0.1, "error": 0.007 },
-   "heldOut": { "n": 601, "mean": -0.098, "error": 0.008 },
-   "shares": "better 12±2.8, about equal 21, worse 67±5.6"
+   "lookedAt": { "n": 427, "mean": -0.114, "error": 0.008 },
+   "heldOut": { "n": 416, "mean": -0.102, "error": 0.009 },
+   "shares": "better 11±3.9, about equal 28, worse 61±6.1"
   },
   "trump is of the other colour": {
-   "lookedAt": { "n": 492, "mean": -0.081, "error": 0.008 },
-   "heldOut": { "n": 549, "mean": -0.078, "error": 0.008 },
-   "shares": "better 5±3.3, about equal 52, worse 43±4.2"
+   "lookedAt": { "n": 333, "mean": -0.105, "error": 0.01 },
+   "heldOut": { "n": 366, "mean": -0.097, "error": 0.009 },
+   "shares": "better 12±4.6, about equal 22, worse 66±8"
   }
  },
  "againstTheBestLeadOfAll": {
   "about": "The best lead in the turned-down suit minus the best lead in the hand, itself included (so never truly above nothing): what always leading the suit would cost.",
   "all": {
-   "lookedAt": { "n": 1101, "mean": -0.094, "error": 0.005 },
-   "heldOut": { "n": 1150, "mean": -0.09, "error": 0.005 },
-   "shares": "better 2±0.1, about equal 65, worse 33±2"
+   "lookedAt": { "n": 760, "mean": -0.105, "error": 0.006 },
+   "heldOut": { "n": 782, "mean": -0.103, "error": 0.006 },
+   "shares": "better 1±0, about equal 62, worse 37±2.1"
   }
  },
  "aceAgainstAce": {
   "about": "Holding the turned-down suit's ace and another side suit's: the one ace minus the other, in points. The first sweep's hands of this kind with a sweep of their own.",
   "all": {
-   "lookedAt": { "n": 744, "mean": -0.056, "error": 0.004 },
-   "heldOut": { "n": 710, "mean": -0.048, "error": 0.004 },
-   "shares": "better 1±1.1, about equal 49, worse 50±4.6"
+   "lookedAt": { "n": 37, "mean": -0.058, "error": 0.014 },
+   "heldOut": { "n": 42, "mean": -0.059, "error": 0.017 }
   },
   "S1 (the leader) named trump": {
-   "lookedAt": { "n": 370, "mean": -0.052, "error": 0.006 },
-   "heldOut": { "n": 355, "mean": -0.053, "error": 0.006 },
-   "shares": "better 0±1.1, about equal 44, worse 56±6.1"
+   "lookedAt": { "n": 18, "mean": -0.062, "error": 0.017 },
+   "heldOut": { "n": 25, "mean": -0.067, "error": 0.024 }
   },
   "S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 220, "mean": -0.053, "error": 0.008 },
-   "heldOut": { "n": 230, "mean": -0.038, "error": 0.008 },
-   "shares": "better 3±3.2, about equal 54, worse 43±6.9"
+   "lookedAt": { "n": 15, "mean": -0.055, "error": 0.026 },
+   "heldOut": { "n": 12, "mean": -0.059, "error": 0.03 }
   },
   "S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 111, "mean": -0.088, "error": 0.012 },
-   "heldOut": { "n": 85, "mean": -0.066, "error": 0.012 },
-   "shares": "better 0±2.4, about equal 38, worse 62±11.3"
+   "lookedAt": { "n": 4, "mean": -0.052, "error": 0.024 },
+   "heldOut": { "n": 3, "mean": -0.031, "error": 0.03 }
   },
   "S4 (the dealer) named trump": {
-   "lookedAt": { "n": 43, "mean": -0.017, "error": 0.017 },
-   "heldOut": { "n": 40, "mean": -0.029, "error": 0.019 }
+   "lookedAt": { "n": 0, "mean": 0, "error": 0 },
+   "heldOut": { "n": 2, "mean": 0.01, "error": 0.094 }
   },
   "a jack was turned down": {
-   "lookedAt": { "n": 123, "mean": -0.08, "error": 0.011 },
-   "heldOut": { "n": 125, "mean": -0.07, "error": 0.01 },
-   "shares": "better 1±0.3, about equal 40, worse 59±9.7"
+   "lookedAt": { "n": 5, "mean": -0.035, "error": 0.042 },
+   "heldOut": { "n": 11, "mean": -0.062, "error": 0.045 }
   },
   "a lower card was turned down": {
-   "lookedAt": { "n": 621, "mean": -0.051, "error": 0.005 },
-   "heldOut": { "n": 585, "mean": -0.044, "error": 0.005 },
-   "shares": "better 1±1.5, about equal 53, worse 46±4.6"
+   "lookedAt": { "n": 32, "mean": -0.062, "error": 0.014 },
+   "heldOut": { "n": 31, "mean": -0.057, "error": 0.018 }
   },
   "an ace or king was turned down": {
-   "lookedAt": { "n": 144, "mean": -0.043, "error": 0.01 },
-   "heldOut": { "n": 161, "mean": -0.048, "error": 0.009 },
-   "shares": "better 0±2.4, about equal 55, worse 45±7.8"
+   "lookedAt": { "n": 8, "mean": -0.064, "error": 0.033 },
+   "heldOut": { "n": 7, "mean": -0.045, "error": 0.04 }
   },
   "a queen, ten or nine was turned down": {
-   "lookedAt": { "n": 477, "mean": -0.053, "error": 0.006 },
-   "heldOut": { "n": 424, "mean": -0.042, "error": 0.006 },
-   "shares": "better 3±3, about equal 49, worse 48±5"
+   "lookedAt": { "n": 24, "mean": -0.061, "error": 0.016 },
+   "heldOut": { "n": 24, "mean": -0.061, "error": 0.02 }
   },
   "trump is the other suit of the turned-down colour (next)": {
-   "lookedAt": { "n": 425, "mean": -0.054, "error": 0.006 },
-   "heldOut": { "n": 384, "mean": -0.046, "error": 0.006 },
-   "shares": "better 2±2.1, about equal 48, worse 50±6.6"
+   "lookedAt": { "n": 19, "mean": -0.035, "error": 0.02 },
+   "heldOut": { "n": 27, "mean": -0.068, "error": 0.023 }
   },
   "trump is of the other colour": {
-   "lookedAt": { "n": 319, "mean": -0.058, "error": 0.007 },
-   "heldOut": { "n": 326, "mean": -0.051, "error": 0.006 },
-   "shares": "better 0±2, about equal 50, worse 50±5.3"
+   "lookedAt": { "n": 18, "mean": -0.083, "error": 0.017 },
+   "heldOut": { "n": 15, "mean": -0.043, "error": 0.026 }
   },
   "both aces alone in their suits": {
-   "lookedAt": { "n": 190, "mean": -0.091, "error": 0.009 },
-   "heldOut": { "n": 172, "mean": -0.073, "error": 0.008 },
-   "shares": "better 2±2.9, about equal 22, worse 76±8.2"
+   "lookedAt": { "n": 11, "mean": -0.078, "error": 0.025 },
+   "heldOut": { "n": 8, "mean": -0.081, "error": 0.052 }
   },
   "the turned-down ace alone, the other with a card below it": {
-   "lookedAt": { "n": 208, "mean": -0.034, "error": 0.008 },
-   "heldOut": { "n": 207, "mean": -0.017, "error": 0.008 },
-   "shares": "better 2±2.9, about equal 77, worse 21±9.2"
+   "lookedAt": { "n": 9, "mean": -0.053, "error": 0.025 },
+   "heldOut": { "n": 10, "mean": -0.049, "error": 0.031 }
   },
   "the other ace alone, the turned-down one with a card below it": {
-   "lookedAt": { "n": 247, "mean": -0.046, "error": 0.008 },
-   "heldOut": { "n": 244, "mean": -0.052, "error": 0.008 },
-   "shares": "better 1±1.5, about equal 48, worse 51±8.1"
+   "lookedAt": { "n": 15, "mean": -0.053, "error": 0.024 },
+   "heldOut": { "n": 18, "mean": -0.078, "error": 0.021 }
   }
  },
  "aceAgainstAceWinChance": {
   "about": "The same in percentage points of the chance of winning the game from 0-0.",
   "all": {
-   "lookedAt": { "n": 744, "mean": -0.39, "error": 0.03 },
-   "heldOut": { "n": 710, "mean": -0.34, "error": 0.03 },
-   "shares": "better 2±0.1, about equal 83, worse 15±2.2"
+   "lookedAt": { "n": 37, "mean": -0.4, "error": 0.09 },
+   "heldOut": { "n": 42, "mean": -0.41, "error": 0.12 }
   },
   "S1 (the leader) named trump": {
-   "lookedAt": { "n": 370, "mean": -0.36, "error": 0.05 },
-   "heldOut": { "n": 355, "mean": -0.37, "error": 0.04 },
-   "shares": "better 2±0.2, about equal 80, worse 18±3.2"
+   "lookedAt": { "n": 18, "mean": -0.43, "error": 0.12 },
+   "heldOut": { "n": 25, "mean": -0.46, "error": 0.17 }
   },
   "S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 220, "mean": -0.37, "error": 0.05 },
-   "heldOut": { "n": 230, "mean": -0.27, "error": 0.05 },
-   "shares": "better 2±0.2, about equal 87, worse 11±3.3"
+   "lookedAt": { "n": 15, "mean": -0.38, "error": 0.18 },
+   "heldOut": { "n": 12, "mean": -0.41, "error": 0.21 }
   },
   "S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 111, "mean": -0.61, "error": 0.08 },
-   "heldOut": { "n": 85, "mean": -0.46, "error": 0.08 },
-   "shares": "better 1±0.3, about equal 77, worse 22±6.4"
+   "lookedAt": { "n": 4, "mean": -0.36, "error": 0.16 },
+   "heldOut": { "n": 3, "mean": -0.21, "error": 0.21 }
   },
   "S4 (the dealer) named trump": {
-   "lookedAt": { "n": 43, "mean": -0.12, "error": 0.12 },
-   "heldOut": { "n": 40, "mean": -0.2, "error": 0.13 }
+   "lookedAt": { "n": 0, "mean": 0, "error": 0 },
+   "heldOut": { "n": 2, "mean": 0.07, "error": 0.64 }
   }
  },
  "winChance": {
   "about": "The best lead in the turned-down suit minus the best in another side suit, in percentage points of the chance of winning from 0-0.",
   "all": {
-   "lookedAt": { "n": 1045, "mean": -0.4, "error": 0.03 },
-   "heldOut": { "n": 1100, "mean": -0.35, "error": 0.03 },
-   "shares": "better 2±0.2, about equal 80, worse 18±1.7"
+   "lookedAt": { "n": 729, "mean": -0.42, "error": 0.03 },
+   "heldOut": { "n": 745, "mean": -0.42, "error": 0.03 },
+   "shares": "better 1±0.1, about equal 77, worse 22±1.3"
   },
   "S1 (the leader) named trump": {
-   "lookedAt": { "n": 668, "mean": -0.44, "error": 0.04 },
-   "heldOut": { "n": 694, "mean": -0.36, "error": 0.04 },
-   "shares": "better 1±0.3, about equal 80, worse 19±1.8"
+   "lookedAt": { "n": 494, "mean": -0.44, "error": 0.04 },
+   "heldOut": { "n": 489, "mean": -0.44, "error": 0.04 },
+   "shares": "better 1±0.2, about equal 76, worse 23±2"
   },
   "S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 235, "mean": -0.3, "error": 0.06 },
-   "heldOut": { "n": 265, "mean": -0.29, "error": 0.06 },
-   "shares": "better 2±0.4, about equal 84, worse 14±3.8"
+   "lookedAt": { "n": 185, "mean": -0.33, "error": 0.07 },
+   "heldOut": { "n": 199, "mean": -0.37, "error": 0.06 },
+   "shares": "better 2±0.2, about equal 80, worse 18±3.7"
   },
   "S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 97, "mean": -0.5, "error": 0.1 },
-   "heldOut": { "n": 112, "mean": -0.55, "error": 0.1 },
-   "shares": "better 1±0.8, about equal 71, worse 28±4.3"
+   "lookedAt": { "n": 34, "mean": -0.51, "error": 0.19 },
+   "heldOut": { "n": 48, "mean": -0.49, "error": 0.14 }
   },
   "S4 (the dealer) named trump": {
-   "lookedAt": { "n": 45, "mean": -0.18, "error": 0.12 },
-   "heldOut": { "n": 29, "mean": 0, "error": 0.16 }
+   "lookedAt": { "n": 16, "mean": -0.42, "error": 0.27 },
+   "heldOut": { "n": 9, "mean": -0.19, "error": 0.32 }
   }
  },
  "kingAgainstKing": {
   "about": "Holding both suits' kings: the turned-down one minus the other.",
   "all": {
-   "lookedAt": { "n": 85, "mean": -0.05, "error": 0.016 },
-   "heldOut": { "n": 88, "mean": -0.011, "error": 0.014 },
-   "shares": "better 3±0.8, about equal 80, worse 17±7.5"
+   "lookedAt": { "n": 58, "mean": -0.021, "error": 0.021 },
+   "heldOut": { "n": 63, "mean": -0.04, "error": 0.019 },
+   "shares": "better 21±9.6, about equal 25, worse 54±11.4"
   }
  },
  "namedByS3OrS4": {
   "about": "The first sweep's hands named by S3 or S4 with a sweep of their own, as these are rare: against the best other side suit.",
   "all": {
-   "lookedAt": { "n": 544, "mean": -0.053, "error": 0.006 },
-   "heldOut": { "n": 556, "mean": -0.061, "error": 0.006 },
-   "shares": "better 14±3.7, about equal 19, worse 67±4.9"
+   "lookedAt": { "n": 50, "mean": -0.071, "error": 0.022 },
+   "heldOut": { "n": 57, "mean": -0.064, "error": 0.019 }
   },
   "S3 named trump": {
-   "lookedAt": { "n": 364, "mean": -0.056, "error": 0.008 },
-   "heldOut": { "n": 400, "mean": -0.065, "error": 0.007 },
-   "shares": "better 9±4.6, about equal 28, worse 63±5.2"
+   "lookedAt": { "n": 34, "mean": -0.075, "error": 0.027 },
+   "heldOut": { "n": 48, "mean": -0.071, "error": 0.021 }
   },
   "S3 named trump, the ace": {
-   "lookedAt": { "n": 103, "mean": -0.021, "error": 0.014 },
-   "heldOut": { "n": 94, "mean": 0.002, "error": 0.015 },
-   "shares": "better 15±8.9, about equal 55, worse 30±12.7"
+   "lookedAt": { "n": 9, "mean": -0.039, "error": 0.048 },
+   "heldOut": { "n": 15, "mean": 0.036, "error": 0.034 }
   },
   "S3 named trump, the king": {
-   "lookedAt": { "n": 78, "mean": -0.071, "error": 0.021 },
-   "heldOut": { "n": 92, "mean": -0.063, "error": 0.016 },
-   "shares": "better 12±4.7, about equal 25, worse 63±11.8"
+   "lookedAt": { "n": 10, "mean": -0.076, "error": 0.066 },
+   "heldOut": { "n": 11, "mean": -0.118, "error": 0.035 }
   },
   "S3 named trump, lower": {
-   "lookedAt": { "n": 183, "mean": -0.069, "error": 0.011 },
-   "heldOut": { "n": 214, "mean": -0.096, "error": 0.01 },
-   "shares": "better 4±3.4, about equal 20, worse 76±8.4"
+   "lookedAt": { "n": 15, "mean": -0.095, "error": 0.035 },
+   "heldOut": { "n": 22, "mean": -0.12, "error": 0.027 }
   },
   "S4 named trump": {
-   "lookedAt": { "n": 180, "mean": -0.046, "error": 0.01 },
-   "heldOut": { "n": 156, "mean": -0.051, "error": 0.011 },
-   "shares": "better 21±5.7, about equal 10, worse 69±6.7"
+   "lookedAt": { "n": 16, "mean": -0.062, "error": 0.04 },
+   "heldOut": { "n": 9, "mean": -0.028, "error": 0.046 }
   },
   "S4 named trump, the ace": {
-   "lookedAt": { "n": 45, "mean": 0.001, "error": 0.019 },
-   "heldOut": { "n": 52, "mean": -0.023, "error": 0.021 }
+   "lookedAt": { "n": 1, "mean": -0.135, "error": 0 },
+   "heldOut": { "n": 4, "mean": 0.034, "error": 0.051 }
   },
   "S4 named trump, the king": {
-   "lookedAt": { "n": 36, "mean": -0.06, "error": 0.024 },
-   "heldOut": { "n": 29, "mean": -0.054, "error": 0.022 }
+   "lookedAt": { "n": 5, "mean": -0.025, "error": 0.071 },
+   "heldOut": { "n": 3, "mean": -0.083, "error": 0.126 }
   },
   "S4 named trump, lower": {
-   "lookedAt": { "n": 99, "mean": -0.062, "error": 0.013 },
-   "heldOut": { "n": 75, "mean": -0.07, "error": 0.016 },
-   "shares": "better 12±7.5, about equal 16, worse 72±11.3"
+   "lookedAt": { "n": 10, "mean": -0.073, "error": 0.055 },
+   "heldOut": { "n": 2, "mean": -0.068, "error": 0.026 }
   }
  },
  "trumpAgainstSideSuits": {
   "about": "For scale, on the same hands: the best trump lead minus the best other side suit.",
   "all": {
-   "lookedAt": { "n": 990, "mean": -0.002, "error": 0.006 },
-   "heldOut": { "n": 1059, "mean": -0.003, "error": 0.006 },
-   "shares": "better 44±3.6, about equal 21, worse 35±3"
+   "lookedAt": { "n": 701, "mean": 0.01, "error": 0.008 },
+   "heldOut": { "n": 717, "mean": -0.007, "error": 0.008 },
+   "shares": "better 30±4.3, about equal 35, worse 35±3.3"
   },
   "S1 (the leader) named trump": {
-   "lookedAt": { "n": 665, "mean": 0.018, "error": 0.008 },
-   "heldOut": { "n": 693, "mean": 0.025, "error": 0.008 },
-   "shares": "better 54±4.6, about equal 20, worse 26±4.1"
+   "lookedAt": { "n": 494, "mean": 0.046, "error": 0.009 },
+   "heldOut": { "n": 489, "mean": 0.036, "error": 0.009 },
+   "shares": "better 46±4.2, about equal 35, worse 19±3.1"
   },
   "S2 (the dealer's partner) named trump": {
-   "lookedAt": { "n": 211, "mean": -0.063, "error": 0.012 },
-   "heldOut": { "n": 237, "mean": -0.076, "error": 0.012 },
-   "shares": "better 13±4.9, about equal 42, worse 45±7.1"
+   "lookedAt": { "n": 164, "mean": -0.085, "error": 0.015 },
+   "heldOut": { "n": 185, "mean": -0.108, "error": 0.012 },
+   "shares": "better 4±2.9, about equal 24, worse 72±10.4"
   },
   "S3 (the leader's partner) named trump": {
-   "lookedAt": { "n": 77, "mean": 0.055, "error": 0.018 },
-   "heldOut": { "n": 101, "mean": 0.014, "error": 0.018 },
-   "shares": "better 47±11.2, about equal 12, worse 41±10.8"
+   "lookedAt": { "n": 28, "mean": 0.068, "error": 0.035 },
+   "heldOut": { "n": 35, "mean": -0.024, "error": 0.029 }
   },
   "S4 (the dealer) named trump": {
-   "lookedAt": { "n": 37, "mean": -0.134, "error": 0.029 },
-   "heldOut": { "n": 28, "mean": -0.141, "error": 0.039 }
+   "lookedAt": { "n": 15, "mean": -0.256, "error": 0.06 },
+   "heldOut": { "n": 8, "mean": -0.181, "error": 0.068 }
   }
  },
  "whatExpertsLead": {
   "about": "The Expert's own lead on the positions of both sets.",
   "all": {
-   "theTurnedDownSuit": { "percent": 12, "error": 0.7, "n": 2251 },
-   "anotherSideSuit": { "percent": 37.2, "error": 1, "n": 2251 },
-   "trump": { "percent": 50.7, "error": 1.1, "n": 2251 }
+   "theTurnedDownSuit": { "percent": 10.8, "error": 0.8, "n": 1542 },
+   "anotherSideSuit": { "percent": 40.9, "error": 1.3, "n": 1542 },
+   "trump": { "percent": 48.3, "error": 1.3, "n": 1542 }
   },
   "holding the turned-down ace and no other": {
-   "theTurnedDownSuit": { "percent": 30.2, "error": 2.4, "n": 377 },
-   "anotherSideSuit": { "percent": 13.5, "error": 1.8, "n": 377 },
-   "trump": { "percent": 56.2, "error": 2.6, "n": 377 }
+   "theTurnedDownSuit": { "percent": 27.9, "error": 2.7, "n": 276 },
+   "anotherSideSuit": { "percent": 14.9, "error": 2.1, "n": 276 },
+   "trump": { "percent": 57.2, "error": 3, "n": 276 }
   },
   "holding both aces": {
-   "theTurnedDownSuit": { "percent": 8.1, "error": 0.7, "n": 1454 },
-   "anotherSideSuit": { "percent": 52.5, "error": 1.3, "n": 1454 },
-   "trump": { "percent": 39.3, "error": 1.3, "n": 1454 }
+   "theTurnedDownSuit": { "percent": 7.6, "error": 3, "n": 79 },
+   "anotherSideSuit": { "percent": 59.5, "error": 5.5, "n": 79 },
+   "trump": { "percent": 32.9, "error": 5.3, "n": 79 }
   }
  },
  "exampleHand": [
@@ -548,328 +514,328 @@
    "id": "turned-down-lead",
    "title": "S3 named spades after the J♥ was turned down; S1 leads from AH AC KD 10D 9D",
    "code": "BEAITggAAAHAAAAAADAABNSlplL",
-   "engine": "lab-2",
+   "engine": "lab-4",
    "deals": 10000,
    "strength": "fast",
    "leads": {
-    "AH": { "points": -0.259, "error": 0.015, "win": 49.9 },
-    "AC": { "points": -0.144, "error": 0.015, "win": 50.7 },
-    "KD": { "points": -0.373, "error": 0.016, "win": 49.1 },
-    "10D": { "points": -0.32, "error": 0.016, "win": 49.5 },
-    "9D": { "points": -0.32, "error": 0.016, "win": 49.5 }
+    "AH": { "points": -0.239, "error": 0.015, "win": 50 },
+    "AC": { "points": -0.063, "error": 0.015, "win": 51.2 },
+    "KD": { "points": -0.347, "error": 0.016, "win": 49.2 },
+    "10D": { "points": -0.279, "error": 0.016, "win": 49.7 },
+    "9D": { "points": -0.279, "error": 0.016, "win": 49.7 }
    },
-   "turnedDownAceMinusTheOther": { "points": -0.115, "error": 0.01, "winAtNilNil": -0.8, "winError": 0.07 }
+   "turnedDownAceMinusTheOther": { "points": -0.176, "error": 0.011, "winAtNilNil": -1.21, "winError": 0.07 }
   },
   {
    "id": "turned-down-lead--strong",
    "title": "The same (strong table)",
    "code": "BEIITggAAAHAAAAAADAERABNSlqQM",
-   "engine": "lab-2",
+   "engine": "lab-4",
    "deals": 4000,
    "strength": "fast",
    "leads": {
-    "AH": { "points": -0.253, "error": 0.024, "win": 49.9 },
-    "AC": { "points": -0.115, "error": 0.024, "win": 50.9 },
-    "KD": { "points": -0.347, "error": 0.024, "win": 49.3 },
-    "10D": { "points": -0.278, "error": 0.024, "win": 49.7 },
-    "9D": { "points": -0.278, "error": 0.024, "win": 49.7 }
+    "AH": { "points": -0.218, "error": 0.024, "win": 50.1 },
+    "AC": { "points": -0.071, "error": 0.024, "win": 51.1 },
+    "KD": { "points": -0.33, "error": 0.024, "win": 49.4 },
+    "10D": { "points": -0.26, "error": 0.025, "win": 49.8 },
+    "9D": { "points": -0.26, "error": 0.025, "win": 49.8 }
    },
-   "turnedDownAceMinusTheOther": { "points": -0.137, "error": 0.018, "winAtNilNil": -0.95, "winError": 0.12 }
+   "turnedDownAceMinusTheOther": { "points": -0.147, "error": 0.018, "winAtNilNil": -1.01, "winError": 0.12 }
   },
   {
    "id": "turned-down-lead--casual",
    "title": "The same (casual table)",
    "code": "BEIITggAAAHAAAAAADAIiABNSlqjV",
-   "engine": "lab-2",
+   "engine": "lab-4",
    "deals": 4000,
    "strength": "fast",
    "leads": {
     "AH": { "points": 0.313, "error": 0.022, "win": 53.8 },
-    "AC": { "points": 0.377, "error": 0.022, "win": 54.3 },
-    "KD": { "points": 0.102, "error": 0.023, "win": 52.4 },
-    "10D": { "points": 0.127, "error": 0.023, "win": 52.6 },
-    "9D": { "points": 0.127, "error": 0.023, "win": 52.6 }
+    "AC": { "points": 0.366, "error": 0.022, "win": 54.1 },
+    "KD": { "points": 0.1, "error": 0.023, "win": 52.3 },
+    "10D": { "points": 0.133, "error": 0.023, "win": 52.5 },
+    "9D": { "points": 0.133, "error": 0.023, "win": 52.5 }
    },
-   "turnedDownAceMinusTheOther": { "points": -0.065, "error": 0.016, "winAtNilNil": -0.45, "winError": 0.11 }
+   "turnedDownAceMinusTheOther": { "points": -0.053, "error": 0.016, "winAtNilNil": -0.36, "winError": 0.11 }
   },
   {
    "id": "turned-down-lead--full",
    "title": "The same (full-strength playouts)",
    "code": "BEAITggAAAHAAAAAADAABNSlrRu",
-   "engine": "lab-2",
+   "engine": "lab-4",
    "deals": 1200,
    "strength": "full",
    "leads": {
-    "AH": { "points": -0.207, "error": 0.044, "win": 50.2 },
-    "AC": { "points": -0.069, "error": 0.044, "win": 51.2 },
-    "KD": { "points": -0.32, "error": 0.045, "win": 49.5 },
-    "10D": { "points": -0.26, "error": 0.045, "win": 49.9 },
-    "9D": { "points": -0.26, "error": 0.045, "win": 49.9 }
+    "AH": { "points": -0.164, "error": 0.044, "win": 50.5 },
+    "AC": { "points": 0.01, "error": 0.043, "win": 51.7 },
+    "KD": { "points": -0.27, "error": 0.045, "win": 49.8 },
+    "10D": { "points": -0.187, "error": 0.045, "win": 50.3 },
+    "9D": { "points": -0.187, "error": 0.045, "win": 50.3 }
    },
-   "turnedDownAceMinusTheOther": { "points": -0.138, "error": 0.03, "winAtNilNil": -0.96, "winError": 0.21 }
+   "turnedDownAceMinusTheOther": { "points": -0.174, "error": 0.031, "winAtNilNil": -1.19, "winError": 0.21 }
   },
   {
    "id": "turned-down-lead--queen",
    "title": "The same hand with the Q♥ turned down",
    "code": "BEAJTggAAAHAAAAAADAABNSls_k",
-   "engine": "lab-2",
+   "engine": "lab-4",
    "deals": 10000,
    "strength": "fast",
    "leads": {
-    "AH": { "points": 0.138, "error": 0.015, "win": 52.6 },
-    "AC": { "points": 0.197, "error": 0.014, "win": 53 },
-    "KD": { "points": -0.01, "error": 0.015, "win": 51.6 },
-    "10D": { "points": 0.051, "error": 0.015, "win": 52 },
-    "9D": { "points": 0.051, "error": 0.015, "win": 52 }
+    "AH": { "points": 0.201, "error": 0.015, "win": 53 },
+    "AC": { "points": 0.244, "error": 0.014, "win": 53.3 },
+    "KD": { "points": -0.04, "error": 0.015, "win": 51.3 },
+    "10D": { "points": 0.039, "error": 0.015, "win": 51.9 },
+    "9D": { "points": 0.039, "error": 0.015, "win": 51.9 }
    },
-   "turnedDownAceMinusTheOther": { "points": -0.06, "error": 0.01, "winAtNilNil": -0.42, "winError": 0.07 }
+   "turnedDownAceMinusTheOther": { "points": -0.043, "error": 0.009, "winAtNilNil": -0.29, "winError": 0.06 }
   }
  ],
  "dealt": {
   "about": "The hands as they were really dealt, wherever trump was named in round 2 (nobody alone); no sampling. The other side suits are the two that are neither trump nor turned down, each counted once.",
-  "hands": 11533,
-  "seeds": "9000003-9040498",
+  "hands": 5765,
+  "seeds": "9000003-9030598",
   "whoNamedTrump": {
-   "S1": { "percent": 67.3, "error": 0.4, "n": 11533 },
-   "S2": { "percent": 20.3, "error": 0.4, "n": 11533 },
-   "S3": { "percent": 8.5, "error": 0.3, "n": 11533 },
-   "S4": { "percent": 3.8, "error": 0.2, "n": 11533 }
+   "S1": { "percent": 70.1, "error": 0.6, "n": 5765 },
+   "S2": { "percent": 24.5, "error": 0.6, "n": 5765 },
+   "S3": { "percent": 4.1, "error": 0.3, "n": 5765 },
+   "S4": { "percent": 1.3, "error": 0.2, "n": 5765 }
   },
   "dealerIsOutOfIt": {
    "about": "Where the leader holds at least one card of the suit.",
    "all": {
-    "turnedDown": { "percent": 50.9, "error": 0.5, "n": 8987 },
-    "anotherSideSuit": { "percent": 12.4, "error": 0.3, "n": 16533 }
+    "turnedDown": { "percent": 54.9, "error": 0.7, "n": 4692 },
+    "anotherSideSuit": { "percent": 11.1, "error": 0.3, "n": 8242 }
    },
    "S1 named trump": {
-    "turnedDown": { "percent": 51.6, "error": 0.7, "n": 5850 },
-    "anotherSideSuit": { "percent": 12.2, "error": 0.3, "n": 10017 }
+    "turnedDown": { "percent": 54.7, "error": 0.9, "n": 3189 },
+    "anotherSideSuit": { "percent": 11.8, "error": 0.4, "n": 5235 }
    },
    "S2 named trump": {
-    "turnedDown": { "percent": 50.5, "error": 1.1, "n": 1989 },
-    "anotherSideSuit": { "percent": 12.6, "error": 0.5, "n": 3973 }
+    "turnedDown": { "percent": 54.6, "error": 1.4, "n": 1245 },
+    "anotherSideSuit": { "percent": 10.1, "error": 0.6, "n": 2440 }
    },
    "S3 named trump": {
-    "turnedDown": { "percent": 46.3, "error": 1.8, "n": 793 },
-    "anotherSideSuit": { "percent": 10.1, "error": 0.7, "n": 1750 }
+    "turnedDown": { "percent": 57.6, "error": 3.6, "n": 191 },
+    "anotherSideSuit": { "percent": 5.9, "error": 1.1, "n": 426 }
    },
    "S4 named trump": {
-    "turnedDown": { "percent": 51.5, "error": 2.7, "n": 355 },
-    "anotherSideSuit": { "percent": 20.4, "error": 1.4, "n": 793 }
+    "turnedDown": { "percent": 62.7, "error": 5.9, "n": 67 },
+    "anotherSideSuit": { "percent": 19.1, "error": 3.3, "n": 141 }
    },
    "a jack was turned down": {
-    "turnedDown": { "percent": 71.9, "error": 1.4, "n": 1083 },
-    "anotherSideSuit": { "percent": 10.9, "error": 0.7, "n": 1782 }
+    "turnedDown": { "percent": 91.8, "error": 1.1, "n": 600 },
+    "anotherSideSuit": { "percent": 10.1, "error": 1, "n": 933 }
    },
    "a lower card was turned down": {
-    "turnedDown": { "percent": 48, "error": 0.6, "n": 7904 },
-    "anotherSideSuit": { "percent": 12.6, "error": 0.3, "n": 14751 }
+    "turnedDown": { "percent": 49.5, "error": 0.8, "n": 4092 },
+    "anotherSideSuit": { "percent": 11.3, "error": 0.4, "n": 7309 }
    },
    "leader holds one": {
-    "turnedDown": { "percent": 45.7, "error": 0.7, "n": 5633 },
-    "anotherSideSuit": { "percent": 10.5, "error": 0.3, "n": 11381 }
+    "turnedDown": { "percent": 48.9, "error": 0.9, "n": 2924 },
+    "anotherSideSuit": { "percent": 9.6, "error": 0.4, "n": 5895 }
    },
    "leader holds two": {
-    "turnedDown": { "percent": 58.1, "error": 0.9, "n": 2972 },
-    "anotherSideSuit": { "percent": 16, "error": 0.5, "n": 4821 }
+    "turnedDown": { "percent": 63.3, "error": 1.2, "n": 1604 },
+    "anotherSideSuit": { "percent": 14.6, "error": 0.7, "n": 2250 }
    },
    "leader holds three": {
-    "turnedDown": { "percent": 71.9, "error": 2.3, "n": 377 },
-    "anotherSideSuit": { "percent": 28.4, "error": 2.5, "n": 331 }
+    "turnedDown": { "percent": 79.9, "error": 3.1, "n": 164 },
+    "anotherSideSuit": { "percent": 25.8, "error": 4.4, "n": 97 }
    },
    "leader holds the ace": {
-    "turnedDown": { "percent": 54.3, "error": 1.1, "n": 2135 },
-    "anotherSideSuit": { "percent": 14.3, "error": 0.5, "n": 4180 }
+    "turnedDown": { "percent": 59.7, "error": 1.5, "n": 1133 },
+    "anotherSideSuit": { "percent": 12.8, "error": 0.8, "n": 1909 }
    }
   },
   "dealerIsOutOfItAndHasTrump": {
    "all": {
-    "turnedDown": { "percent": 45.3, "error": 0.5, "n": 8987 },
-    "anotherSideSuit": { "percent": 12.2, "error": 0.3, "n": 16533 }
+    "turnedDown": { "percent": 48.9, "error": 0.7, "n": 4692 },
+    "anotherSideSuit": { "percent": 11, "error": 0.3, "n": 8242 }
    },
    "S1 named trump": {
-    "turnedDown": { "percent": 45.6, "error": 0.7, "n": 5850 },
-    "anotherSideSuit": { "percent": 11.9, "error": 0.3, "n": 10017 }
+    "turnedDown": { "percent": 48.5, "error": 0.9, "n": 3189 },
+    "anotherSideSuit": { "percent": 11.7, "error": 0.4, "n": 5235 }
    },
    "S2 named trump": {
-    "turnedDown": { "percent": 44.8, "error": 1.1, "n": 1989 },
-    "anotherSideSuit": { "percent": 12.3, "error": 0.5, "n": 3973 }
+    "turnedDown": { "percent": 48.7, "error": 1.4, "n": 1245 },
+    "anotherSideSuit": { "percent": 10, "error": 0.6, "n": 2440 }
    },
    "S3 named trump": {
-    "turnedDown": { "percent": 41.7, "error": 1.8, "n": 793 },
-    "anotherSideSuit": { "percent": 10, "error": 0.7, "n": 1750 }
+    "turnedDown": { "percent": 52.4, "error": 3.6, "n": 191 },
+    "anotherSideSuit": { "percent": 5.9, "error": 1.1, "n": 426 }
    },
    "S4 named trump": {
-    "turnedDown": { "percent": 51.5, "error": 2.7, "n": 355 },
-    "anotherSideSuit": { "percent": 20.4, "error": 1.4, "n": 793 }
+    "turnedDown": { "percent": 62.7, "error": 5.9, "n": 67 },
+    "anotherSideSuit": { "percent": 19.1, "error": 3.3, "n": 141 }
    },
    "a jack was turned down": {
-    "turnedDown": { "percent": 64.1, "error": 1.5, "n": 1083 },
-    "anotherSideSuit": { "percent": 10.9, "error": 0.7, "n": 1782 }
+    "turnedDown": { "percent": 81.5, "error": 1.6, "n": 600 },
+    "anotherSideSuit": { "percent": 10.1, "error": 1, "n": 933 }
    },
    "a lower card was turned down": {
-    "turnedDown": { "percent": 42.7, "error": 0.6, "n": 7904 },
-    "anotherSideSuit": { "percent": 12.3, "error": 0.3, "n": 14751 }
+    "turnedDown": { "percent": 44.1, "error": 0.8, "n": 4092 },
+    "anotherSideSuit": { "percent": 11.1, "error": 0.4, "n": 7309 }
    }
   },
   "outOfIt": {
    "about": "Each player, where the leader holds at least one card of the suit.",
    "S2": {
-    "turnedDown": { "percent": 32.5, "error": 0.5, "n": 8987 },
-    "anotherSideSuit": { "percent": 20.8, "error": 0.3, "n": 16533 }
+    "turnedDown": { "percent": 33.6, "error": 0.7, "n": 4692 },
+    "anotherSideSuit": { "percent": 20, "error": 0.4, "n": 8242 }
    },
    "S3": {
-    "turnedDown": { "percent": 23.2, "error": 0.4, "n": 8987 },
-    "anotherSideSuit": { "percent": 22.1, "error": 0.3, "n": 16533 }
+    "turnedDown": { "percent": 20.5, "error": 0.6, "n": 4692 },
+    "anotherSideSuit": { "percent": 20.8, "error": 0.4, "n": 8242 }
    },
    "S4": {
-    "turnedDown": { "percent": 50.9, "error": 0.5, "n": 8987 },
-    "anotherSideSuit": { "percent": 12.4, "error": 0.3, "n": 16533 }
+    "turnedDown": { "percent": 54.9, "error": 0.7, "n": 4692 },
+    "anotherSideSuit": { "percent": 11.1, "error": 0.3, "n": 8242 }
    }
   },
   "anAceLedWinsTheTrick": {
    "about": "Each off-suit ace of the leader's, led on the real deal with Expert bots playing the rest of the trick: how often the ace itself takes the trick.",
    "all": {
-    "turnedDown": { "percent": 31.4, "error": 1, "n": 2135 },
-    "anotherSideSuit": { "percent": 64.8, "error": 0.7, "n": 4180 }
+    "turnedDown": { "percent": 27.3, "error": 1.3, "n": 1133 },
+    "anotherSideSuit": { "percent": 66.4, "error": 1.1, "n": 1909 }
    },
    "S1 named trump": {
-    "turnedDown": { "percent": 31.3, "error": 1.3, "n": 1301 },
-    "anotherSideSuit": { "percent": 68.7, "error": 0.9, "n": 2592 }
+    "turnedDown": { "percent": 27.7, "error": 1.6, "n": 739 },
+    "anotherSideSuit": { "percent": 68.9, "error": 1.3, "n": 1215 }
    },
    "S2 named trump": {
-    "turnedDown": { "percent": 30.1, "error": 2, "n": 525 },
-    "anotherSideSuit": { "percent": 49.6, "error": 1.6, "n": 1001 }
+    "turnedDown": { "percent": 25.9, "error": 2.5, "n": 317 },
+    "anotherSideSuit": { "percent": 56.6, "error": 2.1, "n": 572 }
    },
    "S3 named trump": {
-    "turnedDown": { "percent": 40.1, "error": 3.4, "n": 207 },
-    "anotherSideSuit": { "percent": 75.6, "error": 2.1, "n": 410 }
+    "turnedDown": { "percent": 32, "error": 6.6, "n": 50 },
+    "anotherSideSuit": { "percent": 89.5, "error": 3.1, "n": 95 }
    },
    "S4 named trump": {
-    "turnedDown": { "percent": 22.5, "error": 4.1, "n": 102 },
-    "anotherSideSuit": { "percent": 68.9, "error": 3.5, "n": 177 }
+    "turnedDown": { "percent": 22.2, "error": 8, "n": 27 },
+    "anotherSideSuit": { "percent": 81.5, "error": 7.5, "n": 27 }
    },
    "a jack was turned down": {
-    "turnedDown": { "percent": 25.5, "error": 2.4, "n": 326 },
-    "anotherSideSuit": { "percent": 66.1, "error": 2.1, "n": 487 }
+    "turnedDown": { "percent": 10.9, "error": 2.3, "n": 184 },
+    "anotherSideSuit": { "percent": 62.3, "error": 3.3, "n": 220 }
    },
    "a lower card was turned down": {
-    "turnedDown": { "percent": 32.5, "error": 1.1, "n": 1809 },
-    "anotherSideSuit": { "percent": 64.6, "error": 0.8, "n": 3693 }
+    "turnedDown": { "percent": 30.5, "error": 1.5, "n": 949 },
+    "anotherSideSuit": { "percent": 67, "error": 1.1, "n": 1689 }
    },
    "leader holds the ace alone": {
-    "turnedDown": { "percent": 42.4, "error": 1.6, "n": 915 },
-    "anotherSideSuit": { "percent": 72.6, "error": 1, "n": 2090 }
+    "turnedDown": { "percent": 35.7, "error": 2.2, "n": 462 },
+    "anotherSideSuit": { "percent": 74.5, "error": 1.4, "n": 992 }
    },
    "leader holds the ace and one more": {
-    "turnedDown": { "percent": 24.3, "error": 1.3, "n": 1028 },
-    "anotherSideSuit": { "percent": 58.8, "error": 1.1, "n": 1883 }
+    "turnedDown": { "percent": 22.4, "error": 1.7, "n": 586 },
+    "anotherSideSuit": { "percent": 58.3, "error": 1.7, "n": 864 }
    },
    "the same hands, holding both aces": {
-    "turnedDown": { "percent": 32.9, "error": 2, "n": 575 },
-    "anotherSideSuit": { "percent": 65.1, "error": 1.9, "n": 611 }
+    "turnedDown": { "percent": 29, "error": 2.7, "n": 283 },
+    "anotherSideSuit": { "percent": 66.9, "error": 2.7, "n": 299 }
    }
   },
   "theLeadersSideWinsTheTrick": {
    "all": {
-    "turnedDown": { "percent": 36.2, "error": 1, "n": 2135 },
-    "anotherSideSuit": { "percent": 66.8, "error": 0.7, "n": 4180 }
+    "turnedDown": { "percent": 31.2, "error": 1.4, "n": 1133 },
+    "anotherSideSuit": { "percent": 67.9, "error": 1.1, "n": 1909 }
    },
    "S1 named trump": {
-    "turnedDown": { "percent": 35.9, "error": 1.3, "n": 1301 },
-    "anotherSideSuit": { "percent": 70.2, "error": 0.9, "n": 2592 }
+    "turnedDown": { "percent": 32.2, "error": 1.7, "n": 739 },
+    "anotherSideSuit": { "percent": 69.8, "error": 1.3, "n": 1215 }
    },
    "S2 named trump": {
-    "turnedDown": { "percent": 34.5, "error": 2.1, "n": 525 },
-    "anotherSideSuit": { "percent": 53, "error": 1.6, "n": 1001 }
+    "turnedDown": { "percent": 28.4, "error": 2.5, "n": 317 },
+    "anotherSideSuit": { "percent": 59.8, "error": 2.1, "n": 572 }
    },
    "S3 named trump": {
-    "turnedDown": { "percent": 46.4, "error": 3.5, "n": 207 },
-    "anotherSideSuit": { "percent": 77.8, "error": 2.1, "n": 410 }
+    "turnedDown": { "percent": 40, "error": 6.9, "n": 50 },
+    "anotherSideSuit": { "percent": 89.5, "error": 3.1, "n": 95 }
    },
    "S4 named trump": {
-    "turnedDown": { "percent": 27.5, "error": 4.4, "n": 102 },
-    "anotherSideSuit": { "percent": 69.5, "error": 3.5, "n": 177 }
+    "turnedDown": { "percent": 22.2, "error": 8, "n": 27 },
+    "anotherSideSuit": { "percent": 81.5, "error": 7.5, "n": 27 }
    },
    "a jack was turned down": {
-    "turnedDown": { "percent": 27.3, "error": 2.5, "n": 326 },
-    "anotherSideSuit": { "percent": 68.8, "error": 2.1, "n": 487 }
+    "turnedDown": { "percent": 14.1, "error": 2.6, "n": 184 },
+    "anotherSideSuit": { "percent": 65.5, "error": 3.2, "n": 220 }
    },
    "a lower card was turned down": {
-    "turnedDown": { "percent": 37.8, "error": 1.1, "n": 1809 },
-    "anotherSideSuit": { "percent": 66.5, "error": 0.8, "n": 3693 }
+    "turnedDown": { "percent": 34.6, "error": 1.5, "n": 949 },
+    "anotherSideSuit": { "percent": 68.3, "error": 1.1, "n": 1689 }
    }
   },
   "theDealerTrumpsTheAce": {
    "all": {
-    "turnedDown": { "percent": 34.8, "error": 1, "n": 2135 },
-    "anotherSideSuit": { "percent": 12.8, "error": 0.5, "n": 4180 }
+    "turnedDown": { "percent": 38.7, "error": 1.4, "n": 1133 },
+    "anotherSideSuit": { "percent": 11.5, "error": 0.7, "n": 1909 }
    },
    "S1 named trump": {
-    "turnedDown": { "percent": 36.7, "error": 1.3, "n": 1301 },
-    "anotherSideSuit": { "percent": 13.7, "error": 0.7, "n": 2592 }
+    "turnedDown": { "percent": 38.4, "error": 1.8, "n": 739 },
+    "anotherSideSuit": { "percent": 13.2, "error": 1, "n": 1215 }
    },
    "S2 named trump": {
-    "turnedDown": { "percent": 31.4, "error": 2, "n": 525 },
-    "anotherSideSuit": { "percent": 9.4, "error": 0.9, "n": 1001 }
+    "turnedDown": { "percent": 38.5, "error": 2.7, "n": 317 },
+    "anotherSideSuit": { "percent": 8.6, "error": 1.2, "n": 572 }
    },
    "S3 named trump": {
-    "turnedDown": { "percent": 29, "error": 3.2, "n": 207 },
-    "anotherSideSuit": { "percent": 12.2, "error": 1.6, "n": 410 }
+    "turnedDown": { "percent": 40, "error": 6.9, "n": 50 },
+    "anotherSideSuit": { "percent": 6.3, "error": 2.5, "n": 95 }
    },
    "S4 named trump": {
-    "turnedDown": { "percent": 41.2, "error": 4.9, "n": 102 },
-    "anotherSideSuit": { "percent": 20.9, "error": 3.1, "n": 177 }
+    "turnedDown": { "percent": 48.1, "error": 9.6, "n": 27 },
+    "anotherSideSuit": { "percent": 14.8, "error": 6.8, "n": 27 }
    },
    "a jack was turned down": {
-    "turnedDown": { "percent": 51.5, "error": 2.8, "n": 326 },
-    "anotherSideSuit": { "percent": 13.1, "error": 1.5, "n": 487 }
+    "turnedDown": { "percent": 70.7, "error": 3.4, "n": 184 },
+    "anotherSideSuit": { "percent": 13.6, "error": 2.3, "n": 220 }
    },
    "a lower card was turned down": {
-    "turnedDown": { "percent": 31.8, "error": 1.1, "n": 1809 },
-    "anotherSideSuit": { "percent": 12.8, "error": 0.5, "n": 3693 }
+    "turnedDown": { "percent": 32.6, "error": 1.5, "n": 949 },
+    "anotherSideSuit": { "percent": 11.2, "error": 0.8, "n": 1689 }
    }
   },
   "theDealersPartnerTrumpsTheAce": {
    "all": {
-    "turnedDown": { "percent": 32.8, "error": 1, "n": 2135 },
-    "anotherSideSuit": { "percent": 22.1, "error": 0.6, "n": 4180 }
+    "turnedDown": { "percent": 32.8, "error": 1.4, "n": 1133 },
+    "anotherSideSuit": { "percent": 21.7, "error": 0.9, "n": 1909 }
    },
    "S1 named trump": {
-    "turnedDown": { "percent": 30.8, "error": 1.3, "n": 1301 },
-    "anotherSideSuit": { "percent": 17.2, "error": 0.7, "n": 2592 }
+    "turnedDown": { "percent": 32.2, "error": 1.7, "n": 739 },
+    "anotherSideSuit": { "percent": 17.6, "error": 1.1, "n": 1215 }
    },
    "S2 named trump": {
-    "turnedDown": { "percent": 37.9, "error": 2.1, "n": 525 },
-    "anotherSideSuit": { "percent": 40.9, "error": 1.6, "n": 1001 }
+    "turnedDown": { "percent": 35.3, "error": 2.7, "n": 317 },
+    "anotherSideSuit": { "percent": 34.3, "error": 2, "n": 572 }
    },
    "S3 named trump": {
-    "turnedDown": { "percent": 30.9, "error": 3.2, "n": 207 },
-    "anotherSideSuit": { "percent": 12.2, "error": 1.6, "n": 410 }
+    "turnedDown": { "percent": 28, "error": 6.3, "n": 50 },
+    "anotherSideSuit": { "percent": 4.2, "error": 2.1, "n": 95 }
    },
    "S4 named trump": {
-    "turnedDown": { "percent": 36.3, "error": 4.8, "n": 102 },
-    "anotherSideSuit": { "percent": 10.2, "error": 2.3, "n": 177 }
+    "turnedDown": { "percent": 29.6, "error": 8.8, "n": 27 },
+    "anotherSideSuit": { "percent": 3.7, "error": 3.6, "n": 27 }
    },
    "a jack was turned down": {
-    "turnedDown": { "percent": 22.1, "error": 2.3, "n": 326 },
-    "anotherSideSuit": { "percent": 20.5, "error": 1.8, "n": 487 }
+    "turnedDown": { "percent": 15.2, "error": 2.6, "n": 184 },
+    "anotherSideSuit": { "percent": 23.6, "error": 2.9, "n": 220 }
    },
    "a lower card was turned down": {
-    "turnedDown": { "percent": 34.8, "error": 1.1, "n": 1809 },
-    "anotherSideSuit": { "percent": 22.3, "error": 0.7, "n": 3693 }
+    "turnedDown": { "percent": 36.2, "error": 1.6, "n": 949 },
+    "anotherSideSuit": { "percent": 21.5, "error": 1, "n": 1689 }
    }
   }
  },
  "checks": {
   "about": "The first positions of the held-out sets again. manyDeals: on 600 other deals each. fullStrength: the table's own bots in the playouts.",
   "manyDeals": {
-   "againstTheBestOtherSideSuit": { "positions": 122, "sweep": -0.058, "check": -0.05, "change": 0.008, "changeError": 0.012, "sharesFromTheSweep": "better 3±3.1, about equal 41, worse 56±10.9", "sharesFromTheCheck": "better 6±2.8, about equal 47, worse 47±6.9" },
-   "aceAgainstAce": { "positions": 70, "sweep": -0.058, "check": -0.043, "change": 0.014, "changeError": 0.013, "sharesFromTheSweep": "better 0±2.2, about equal 49, worse 51±14.7", "sharesFromTheCheck": "better 1±1.6, about equal 60, worse 39±8.2" }
+   "againstTheBestOtherSideSuit": { "positions": 0, "sweep": 0, "check": 0, "change": 0, "changeError": 0, "sharesFromTheSweep": "better 0±0, about equal 0, worse 100±0", "sharesFromTheCheck": "better 0±0, about equal 0, worse 100±0" },
+   "aceAgainstAce": { "positions": 0, "sweep": 0, "check": 0, "change": 0, "changeError": 0, "sharesFromTheSweep": "better 0±0, about equal 0, worse 100±0", "sharesFromTheCheck": "better 0±0, about equal 0, worse 100±0" }
   },
   "fullStrength": {
-   "againstTheBestOtherSideSuit": { "positions": 122, "sweep": -0.058, "check": -0.06, "change": -0.002, "changeError": 0.015, "sharesFromTheSweep": "better 3±3.1, about equal 41, worse 56±10.9", "sharesFromTheCheck": "better 15±5.9, about equal 18, worse 67±10.2" },
-   "aceAgainstAce": { "positions": 70, "sweep": -0.058, "check": -0.067, "change": -0.01, "changeError": 0.014, "sharesFromTheSweep": "better 0±2.2, about equal 49, worse 51±14.7", "sharesFromTheCheck": "better 1±3.3, about equal 50, worse 49±13.4" }
+   "againstTheBestOtherSideSuit": { "positions": 0, "sweep": 0, "check": 0, "change": 0, "changeError": 0, "sharesFromTheSweep": "better 0±0, about equal 0, worse 100±0", "sharesFromTheCheck": "better 0±0, about equal 0, worse 100±0" },
+   "aceAgainstAce": { "positions": 0, "sweep": 0, "check": 0, "change": 0, "changeError": 0, "sharesFromTheSweep": "better 0±0, about equal 0, worse 100±0", "sharesFromTheCheck": "better 0±0, about equal 0, worse 100±0" }
   }
  }
 }

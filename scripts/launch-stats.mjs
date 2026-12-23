@@ -33,6 +33,14 @@ function plain(text) {
     .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/gu, "");
 }
 
+/** The game sent with a message as a link that opens it in the app, at the move it is about; null for anything but a level, a record and a move spelled as the app spells them. */
+function gameLink(note) {
+  const game = /^([cse])\.([A-Za-z0-9_-]{9,800})$/.exec(String(note.game));
+  if (!game) return null;
+  const move = /^review:(h\d{1,2}-(?:b[12]|d|t[1-5])-s[0-3])$/.exec(String(note.screen));
+  return `https://euchre-room.vercel.app/#g=${game[2]}&l=${game[1]}${move ? `&m=${move[1]}` : ""}`;
+}
+
 const days = whole(process.argv[2], 30, 3650);
 const messages = whole(process.argv[3], 20, 1000);
 
@@ -78,12 +86,13 @@ else {
   spread("Different days used       ", "days_used", ["1", "2", "3-5", "6-10", "11+"]);
 }
 
-const notes = (await read(`feedback?select=id,created_at,message,contact,screen,version,viewport,browser&order=created_at.desc&limit=${messages}`)).slice(0, messages);
+const notes = (await read(`feedback?select=id,created_at,message,contact,screen,version,viewport,browser,game&order=created_at.desc&limit=${messages}`)).slice(0, messages);
 console.log(`\nFeedback, newest first (${messages} at most)\n`);
 if (notes.length === 0) console.log("  None yet.");
 for (const note of notes) {
   console.log(`  #${plain(note.id)} · ${plain(note.created_at).slice(0, 16).replace("T", " ")} · ${plain(note.screen)} · ${plain(note.browser)} ${plain(note.viewport)} · ${plain(note.version)}`);
   for (const text of String(note.message ?? "").split("\n")) console.log(`    | ${plain(text)}`);
   if (note.contact) console.log(`    reach: ${plain(note.contact)}`);
+  if (note.game) console.log(`    game:  ${gameLink(note) ?? "not one that can be opened"}`);
   console.log("");
 }
