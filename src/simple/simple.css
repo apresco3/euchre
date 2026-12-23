@@ -1944,3 +1944,12 @@ h1.good {
     font-size: 1.1em;
   }
 }
+
+/* A yes with its suit has the longer words of the two: its column is as wide as they are, so that "Yes, diamonds" stays in one line. */
+.real .buttons:has(> .big:first-child > .suit):not(:has(> .big:nth-child(2) > .suit), .cards) {
+  grid-template-columns: minmax(max-content, 1fr) minmax(min-content, 1fr);
+}
+.real .buttons:not(.cards):has(> .big:first-child > .suit) > .big:nth-child(-n + 2) {
+  padding-inline: 8px;
+  white-space: nowrap;
+}
