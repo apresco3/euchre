@@ -107,6 +107,9 @@
 .learn .choices .pick.yes {
   outline: 6px solid #7ff0a4;
 }
+.learn .row.small .card {
+  width: calc(var(--c) * 0.56);
+}
 .learn .end-button.later {
   visibility: hidden;
 }

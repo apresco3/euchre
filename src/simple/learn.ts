@@ -2,7 +2,7 @@ import "./learn.css";
 import { type Card, cardEquals, cardKey, parseCard } from "../engine/cards";
 import { type Action, type HandState, actionEquals, applyAction } from "../engine/hand";
 import { cardSvg } from "./cards";
-import { type Lesson, type Move, type Step, boardRows, dealt } from "./course";
+import { type Lesson, type Move, type Small, type Step, boardRows, dealt } from "./course";
 import { type Button, type Table, button, el, header, show, shownCards, icon } from "./screens";
 import { YOU, capital, cardName, seatName } from "./words";
 import type { Part } from "./lesson";
@@ -52,8 +52,9 @@ export async function runLesson(lesson: Lesson, from: number, at: (step: number)
 
 /* ---------- Screens without the table ---------- */
 
-const partNode = (part: Part): HTMLElement => {
+const partNode = (part: Part | Small): HTMLElement => {
   if (typeof part === "string") return el("p", "", part);
+  if ("small" in part) return el("div", "row small", shownCards(part.small));
   if ("text" in part) return el("p", "trump-is", [icon(part.suit), part.text]);
   if ("aside" in part) return el("p", "aside", part.aside);
   if ("point" in part) return el("p", "point", part.point);
@@ -89,7 +90,7 @@ function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: strin
       lent.focusFirst();
     };
     let body: HTMLElement[];
-    let after: (() => void) | null = null;
+    let first: HTMLElement = on;
     switch (step.kind) {
       case "tell":
         body = step.parts.map(partNode);
@@ -99,19 +100,34 @@ function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: strin
         break;
       case "board": {
         const { tap } = step;
-        const [node, moved] = board(step, tap ? (card, at) => {
+        const [node, move] = board(step, tap ? (card, at) => {
           if (!on.classList.contains("later")) return;
           if (cardEquals(card, parseCard(tap.card))) {
-            at.classList.add("lit");
-            answered(tap.right);
+            if (tap.jacks) move(tap.jacks, tap.card, () => answered(tap.right));
+            else {
+              at.classList.add("lit");
+              answered(tap.right);
+            }
           } else {
             at.classList.add("no");
             tell(tap.wrong, false);
           }
         } : null);
         body = [line, node];
-        after = moved;
         later(!!tap);
+        const { moved } = step;
+        if (moved) {
+          // The jack waits until the line has been read: Next moves it first, and so does a tap on the jack.
+          const go = () => {
+            if (first.parentElement === null) return;
+            first.replaceWith(on);
+            move(step.jacks ?? 0, step.lit![0]!, () => tell(moved));
+            lent.say(moved);
+            lent.focusFirst();
+          };
+          first = button(lent.press("Move the Jack", go), "big end-button");
+          node.querySelector(".lit")!.addEventListener("click", go);
+        }
         break;
       }
       case "choose": {
@@ -137,9 +153,8 @@ function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: strin
         break;
       }
     }
-    show(el("main", "end explainer learn", [head, bar, el("div", "told", body), on]));
+    show(el("main", "end explainer learn", [head, bar, el("div", "told", body), first]));
     lent.fit();
-    after?.();
     lent.say(`${step.title}. ${"text" in step ? step.text : ""}`);
     lent.focusFirst();
   });
@@ -152,14 +167,14 @@ function chairs(): HTMLElement {
   return box;
 }
 
-/** The pack laid out. Where a jack has just moved, it is seen moving: the second thing given sets it off. */
-function board(step: Extract<Step, { kind: "board" }>, tap: ((card: Card, at: HTMLElement) => void) | null): [HTMLElement, () => void] {
-  const { trump, jacks = 0, lit = [] } = step;
-  const make = (n: 0 | 1 | 2) =>
+/** The pack laid out. Where a jack is to move, it lies where it was until the second thing given sets it off; `settle` makes room before it is seen to go. */
+function board(step: Extract<Step, { kind: "board" }>, tap: ((card: Card, at: HTMLElement) => void) | null): [HTMLElement, (to: 0 | 1 | 2, jack: string, settle: () => void) => void] {
+  const { trump, jacks = 0, lit = [], moved } = step;
+  const make = (n: 0 | 1 | 2, marked: readonly string[] = lit) =>
     boardRows(trump, n).map(({ suit, cards }) => {
       const row = el("div", suit === trump ? "trump" : "", cards.map((card) => {
         const node = tap ? document.createElement("button") : document.createElement("span");
-        node.className = `card${lit.includes(cardKey(card)) ? " lit" : ""}`;
+        node.className = `card${marked.includes(cardKey(card)) ? " lit" : ""}`;
         node.dataset.card = cardKey(card);
         node.innerHTML = cardSvg(card);
         node.setAttribute("aria-label", cardName(card));
@@ -171,25 +186,33 @@ function board(step: Extract<Step, { kind: "board" }>, tap: ((card: Card, at: HT
       }));
       return row;
     });
-  const rows = el("div", "rows", make(jacks));
-  const slide = () => {
-    // (Only a screen that tells of the move shows it; a question about the jacks starts with them where they are.)
-    if (jacks === 0 || tap || lit.length !== 1 || still()) return;
+  const rows = el("div", "rows", make(moved ? ((jacks - 1) as 0 | 1) : jacks));
+  const move = (to: 0 | 1 | 2, moving: string, settle: () => void) => {
+    // (Measured from the board's own corner: the line above may grow by a row, and that is no move of a card.)
+    const was = place(rows);
+    rows.replaceChildren(...make(to, [moving]));
+    settle();
+    if (still()) return;
     const now = place(rows);
-    const before = el("div", "rows", make((jacks - 1) as 0 | 1));
-    rows.replaceWith(before);
-    const was = place(before);
-    before.replaceWith(rows);
     for (const node of rows.querySelectorAll<HTMLElement>("[data-card]")) {
       const [a, b] = [was.get(node.dataset.card!), now.get(node.dataset.card!)];
       if (!a || !b || (Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1)) continue;
-      const jack = lit.includes(node.dataset.card!);
-      node.animate({ transform: [`translate(${a.x - b.x}px, ${a.y - b.y}px)`, `translate(${a.x - b.x}px, ${a.y - b.y}px)${jack ? " scale(1.15)" : ""}`, "none"], offset: [0, 0.35, 1] }, { duration: 1700, easing: "ease-in-out", fill: "backwards" });
+      const from = `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${a.width / b.width})`;
+      const jack = node.dataset.card === moving;
+      if (jack) node.style.zIndex = "1";
+      node.style.transformOrigin = "0 0";
+      node.animate({ transform: [from, `${from}${jack ? " scale(1.15)" : ""}`, "none"], offset: [0, 0.2, 1] }, { duration: 1500, easing: "ease-in-out", fill: "backwards" });
     }
   };
-  return [rows, slide];
+  return [rows, move];
 }
-const place = (rows: HTMLElement): Map<string, DOMRect> => new Map([...rows.querySelectorAll<HTMLElement>("[data-card]")].map((n) => [n.dataset.card!, n.getBoundingClientRect()]));
+const place = (rows: HTMLElement): Map<string, { x: number; y: number; width: number }> => {
+  const corner = rows.getBoundingClientRect();
+  return new Map([...rows.querySelectorAll<HTMLElement>("[data-card]")].map((n) => {
+    const { x, y, width } = n.getBoundingClientRect();
+    return [n.dataset.card!, { x: x - corner.x, y: y - corner.y, width }];
+  }));
+};
 
 /* ---------- On the table ---------- */
 
