@@ -7,7 +7,7 @@ import { type CardMarker, Table3D } from "../table/scene";
 import { GLIDE } from "./pace";
 import type { Shown } from "./lesson";
 import { type Button, type LookBack, type Table, type View, announcement, button, el, header, icon, show, shownCards, textScale, verdictClass, whyNode } from "./screens";
-import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatMarks, seatName, tricksText, trumpName } from "./words";
+import { YOU, calledText, capital, cardName, dealsText, list, sayText, seatMarks, seatName, seatTag, tricksText, trumpName } from "./words";
 
 /**
  * The game's own table and cards (src/table), with this page's few big words round them. The words have the
@@ -152,6 +152,7 @@ export class RealTable implements View {
       const tag = this.tags[seat]!;
       const { dealer, called: mine, named } = hush ? { dealer: false, called: false, named: seat !== YOU } : seatMarks(state, seat);
       tag.hidden = !named;
+      tag.firstElementChild!.textContent = seatTag(seat);
       tag.classList.toggle("dealer", dealer);
       tag.querySelector<HTMLElement>(".deals")!.hidden = !dealer;
       const call = tag.children[1] as HTMLElement;

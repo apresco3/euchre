@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardKey, createDeck, effectiveSuit } from "../engine/cards";
 import { applyAction, legalActions, actionEquals, playableCards } from "../engine/hand";
+import { nameSeats, seatName } from "./words";
 import { COURSE, boardRows, dealt } from "./course";
 
 const steps = COURSE.flatMap((l) => l.steps.map((step, i) => ({ step, at: `${l.name} ${i + 1}` })));
@@ -17,6 +18,8 @@ describe("learning to play", () => {
         expect(legalActions(s).some((x) => actionEquals(x, a)), at).toBe(true);
         s = applyAction(s, a);
       }
+      // Nothing at a table moves before the player has looked at it and said to start.
+      expect(step.moves[0]!.first, at).toBeTruthy();
       for (const move of step.moves) {
         const said = `${at}: ${move.say}`;
         expect(legalActions(s).some((x) => actionEquals(x, move.do)), said).toBe(true);
@@ -44,6 +47,26 @@ describe("learning to play", () => {
     const hand = end("Your first hand");
     expect(hand.tricks.map((t) => t.winner)).toEqual([0, 0, 3, 0, 2]);
     expect(hand.result).toMatchObject({ makerTricks: 4, points: 1, scoringTeam: 0 });
+  });
+
+  it("calls the opponents by where they sit from the dealer", () => {
+    for (const { step, at } of steps) {
+      if (step.kind !== "table") continue;
+      nameSeats(step.deal.dealer);
+      const { start, before } = dealt(step.deal);
+      let s = before.reduce(applyAction, start);
+      for (const move of step.moves) {
+        const said = `${at}: ${move.say}`;
+        // Whoever is spoken of first is the one whose turn it is.
+        const first = /^(So does )?(S\d|Partner)\b/.exec(move.say ?? "")?.[2];
+        if (first) expect(first, said).toBe(seatName(s.turn));
+        s = applyAction(s, move.do);
+        const won = /^(S\d|Partner) (won|wins|had)\b/.exec(move.then ?? "")?.[1];
+        if (won) expect(won, said).toBe(seatName(s.tricks.at(-1)!.winner!));
+      }
+    }
+    nameSeats(null);
+    expect([seatName(1), seatName(3)]).toEqual(["Left", "Right"]);
   });
 
   it("asks for a card only when it is the one card that will do, or says why another is not", () => {

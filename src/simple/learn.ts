@@ -4,7 +4,7 @@ import { type Action, type HandState, actionEquals, applyAction } from "../engin
 import { cardSvg } from "./cards";
 import { type Lesson, type Move, type Small, type Step, boardRows, dealt } from "./course";
 import { type Button, type Table, button, el, header, show, shownCards, icon } from "./screens";
-import { YOU, capital, cardName, seatName } from "./words";
+import { YOU, capital, cardName, nameSeats } from "./words";
 import type { Part } from "./lesson";
 
 /**
@@ -25,6 +25,8 @@ export interface Lent {
   readonly tableReady: () => Promise<boolean>;
   readonly showTable: (table: Table) => void;
   readonly tableOf: (id: string, state: HandState, top: string, line: string, more?: Partial<Table>) => Table;
+  /** Puts the way to the other steps at the top of the screen, next to Back. */
+  readonly map: () => void;
   /** Says who called trump, large; false if the player has left. */
   readonly showCall: (table: Table) => Promise<boolean>;
 }
@@ -148,12 +150,13 @@ function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: strin
         };
         step.cards?.forEach((key, i) => add({ text: capital(cardName(parseCard(key))), card: parseCard(key) }, i));
         step.words?.forEach((text, i) => add({ text }, i));
-        body = [line, row];
+        body = [line, ...(step.shown ? [el("div", "row small asked", shownCards(step.shown))] : []), row];
         later(true);
         break;
       }
     }
     show(el("main", "end explainer learn", [head, bar, el("div", "told", body), first]));
+    lent.map();
     lent.fit();
     lent.say(`${step.title}. ${"text" in step ? step.text : ""}`);
     lent.focusFirst();
@@ -161,9 +164,9 @@ function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: strin
 }
 
 function chairs(): HTMLElement {
-  const box = el("div", "chairs", [el("span", "felt-square"), ...([0, 1, 2, 3] as const).map((seat) => el("b", seat % 2 === 0 ? "ours" : "", seatName(seat)))]);
+  const box = el("div", "chairs", [el("span", "felt-square"), ...([0, 1, 2, 3] as const).map((seat) => el("b", seat % 2 === 0 ? "ours" : "", ["You", "Opponent", "Partner", "Opponent"][seat]))]);
   box.setAttribute("role", "img");
-  box.setAttribute("aria-label", "A square table. You and Partner sit across from each other, and so do Left and Right.");
+  box.setAttribute("aria-label", "A square table. You and Partner sit across from each other, and your two opponents sit on either side.");
   return box;
 }
 
@@ -221,17 +224,21 @@ const keyOf = (a: Action): string => (a.type === "play" || a.type === "discard" 
 async function playTable(id: string, step: Extract<Step, { kind: "table" }>, lent: Lent): Promise<void> {
   if (!(await lent.tableReady())) return;
   const { start, before } = dealt(step.deal);
+  nameSeats(step.deal.dealer);
   let state = before.reduce(applyAction, start);
   const { title, plain = false } = step;
   // Before there is any word of trump, nothing on the table says what it is.
   const bare: Partial<Table> = plain ? { called: "\u00a0", tricks: "", hush: true } : {};
-  const put = (s: HandState, line: string, more: Partial<Table> = {}) => lent.showTable(lent.tableOf(id, s, title, line, { long: true, ...bare, ...more }));
+  const put = (s: HandState, line: string, more: Partial<Table> = {}) => {
+    lent.showTable(lent.tableOf(id, s, title, line, { long: true, ...bare, ...more }));
+    lent.map();
+  };
   for (const [i, move] of step.moves.entries()) {
     const mine = state.turn === YOU;
     const text = move.say ?? "";
     if (move.first) {
       const first = move.first;
-      await untilNext(first, (buttons) => put(state, first, { buttons, asking: false }), lent);
+      await untilNext(first, (buttons) => put(state, first, { buttons, asking: state.phase !== "play" }), lent, i === 0 ? "Start" : "Next");
       if (!lent.here()) return;
     }
     if (mine) {
@@ -245,12 +252,12 @@ async function playTable(id: string, step: Extract<Step, { kind: "table" }>, len
       // Whose turn it is and why is said first, and then the card goes down: never on the heels of the one before.
       put(state, text);
       lent.say(text);
-      await lent.wait(i === 0 ? readingTime(text) : BEFORE_CARD);
+      await lent.wait(BEFORE_CARD);
       if (!lent.here()) return;
       const next = applyAction(state, move.do);
       if (next.tricks.length === state.tricks.length) {
         put(next, text, { asking: false });
-        await lent.wait(i === 0 ? BEFORE_CARD : readingTime(text));
+        await lent.wait(readingTime(text));
       }
     }
     if (!lent.here()) return;
@@ -277,9 +284,9 @@ async function playTable(id: string, step: Extract<Step, { kind: "table" }>, len
   }
 }
 
-function untilNext(text: string, put: (buttons: Button[]) => void, lent: Lent): Promise<void> {
+function untilNext(text: string, put: (buttons: Button[]) => void, lent: Lent, label = "Next"): Promise<void> {
   return new Promise((on) => {
-    put([lent.press("Next", on)]);
+    put([lent.press(label, on)]);
     lent.say(text);
     lent.focusFirst();
   });
@@ -303,4 +310,75 @@ function yours(state: HandState, move: Move, text: string, put: (s: HandState, l
     };
     asked(text);
   });
+}
+
+/* ---------- The way to any step already come to ---------- */
+
+export interface Stop {
+  readonly name: string;
+  readonly open: boolean;
+  readonly here: boolean;
+  readonly go: () => void;
+}
+
+/** The steps to go to, those of one name that follow each other being one stop: where each begins. */
+export const stopsOf = (lesson: Lesson): { readonly name: string; readonly step: number }[] =>
+  lesson.steps.flatMap(({ title }, step) => (title === lesson.steps[step - 1]?.title ? [] : [{ name: title, step }]));
+
+const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="4" y="10" width="16" height="11" rx="2.5" fill="currentColor"/></svg>';
+const BARS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+
+/** The button next to Back that opens the list of steps. Put there once, however often the screen is drawn over. */
+export function putMap(open: () => void): void {
+  const back = document.querySelector("#page header .back");
+  if (!back || back.parentElement!.querySelector(".map-button")) return;
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "back map-button";
+  node.innerHTML = BARS;
+  node.setAttribute("aria-label", "All the steps");
+  node.addEventListener("click", open);
+  back.after(node);
+}
+
+/** The steps of every lesson at the side of the screen. What has not been come to yet is there, and locked. */
+export function showMap(lessons: readonly { readonly name: string; readonly stops: readonly Stop[] }[]): void {
+  document.querySelector("dialog.map")?.remove();
+  const box = document.createElement("dialog");
+  box.className = "map";
+  box.setAttribute("aria-label", "All the steps");
+  const shut = button({ text: "Close", press: () => box.close() }, "back");
+  box.append(el("header", "", [el("h2", "", "Go to"), shut]));
+  for (const { name, stops } of lessons) {
+    box.append(el("h3", "", name), el("div", "stops", stops.map((stop) => {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.textContent = stop.name;
+      node.disabled = !stop.open;
+      if (!stop.open) {
+        node.insertAdjacentHTML("beforeend", LOCK);
+        node.setAttribute("aria-label", `${stop.name}, locked`);
+      }
+      if (stop.here) node.setAttribute("aria-current", "step");
+      node.addEventListener("click", () => {
+        box.close();
+        stop.go();
+      });
+      return node;
+    })));
+  }
+  // (A tap beside it closes it too.)
+  box.addEventListener("click", (e) => {
+    if (e.target === box) box.close();
+  });
+  box.addEventListener("close", () => box.remove());
+  document.body.append(box);
+  box.showModal();
+  box.querySelector("[aria-current]")?.scrollIntoView({ block: "center" });
+}
+
+/** Leaves nothing of it on a screen that is not a lesson's: the table's top is the same one in a game. */
+export function closeMap(): void {
+  document.querySelector("dialog.map")?.remove();
+  for (const node of document.querySelectorAll(".map-button")) node.remove();
 }

@@ -116,6 +116,85 @@
 .learn .told > * {
   flex: none;
 }
+/* The way to the other steps: a button next to Back, and what it opens at the side. */
+.map-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding-inline: 12px;
+}
+.map-button svg {
+  width: 26px;
+  height: 26px;
+}
+header:has(.map-button) > :last-child {
+  flex: 1;
+}
+dialog.map {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(86vw, 340px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 20px) calc(env(safe-area-inset-left) + 14px);
+  border: 0;
+  background: #10331f;
+  color: #fff;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 6px 0 30px rgba(0, 0, 0, 0.5);
+}
+dialog.map::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.map h2 {
+  color: #fff;
+  font-size: var(--large);
+}
+.map h3 {
+  margin: 18px 0 8px;
+  color: var(--yellow);
+  font-size: var(--text);
+}
+.map .stops {
+  display: grid;
+  gap: 6px;
+}
+.map .stops button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.map .stops [aria-current] {
+  border-color: var(--yellow);
+  background: var(--yellow);
+  color: var(--ink);
+}
+.map .stops button:disabled {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.62);
+}
+.map .stops svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.course .big:disabled {
+  opacity: 0.55;
+}
 .learn .chairs {
   position: relative;
   width: min(78vw, 300px, 42vh);
@@ -130,33 +209,41 @@
 }
 .learn .chairs b {
   position: absolute;
-  display: grid;
-  place-items: center;
-  width: 31%;
-  height: 17%;
+  transform: translate(-50%, -50%);
+  padding: 0.35em 0.8em;
   border-radius: 999px;
   color: var(--ink);
   background: var(--yellow);
   font-size: 0.95em;
+  line-height: 1.2;
 }
 .learn .chairs b.ours {
   background: #9fd0ff;
 }
 .learn .chairs b:nth-of-type(1) {
-  left: 34.5%;
-  bottom: 0;
+  left: 50%;
+  top: 91%;
 }
 .learn .chairs b:nth-of-type(2) {
-  left: 0;
-  top: 41.5%;
+  left: 12%;
+  top: 50%;
 }
 .learn .chairs b:nth-of-type(3) {
-  left: 34.5%;
-  top: 0;
+  left: 50%;
+  top: 9%;
 }
 .learn .chairs b:nth-of-type(4) {
-  right: 0;
-  top: 41.5%;
+  left: 88%;
+  top: 50%;
+}
+/* (On a phone on its side the table is small, and the two at its sides would meet in the middle.) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .learn .chairs b:nth-of-type(2) {
+    left: -16%;
+  }
+  .learn .chairs b:nth-of-type(4) {
+    left: 116%;
+  }
 }
 /* Seven on the list: closer together, so that all of them are in sight. */
 .end.list.course {

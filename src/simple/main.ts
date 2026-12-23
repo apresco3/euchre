@@ -23,15 +23,15 @@ import { CALLED, waitOrTap } from "./pace";
 import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written } from "./note";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
-import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, TELL_KEY, learnKey, learnedOf, lessonKey, packGame, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, TELL_KEY, learnKey, learnedOf, lessonKey, packGame, reachKey, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
 import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showScore, showSeven, showStart, showWords } from "./screens";
-import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
+import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, nameSeats, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
 import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
 import { Picker } from "./picker";
 import { reason, why } from "./why";
 import { COURSE } from "./course";
-import { runLesson } from "./learn";
+import { closeMap, putMap, runLesson, showMap, stopsOf } from "./learn";
 
 /** The simple page: a game or a puzzle, one thing to do at a time. */
 
@@ -968,6 +968,8 @@ function go(to: Place): number {
   if (depth() === 0 || (inLesson(to) && (place === "lessons" || place === "track") && depth() === 1)) deeper();
   place = to;
   stepBack = null;
+  closeMap();
+  nameSeats(null);
   return ++visit;
 }
 
@@ -1008,6 +1010,8 @@ addEventListener("popstate", () => {
 function start(): void {
   visit++;
   place = null;
+  closeMap();
+  nameSeats(null);
   stepBack = null;
   write(HERE_KEY, null, session);
   showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showCourse, { under: "learn to play" }), press(WORDS_TITLE, openWords)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), [press("The full game", () => void location.assign("/")), ...(feedbackEnabled ? [press(TITLE, writeNote)] : [])]);
@@ -1021,31 +1025,51 @@ const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(
 function showCourse(): void {
   go("lessons");
   const learned = learnedOf(read(LEARNED_KEY));
-  const lessons = COURSE.map(({ name, about, minutes }, i) => press(`${learned.includes(i + 1) ? "✓ " : ""}${name}`, () => openLesson(LEARN_PLACES[i]!), { under: learned.includes(i + 1) ? "done" : `${about}, ${minutes} min` }));
+  const lessons = COURSE.map(({ name, about, minutes }, i) => press(`${learned.includes(i + 1) ? "✓ " : ""}${name}`, () => openLesson(LEARN_PLACES[i]!), { under: learned.includes(i + 1) ? "done" : reached(i + 1, 0) ? `${about}, ${minutes} min` : `after lesson ${i}` }));
   showList("Lessons", lessons, press("Keep track of the cards", showLessons, { under: "for when you know the rules" }), home);
   document.querySelector(".end.list")!.classList.add("course");
+  document.querySelectorAll<HTMLButtonElement>(".course > .big").forEach((b, i) => (b.disabled = i < COURSE.length && !reached(i + 1, 0)));
+  putMap(() => openMap(0, 0));
   fit();
   say("Lessons");
   focusFirst();
 }
 
 /** One lesson of learning to play, from where it was left. */
+/** Whether a step has been come to: any of a lesson that is done, and what follows only once the lesson before it is. */
+const reached = (n: number, step: number): boolean => {
+  const learned = learnedOf(read(LEARNED_KEY));
+  if (learned.includes(n)) return true;
+  const far = Math.max(-1, ...[reachKey(n), learnKey(n)].map((key) => Number(read(key) ?? -1)).filter(Number.isInteger));
+  return step <= far || (step === 0 && (n === 1 || learned.includes(n - 1)));
+};
+/** All the steps of all the lessons, to go to any that has been come to. */
+const openMap = (n: number, at: number): void =>
+  showMap(COURSE.map((lesson, i) => {
+    const stops = stopsOf(lesson);
+    const here = i + 1 === n ? stops.filter(({ step }) => step <= at).at(-1) : undefined;
+    return { name: lesson.name, stops: stops.map((stop) => ({ name: stop.name, open: reached(i + 1, stop.step), here: stop === here, go: () => void playLearn(i + 1, stop.step) })) };
+  }));
 async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0): Promise<void> {
   const now = go(LEARN_PLACES[n - 1]!);
   const lesson = COURSE[n - 1]!;
+  let at = from;
   const step = (i: number) => {
+    at = i;
+    if (!reached(n, i) || read(reachKey(n)) === null) write(reachKey(n), String(i));
     write(learnKey(n), i > 0 ? String(i) : null);
     stepBack = i > 0 ? () => void playLearn(n, i - 1) : null;
   };
-  await runLesson(lesson, from, step, { press, leave, say, fit, focusFirst, wait, here: () => now === visit, tableReady: () => tableReady(now), showTable, tableOf, showCall: (table) => showCall(table, now) });
+  await runLesson(lesson, from, step, { press, leave, say, fit, focusFirst, wait, here: () => now === visit, tableReady: () => tableReady(now), showTable, tableOf, showCall: (table) => showCall(table, now), map: () => putMap(() => openMap(n, at)) });
   stepBack = null;
+  closeMap();
   write(learnKey(n), null);
   write(LEARNED_KEY, [...new Set([...learnedOf(read(LEARNED_KEY)), n])].join(","));
   const next = COURSE[n];
-  const title = n === 1 ? "You know the basics." : n === 2 ? "You're ready to play!" : "Lesson done.";
-  const playNow = press("Play a game", () => void playGame(), { quiet: n === 1 });
+  const title = n === 1 ? "Nice! Next, scoring and picking trump." : n === 2 ? "You're ready to play!" : "Lesson done.";
+  const playNow = press("Play a game", () => void playGame());
   const go2 = next ? [press(`Next: ${next.name.slice(3)}`, () => void playLearn(n + 1), { quiet: n === 2 })] : [];
-  showEnd(title, n === 1 ? [...go2, playNow] : [playNow, ...go2, press("All the lessons", showCourse, { quiet: true })], leave());
+  showEnd(title, n === 1 ? [...go2, press("All the lessons", showCourse, { quiet: true })] : [playNow, ...go2, press("All the lessons", showCourse, { quiet: true })], leave());
   fit();
   say(title);
   focusFirst();

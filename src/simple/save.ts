@@ -26,6 +26,8 @@ export const TELL_KEY = "euchre.simple.tell";
 
 /** Learning to play (course.ts): how far into a lesson the player is, and the lessons gone through, as "1,2". */
 export const learnKey = (n: number): string => `euchre.simple.learn.${n}`;
+/** The furthest step of a lesson that has been come to: what lies past it is locked. */
+export const reachKey = (n: number): string => `euchre.simple.learn.${n}.reach`;
 export const LEARNED_KEY = "euchre.simple.learned";
 export const learnedOf = (text: string | null): number[] => (text ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 100);
 

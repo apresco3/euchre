@@ -25,7 +25,7 @@ export type Step =
    */
   | { readonly kind: "board"; readonly title: string; readonly text: string; readonly trump?: Suit; readonly jacks?: 0 | 1 | 2; readonly lit?: readonly string[]; readonly tap?: Asked & { readonly card: string; /** The right card is a jack, and goes to where this many have moved. */ readonly jacks?: 1 | 2 }; /** Said once the lit jack has moved to where `jacks` has it. It waits where it was until the player sets it off. */ readonly moved?: string }
   /** A question with cards or words to choose from; `answer` is the place of the right one. */
-  | { readonly kind: "choose"; readonly title: string; readonly text: string; readonly cards?: readonly string[]; readonly words?: readonly string[]; readonly answer: number; readonly right: string; readonly wrong: string }
+  | { readonly kind: "choose"; readonly title: string; readonly text: string; /** What the question is about, to be looked at. */ readonly shown?: readonly Shown[]; readonly cards?: readonly string[]; readonly words?: readonly string[]; readonly answer: number; readonly right: string; readonly wrong: string }
   /** Cards played on the table, some of them yours. */
   | { readonly kind: "table"; readonly title: string; readonly deal: Deal; readonly moves: readonly Move[]; /** Before trump has been told of: nothing on the table says what it is. */ readonly plain?: boolean };
 
@@ -45,7 +45,7 @@ export interface Small {
 
 export interface Move {
   readonly do: Action;
-  /** Said before the move, with Next to go on to it. */
+  /** Said before the move, with a button to go on to it. The first move at a table always waits for one. */
   readonly first?: string;
   /** Said as somebody else does it, or asked for when it is yours. */
   readonly say?: string;
@@ -137,18 +137,18 @@ export const COURSE: readonly Lesson[] = [
         plain: true,
         deal: FIRST,
         moves: [
-          { do: play("KH"), first: "Each player is dealt 5 cards. The player on the dealer's left goes first. Partner dealt, so Right starts.", say: "Let's say they play the King of hearts." },
+          { do: play("KH"), first: "Each player is dealt 5 cards. The player on the dealer's left is S1, and goes first.", say: "Let's say they play the King of hearts." },
           { do: play("10H"), say: "You must play that same suit if you have it. Tap your heart.", not: { else: "Hearts were played first, and you have one. Tap the 10 of hearts." } },
-          { do: play("QH"), say: "Left has to play a heart too." },
+          { do: play("QH"), say: "S3 has to play a heart too." },
           { do: play("AH"), say: "And Partner.", then: "Your partner's Ace is the highest, so your team wins. Each go-around is called a “trick”." },
           { do: play("9D"), say: "Whoever wins a trick starts the next one, with any card. Partner starts." },
-          { do: play("QD"), say: "Right plays a diamond." },
+          { do: play("QD"), say: "S1 plays a diamond." },
           { do: play("KD"), say: "Your turn. Diamonds this time.", not: { else: "Partner started with a diamond, so play a diamond." } },
-          { do: play("AD"), say: "Left goes last.", then: "Left had the Ace, so they win this one. Now Left starts." },
-          { do: play("KS"), say: "Left starts with the King of spades." },
+          { do: play("AD"), say: "S3 goes last.", then: "S3 had the Ace, so they win this one. Now S3 starts." },
+          { do: play("KS"), say: "S3 starts with the King of spades." },
           { do: play("9S"), say: "Partner plays a spade." },
-          { do: play("10S"), say: "So does Right." },
-          { do: play("AS"), say: "You have two spades, the Queen and the Ace. Which one wins?", not: { QS: "The Queen is lower than Left's King. You have something better.", else: "You have to play a spade. Which of your two wins?" }, then: "Yes! The Ace beats the King. You won the trick." },
+          { do: play("10S"), say: "So does S1." },
+          { do: play("AS"), say: "You have two spades, the Queen and the Ace. Which one wins?", not: { QS: "The Queen is lower than S3's King. You have something better.", else: "You have to play a spade. Which of your two wins?" }, then: "Yes! The Ace beats the King. You won the trick." },
         ],
       },
       { kind: "tell", title: "But what if you can't?", parts: ["What if you don't have the suit that was played first?", "Then you can play anything. And one suit is special.", { point: "Every hand, one suit is picked to be trump. Trump beats every other suit." }] },
@@ -165,10 +165,10 @@ export const COURSE: readonly Lesson[] = [
         title: "Trumping in",
         deal: TRUMPED,
         moves: [
-          { do: play("10S"), say: "Hearts are trump. Partner starts with a spade." },
-          { do: play("AS"), say: "Right plays the Ace of spades. That's hard to beat." },
+          { do: play("10S"), first: "Hearts are trump. S4 dealt, so Partner is S1 and goes first.", say: "Partner starts with a spade." },
+          { do: play("AS"), say: "S2 plays the Ace of spades. That's hard to beat." },
           { do: play("9H"), say: "You don't have a spade, so you can play anything. What wins this?", not: { else: "That would lose to the Ace. You have one trump. Which card is it?" } },
-          { do: play("QS"), say: "Left has to play a spade.", then: "Even your lowest trump beats an Ace! You win the trick." },
+          { do: play("QS"), say: "S4 has to play a spade.", then: "Even your lowest trump beats an Ace! You win the trick." },
         ],
       },
       {
@@ -176,20 +176,20 @@ export const COURSE: readonly Lesson[] = [
         title: "Which trump?",
         deal: LAST,
         moves: [
-          { do: play("AC"), say: "Hearts are trump again. Left starts with the Ace of clubs." },
+          { do: play("AC"), first: "Hearts are trump again. You dealt, so S1 is on your left and goes first.", say: "S1 starts with the Ace of clubs." },
           { do: play("KC"), say: "Partner has to play a club." },
-          { do: play("QC"), say: "Right too. You're last." },
+          { do: play("QC"), say: "S3 too. You're last." },
           { do: play("10H"), say: "You have no clubs, but you have two trump. Which one should you play?", not: { JH: "That would win, but it's your best card. Can you win with a smaller one?", else: "That would lose to the Ace. Win it with a trump." }, then: "Perfect. Nobody plays after you, so any trump wins. Save your best one for later." },
         ],
       },
       { kind: "choose", title: "Quick check", text: "Diamonds are trump. What is the highest card?", cards: ["AD", "JH", "JD"], answer: 2, right: "Yes, the Jack of diamonds: the right bower.", wrong: "When a suit is trump, its Jack goes to the top." },
       { kind: "choose", title: "Quick check", text: "Diamonds are still trump. What is second highest?", cards: ["JH", "AD", "JC"], answer: 0, right: "Yes! The other red Jack: the left bower.", wrong: "It's the other Jack of the same color. Diamonds are red." },
-      { kind: "choose", title: "Quick check", text: "Someone starts with a club. You have the 9 of clubs and the Ace of hearts. What can you play?", words: ["Only the 9 of clubs", "Either one"], answer: 0, right: "Right. If you have the suit, you have to play it.", wrong: "You have a club, so you have to play it." },
+      { kind: "choose", title: "Quick check", text: "Someone starts with a club. What can you play?", shown: [{ card: c("QC"), caption: "Played first", mark: true }, { card: c("9C"), caption: "Yours" }, { card: c("AH"), caption: "Yours" }], words: ["Only the 9 of clubs", "Either one"], answer: 0, right: "Right. If you have the suit, you have to play it.", wrong: "You have a club, so you have to play it." },
     ],
   },
   {
     name: "2. Your first hand",
-    about: "scoring, and a whole hand",
+    about: "scoring, picking trump, and a whole hand",
     minutes: 5,
     steps: [
       { kind: "tell", title: "Winning a hand", parts: ["Everyone has 5 cards, so there are 5 tricks in a hand.", "One team picks trump. That team needs at least 3 of the 5.", { point: "3 or 4 tricks is 1 point. All 5 is 2 points." }] },
@@ -203,34 +203,34 @@ export const COURSE: readonly Lesson[] = [
         title: "Your first hand",
         deal: HAND,
         moves: [
-          { do: pass, say: "You're the dealer, and the 9 of clubs is turned up. Left goes first, and passes." },
+          { do: pass, first: "You're the dealer, and the 9 of clubs is turned up. S1 goes first.", say: "S1 passes." },
           { do: pass, say: "Partner passes." },
-          { do: pass, say: "Right passes. It's up to you." },
+          { do: pass, say: "S3 passes. It's up to you." },
           { do: { type: "orderUp", alone: false }, say: "You have the Jack and 10 of clubs. With the 9 that makes 3 trump, and one is the right bower. What do you say?", not: { else: "You could, but this is a good hand: 3 trump with the right bower, and an Ace. Pick it up." } },
           { do: { type: "discard", card: c("10D") }, say: "You took the 9, so you have 6 cards. Throw one away: tap your lowest diamond.", not: { else: "Keep your trump and your Ace. The 10 of diamonds is the card that helps you least." } },
-          { do: play("9S"), say: "Left starts with a spade." },
+          { do: play("9S"), say: "S1 starts with a spade." },
           { do: play("KS"), say: "Partner plays the King." },
-          { do: play("AS"), say: "Right plays the Ace." },
+          { do: play("AS"), say: "S3 plays the Ace." },
           { do: play("9C"), say: "You have no spades, and you're last. How do you win this cheaply?", not: { else: "Win it with a trump, and use the lowest one that works: the 9 of clubs." }, then: "That's 1 trick. You need 3." },
           { do: play("JC"), say: "You start this one. Lead your right bower: nothing can beat it, and everyone has to play a trump if they have one.", not: { else: "That would work sometimes, but start with the Jack of clubs. It pulls out their trump." } },
-          { do: play("AC"), say: "Left had to give up the Ace of clubs." },
+          { do: play("AC"), say: "S1 had to give up the Ace of clubs." },
           { do: play("9H"), say: "Partner has no trump, so any card will do." },
-          { do: play("KC"), say: "Right had to give up the King.", then: "That's 2 tricks, and two of their trump are gone." },
+          { do: play("KC"), say: "S3 had to give up the King.", then: "That's 2 tricks, and two of their trump are gone." },
           { do: play("AH"), say: "Your Ace of hearts is the highest heart. Try it.", not: { else: "Your Ace of hearts could win a trick by itself. Try that." } },
-          { do: play("KH"), say: "Left plays a heart." },
+          { do: play("KH"), say: "S1 plays a heart." },
           { do: play("10H"), say: "So does Partner." },
-          { do: play("JS"), say: "Right plays the Jack of spades!", then: "Ouch. The Jack of spades is the left bower, so it's a club today, and it's trump. It happens to everyone." },
-          { do: play("QS"), say: "Right won, so Right starts with a spade." },
+          { do: play("JS"), say: "S3 plays the Jack of spades!", then: "Ouch. The Jack of spades is the left bower, so it's a club today, and it's trump. It happens to everyone." },
+          { do: play("QS"), say: "S3 won, so S3 starts with a spade." },
           { do: play("10C"), say: "No spades again. You know what to do.", not: { else: "You can win this one. You still have a trump." } },
-          { do: play("KD"), say: "Left has nothing that beats it." },
+          { do: play("KD"), say: "S1 has nothing that beats it." },
           { do: play("9D"), say: "Partner throws away a diamond.", then: "That's 3 tricks. You've made it! One card left each." },
           { do: play("QD"), say: "Play your last card." },
-          { do: play("JH"), say: "Left has no diamonds left." },
+          { do: play("JH"), say: "S1 has no diamonds left." },
           { do: play("AD"), say: "Partner had the Ace of diamonds all along!" },
-          { do: play("JD"), say: "Right plays the last card.", then: "Partner wins it. Your team got 4 tricks, so you get 1 point." },
+          { do: play("JD"), say: "S3 plays the last card.", then: "Partner wins it. Your team got 4 tricks, so you get 1 point." },
         ],
       },
-      { kind: "choose", title: "Quick check", text: "Clubs are trump. Someone starts with a club, and you have the Jack of spades. Do you have to play it?", words: ["Yes, it's a club now", "No, it's a spade"], answer: 0, right: "Right. The left bower counts as trump in every way.", wrong: "When clubs are trump, the Jack of spades is a club too." },
+      { kind: "choose", title: "Quick check", text: "Clubs are trump. Someone starts with a club, and you have the Jack of spades. Do you have to play it?", shown: [{ card: c("QC"), caption: "Played first", mark: true }, { card: c("JS"), caption: "Yours" }], words: ["Yes, it's a club now", "No, it's a spade"], answer: 0, right: "Right. The left bower counts as trump in every way.", wrong: "When clubs are trump, the Jack of spades is a club too." },
       { kind: "choose", title: "Quick check", text: "All four pass on the turned-up card, and again the next time around. What happens?", words: ["New cards are dealt", "The dealer has to pick"], answer: 1, right: "Right. The dealer is stuck with it.", wrong: "Somebody has to pick. It's whoever dealt." },
     ],
   },
