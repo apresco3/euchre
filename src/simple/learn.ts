@@ -32,6 +32,10 @@ export interface Lent {
 /** Between two cards somebody else plays: long enough to read what is said of it. */
 const readingTime = (text: string): number => Math.max(1500, 700 + 45 * text.length);
 
+/** Your card is down this long before the next player is spoken of, and theirs comes this long after that. */
+const AFTER_YOURS = 900;
+const BEFORE_CARD = 800;
+
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Runs a lesson from step `from`. `at` is told each step as it comes up; resolves when the last is done, or never if the player leaves. */
@@ -210,17 +214,15 @@ async function playTable(id: string, step: Extract<Step, { kind: "table" }>, len
       lent.say(text);
       await lent.wait(readingTime(text));
     } else {
-      if (i === 0) {
-        put(state, text);
-        lent.say(text);
-        await lent.wait(readingTime(text));
-        if (!lent.here()) return;
-      }
+      // Whose turn it is and why is said first, and then the card goes down: never on the heels of the one before.
+      put(state, text);
+      lent.say(text);
+      await lent.wait(i === 0 ? readingTime(text) : BEFORE_CARD);
+      if (!lent.here()) return;
       const next = applyAction(state, move.do);
       if (next.tricks.length === state.tricks.length) {
         put(next, text, { asking: false });
-        if (i > 0) lent.say(text);
-        await lent.wait(i === 0 ? 700 : readingTime(text));
+        await lent.wait(i === 0 ? BEFORE_CARD : readingTime(text));
       }
     }
     if (!lent.here()) return;
@@ -232,14 +234,17 @@ async function playTable(id: string, step: Extract<Step, { kind: "table" }>, len
     if (state.tricks.length > last.tricks.length) {
       const trick = state.tricks.at(-1)!;
       const lying: Partial<Table> = { plays: trick.plays, center: trick, asking: false };
-      if (!mine && text) {
-        put(state, text, lying);
-        lent.say(text);
-        await lent.wait(readingTime(text));
-        if (!lent.here()) return;
-      }
+      // The last card is seen lying there before anything is made of the trick.
+      put(state, mine ? "\u00a0" : text, lying);
+      await lent.wait(mine ? AFTER_YOURS : readingTime(text));
+      if (!lent.here()) return;
       await untilNext(move.then ?? "", (buttons) => put(state, move.then ?? "", { ...lying, taker: trick.winner!, good: trick.winner! % 2 === 0, buttons }), lent);
     } else if (move.then) await untilNext(move.then, (buttons) => put(state, move.then!, { buttons }), lent);
+    else if (mine && state.phase === "play") {
+      // Your own card lands, and lies there a moment, before anyone else plays.
+      put(state, "\u00a0", { asking: false });
+      await lent.wait(AFTER_YOURS);
+    }
     if (!lent.here()) return;
   }
 }
