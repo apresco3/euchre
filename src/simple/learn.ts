@@ -3,7 +3,7 @@ import { type Card, cardEquals, cardKey, parseCard } from "../engine/cards";
 import { type Action, type HandState, actionEquals, applyAction } from "../engine/hand";
 import { cardSvg } from "./cards";
 import { type Lesson, type Move, type Small, type Step, boardRows, dealt } from "./course";
-import { type Button, type Table, button, el, header, show, shownCards, icon } from "./screens";
+import { type Button, type Table, button, el, show, shownCards, icon, titled } from "./screens";
 import { YOU, capital, cardName, nameSeats } from "./words";
 import type { Part } from "./lesson";
 
@@ -65,8 +65,7 @@ const partNode = (part: Part | Small): HTMLElement => {
 
 function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: string, lent: Lent): Promise<void> {
   return new Promise((done) => {
-    const head = header("", lent.leave());
-    head.lastElementChild!.replaceWith(el("h1", "", step.title));
+    const head = titled(step.title, lent.leave());
     const bar = el("div", "steps");
     const fill = document.createElement("i");
     fill.style.width = `${Math.round(100 * share)}%`;

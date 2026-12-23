@@ -11,6 +11,15 @@
   min-height: 3.6em;
   font-weight: 600;
   text-wrap: balance;
+  /* Its room is kept over it: what is said stands right above the cards it is about. */
+  display: block;
+  align-content: end;
+}
+/* (The tick goes with the first word, however the lines break.) */
+.learn .say:is(.good, .better-one)::before {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -0.22em;
 }
 .learn .steps {
   width: min(100%, 420px);
@@ -88,6 +97,12 @@
   background: none;
   line-height: 0;
 }
+/* (On a tablet five or six go in one row: none is left over by itself.) */
+@media (orientation: portrait) and (min-width: 700px) {
+  .learn .choices:has(.pick:nth-child(5)) .pick {
+    width: min(var(--c), calc((96vw - 80px) / 6));
+  }
+}
 .learn .choices .big {
   flex: none;
 }
@@ -102,10 +117,11 @@
   padding-inline: 4px;
   font-size: calc(var(--text) * 0.98);
 }
-@media (orientation: landscape) and (max-height: 500px) {
+/* (Side by side where the height is short, so that Next under them is no third answer; as wide whatever is said over them.) */
+@media (orientation: landscape) and (max-height: 700px) {
   .learn .choices:has(.big) {
     flex-wrap: nowrap;
-    width: min(100%, 560px);
+    width: min(90vw, 640px);
   }
   .learn .choices .big {
     flex: 1 1 0;
@@ -227,6 +243,15 @@ dialog.map::backdrop {
   padding-inline: 12px;
   background: #ffe88f;
 }
+/* (Three buttons at the top of a phone, and still a title.) */
+@media (max-width: 420px) {
+  .ways:has(.edit-button) {
+    gap: 6px;
+  }
+  .ways:has(.edit-button) .back {
+    padding-inline: 9px;
+  }
+}
 dialog.edit {
   width: min(96vw, 520px);
 }
@@ -238,6 +263,10 @@ dialog.words-in {
   gap: 16px;
   max-width: 340px;
   margin: 12vh auto 0;
+}
+/* (No room for what there is not to say yet.) */
+.words-in p:empty {
+  margin-top: -16px;
 }
 .map label {
   display: grid;
@@ -346,12 +375,57 @@ dialog.words-in {
 .end.list.course .last {
   margin-top: 6px;
 }
+/* (On a phone what some are about takes two lines, and has to stay inside its box.) */
+@media (max-width: 480px), (orientation: landscape) and (max-height: 500px) {
+  .end.list.course .big {
+    padding: 0 5px;
+    line-height: 1;
+  }
+  .course .under {
+    font-size: calc(var(--text) * 0.88);
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .end.list.course {
+    grid-template-columns: repeat(2, minmax(0, 390px));
+  }
+  .end.list.course .big {
+    align-self: stretch;
+    min-height: min(62px, 16vh);
+  }
+  .course .under {
+    font-size: calc(var(--text) * 0.8);
+  }
+}
+/* (With the width for it, wide enough for one line.) */
+@media (min-width: 700px) and (min-height: 501px) {
+  .end.list.course .big {
+    width: min(100%, calc(var(--text) * 24));
+  }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .end.list.course {
+    gap: 7px;
+  }
+  .course .under {
+    font-size: calc(var(--text) * 0.74);
+  }
+  .end.list.course .last {
+    margin-top: 3px;
+  }
+}
 @media (orientation: landscape) and (max-height: 500px) {
   .end.explainer.learn .told {
     gap: 6px;
   }
   .learn .say {
     min-height: 0;
+  }
+  /* (At the foot of the page, under all of it.) */
+  .learn .steps {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin-top: 4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
