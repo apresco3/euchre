@@ -206,6 +206,11 @@ async function playTable(id: string, step: Extract<Step, { kind: "table" }>, len
   for (const [i, move] of step.moves.entries()) {
     const mine = state.turn === YOU;
     const text = move.say ?? "";
+    if (move.first) {
+      const first = move.first;
+      await untilNext(first, (buttons) => put(state, first, { buttons, asking: false }), lent);
+      if (!lent.here()) return;
+    }
     if (mine) {
       if (!(await yours(state, move, text, put, lent))) return;
     } else if (state.phase === "bid1" || state.phase === "bid2") {

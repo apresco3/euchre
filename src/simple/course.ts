@@ -40,6 +40,8 @@ export interface Deal {
 
 export interface Move {
   readonly do: Action;
+  /** Said before the move, with Next to go on to it. */
+  readonly first?: string;
   /** Said as somebody else does it, or asked for when it is yours. */
   readonly say?: string;
   /** When it is yours and something else is tapped: by card or bid, or for anything ("else"). */
@@ -120,7 +122,7 @@ export const COURSE: readonly Lesson[] = [
     about: "cards, tricks and trump",
     minutes: 5,
     steps: [
-      { kind: "tell", title: "Welcome to euchre", parts: ["Euchre is a card game for 4 people, and a Midwest favorite since the 1800s.", [{ card: c("JS") }, { card: c("JC") }, { card: c("AS") }], "It probably comes from an old German game called Juckerspiel.", "You'll learn it by playing. Ready?"], button: "Let's go" },
+      { kind: "tell", title: "Welcome to euchre", parts: ["Euchre is a 4 person card game, popular in the Midwest.", [{ card: c("JS") }, { card: c("JC") }, { card: c("AS") }], "It's said to come from German immigrants who played a version called Juckerspiel (“Yooker”), which became the euchre we know today."], button: "Let's go" },
       { kind: "seats", title: "You have a partner", text: "The person across from you is on your team. The first team to 10 points wins." },
       { kind: "board", title: "The cards", text: "Euchre uses only 24 cards: the 9 up to the ace, in four suits.", lit: [] },
       { kind: "board", title: "The cards", text: "The 9 is the lowest and the ace is the highest. Tap the highest heart.", tap: { card: "AH", right: "Yes! The ace is the highest.", wrong: "Not that one. Hearts have red hearts on them, and the highest is the A." } },
@@ -130,10 +132,10 @@ export const COURSE: readonly Lesson[] = [
         plain: true,
         deal: FIRST,
         moves: [
-          { do: play("KH"), say: "Everyone gets 5 cards. Right goes first and plays the king of hearts." },
-          { do: play("10H"), say: "You have to play the same suit if you can. Tap your heart.", not: { else: "Hearts were played first, and you have one. Tap the 10 of hearts." } },
+          { do: play("KH"), first: "Each player is dealt 5 cards. The player on the dealer's left goes first. Partner dealt, so Right starts.", say: "Let's say they play the king of hearts." },
+          { do: play("10H"), say: "You must play that same suit if you have it. Tap your heart.", not: { else: "Hearts were played first, and you have one. Tap the 10 of hearts." } },
           { do: play("QH"), say: "Left has to play a heart too." },
-          { do: play("AH"), say: "And Partner.", then: "Partner's ace is the highest, so your team wins. One go-around is called a trick." },
+          { do: play("AH"), say: "And Partner.", then: "Your partner's ace is the highest, so your team wins. Each go-around is called a “trick”." },
           { do: play("9D"), say: "Whoever wins a trick starts the next one, with any card. Partner starts." },
           { do: play("QD"), say: "Right plays a diamond." },
           { do: play("KD"), say: "Your turn. Diamonds this time.", not: { else: "Partner started with a diamond, so play a diamond." } },

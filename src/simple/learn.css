@@ -133,11 +133,11 @@
   height: 17%;
   border-radius: 999px;
   color: var(--ink);
-  background: #9fd0ff;
+  background: var(--yellow);
   font-size: 0.95em;
 }
 .learn .chairs b.ours {
-  background: var(--yellow);
+  background: #9fd0ff;
 }
 .learn .chairs b:nth-of-type(1) {
   left: 34.5%;
