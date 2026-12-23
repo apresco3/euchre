@@ -535,6 +535,7 @@ export const SETTLE_HANDS: readonly SettleHand[] = [
   { id: "third-order", ...fromQuestion("q11") },
   { id: "dealer-three", ...fromQuestion("q12") },
   { id: "lead-trump", ...fromQuestion("q13") },
+  { id: "lead-turned-down", position: { position: 1, upcard: parseCard("JH"), hand: cards("AH AC KD 10D 9D"), bids: [...passes(6), call("spades")] }, only: leads("AH AC KD 10D 9D"), pair: [play("AC"), play("AH")] },
   { id: "donate", position: { position: 1, upcard: parseCard("JD"), hand: cards("10D 9S QS 9H 10C") }, only: [PASS, ORDER], pair: [ORDER, PASS], scores: [[9, 6], [9, 7], [8, 6], [7, 7], [0, 0]] },
   { id: "donate-stopper", position: { position: 1, upcard: parseCard("JD"), hand: cards("AD 10D 9S QH 10C") }, only: [PASS, ORDER], pair: [ORDER, PASS], scores: [[9, 6], [9, 7]] },
   { id: "donate-no-jack", position: { position: 1, upcard: parseCard("QD"), hand: cards("10D 9S QS 9H 10C") }, only: [PASS, ORDER], pair: [ORDER, PASS], scores: [[9, 6]] },
