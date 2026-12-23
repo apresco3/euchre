@@ -4,6 +4,7 @@ import { type PlayerView, observe } from "../engine/view";
 import { RANKS, type Suit } from "../engine/cards";
 import { bidPosition, cardValue, casualBid, heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { honestResult, modelBid } from "./bidmodel";
+import { blindTricks } from "./blind";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { DoubleDummy, cardIndex, makerTricksSoFar, positionOf, teamPoints } from "./solver";
 
@@ -70,6 +71,14 @@ export interface SearchOptions {
   /** Bids only: scores only the bids a table bot could plausibly make with the hand (plausibleBid), which leaves time for more deals. */
   readonly sift?: boolean;
   /**
+   * How much a lone caller who still has every trick goes by hands played
+   * out by players who can't see each other's cards (blindTricks in
+   * blind.ts), against the face-up solver: 0 (default) not at all, 1 by
+   * them alone. To the solver a loser led first and a loser led last are
+   * the same, since its defenders always keep the right card.
+   */
+  readonly sweep?: number;
+  /**
    * Share of cards played by habit, with no thought for this hand: the
    * rule-based player's card (lead an off-suit ace, else the lowest card;
    * win the trick as cheaply as possible unless partner has it). These are
@@ -113,6 +122,9 @@ export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, cards: t
 /** How the Strong and Expert bots score a bid. */
 const SOUND_BIDDING = { callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "model", honest: true, sift: true } as const;
 
+/** The Strong and Expert bots' `sweep`: between the best of what was tried (0.3, 0.5, 0.7, 0.9) over some 8,000 lone hands, all of them better than 0 (scripts/lab/sweeps.ts). */
+const LONE_SWEEP = 0.4;
+
 /**
  * The three bots the difficulty setting picks from. Each is a kind of
  * player, not just a search depth:
@@ -138,8 +150,8 @@ const SOUND_BIDDING = { callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, late
  */
 export const BOT_LEVELS = {
   casual: { samples: 8, bidding: "rules", habit: 0.5, slip: 0.15, callMargin: 0, aloneMargin: 0, laterBids: "rules", sampling: { oversample: 1, trust: { floor: 1 } } },
-  strong: { samples: 16, bidSamples: 64, passWeak: true, slip: 0.15, ...SOUND_BIDDING, sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
-  expert: { samples: 96, bidSamples: 128, ...SOUND_BIDDING, sampling: EXPERT_SAMPLING },
+  strong: { samples: 16, bidSamples: 64, passWeak: true, slip: 0.15, sweep: LONE_SWEEP, ...SOUND_BIDDING, sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
+  expert: { samples: 96, bidSamples: 128, sweep: LONE_SWEEP, ...SOUND_BIDDING, sampling: EXPERT_SAMPLING },
 } as const satisfies Record<string, Omit<SearchOptions, "seed">>;
 
 export type BotLevel = keyof typeof BOT_LEVELS;
@@ -256,10 +268,12 @@ export function evaluatePerDeal(
       const futures = solver.evaluateMoves(positionOf(deal));
       const past = makerTricksSoFar(deal);
       const makers = teamOf(deal.maker!);
+      const share = deal.alone && makers === team && past === deal.tricks.length ? (options.sweep ?? 0) : 0;
       actions.forEach((action, i) => {
         if (action.type !== "play") throw new Error("Expected a card play");
         const future = futures.get(cardIndex(action.card))!;
-        perDeal[i]!.push(handWorth(options.leaf, past + future, deal.alone, makers, team));
+        const seen = handWorth(options.leaf, past + future, deal.alone, makers, team);
+        perDeal[i]!.push(share > 0 ? (1 - share) * seen + share * handWorth(options.leaf, blindTricks(deal, action.card), deal.alone, makers, team) : seen);
       });
     } else {
       actions.forEach((action, i) => {

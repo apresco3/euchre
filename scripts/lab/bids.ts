@@ -160,10 +160,10 @@ export const naturalDeal = (seed: number, salt = NATURAL): HandState => dealHand
 const FORCED = 0x3f0c;
 /**
  * Calls on hands of every kind, not only those a bot would call on: at one bid of each deal, picked at
- * random, the best suit is called, alone on half the hands that aren't hopeless for it, and the bots play it out.
+ * random, the best suit is called, alone on a share (`lone`) of the hands that aren't hopeless for it, and the bots play it out.
  * (What a bot chose to call alone on is a lucky lot: numbers fitted to those alone flatter a weak lone hand.)
  */
-export function forced({ first = 1, seeds = 100, out }: { first?: number; seeds?: number; out: string }): void {
+export function forced({ first = 1, seeds = 100, out, lone = 0.5 }: { first?: number; seeds?: number; out: string; lone?: number }): void {
   let text = "";
   for (let seed = first; seed < first + seeds; seed++) {
     const rng = createRng(mixSeed(seed, FORCED + 1));
@@ -177,7 +177,7 @@ export function forced({ first = 1, seeds = 100, out }: { first?: number; seeds?
         const suits = round === 1 ? [s.upcard.suit] : SUITS.filter((x) => x !== s.upcard.suit);
         const worth = (suit: Suit) => bidStrength(view.hand, suit, { seat: s.turn, dealer: s.dealer, upcard: s.upcard, round });
         const suit = suits.reduce((a, b) => (worth(b) > worth(a) ? b : a));
-        const alone = worth(suit) >= 5 && rng() < 0.5;
+        const alone = worth(suit) >= 5 && rng() < lone;
         s = applyAction(s, round === 1 ? { type: "orderUp", alone } : { type: "callTrump", suit, alone });
       } else if (bidding) s = applyAction(s, { type: "pass" });
       else s = applyAction(s, chooseAction(view, { ...BOT_LEVELS.expert, seed: mixSeed(mixSeed(seed, FORCED), k) }).action);

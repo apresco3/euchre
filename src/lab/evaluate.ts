@@ -25,7 +25,7 @@ import { type LabPosition, type Place, type ValidPosition, requirePosition } fro
  */
 
 /** Changes whenever the same position, seed and options could give different numbers than before. */
-export const LAB_ENGINE = "lab-3";
+export const LAB_ENGINE = "lab-4";
 
 export const CHUNK_DEALS = 8;
 

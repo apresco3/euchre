@@ -167,7 +167,7 @@ export function honestChoices(dir: string, prefix = "natural-", truth: string | 
   return out;
 }
 
-export function fit({ dir, natural = "natural-", truth = "truth-", forced = "forced-", also = "" }: { dir: string; natural?: string; truth?: string; forced?: string; also?: string }): void {
+export function fit({ dir, natural = "natural-", truth = "truth-", forced = "forced-", also = "", lone = "" }: { dir: string; natural?: string; truth?: string; forced?: string; also?: string; lone?: string }): void {
   const seats = bidChoices(dir, natural).map((data, i) => {
     const { w, surprise } = fitSoftmax(data, 2 * BID_FEATURES);
     console.log(`bids round ${i < 4 ? 1 : 2} place ${i % 4}: ${data.length} bids, surprise ${surprise.toFixed(4)}`);
@@ -180,6 +180,8 @@ export function fit({ dir, natural = "natural-", truth = "truth-", forced = "for
     honest.partner = honest.partner.concat(more.partner);
     honest.alone = honest.alone.concat(more.alone);
   }
+  // Lone hands played as they are now, where the others were gathered before lone play changed.
+  if (lone) honest.alone = honestChoices(lone, natural, null, forced).alone;
   const results = (["partner", "alone"] as const).map((k) => {
     const { w, surprise } = fitSoftmax(honest[k], 2 * HONEST_FEATURES);
     console.log(`results ${k}: ${honest[k].length} hands, surprise ${surprise.toFixed(4)}`);
