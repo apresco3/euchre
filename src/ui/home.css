@@ -16,8 +16,15 @@
   display: none;
 }
 
+/* The header's last button ends where the page's column does, at every width (see .home-page). */
 .hud.home-open .menu {
   z-index: 1;
+  right: max(calc(22px + env(safe-area-inset-right)), calc((100% - 560px) / 2 + 22px));
+}
+@media (min-width: 760px) {
+  .hud.home-open .menu {
+    right: max(32px, calc(env(safe-area-inset-right) + 8px), calc((100% - 1080px) / 2 + 32px));
+  }
 }
 
 .hud.home-open .overlay {
@@ -470,7 +477,8 @@
 
 .home-more {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  /* As wide as its name and an equal share of the rest: the gaps between the names are even, and the first and last end with the column. */
+  grid-template-columns: repeat(6, auto);
   margin: 8px -8px 0;
 }
 
@@ -480,6 +488,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-width: 44px;
   min-height: 56px;
   padding: 4px 2px;
   border: 0;
@@ -535,6 +544,10 @@
   line-height: 1.45;
 }
 
+.home-tip-text {
+  text-wrap: balance;
+}
+
 .home-tip strong {
   font-weight: 600;
   color: var(--ink);
@@ -565,6 +578,8 @@
 
 .home-tip .home-dismiss {
   flex: none;
+  /* The cross itself ends with the column; the room around it for a finger runs past. */
+  margin-right: -14px;
 }
 
 /* The way to write in: the last thing on the page. */
@@ -682,8 +697,8 @@
       "more account"
       ". .";
     column-gap: clamp(36px, 7vw, 96px);
-    padding-left: 32px;
-    padding-right: 32px;
+    padding-left: max(32px, calc(env(safe-area-inset-left) + 8px));
+    padding-right: max(32px, calc(env(safe-area-inset-right) + 8px));
   }
   .home-page:not(:has(.home-last)) {
     grid-template-areas:
@@ -737,8 +752,11 @@
   .home-tip {
     grid-area: account;
     align-self: center;
-    justify-content: flex-end;
     margin-top: 0;
+  }
+  /* The words start with the column, the button and the cross end with it. */
+  .home-tip-text {
+    flex: 1;
   }
   .home-tells {
     grid-row: -2 / -1;
@@ -751,6 +769,22 @@
     align-self: end;
     justify-content: flex-start;
     margin-left: -2px;
+  }
+}
+
+/* A tablet held upright: the score and the bots fit on the button, and the quiet links in one row. */
+@media (min-width: 760px) and (max-width: 840px) {
+  .home-page {
+    column-gap: 36px;
+  }
+  .home .home-play-btn {
+    padding: 0 20px;
+  }
+  .home-play-label {
+    font-size: 26px;
+  }
+  .home .home-tell {
+    padding: 0 6px;
   }
 }
 

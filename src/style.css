@@ -1843,11 +1843,11 @@ kbd {
     width: min(640px, calc(90vw - 42px));
   }
   .sheet-scroll {
-    max-height: calc(100dvh - 104px);
+    max-height: calc(100dvh - 130px);
   }
   /* A row of links under the buttons (Practice's reset) takes its height from the list. */
   .sheet-panel:has(.panel-minor) .sheet-scroll {
-    max-height: calc(100dvh - 140px);
+    max-height: calc(100dvh - 166px);
   }
   .stat-tiles {
     grid-template-columns: repeat(6, 1fr);
@@ -1868,6 +1868,11 @@ kbd {
 /* Post-game review and replay styles live in src/ui/review.css. */
 
 /* Share */
+
+.share-field {
+  display: block;
+  margin-top: 14px;
+}
 
 .share-field input,
 .share-link {
@@ -1898,7 +1903,7 @@ kbd {
   gap: 8px;
   align-items: center;
   justify-content: center;
-  margin-top: 8px;
+  margin-top: 14px;
 }
 
 .share-row .share-link {
@@ -2012,6 +2017,21 @@ button.recap-trick.selected {
 .link-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* A finger gets 44px of height on a sheet's smaller buttons and links; what is drawn stays the size it is. */
+@media (pointer: coarse) {
+  :is(.overlay, .lab) :is(.btn, .link-btn, .chip-btn, .lab-chip) {
+    position: relative;
+  }
+  :is(.overlay, .lab) :is(.btn, .link-btn, .chip-btn, .lab-chip)::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2)) 0;
+  }
+  .settings .segment {
+    min-height: 44px;
+  }
 }
 
 /*
@@ -2344,6 +2364,13 @@ button.recap-trick.selected {
   .bottom-sheet > .prompt-buttons {
     flex-wrap: nowrap;
   }
+  /* As wide as the buttons under it. */
+  .result.bottom-sheet > p:has(> .share-field) {
+    max-width: none;
+  }
+  .bottom-sheet .share-field input {
+    width: 100%;
+  }
   .bottom-sheet > .prompt-buttons .btn {
     flex: 1 1 0;
     min-height: 48px;
@@ -2467,6 +2494,43 @@ button.recap-trick.selected {
 
 .menu-row.apart .menu-row-icon {
   color: var(--muted);
+}
+
+/* The narrowest phones: the longest state still fits its line. */
+@media (max-width: 380px) {
+  .menu-row {
+    gap: 10px;
+  }
+  .menu-row-sub {
+    font-size: 12px;
+  }
+}
+
+/* A phone on its side: clear of the window's edges when it is scrolled, and two places in each line
+   where both states fit whole. */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .menu-panel {
+    margin: 8px 0;
+  }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) and (min-width: 820px) {
+  .menu-panel {
+    width: 800px;
+    max-width: none;
+  }
+  .menu-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  .menu-row {
+    min-height: 48px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .menu-rule {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---- The bid buttons: Pass first, all the same weight and width, so the prompt never leans toward an answer ---- */
@@ -2689,6 +2753,28 @@ button.recap-trick.selected {
 
 /* ---- The welcome: one screen, one question ---- */
 
+/* Never taller than the window: it scrolls inside its own frame, and what is still under its lower edge fades out there. */
+.result.welcome-panel {
+  max-height: calc(100dvh - 16px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding-bottom: 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+/* At the end of the panel it is the panel's own bottom margin, with nothing under it to hide. */
+.welcome-panel::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 24px;
+  margin: 0 -28px;
+  background: linear-gradient(rgba(18, 22, 20, 0), rgb(18, 22, 20) 85%);
+  pointer-events: none;
+}
+
 .welcome {
   width: min(400px, calc(90vw - 58px));
   margin: 0 auto;
@@ -2784,6 +2870,35 @@ a.btn.welcome-choice {
     flex-direction: column;
     align-items: flex-start;
     gap: 1px;
+  }
+}
+
+/* A short window: closer together, so that all the answers are in sight before any scrolling. */
+@media (max-height: 640px) and (max-aspect-ratio: 3/2), (max-height: 640px) and (min-height: 481px) {
+  .result.welcome-panel {
+    padding-top: 14px;
+  }
+  .welcome-panel h2 {
+    font-size: 22px;
+    margin-bottom: 4px;
+  }
+  .result .welcome p.welcome-intro {
+    margin-bottom: 10px;
+  }
+  .welcome-bowers {
+    padding: 8px 10px;
+  }
+  .welcome-ask {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .btn.welcome-choice {
+    min-height: 44px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .result .welcome p.welcome-foot {
+    margin-top: 8px;
   }
 }
 

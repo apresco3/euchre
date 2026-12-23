@@ -45,6 +45,10 @@
   font-weight: 700;
 }
 
+.install-keep {
+  white-space: nowrap;
+}
+
 .install-icon {
   display: inline-block;
   margin: 0 2px 0 5px;
@@ -55,6 +59,14 @@
 
 .install-panel .panel-head h2 {
   font-size: 19px;
+}
+
+/* On one line between the two ways out. */
+@media (max-width: 420px) {
+  .install-panel .panel-head h2 {
+    font-size: 16px;
+    white-space: nowrap;
+  }
 }
 
 .install-panel .btn {

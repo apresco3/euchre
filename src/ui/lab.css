@@ -134,6 +134,15 @@
   box-sizing: border-box;
 }
 
+/* One column in the middle of a tablet: the header and footer keep to its edges. */
+@media (min-width: 700px) and (max-width: 979px) and (min-height: 481px) {
+  .lab .lab-header,
+  .lab .lab-footer {
+    padding-left: max(16px, calc((100% - 620px) / 2 + 12px));
+    padding-right: max(16px, calc((100% - 620px) / 2 + 12px));
+  }
+}
+
 /* Side by side, each with its own scroll: the hand stays in reach while the results are read. */
 @media (min-width: 980px) {
   .lab-body {
@@ -145,6 +154,12 @@
     max-width: 1220px;
     height: 100%;
     padding: 0 12px;
+  }
+  /* The header and footer start and end with the columns between them. */
+  .lab .lab-header,
+  .lab .lab-footer {
+    padding-left: max(24px, calc((100% - 1220px) / 2 + 24px));
+    padding-right: max(24px, calc((100% - 1220px) / 2 + 24px));
   }
   .lab-setup,
   .lab-results {
@@ -905,7 +920,7 @@
 
 .lab-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -928,7 +943,8 @@
 
 .lab-happens {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Side by side only where each has room for its longest line. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 254px), 1fr));
   gap: 10px;
 }
 

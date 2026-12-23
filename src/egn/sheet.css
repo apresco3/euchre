@@ -1,13 +1,18 @@
 .egn-pick {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  margin: 4px 0 0;
+  /* The same width whether the text box is open or not. */
+  width: 440px;
+  max-width: 100%;
+  margin: 14px auto 0;
   text-align: left;
 }
 .egn-file {
   position: relative;
   display: grid;
   place-items: center;
+  align-content: center;
   gap: 2px;
   min-height: 84px;
   padding: 14px;
@@ -39,6 +44,7 @@
   font-weight: 650;
 }
 .egn-small {
+  text-wrap: balance;
   font-size: 13px;
   color: rgb(255 255 255 / 0.66);
 }
@@ -68,6 +74,20 @@
 }
 .egn-error:empty {
   display: none;
+}
+/* A phone on its side: all of it in the window, the text box too. */
+@media (max-height: 480px) {
+  .egn-pick {
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .egn-file {
+    min-height: 0;
+    padding: 10px 14px;
+  }
+  .egn-paste textarea {
+    min-height: 68px;
+  }
 }
 .panel.egn-who .prompt-buttons {
   display: grid;
