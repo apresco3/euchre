@@ -674,12 +674,43 @@
  },
  "checks": {
   "about": "The first positions of the held-out set again. manyDeals: on 600 other deals each. fullStrength: with the table's own bots in the playouts. playedToTheScore: everyone in the playouts plays to the score instead of for points (win chance).",
-  "manyDeals": { "leadTrump": null, "nextWithJack": null, "callAtNine": null },
-  "fullStrength": { "leadTrump": null, "nextWithJack": null, "callAtNine": null, "callAtNine, win chance at 6-9": null, "callAtNine, win chance at 9-9": null },
+  "manyDeals": {
+   "leadTrump": { "positions": 85, "deals": 600, "fromTheSweep": "better 42±9.7, worse 10±6.5", "fromManyDeals": "better 42±5.6, worse 20±5.5", "countedOnTheSweep": "better 46, worse 24", "countedOnManyDeals": "better 44, worse 20" },
+   "nextWithJack": { "positions": 70, "deals": 600, "fromTheSweep": "better 73±6.8, worse 18±5.4", "fromManyDeals": "better 78±5, worse 22±4.9", "countedOnTheSweep": "better 77, worse 20", "countedOnManyDeals": "better 77, worse 21" },
+   "callAtNine": { "positions": 97, "deals": 600, "fromTheSweep": "better 4±4.5, worse 92±5.4", "fromManyDeals": "better 2±2, worse 91±3.8", "countedOnTheSweep": "better 9, worse 85", "countedOnManyDeals": "better 4, worse 90" }
+  },
+  "fullStrength": {
+   "leadTrump": { "positions": 128, "sweep": 0.035, "check": 0.031, "change": -0.004, "changeError": 0.014 },
+   "nextWithJack": { "positions": 52, "sweep": 0.71, "check": 0.775, "change": 0.065, "changeError": 0.038 },
+   "callAtNine": { "positions": 71, "sweep": -0.376, "check": -0.419, "change": -0.043, "changeError": 0.031 },
+   "callAtNine, win chance at 6-9": { "positions": 71, "sweep": -3.53, "check": -4.14, "change": -0.61, "changeError": 0.36 },
+   "callAtNine, win chance at 9-9": { "positions": 71, "sweep": 5.36, "check": 3.46, "change": -1.89, "changeError": 0.86 }
+  },
   "playedToTheScore": {
-   "callAtNine at 6-9": { "all": null, "S1, round 1": null, "S2, round 1 (partner deals)": null, "S3, round 1": null, "S4, round 1 (picking up)": null, "round 2 (nearly all S1)": null },
-   "callAtNine at 8-9": { "all": null, "S1, round 1": null, "S2, round 1 (partner deals)": null, "S3, round 1": null, "S4, round 1 (picking up)": null, "round 2 (nearly all S1)": null },
-   "callAtNine at 9-9": { "all": null, "S1, round 1": null, "S2, round 1 (partner deals)": null, "S3, round 1": null, "S4, round 1 (picking up)": null, "round 2 (nearly all S1)": null }
+   "callAtNine at 6-9": {
+    "all": { "positions": 158, "sweep": -3.47, "check": -4.11, "change": -0.64, "changeError": 0.13 },
+    "S1, round 1": { "positions": 36, "sweep": -4.68, "check": -5.64, "change": -0.96, "changeError": 0.31 },
+    "S2, round 1 (partner deals)": { "positions": 57, "sweep": -4.56, "check": -5.84, "change": -1.27, "changeError": 0.2 },
+    "S3, round 1": { "positions": 28, "sweep": -3.47, "check": -3.74, "change": -0.27, "changeError": 0.28 },
+    "S4, round 1 (picking up)": { "positions": 30, "sweep": -0.53, "check": -0.11, "change": 0.42, "changeError": 0.18 },
+    "round 2 (nearly all S1)": { "positions": 7, "sweep": -1.01, "check": -0.86, "change": 0.15, "changeError": 0.46 }
+   },
+   "callAtNine at 8-9": {
+    "all": { "positions": 158, "sweep": -6.03, "check": -5.41, "change": 0.62, "changeError": 0.36 },
+    "S1, round 1": { "positions": 36, "sweep": -7.22, "check": -9.28, "change": -2.06, "changeError": 0.49 },
+    "S2, round 1 (partner deals)": { "positions": 57, "sweep": -4.37, "check": -2.77, "change": 1.6, "changeError": 0.67 },
+    "S3, round 1": { "positions": 28, "sweep": -4.9, "check": -5.08, "change": -0.18, "changeError": 0.53 },
+    "S4, round 1 (picking up)": { "positions": 30, "sweep": -9.94, "check": -7.04, "change": 2.89, "changeError": 0.91 },
+    "round 2 (nearly all S1)": { "positions": 7, "sweep": -1.27, "check": -1.37, "change": -0.1, "changeError": 1.27 }
+   },
+   "callAtNine at 9-9": {
+    "all": { "positions": 158, "sweep": 5.09, "check": 5.37, "change": 0.28, "changeError": 0.51 },
+    "S1, round 1": { "positions": 36, "sweep": 0.9, "check": 0.29, "change": -0.61, "changeError": 1.05 },
+    "S2, round 1 (partner deals)": { "positions": 57, "sweep": 5.04, "check": 2.63, "change": -2.41, "changeError": 0.77 },
+    "S3, round 1": { "positions": 28, "sweep": 3.91, "check": 3.5, "change": -0.41, "changeError": 1.14 },
+    "S4, round 1 (picking up)": { "positions": 30, "sweep": 10.1, "check": 16.22, "change": 6.11, "changeError": 0.78 },
+    "round 2 (nearly all S1)": { "positions": 7, "sweep": 10.27, "check": 14.88, "change": 4.61, "changeError": 1.18 }
+   }
   }
  }
 }

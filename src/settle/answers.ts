@@ -157,15 +157,15 @@ export const ANSWERS: readonly SettleAnswer[] = [
     draft: draft("10D 9S QS 9H 10C, QD up, S1, 9-6"),
     answer: "Yes, but only with a hand this bad.", sure: "clear",
     why: "The dealer goes alone less often without a bower turned up, but often enough to matter here.",
-    turns: ["With a side ace, or a suit you could call in round 2, it's about even."],
+    turns: ["With a side ace, or a suit you could call in round 2, it gains little or nothing."],
     see: "donate",
   },
   {
     kind: "rule", id: "rule-donate", group: "Donating",
     question: "When should first seat donate?",
     answer: "At 9–6 or 9–7, when you can't stop a lone hand.", sure: "clear",
-    why: "A lone hand would win them the game, and being euchred doesn't. You can stop one with a bower, or with the ace or king of trump and another trump. If you have one of those, or two side aces, pass.",
-    turns: ["It's worth more with a jack turned up. Without one, donate only with a very weak hand.", "At 8–6, only with a jack up and no ace.", "At other scores, don't."],
+    why: "A lone hand would win them the game, and being euchred doesn't. You can stop one with a bower, or with the ace or king of trump and another trump. If you have one of those, pass. At 9–6, pass with two side aces too.",
+    turns: ["It's worth more with a jack turned up. Without one, donate only with a weak hand.", "At 8–6, only with a jack up and no ace.", "At other scores, don't."],
     hands: 5188, against: "than passing",
     splits: [
       { label: "9–6, jack up: can't stop it, no side ace", better: 98, same: 0, worse: 2 },
