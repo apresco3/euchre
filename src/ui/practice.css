@@ -815,3 +815,10 @@
   outline-offset: 2px;
   border-radius: 6px;
 }
+
+/* Three buttons beside a question on an upright phone leave no room for what kind of puzzle it is. */
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
+  body.spot-asking .practice-panel:has(.retry-actions .btn:nth-child(3)) .practice-kind {
+    display: none;
+  }
+}

@@ -3,7 +3,7 @@ import type { Action, Seat } from "../engine/hand";
 import { countUse } from "../launch/uses";
 import { MAX_STRIKES, RUSH_LABELS, RUSH_SECONDS, type RushMode, type RushRun, answered, finish, rng, rushOrder, rushShareText, startRun } from "../puzzles/rush";
 import { loadBests, recordRush } from "../puzzles/rushStore";
-import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
+import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, nothingMissed, puzzleDecision } from "../puzzles/puzzle";
 import { celebrate } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { type Exits, exitHeader } from "./exits";
@@ -162,7 +162,7 @@ export class RushView {
     void countUse("rush");
     this.stopTimers();
     this.run = startRun(this.mode);
-    this.queue = rushOrder(this.pack, rng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0));
+    this.queue = rushOrder(this.pack.filter(nothingMissed), rng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0));
     this.phase = "running";
     document.body.classList.add("rush-live");
     this.startedAt = performance.now();

@@ -293,6 +293,25 @@ export class SpotTable {
     this.fit?.set("ask");
   }
 
+  /** Shows a moment of the hand on the way to a decision: nothing is asked. `center`: a trick just finished, which stays in the middle. */
+  showStep(d: DecisionReview, s: HandState, center: Trick | null, scores: readonly number[], duration: number): void {
+    this.disarm();
+    this.decision = d;
+    this.shown = s;
+    this.center = center;
+    this.table.setHighlights(new Map());
+    showSpotHud(this.hud, s, scores);
+    // A trick still in the middle isn't counted yet, and its winner is the one lit.
+    const tricks = [0, 0];
+    for (const t of center ? s.tricks.slice(0, -1) : s.tricks) tricks[teamOf(t.winner!)]!++;
+    this.hud.setTricks(tricks);
+    this.hud.setTurn(center ? center.winner! : s.turn);
+    describeTable(s, d.seat, { counted: center ? s.tricks.length - 1 : undefined, readOnly: true });
+    this.placePrompt();
+    this.move(this.layout(s, center), duration);
+    this.fit?.set("ask");
+  }
+
   /** Shows a move made at the position: the card in the trick (or thrown away), or the bid beside the name. */
   lay(d: DecisionReview, scores: readonly number[], action: Action, tint: number | null): void {
     this.disarm();
