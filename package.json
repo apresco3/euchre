@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "arena": "vitest run --config vitest.arena.config.ts --silent=false"
+    "arena": "vitest run --config vitest.arena.config.ts --silent=false",
+    "arena:bot": "vite build --config arena/vite.config.ts --logLevel error && node arena/dist/bot.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

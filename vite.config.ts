@@ -129,7 +129,7 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 560,
     },
     test: {
-      include: ["src/**/*.test.ts"],
+      include: ["src/**/*.test.ts", "arena/*.test.ts"],
     },
   };
 });
