@@ -307,6 +307,7 @@ function showTable(t: Table, leave: Button): void {
   if (parts.line!.textContent !== t.line) parts.line!.textContent = t.line;
   parts.line!.classList.toggle("yours", t.turn === YOU);
   parts.line!.classList.toggle("good", t.good === true);
+  parts.line!.classList.toggle("wordy", t.line.length > 40);
 
   for (const seat of SEATS) {
     const played = t.plays.find((p) => p.seat === seat)?.card;
