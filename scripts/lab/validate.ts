@@ -199,7 +199,7 @@ export function calibration({ first = 1, seeds = 10, out, deals = 120, labDeals 
     // The call in question: ordering up, or the suit the Expert's own search likes best.
     let call: Action = { type: "orderUp", alone: false };
     if (spot.phase === "bid2") {
-      const values = chooseAction(view, { ...BOT_LEVELS.expert, samples: 200, seed: 3 }).values.filter((v) => v.action.type === "callTrump" && !v.action.alone);
+      const values = chooseAction(view, { ...BOT_LEVELS.expert, samples: 200, bidSamples: 200, seed: 3 }).values.filter((v) => v.action.type === "callTrump" && !v.action.alone);
       call = values.reduce((a, b) => (b.value > a.value ? b : a)).action;
     }
     const pass: Action = { type: "pass" };

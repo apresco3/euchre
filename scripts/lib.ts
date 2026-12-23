@@ -27,7 +27,7 @@ export const rulesBot: Bot = { name: "rules", act: (hand) => heuristicAction(obs
 /** The Expert bot on `samples` deals, with any options changed. */
 export const searchBot = (samples: number, extra: Partial<SearchOptions> = {}, name = `search${samples}`): Bot => ({
   name,
-  act: (hand, salt) => chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS.expert, samples, seed: salt, ...extra }).action,
+  act: (hand, salt) => chooseAction(observe(hand, hand.turn), { ...BOT_LEVELS.expert, samples, bidSamples: samples, seed: salt, ...extra }).action,
 });
 
 /**

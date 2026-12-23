@@ -2,7 +2,8 @@ import { type Action, type HandState, type Team, actionEquals, applyAction, lega
 import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
 import { RANKS, type Suit } from "../engine/cards";
-import { bidPosition, botLikeAction, botLikeActionBySuit, cardValue, casualBid, heuristicAction, quickPass } from "./heuristic";
+import { bidPosition, cardValue, casualBid, heuristicAction, plausibleBid, quickPass } from "./heuristic";
+import { honestResult, modelBid } from "./bidmodel";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { DoubleDummy, cardIndex, makerTricksSoFar, positionOf, teamPoints } from "./solver";
 
@@ -11,7 +12,8 @@ import { DoubleDummy, cardIndex, makerTricksSoFar, positionOf, teamPoints } from
  * out on every deal, and pick the option that scores best on average.
  *
  * In each deal, card play is solved exactly, and any bidding still to come is
- * filled in by a fast rule-based stand-in that bids at the bots' own cut-offs.
+ * filled in by a fast stand-in that bids as the bots do (bidmodel.ts). A bid is
+ * then scored by what such a hand comes to when nobody sees the others' cards.
  */
 
 export interface SearchOptions {
@@ -20,8 +22,7 @@ export interface SearchOptions {
   readonly seed: number;
   /**
    * Expected points a call must promise over passing before the bot bids.
-   * The face-up solver flatters whoever names trump, so a call that only
-   * just beats passing loses in practice. Defaults to CALL_MARGIN.
+   * Defaults to CALL_MARGIN.
    */
   readonly callMargin?: number;
   /**
@@ -33,10 +34,17 @@ export interface SearchOptions {
   /** Expected points going alone must promise over the same call with partner. Defaults to ALONE_MARGIN. */
   readonly aloneMargin?: number;
   /**
-   * Who makes the bids still to come in each deal: "bots" (default) bids at
-   * the table bots' own cut-offs, "rules" is the cautious rule-based player.
+   * Who makes the bids still to come in each deal: "model" (default) bids
+   * card by card as the table bots do (modelBid in bidmodel.ts), "rules" is
+   * the cautious rule-based player.
    */
-  readonly laterBids?: "bots" | "bySuit" | "rules";
+  readonly laterBids?: "model" | "rules";
+  /**
+   * Bids only: read each deal's face-up result as what such a hand really
+   * comes to when nobody sees the others' cards (honestResult in
+   * bidmodel.ts), instead of taking it at its word.
+   */
+  readonly honest?: boolean;
   /**
    * How bids are made: "search" (default) scores every bid on the sampled
    * deals; "rules" counts the hand against a fixed line that wanders a
@@ -59,6 +67,8 @@ export interface SearchOptions {
    * knows the game never orders up on nothing.
    */
   readonly passWeak?: boolean;
+  /** Bids only: scores only the bids a table bot could plausibly make with the hand (plausibleBid), which leaves time for more deals. */
+  readonly sift?: boolean;
   /**
    * Share of cards played by habit, with no thought for this hand: the
    * rule-based player's card (lead an off-suit ace, else the lowest card;
@@ -88,24 +98,28 @@ function handWorth(leaf: LeafValues | undefined, makerTricks: number, alone: boo
   return leaf[team]![(makers === team ? 0 : 4) + (makerTricks < 3 ? 0 : makerTricks < 5 ? 1 : alone ? 3 : 2)]!;
 }
 
-export const CALL_MARGIN = 0.25;
-export const ALONE_MARGIN = 0;
+/** Bids are scored on honest results (see `honest`), so a call need only just beat passing: the margin is for the luck of the deals drawn. */
+export const CALL_MARGIN = 0.05;
+/** Going alone needs a little more than a tie: it gives up partner for the sweep, and only that. */
+export const ALONE_MARGIN = 0.05;
 
 /**
- * How the Expert bots deal the hidden cards: round-2 bids read by seat and
- * suit, a fiftieth of every bid taken to say nothing, and the cards the
+ * How the Expert bots deal the hidden cards: bids read card by card, a fiftieth of every bid taken to say nothing, and the cards the
  * others have played read as well as their bids (see playmodel.ts). A dealer
  * who picked up is taken to have thrown what a sound dealer throws.
  */
-export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, bySuit: true }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
+export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, cards: true }, plays: { floor: 0.1 }, discard: { floor: 0.02 } };
+
+/** How the Strong and Expert bots score a bid. */
+const SOUND_BIDDING = { callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "model", honest: true, sift: true } as const;
 
 /**
  * The three bots the difficulty setting picks from. Each is a kind of
  * player, not just a search depth:
  *
- * - Expert counts cards: it reads the bidding by seat and suit and the
- *   cards played, looks at 96 deals, and never slips.
- * - Strong is a sound club player: it bids with care (32 deals, and never
+ * - Expert counts cards: it reads the bids card by card and the cards
+ *   played, looks at 96 deals (128 for a bid), and never slips.
+ * - Strong is a sound club player: it bids with care (64 deals, and never
  *   on a hand nowhere near a call) but reads the bidding in the plain way
  *   (a pass means a weak hand, whatever the suit) and notices who is out of
  *   what while drawing nothing more from the cards played (that a dealer
@@ -119,14 +133,13 @@ export const EXPERT_SAMPLING: SamplingOptions = { trust: { floor: 0.02, bySuit: 
  *   take the trick as cheaply as possible), the rest on a look at 8 deals
  *   that gets close decisions wrong fairly often (clear ones rarely).
  *
- * Measured on duplicate matches (640 games each): Expert beats Strong 60%,
- * Strong beats Casual 61%, Expert beats Casual 77%, and Casual beats the
- * plain rule-based player 61%.
+ * Measured on duplicate matches (1,000 games each): Expert beats Strong 60%,
+ * Strong beats Casual 67% and Expert beats Casual 75%.
  */
 export const BOT_LEVELS = {
   casual: { samples: 8, bidding: "rules", habit: 0.5, slip: 0.15, callMargin: 0, aloneMargin: 0, laterBids: "rules", sampling: { oversample: 1, trust: { floor: 1 } } },
-  strong: { samples: 16, bidSamples: 32, passWeak: true, slip: 0.15, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bots", sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
-  expert: { samples: 96, callMargin: CALL_MARGIN, aloneMargin: ALONE_MARGIN, laterBids: "bySuit", sampling: EXPERT_SAMPLING },
+  strong: { samples: 16, bidSamples: 64, passWeak: true, slip: 0.15, ...SOUND_BIDDING, sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
+  expert: { samples: 96, bidSamples: 128, ...SOUND_BIDDING, sampling: EXPERT_SAMPLING },
 } as const satisfies Record<string, Omit<SearchOptions, "seed">>;
 
 export type BotLevel = keyof typeof BOT_LEVELS;
@@ -165,8 +178,8 @@ export interface ActionValue {
 }
 
 /** Plays bidding (and the dealer's discard) forward with a fast stand-in for the other players. */
-function finishBidding(state: HandState, laterBids: "bots" | "bySuit" | "rules"): HandState {
-  const act = laterBids === "rules" ? heuristicAction : laterBids === "bySuit" ? botLikeActionBySuit : botLikeAction;
+function finishBidding(state: HandState, laterBids: NonNullable<SearchOptions["laterBids"]>): HandState {
+  const act = (view: PlayerView) => (view.phase === "discard" || laterBids === "rules" ? heuristicAction(view) : modelBid(view));
   let s = state;
   while (s.phase === "bid1" || s.phase === "bid2" || s.phase === "discard") {
     s = applyAction(s, act(observe(s, s.turn)));
@@ -175,7 +188,7 @@ function finishBidding(state: HandState, laterBids: "bots" | "bySuit" | "rules")
 }
 
 /** Expected points for `team` from a state where play is about to start or under way. */
-function playValue(state: HandState, team: Team, solvers: Map<string, DoubleDummy>, leaf?: LeafValues): number {
+function playValue(state: HandState, team: Team, solvers: Map<string, DoubleDummy>, leaf?: LeafValues, honest = false): number {
   if (state.phase === "done") {
     const r = state.result!;
     if (r.kind === "thrownIn") return leaf ? leaf[team]![8]! : 0;
@@ -184,7 +197,10 @@ function playValue(state: HandState, team: Team, solvers: Map<string, DoubleDumm
   }
   const solver = solverFor(state, solvers);
   const future = solver.solve(positionOf(state));
-  return handWorth(leaf, makerTricksSoFar(state) + future, state.alone, teamOf(state.maker!), team);
+  const makers = teamOf(state.maker!);
+  if (!honest) return handWorth(leaf, makerTricksSoFar(state) + future, state.alone, makers, team);
+  const [euchred, some, all] = honestResult(state, future);
+  return euchred * handWorth(leaf, 0, state.alone, makers, team) + some * handWorth(leaf, 3, state.alone, makers, team) + all * handWorth(leaf, 5, state.alone, makers, team);
 }
 
 function solverFor(state: HandState, solvers: Map<string, DoubleDummy>): DoubleDummy {
@@ -247,7 +263,7 @@ export function evaluatePerDeal(
       });
     } else {
       actions.forEach((action, i) => {
-        perDeal[i]!.push(playValue(finishBidding(applyAction(deal, action), options.laterBids ?? "bots"), team, solvers, options.leaf));
+        perDeal[i]!.push(playValue(finishBidding(applyAction(deal, action), options.laterBids ?? "model"), team, solvers, options.leaf, options.honest && deal.phase !== "discard"));
       });
     }
   }
@@ -325,7 +341,8 @@ export function chooseAction(view: PlayerView, options: SearchOptions, consider?
   if (bidding && options.bidding === "rules") return { action: casualBid(view, createRng(mixSeed(options.seed, 0xb1d))), values: [] };
   if (bidding && options.passWeak && quickPass(view)) return { action: { type: "pass" }, values: [] };
   if (view.phase === "play" && (options.habit ?? 0) > 0 && createRng(mixSeed(options.seed, 0x4ab1))() < options.habit!) return { action: heuristicAction(view), values: [] };
-  const values = evaluateActions(view, bidding && options.bidSamples ? { ...options, samples: options.bidSamples } : options, consider);
+  const worth = consider ?? (bidding && options.sift ? plausibleBid(view) : undefined);
+  const values = evaluateActions(view, bidding && options.bidSamples ? { ...options, samples: options.bidSamples } : options, worth);
   const best = pickIndex(values, view, options);
   const slip = options.slip ?? 0;
   if (bidding || slip <= 0 || values.length < 2) return { action: values[best]!.action, values };

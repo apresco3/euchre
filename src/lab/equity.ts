@@ -148,7 +148,7 @@ const CODE_POINTS = [-2, 1, 2, 4, 2, -1, -2, -4, 0] as const;
  * the game. At 0–0 that is close to the plain points (a march about 2, a
  * euchre about −2); at 9 points a march is worth exactly what one point is,
  * and at 9–9 being euchred costs no more than losing a point. The bots'
- * margins (a call must beat a pass by 0.25) are in points and keep their
+ * margins (how far a call must beat a pass) are in points and keep their
  * meaning on this scale.
  *
  * `scores` is by team (0 South/North, 1 West/East); `dealer` deals the hand
