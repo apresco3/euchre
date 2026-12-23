@@ -37,6 +37,9 @@
 
 .today-sheet {
   width: min(430px, calc(90vw - 42px));
+  /* On the middle of its panel, over the buttons (a phone's panel is a little wider than this). */
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .today-verdict {
@@ -118,6 +121,11 @@
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* (The same size as the headings beside it.) */
+.today-head .today-cell.today-hand {
+  font-size: 11px;
 }
 
 .today-cell.today-mark {
@@ -251,6 +259,29 @@
     padding-left: 8px;
     padding-right: 8px;
     white-space: nowrap;
+  }
+}
+
+/* A short phone: closed up, so that the ways on under it are on the screen as well. */
+@media (max-height: 600px) and (max-width: 520px) {
+  .today-cell {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+}
+
+/* A low window: each hand on one line, so that the result stands clear of the window's edges. */
+@media (max-height: 660px) and (min-width: 700px) {
+  .today-cell {
+    padding-top: 5px;
+    padding-bottom: 5px;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .today-cell.today-mark {
+    align-items: center;
   }
 }
 

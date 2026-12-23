@@ -9,7 +9,7 @@ import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, actionEquals, teamOf } from "../engine/hand";
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { CardMarker, Table3D } from "../table/scene";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, keysLine, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
 import { placeNote, placeShown } from "./seatPlace";
 import { DEAL_PLAYOUTS, splitLuck } from "../analysis/luck";
 import { RATE_MAX, RATE_MIN } from "../analysis/scoreScale";
@@ -1811,7 +1811,7 @@ export class ReviewView {
       const ask = el("div", "retry-ask");
       const how = s.phase === "play" ? `Play a card from ${poss(d.seat)} hand.` : s.phase === "discard" ? "Choose the card to discard." : "Make the bid again on the table.";
       ask.append(el("strong", "", "Find a better move. "), how);
-      const keys = el("p", "retry-keys", s.phase === "play" || s.phase === "discard" ? "Keys: 1–6 pick the card in that place · B shows the best · Esc goes back" : "Keys: the bid keys as in the game · B shows the best · Esc goes back");
+      const keys = keysLine(s.phase === "play" || s.phase === "discard" ? "Keys: 1–6 pick the card in that place · B shows the best · Esc goes back" : "Keys: the bid keys as in the game · B shows the best · Esc goes back");
       body.append(ask, keys);
     } else {
       const tone = r.state === "shown" ? "shown" : v!.grade === null ? "none" : v!.grade === "best" ? "good" : v!.grade === "good" ? "ok" : "bad";

@@ -7,7 +7,7 @@ import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, nothingMissed, puzzleDec
 import { celebrate } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { type Exits, exitHeader } from "./exits";
-import { type Hud, el } from "./hud";
+import { type Hud, el, keysLine } from "./hud";
 import { GRADE_COLORS, againIcon, situation } from "./review";
 import { SpotTable, verdictOf } from "./spot";
 
@@ -317,7 +317,7 @@ export class RushView {
       const ask = el("div", "retry-ask");
       ask.append(el("strong", "", "Find the best move. "), how);
       const cards = s.phase === "play" || s.phase === "discard";
-      body.append(ask, el("p", "retry-keys", `Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · Esc leaves`));
+      body.append(ask, keysLine(`Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · Esc leaves`));
       return;
     }
     const right = c.right === true;

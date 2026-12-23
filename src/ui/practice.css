@@ -238,6 +238,24 @@
 
 /* Puzzle Rush */
 
+/* Beside the table the header has no room for the title as well: the clock, the score and the strikes
+   ran under Close. (The panel is still named Puzzle Rush to a screen reader.) */
+@container (max-width: 480px) {
+  .rush-panel .exit-header.has-up h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Under the score it adds up to, on the same middle. */
+.rush-final + .practice-counted {
+  margin-top: 0;
+  text-align: center;
+}
+
 .practice-rush {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -634,6 +652,24 @@
 
 .lesson-slot .btn {
   white-space: normal;
+}
+
+/* Three answers stand in one row, not two and one. */
+.lesson-slot:has(> .btn:nth-child(3):last-child) {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.lesson-panel .retry-text,
+.lesson-card figcaption {
+  text-wrap: balance;
+}
+
+/* Which question it is, on a line of its own over the question. */
+.lesson-panel .retry-ask > .detail-count {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .lesson-slot .mini-card {
