@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { MAX_NAME, NAME_KEY, cleanName } from "../ui/share";
 import { errorText, supabase } from "./client";
+import { GOOGLE, googleReturn } from "./config";
 
 /** Who is signed in, and signing in and out. */
 
@@ -79,6 +80,7 @@ export function startAuth(): Promise<void> {
   return (ready ??= (async () => {
     // The callback must not await Supabase calls itself (the client holds a lock while it runs).
     supabase.auth.onAuthStateChange((_event, session) => void setTimeout(() => void adopt(session), 0));
+    await finishGoogle();
     const { data } = await supabase.auth.getSession();
     await adopt(data.session);
     // The sign-in tokens have been read; they shouldn't stay in the address bar.
@@ -111,8 +113,46 @@ export async function signInWithEmail(email: string): Promise<string | null> {
   return error ? errorText(error) : null;
 }
 
+const GOOGLE_KEY = "euchre.google";
+
+/** The address of Google's sign-in page for coming straight back here with a token. Remembers what the token must match. */
+export async function googleAddress(): Promise<string> {
+  const word = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const [nonce, state] = [word(), `google.${word()}`];
+  localStorage.setItem(GOOGLE_KEY, JSON.stringify({ nonce, state }));
+  // Google is told only the nonce's hash and puts that into the token; Supabase, told the nonce, sees that they belong together.
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce)));
+  const params = { client_id: GOOGLE.client, redirect_uri: `${GOOGLE.site}/`, response_type: "id_token", scope: "openid email profile", nonce: [...hash].map((b) => b.toString(16).padStart(2, "0")).join(""), state, prompt: "select_account" };
+  return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams(params)}`;
+}
+
+/** Finishes a sign-in straight with Google that came back in the address, if one did and it was asked for here. */
+export async function finishGoogle(): Promise<void> {
+  const back = googleReturn();
+  if (!back) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  let asked: { nonce?: string; state?: string } = {};
+  try {
+    asked = JSON.parse(localStorage.getItem(GOOGLE_KEY) ?? "{}") as typeof asked;
+    localStorage.removeItem(GOOGLE_KEY);
+  } catch {
+    // Nothing was kept: then it can't be told that this was asked for.
+  }
+  if (!back.token || !asked.nonce || asked.state !== back.state) return;
+  const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: back.token, nonce: asked.nonce });
+  if (error) console.error(error);
+}
+
 /** Leaves for Google's sign-in page. Resolves (with the reason) only if that couldn't start. */
 export async function signInWithGoogle(): Promise<string | null> {
+  if (GOOGLE.on && location.origin === GOOGLE.site) {
+    try {
+      location.assign(await googleAddress());
+      return null;
+    } catch {
+      // No storage or no cryptography to be had: by way of Supabase, then.
+    }
+  }
   const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: returnAddress() } });
   return error ? errorText(error) : null;
 }
