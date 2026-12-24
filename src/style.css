@@ -36,6 +36,18 @@ body {
   pointer-events: none;
 }
 
+/* Saved to a phone's home screen the page can reach under the clock, and held sideways under the camera: what is pinned
+   to an edge keeps clear of both. (The line about skipped hands is placed under these, see placeSkipLine.) */
+.hud > :is(.corner, .menu, .trump-box, .online-ask) {
+  margin-top: env(safe-area-inset-top, 0px);
+}
+.hud > .corner {
+  margin-left: env(safe-area-inset-left, 0px);
+}
+.hud:not(.home-open) > :is(.menu, .trump-box) {
+  margin-right: env(safe-area-inset-right, 0px);
+}
+
 .hud button,
 .hud label,
 .hud .panel {
