@@ -302,3 +302,23 @@ export function luckWaiting(done: number, total: number): HTMLElement {
   box.append(note);
   return box;
 }
+
+/**
+ * The same on the result screen, in short: the sentence, the bar and the four figures. Null while they are
+ * being worked out: it then has the same shape, so that nothing under it moves when they arrive.
+ */
+export function luckResult(split: LuckSplit | null, voice: LuckVoice): Node[] {
+  const none = { cards: 0, you: 0, partner: 0, opponents: 0 };
+  const parts = partsOf({ ...none, ...split } as LuckSplit, voice);
+  const title = el("span", "luck-title", "Cards or play?");
+  const line = el("span", "luck-line", split ? luckSentence(split, voice).replace(/^(You|The game)[^.]*\. /, "") : "Checking everyone's moves to see how much was the cards…");
+  const track = split ? (bar(parts, voice).firstElementChild as HTMLElement) : el("span", "luck-bar luck-bar-waiting");
+  track.setAttribute("aria-hidden", "true");
+  const key = el("span", "luck-key");
+  for (const p of parts) {
+    const row = el("span", "luck-key-row");
+    row.append(el("span", `luck-swatch luck-${p.key}`), el("span", "luck-key-name", { cards: "Cards", you: "You", partner: voice.seats[2], opponents: "Opponents" }[p.key]), el("span", "luck-key-value", split ? tenth(p.value) : "…"));
+    key.append(row);
+  }
+  return [title, line, track, key];
+}

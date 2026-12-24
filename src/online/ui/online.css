@@ -630,6 +630,43 @@ body.replaying .online-chip-under {
 }
 
 /* The host asks to show everyone's cards: beside the game, not over it, for a hand may be in play. */
+/* A friend's invitation: in the middle, with everything else out of focus behind it. */
+.friend-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  animation: friend-cover 0.18s ease-out;
+}
+
+@keyframes friend-cover {
+  from {
+    opacity: 0;
+  }
+}
+
+.friend-invite {
+  width: min(360px, calc(100vw / var(--ui-scale, 1) - 40px));
+}
+
+.friend-invite p {
+  margin: 0 0 18px;
+  font-size: 17px;
+  line-height: 1.4;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.friend-invite .prompt-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
 .online-ask {
   position: absolute;
   top: 64px;
@@ -657,9 +694,31 @@ body.replaying .online-chip-under {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* The dealer's tag has a wider mark on it, so the name has less room. */
+  .seat.dealer:is([data-place="1"], [data-place="3"]) .seat-name {
+    max-width: calc(50vw - 118px);
+  }
   /* The suit alone says who called: with the word as well, a tag with a full name on it reaches the cards in the middle. */
   .online-live .seat:is([data-place="1"], [data-place="3"]) .caller-word {
     display: none;
+  }
+}
+
+/* On the narrowest phones a dealer at the side with a friend's name keeps the name, and "Dealer" is a D. */
+@media (max-width: 360px) {
+  .online-live .seat.dealer:is([data-place="1"], [data-place="3"]) {
+    .seat-name {
+      max-width: calc(50vw - 92px);
+    }
+    .dealer-chip {
+      width: 20px;
+      padding: 0;
+      font-size: 0;
+    }
+    .dealer-chip::before {
+      content: "D";
+      font-size: 11px;
+    }
   }
 }
 

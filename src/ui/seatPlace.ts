@@ -36,7 +36,7 @@ export function seatNumbersOn(): boolean {
   return shown;
 }
 
-/** "S1" where a seat's number is shown: not for the dealer, who is called the dealer (the gold D), nor with the setting off. */
+/** "S1" where a seat's number is shown: not for the dealer, who is called the dealer (the gold tag), nor with the setting off. */
 export function placeShown(dealer: number | null, seat: number): string | null {
   return shown && dealer !== null && seat !== dealer ? placeTag(dealer, seat) : null;
 }

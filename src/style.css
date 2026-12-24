@@ -266,7 +266,7 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   opacity: 0.55;
 }
 
-/* The seat number from the dealer ("S1"): a quiet badge beside the name, centered in the tag like the dealer's D. */
+/* The seat number from the dealer ("S1"): a quiet badge beside the name, centered in the tag like the dealer's. */
 .seat-place {
   display: none;
 }
@@ -353,9 +353,9 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
 
 .dealer-chip {
   display: none;
-  width: 20px;
   height: 20px;
-  border-radius: 50%;
+  padding: 0 8px;
+  border-radius: 999px;
   background: var(--gold);
   color: #2a2110;
   font-size: 11px;
@@ -366,6 +366,7 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
 .seat.dealer .dealer-chip {
   display: grid;
 }
+
 
 .caller-chip {
   display: none;
@@ -2748,6 +2749,58 @@ button.recap-trick.selected {
   }
   .match-over .btn-group .btn {
     min-height: 40px;
+  }
+}
+
+/* "Cards or play?" under a result (ui/reviewLuck.ts). It has its height before there is anything in it. */
+.result-luck {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  width: min(400px, 100%);
+  min-height: 146px;
+  box-sizing: border-box;
+  margin: 12px auto 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.result-luck:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.result-luck .luck-title {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.result-luck .luck-line {
+  min-height: 2.7em;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.result-luck .luck-bar-waiting {
+  margin: 0;
+}
+.result-luck .luck-key {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+}
+.result-luck .luck-key-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A phone has room for one of the two tables: this one says more about the game. */
+@media (max-width: 560px), (max-height: 480px) {
+  .match-over:has(.result-luck) .stats {
+    display: none;
   }
 }
 

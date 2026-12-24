@@ -14,7 +14,7 @@ import type { ReplayView } from "./ui/replay";
 import type { ReviewSpot, ReviewUi } from "./ui/review";
 import { Table3D } from "./table/scene";
 import { celebrate, handMoment } from "./table/moments";
-import { Hud, type PanelButton, TEAM_NAMES, playerIsYou, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
+import { Hud, type PanelButton, SEAT_NAMES, TEAM_NAMES, playerIsYou, playerPossessive, setPlayerName, typingOrShortcut, updateUiScale } from "./ui/hud";
 import { refSpot } from "./launch/reviewRef";
 import { clearSharedLink, gameNote, readSharedLink } from "./ui/share";
 import { DEFAULT_LEVEL, type StoredMatch, clearFinishedMatch, loadFinishedMatch, loadSavedMatch, saveFinishedMatch } from "./game/save";
@@ -77,8 +77,8 @@ const loadAnalysis = lazy(async (): Promise<AnalysisKit> => {
   return (analysisKit = { MatchAnalysis: client.MatchAnalysis, latestReview: analyze.latestReview, nextReview: analyze.nextReview, setNextReview: analyze.setNextReview, summarize: analyze.summarize });
 });
 const loadReviewUi = lazy(async () => {
-  const [review, replay, whatIf, whatIfRules] = await Promise.all([import("./ui/review"), import("./ui/replay"), import("./ui/whatIf"), import("./game/whatIf")]);
-  return { ReviewView: review.ReviewView, ReplayView: replay.ReplayView, WhatIfView: whatIf.WhatIfView, whatIfSpot: whatIfRules.whatIfSpot, playOutAllowed: whatIfRules.playOutAllowed };
+  const [review, replay, whatIf, whatIfRules, luck, split] = await Promise.all([import("./ui/review"), import("./ui/replay"), import("./ui/whatIf"), import("./game/whatIf"), import("./ui/reviewLuck"), import("./analysis/luck")]);
+  return { luckResult: luck.luckResult, splitLuck: split.splitLuck, ReviewView: review.ReviewView, ReplayView: replay.ReplayView, WhatIfView: whatIf.WhatIfView, whatIfSpot: whatIfRules.whatIfSpot, playOutAllowed: whatIfRules.playOutAllowed };
 });
 const loadStats = lazy(() => import("./ui/stats"));
 const loadShareSheet = lazy(() => import("./ui/shareSheet"));
@@ -920,6 +920,36 @@ let headerRoute: ((id: string) => void) | null = null;
 /** Whether what is open now was opened from there. */
 let resultUnder: { readonly game: string | null } | null = null;
 
+/**
+ * "Cards or play?" for the result of a game that has just been played. The review is worked out for it as soon as
+ * the result is up, so it is ready sooner when it is opened too. It goes away if that can't be done.
+ */
+function luckBox(study: Study): HTMLElement {
+  const box = document.createElement("button");
+  box.type = "button";
+  box.className = "result-luck";
+  box.setAttribute("aria-label", "Cards or play? Opens the review");
+  box.addEventListener("click", () => void hud.answerPanel("review"));
+  void (async () => {
+    const [kit, { nextReview }] = await Promise.all([need(loadReviewUi), need(loadAnalysis)]);
+    const voice = { name: null, opponents: TEAM_NAMES[1]!, seats: [...SEAT_NAMES] as [string, string, string, string] };
+    box.replaceChildren(...kit.luckResult(null, voice));
+    let review: GameReview | null = await study.analysis.finish(study.match, () => {}).promise;
+    while (review) {
+      const split = kit.splitLuck(review);
+      if (split) {
+        box.replaceChildren(...kit.luckResult(split, voice));
+        box.setAttribute("aria-label", `${box.querySelector(".luck-line")!.textContent} Opens the review`);
+      }
+      review = (await nextReview(review)) ?? null;
+    }
+  })().catch(() => {
+    // (Left with its figures if some had come: the later ones only settle close calls.)
+    if (!box.querySelector(".luck-seg")) box.remove();
+  });
+  return box;
+}
+
 async function matchMenu(
   match: MatchState,
   title: string,
@@ -952,6 +982,11 @@ async function matchMenu(
     await reviewFlow(study, about.startAt);
     if (study.review) reviewed = true;
     game.restore();
+  }
+  if (!shared && !match.outside && !analysis.disposed) {
+    const at = lines.findIndex((l) => l instanceof HTMLElement && l.classList.contains("stats"));
+    lines = [...lines];
+    lines.splice(at < 0 ? lines.length : at, 0, luckBox(study));
   }
   for (;;) {
     // Two groups in fixed places; only the gold moves: to Review first (the replay, for a game someone
