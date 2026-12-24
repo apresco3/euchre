@@ -65,6 +65,30 @@ export function puzzleState(p: Pick<PuzzleData, "seed" | "key" | "hand" | "deale
 }
 
 /**
+ * The hand card by card from the first lead to the decision, when tricks were finished before it: what the
+ * player would have seen, and has to be shown before being asked. Empty when everything played is on the table.
+ */
+export function leadUp(p: Pick<PuzzleData, "seed" | "key" | "hand" | "dealer" | "acts">): HandState[] {
+  let s = dealHand(deckFor(p.seed, p.hand, soundKey(p.key) ? p.key : undefined), p.dealer);
+  const states: HandState[] = [];
+  for (const token of p.acts.split(" ")) {
+    if (!token) continue;
+    if (s.phase === "play") states.push(s);
+    s = applyAction(s, parseAction(token));
+  }
+  return s.phase === "play" && s.tricks.length > 0 ? [...states, s] : [];
+}
+
+/** Whether everything played so far is there to be seen on the table: a Rush, which has no time to play tricks out, asks only these. */
+export function nothingMissed(p: Parameters<typeof leadUp>[0]): boolean {
+  try {
+    return leadUp(p).length === 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * How hard a puzzle is taken to be, by rule of thumb: the smaller the gap, the less the routine move
  * looks wrong. Easy when the routine move is far behind, hard when the gap is small or when the
  * Expert bot's own search missed the best move too.

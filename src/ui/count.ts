@@ -2,10 +2,11 @@ import { type Card, cardKey } from "../engine/cards";
 import { type HandState, type Seat, type Trick, teamOf } from "../engine/hand";
 import { type CountPuzzle, nextCount } from "../puzzles/count";
 import { type Words, countSteps, leftBower, lessonText, loadBestRun, pickedUpBy, recordRun, whereText } from "../puzzles/countRun";
+import { countUse } from "../launch/uses";
 import { type Placement, layoutTable } from "../table/layout";
 import type { Table3D } from "../table/scene";
 import { type Exits, exitHeader } from "./exits";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, el, suitSpan } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, cardText, el, keysLine, suitSpan } from "./hud";
 import { againIcon } from "./review";
 import { playSound } from "./sound";
 import { SpotFit } from "./spotFit";
@@ -234,6 +235,7 @@ export class CountView {
   private answer(yes: boolean): void {
     if (!this.asking || performance.now() - this.askedAt < GUARD_MS) return;
     this.right = yes === this.puzzle.left;
+    void countUse("lesson");
     this.run = this.right ? this.run + 1 : 0;
     this.best = recordRun(this.run);
     this.render();
@@ -293,7 +295,7 @@ export class CountView {
         no.title = "N";
         slot.append(yes, no);
       }
-      body.append(ask, slot, el("p", "retry-keys", this.playing ? "Keys: Enter goes on · R starts over · Esc leaves" : "Keys: Y yes · N no · R watches again · Esc leaves"));
+      body.append(ask, slot, keysLine(this.playing ? "Keys: Enter goes on · R starts over · Esc leaves" : "Keys: Y yes · N no · R watches again · Esc leaves"));
     }
     const hadFocus = this.view.contains(document.activeElement);
     this.view.replaceChildren(body, actions);

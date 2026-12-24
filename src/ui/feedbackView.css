@@ -1,0 +1,88 @@
+/* Feedback as you play: the count under the score, and the grade that shows in it for a moment. */
+
+.feedback {
+  max-width: min(300px, calc(100vw - 24px));
+  gap: 9px;
+  padding-block: 4px;
+  overflow: hidden;
+}
+
+.feedback-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.feedback-tally.none {
+  opacity: 0.45;
+}
+
+.feedback-sign {
+  font-weight: 800;
+  color: var(--grade);
+}
+
+.feedback.said {
+  background: var(--grade);
+  border-color: transparent;
+  color: var(--grade-ink, #fff);
+  animation: feedback-in 0.22s ease-out;
+}
+
+.feedback.said .feedback-sign,
+.feedback.said .card-text,
+.feedback.said .suit {
+  color: inherit;
+}
+
+@keyframes feedback-in {
+  from {
+    transform: scale(0.9);
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feedback.said {
+    animation: none;
+  }
+}
+
+.feedback-counts {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+.feedback-counts dt {
+  color: var(--muted);
+}
+
+.feedback-counts dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.feedback-slip {
+  margin: 0 0 8px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--grade);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  text-align: left;
+  line-height: 1.45;
+}
+
+.feedback-slip-head {
+  font-weight: 700;
+}
+
+.feedback-slip-where {
+  font-size: 12px;
+  color: var(--muted);
+}

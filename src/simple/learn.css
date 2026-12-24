@@ -1,0 +1,435 @@
+/* Learning to play (learn.ts): the whole pack laid out, the four chairs, and questions with cards to tap. */
+
+.end.explainer.learn .told {
+  justify-content: center;
+  gap: 14px;
+}
+.learn .told p {
+  font-size: calc(var(--text) * 1.12);
+}
+.learn .say {
+  min-height: 3.6em;
+  font-weight: 600;
+  text-wrap: balance;
+  /* Its room is kept over it: what is said stands right above the cards it is about. */
+  display: block;
+  align-content: end;
+}
+/* (The tick goes with the first word, however the lines break.) */
+.learn .say:is(.good, .better-one)::before {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -0.22em;
+}
+.learn .steps {
+  width: min(100%, 420px);
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  flex: none;
+}
+.learn .steps i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--yellow);
+}
+.learn .rows {
+  display: grid;
+  gap: 5px;
+  width: max-content;
+}
+.learn .rows > div {
+  display: flex;
+  gap: 4px;
+  min-height: calc(var(--c) * 1.4);
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+}
+.learn .rows > .trump {
+  border-color: var(--yellow);
+  background: rgba(255, 217, 74, 0.2);
+}
+.learn .rows button,
+.learn .rows .card {
+  flex: none;
+  width: var(--c);
+  padding: 0;
+  border: 0;
+  border-radius: 8%;
+  background: none;
+  line-height: 0;
+}
+.learn .rows .lit {
+  outline: 4px solid var(--yellow);
+  outline-offset: 1px;
+  z-index: 1;
+}
+.learn .rows button:focus-visible {
+  outline: 4px solid #fff;
+}
+.learn .rows .no {
+  animation: learn-no 0.3s;
+  opacity: 0.45;
+}
+@keyframes learn-no {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+.learn .choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+}
+.learn .choices .pick {
+  width: min(var(--c), 26vw);
+  padding: 0;
+  border: 0;
+  border-radius: 8%;
+  background: none;
+  line-height: 0;
+}
+/* (On a tablet five or six go in one row: none is left over by itself.) */
+@media (orientation: portrait) and (min-width: 700px) {
+  .learn .choices:has(.pick:nth-child(5)) .pick {
+    width: min(var(--c), calc((96vw - 80px) / 6));
+  }
+}
+.learn .choices .big {
+  flex: none;
+}
+/* (Three answers side by side: the cards asked about have the height.) */
+.learn .choices.three {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.learn .choices.three .big {
+  flex: 1 1 0;
+  width: auto;
+  padding-inline: 4px;
+  font-size: calc(var(--text) * 0.98);
+}
+/* (Side by side where the height is short, so that Next under them is no third answer; as wide whatever is said over them.) */
+@media (orientation: landscape) and (max-height: 700px) {
+  .learn .choices:has(.big) {
+    flex-wrap: nowrap;
+    width: min(90vw, 640px);
+  }
+  .learn .choices .big {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+.learn .choices .no {
+  opacity: 0.45;
+}
+.learn .choices .pick,
+.learn .choices .pick[aria-pressed] {
+  outline: 0;
+  border: 0;
+  box-shadow: none;
+}
+.learn .choices .pick:focus-visible {
+  outline: 4px solid #fff;
+}
+.learn .choices .yes,
+.learn .choices .pick.yes {
+  outline: 6px solid #7ff0a4;
+}
+.learn .row.small .card {
+  width: calc(var(--c) * 0.56);
+}
+/* (A whole hand and the card turned up side by side.) */
+.learn .row.asked {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.learn .row.asked .card {
+  width: min(calc(var(--c) * 0.6), 14.2vw);
+}
+.learn .end-button.later {
+  visibility: hidden;
+}
+.learn .told > * {
+  flex: none;
+}
+/* The way to the other steps: a button next to Back, and what it opens at the side. */
+.map-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding-inline: 12px;
+}
+.map-button svg {
+  width: 26px;
+  height: 26px;
+}
+header:has(.map-button) > :last-child {
+  flex: 1;
+}
+dialog.map {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(86vw, 340px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 20px) calc(env(safe-area-inset-left) + 14px);
+  border: 0;
+  background: #10331f;
+  color: #fff;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 6px 0 30px rgba(0, 0, 0, 0.5);
+}
+dialog.map::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.map h2 {
+  color: #fff;
+  font-size: var(--large);
+}
+.map h3 {
+  margin: 18px 0 8px;
+  color: var(--yellow);
+  font-size: var(--text);
+}
+.map .stops {
+  display: grid;
+  gap: 6px;
+}
+.map .stops button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.map .stops [aria-current] {
+  border-color: var(--yellow);
+  background: var(--yellow);
+  color: var(--ink);
+}
+.map .stops button:disabled {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.62);
+}
+.map .stops svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+/* Changing the words (edit.ts), at /learn#edit. */
+.edit-button {
+  flex: none;
+  padding-inline: 12px;
+  background: #ffe88f;
+}
+/* (Three buttons at the top of a phone, and still a title.) */
+@media (max-width: 420px) {
+  .ways:has(.edit-button) {
+    gap: 6px;
+  }
+  .ways:has(.edit-button) .back {
+    padding-inline: 9px;
+  }
+}
+dialog.edit {
+  width: min(96vw, 520px);
+}
+dialog.words-in {
+  width: 100vw;
+}
+.words-in form {
+  display: grid;
+  gap: 16px;
+  max-width: 340px;
+  margin: 12vh auto 0;
+}
+/* (No room for what there is not to say yet.) */
+.words-in p:empty {
+  margin-top: -16px;
+}
+.map label {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+.map :is(textarea, input) {
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.map .changed textarea {
+  border-color: var(--yellow);
+}
+.map small {
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.map .save {
+  position: sticky;
+  bottom: calc(-20px - env(safe-area-inset-bottom));
+  display: grid;
+  gap: 6px;
+  margin-inline: -14px;
+  padding: 10px 14px calc(env(safe-area-inset-bottom) + 20px);
+  background: #10331f;
+}
+.map .save .big,
+.map form .big {
+  flex: none;
+  width: 100%;
+}
+.course .big:disabled {
+  opacity: 0.55;
+}
+.learn .chairs {
+  position: relative;
+  width: min(78vw, 300px, 42vh);
+  aspect-ratio: 1;
+}
+.learn .chairs .felt-square {
+  position: absolute;
+  inset: 23%;
+  border-radius: 18px;
+  background: #12432a;
+  border: 5px solid #7a4a22;
+}
+.learn .chairs b {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0.35em 0.8em;
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--yellow);
+  font-size: 0.95em;
+  line-height: 1.2;
+}
+.learn .chairs b.ours {
+  background: #9fd0ff;
+}
+.learn .chairs b:nth-of-type(1) {
+  left: 50%;
+  top: 91%;
+}
+.learn .chairs b:nth-of-type(2) {
+  left: 12%;
+  top: 50%;
+}
+.learn .chairs b:nth-of-type(3) {
+  left: 50%;
+  top: 9%;
+}
+.learn .chairs b:nth-of-type(4) {
+  left: 88%;
+  top: 50%;
+}
+/* (On a phone on its side the table is small, and the two at its sides would meet in the middle.) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .learn .chairs b:nth-of-type(2) {
+    left: -16%;
+  }
+  .learn .chairs b:nth-of-type(4) {
+    left: 116%;
+  }
+}
+/* Seven on the list: closer together, so that all of them are in sight. */
+.end.list.course {
+  gap: 10px;
+}
+.end.list.course .big {
+  min-height: 56px;
+  font-size: calc(var(--large) * 0.98);
+  flex-direction: column;
+  gap: 0;
+}
+.end.list.course .last {
+  margin-top: 6px;
+}
+/* (On a phone what some are about takes two lines, and has to stay inside its box.) */
+@media (max-width: 480px), (orientation: landscape) and (max-height: 500px) {
+  .end.list.course .big {
+    padding: 0 5px;
+    line-height: 1;
+  }
+  .course .under {
+    font-size: calc(var(--text) * 0.88);
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .end.list.course {
+    grid-template-columns: repeat(2, minmax(0, 390px));
+  }
+  .end.list.course .big {
+    align-self: stretch;
+    min-height: min(62px, 16vh);
+  }
+  .course .under {
+    font-size: calc(var(--text) * 0.8);
+  }
+}
+/* (With the width for it, wide enough for one line.) */
+@media (min-width: 700px) and (min-height: 501px) {
+  .end.list.course .big {
+    width: min(100%, calc(var(--text) * 24));
+  }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .end.list.course {
+    gap: 7px;
+  }
+  .course .under {
+    font-size: calc(var(--text) * 0.74);
+  }
+  .end.list.course .last {
+    margin-top: 3px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .end.explainer.learn .told {
+    gap: 6px;
+  }
+  .learn .say {
+    min-height: 0;
+  }
+  /* (At the foot of the page, under all of it.) */
+  .learn .steps {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin-top: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .learn .rows .no {
+    animation: none;
+  }
+}

@@ -74,9 +74,12 @@ function simplePage(define: Record<string, string>): Plugin {
     name: "euchre-simple-page-twice",
     enforce: "post",
     generateBundle(_options, bundle) {
-      const page = bundle["simple/index.html"];
-      if (page?.type !== "asset") this.error("The simple page is missing from its build.");
-      this.emitFile({ type: "asset", fileName: "simple.html", source: page.source });
+      // (/learn is the same page, opened on its first lesson, with words of its own for a link to it.)
+      for (const name of ["simple", "learn"]) {
+        const page = bundle[`${name}/index.html`];
+        if (page?.type !== "asset") this.error(`The ${name} page is missing from its build.`);
+        this.emitFile({ type: "asset", fileName: `${name}.html`, source: page.source });
+      }
     },
   };
   return {
@@ -95,7 +98,35 @@ function simplePage(define: Record<string, string>): Plugin {
         logLevel: "warn",
         define,
         plugins: [appVersion(), twice, secretGuard()],
-        build: { outDir, emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { simple: `${root}/simple/index.html` } } },
+        build: { outDir, emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { simple: `${root}/simple/index.html`, learn: `${root}/learn/index.html` } } },
+      });
+    },
+  };
+}
+
+/** `npm run dev` answers /api/table as the site does (api/table.js), when .env.local has a local stack's address and secret key. */
+function tableServer(): Plugin {
+  return {
+    name: "table-server",
+    apply: "serve",
+    configureServer(server) {
+      for (const [name, value] of Object.entries(loadEnv("development", process.cwd(), ["SUPABASE_URL", "SUPABASE_SECRET_KEY"]))) process.env[name] ??= value;
+      server.middlewares.use("/api/table", (req, response) => {
+        const request = req as unknown as AsyncIterable<Uint8Array> & { headers: Record<string, string | undefined> };
+        const answer = async (): Promise<void> => {
+          const text = new TextDecoder();
+          let body = "";
+          for await (const part of request) body += text.decode(part, { stream: true });
+          const api = (await server.ssrLoadModule("/src/online/server/api.ts")) as { POST(request: Request): Promise<Response> };
+          const got = await api.POST(new Request("http://localhost/api/table", { method: "POST", headers: { authorization: request.headers.authorization ?? "" }, body }));
+          response.statusCode = got.status;
+          response.setHeader("Content-Type", "application/json");
+          response.end(await got.text());
+        };
+        answer().catch(() => {
+          response.statusCode = 500;
+          response.end("{}");
+        });
       });
     },
   };
@@ -113,7 +144,7 @@ export default defineConfig(({ mode }) => {
     __ONLINE__: JSON.stringify(online.url !== ""),
   };
   return {
-    plugins: [appVersion(), offlineManifest(), secretGuard(), simplePage(define)],
+    plugins: [appVersion(), offlineManifest(), secretGuard(), simplePage(define), tableServer()],
     define,
     // One page: an unknown address is a 404 (dist/404.html, which Vercel serves the same way), not the game.
     appType: "mpa",
@@ -129,7 +160,7 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 560,
     },
     test: {
-      include: ["src/**/*.test.ts"],
+      include: ["src/**/*.test.ts", "arena/*.test.ts"],
     },
   };
 });

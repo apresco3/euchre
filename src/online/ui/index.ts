@@ -4,13 +4,14 @@ import { cardKey, createDeck } from "../../engine/cards";
 import type { Seat } from "../../engine/hand";
 import type { MatchState } from "../../engine/match";
 import type { CoveredMove } from "../../game/covered";
+import { countUse } from "../../launch/uses";
 import { type Placement, deckPlacement } from "../../table/layout";
 import type { Table3D } from "../../table/scene";
 import { type Hud, SEAT_NAMES, TEAM_NAMES, choosePanel, el } from "../../ui/hud";
 import { LEVEL_LABELS } from "../../ui/settings";
 import { MAX_NAME, cleanName } from "../../ui/share";
 import { describeTable } from "../../ui/tableText";
-import { type Account, currentAccount, ensurePlayer, localName, nameIfUnnamed, onAccount, rememberName, setDisplayName, signInWithEmail, signInWithGoogle, signOut, startAuth } from "../auth";
+import { type Account, accountNamed, currentAccount, ensurePlayer, localName, nameIfUnnamed, onAccount, rememberName, setDisplayName, signInWithEmail, signInWithGoogle, signOut, startAuth } from "../auth";
 import { errorText } from "../client";
 import type { OnlineLink } from "../config";
 import { EMAIL_SIGN_IN, readOnlineLink } from "../config";
@@ -19,6 +20,8 @@ import { newestToShow, packHand } from "../openHands";
 import { type Frame, frameOfMatch } from "../protocol";
 import { TableSession } from "../session";
 import { localChanged, syncNow, syncStatus } from "../sync";
+import { type Friend, friends, keepLink, keptLink } from "../friends";
+import { askTablemates, friendsBox, inviteBox, showInvites } from "./friends";
 import { type SeatRow, type TableRow, belongsTo, createTable, fetchSeats, fetchTable, joinTable, leaveSeat, reopenTable } from "../tables";
 import { LiveTable } from "./liveTable";
 import { OpenTable, WAITING_NOTE } from "./openTable";
@@ -89,7 +92,7 @@ const newMatchId = (): string => [...crypto.getRandomValues(new Uint8Array(8))].
 const TURN_TIMES = [0, 30, 60] as const;
 
 function clearLinkFromAddress(): void {
-  if (/[#&](t|w)=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  if (/[#&](t|w|f)=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -187,6 +190,18 @@ export function startOnline(ctx: OnlineContext): Online {
     signedIn = id;
   });
   void startAuth().catch(() => {});
+  friends.start();
+  showInvites(hud, () => sitting?.session.table.code ?? null, (invite) => {
+    // The page opens again on the table: whatever is on it now is kept as it is.
+    location.hash = `#t=${invite.code}`;
+  });
+  // A friend's link that was opened before signing in.
+  onAccount((account) => {
+    const code = account && !account.guest ? keptLink() : null;
+    if (!code) return;
+    keepLink(null);
+    void friends.add(code).then((name) => hud.showPanel("New friend", [`${name} is on your friends list, and you are on theirs. Find them under Online.`], [{ id: "ok", label: "OK", primary: true }], { className: "online-note" }), () => {});
+  });
   window.addEventListener("online", () => syncSoon(500));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -239,23 +254,20 @@ export function startOnline(ctx: OnlineContext): Online {
     if (open && open !== "seen") shareHand(open, soloNames(), 0, 1);
     else share.setIdle(true);
   };
-  /** At a friends' table: this seat's position, or (the host's browser alone knows it) the last finished hand. */
+  /** At a friends' table: this seat's position. (Finished hands with everyone's cards come from the server, to the host: onShown below.) */
   const shareTable = (frame: Frame | null): void => {
     if (!share || !sitting) return;
     if (live.view === "mine") {
       if (frame) share.push(frame);
       return;
     }
-    const { session } = sitting;
-    const open = session.hosting?.openMatch;
-    if (open) shareHand(open.match, session.names, session.seat, open.since);
-    else share.setIdle(true);
+    if (!sitting.session.openAsked.on) share.setIdle(true);
   };
   /** Puts where things stand in front of the watchers: sharing has just begun, or what they see has changed. */
   const shareNow = (): void => {
     if (sitting) {
-      // The table is asked before anything of the other players is shown (openTable.ts).
-      sitting.session.hosting?.setOpen(live.on && live.view === "open");
+      // The table is asked before anything of the other players is shown (server/run.ts).
+      sitting.session.setOpen(live.on && live.view === "open");
       return shareTable(sitting.frame());
     }
     const match = soloStarted ? ctx.soloMatch() : null;
@@ -277,7 +289,7 @@ export function startOnline(ctx: OnlineContext): Online {
     const names = share?.watchers ?? [];
     const list = watcherList(names);
     if (names.length === 0) liveOpen = false;
-    const asking = live.view === "open" ? sitting?.session.hosting?.open : undefined;
+    const asking = live.view === "open" && sitting?.session.isHost ? sitting.session.openAsked : undefined;
     const quiet = asking && !asking.on ? (asking.refused.length > 0 ? "Cards not shown" : "Asking the table") : null;
     liveText.textContent = quiet ? quiet : names.length === 0 ? "Sharing live" : liveOpen ? `${list} watching` : names.length === 1 && names[0] ? `${names[0]} watching` : `${names.length} watching`;
     liveChip.classList.toggle("open", liveOpen);
@@ -307,7 +319,7 @@ export function startOnline(ctx: OnlineContext): Online {
       liveSaid.remove();
     } else (hud.root.querySelector(".corner .chips") ?? hud.root.querySelector(".corner"))?.append(liveChip, liveSaid);
     if (!live.on) {
-      sitting?.session.hosting?.setOpen(false);
+      sitting?.session.setOpen(false);
       return;
     }
     window.clearTimeout(liveRetry);
@@ -321,7 +333,7 @@ export function startOnline(ctx: OnlineContext): Online {
     share.onWatchers = () => {
       showWatchers();
       onWatchers?.();
-      sitting?.session.hosting?.setWatching(share?.watchers.length ?? 0);
+      sitting?.session.setWatching(share?.watchers.length ?? 0);
     };
     shareNow();
   };
@@ -372,18 +384,18 @@ export function startOnline(ctx: OnlineContext): Online {
       );
       const table = el("div", "online-open-said");
       const sayOpen = () => {
-        const hosting = session?.hosting;
+        const hosting = session?.isHost ? session : null;
         const line = (text: string) => el("div", "setting-hint", text);
         if (!live.on || live.view !== "open" || guest) return table.replaceChildren();
         if (!hosting) return table.replaceChildren(...(ctx.openSolo() !== "seen" ? [] : [line("The cards of this game have been played before, so none of it is shown this way. Your next new game will be.")]));
-        const { refused, unanswered, on } = hosting.open;
+        const { refused, unanswered, on } = hosting.openAsked;
         if (refused.length > 0) {
           const again = el("button", "link-btn", "Ask again");
           again.type = "button";
           again.addEventListener("click", () => hosting.setOpen(true, true));
           table.replaceChildren(line(`${watcherList(refused)} said no, so nothing of this table is shown.`), again);
         } else if (!on) table.replaceChildren(line(`These are the others' cards too, so they are asked first. Waiting for ${watcherList(unanswered)}. Nothing is shown until everyone has said yes.`));
-        else table.replaceChildren(...(session.seats.length > 1 ? [line("Everyone at the table has said yes. They see that it is on, and any of them can stop it.")] : []));
+        else table.replaceChildren(...(hosting.seats.length > 1 ? [line("Everyone at the table has said yes. They see that it is on, and any of them can stop it.")] : []));
       };
       onOpenSaid = sayOpen;
       sayOpen();
@@ -555,13 +567,17 @@ export function startOnline(ctx: OnlineContext): Online {
     let borrowed = false;
     for (;;) {
       const body = el("div", "settings online-sheet");
-      body.append(accountSection(), friendsSection(body));
+      let asked: Friend | null = null;
+      body.append(accountSection(), friendsSection(body), friendsBox(linkRow, (friend) => {
+        asked = friend;
+        choosePanel(body, "create");
+      }));
       if (ctx.soloMatch()) body.append(liveControls());
       const choice = await hud.showPanel("Online", [body], [{ id: "done", label: "Done", primary: true }], { escapeId: "done", className: "settings-panel online-panel" });
       onWatchers = onOpenSaid = null;
       const name = cleanName(body.querySelector<HTMLInputElement>('[data-role="name"]')?.value);
       if (choice === "create") {
-        if (await hostTable(name)) borrowed = true;
+        if (await hostTable(name, asked)) borrowed = true;
       } else if (choice === "join") {
         const code = body.querySelector<HTMLInputElement>('[data-role="code"]')?.value.trim().toUpperCase() ?? "";
         if (await joinByCode(code, name)) borrowed = true;
@@ -586,10 +602,12 @@ export function startOnline(ctx: OnlineContext): Online {
     return name && name !== account.name ? { ...account, name } : account;
   }
 
-  async function hostTable(name: string | null): Promise<boolean> {
+  async function hostTable(name: string | null, guest: Friend | null = null): Promise<boolean> {
     try {
       const account = await player(name);
       const row = await createTable(account.name, "strong");
+      if (guest) await friends.invite(guest.id, row.id).catch(() => {});
+      void countUse("friends");
       return await playTable(row, account);
     } catch (error) {
       await problem("Couldn't open a table", error);
@@ -601,6 +619,7 @@ export function startOnline(ctx: OnlineContext): Online {
     try {
       const account = await player(name);
       const row = await joinTable(code, account.name);
+      void countUse("friends");
       return await playTable(row, account);
     } catch (error) {
       await problem("Couldn't join that table", error);
@@ -722,6 +741,7 @@ export function startOnline(ctx: OnlineContext): Online {
       linkRow(`${location.origin}${location.pathname}#t=${session.table.code}`, "Link to this table"),
     );
     body.append(invite);
+    const friendly = inviteBox(session.table.id, () => session.seats.map((s) => s.user_id));
     let drawn = "";
     const render = () => {
       const t = session.table;
@@ -760,14 +780,15 @@ export function startOnline(ctx: OnlineContext): Online {
         options.append(
           segmented<BotLevel>("Bots in the empty seats", Object.keys(BOT_LEVELS) as BotLevel[], (l) => LEVEL_LABELS[l], () => session.table.bot_level, (l) => void session.setOptions(l, session.table.turn_seconds).catch(() => {})),
           segmented<number>("Time for a move", TURN_TIMES, (s) => (s === 0 ? "No limit" : `${s}s`), () => session.table.turn_seconds, (s) => void session.setOptions(session.table.bot_level, s).catch(() => {})),
-          el("div", "setting-hint", "Your browser deals and runs the bots, so keep this tab open while you play. A bot covers for anyone who drops out."),
+          el("div", "setting-hint", "Nobody can see anyone else's cards, you included. If anyone drops out, the game goes on and a bot covers for them."),
         );
       } else {
         const host = session.seats.find((s) => s.user_id === t.host_id)?.name ?? "the host";
         options.append(el("div", "setting-hint", `${LEVEL_LABELS[t.bot_level]} bots · ${t.turn_seconds ? `${t.turn_seconds}s a move` : "no time limit"} · waiting for ${host} to deal`));
       }
       while (invite.nextSibling) invite.nextSibling.remove();
-      body.append(seats, options, status);
+      friendly.refresh();
+      body.append(seats, friendly.node, options, status);
       if (focused) [...body.querySelectorAll<HTMLElement>("[data-key]")].find((node) => node.dataset.key === focused && !node.hasAttribute("disabled"))?.focus();
     };
     handlers.onLobby = () => {
@@ -814,6 +835,11 @@ export function startOnline(ctx: OnlineContext): Online {
       onFrame: (frame) => handlers.onFrame(frame),
       onNotice: (text) => handlers.onNotice(text),
       onOpen: () => handlers.onOpen(),
+      onShown: (hand) => {
+        if (!share || live.view !== "open") return;
+        share.setIdle(false);
+        share.pushHand(hand);
+      },
       onClosed: () => {
         closed = true;
         handlers.onClosed();
@@ -846,10 +872,10 @@ export function startOnline(ctx: OnlineContext): Online {
             view.cover();
             const choice = await hud.showPanel(
               "Leave the table?",
-              [session.isHost ? "You are the host: the game ends for everyone at the table." : "A bot takes your seat. You can come back with the same link while the game is on."],
+              ["A bot takes your seat, and the game goes on. You can come back with the same link while it does."],
               [
                 { id: "stay", label: "Keep playing", primary: true },
-                { id: "leave", label: session.isHost ? "End the game" : "Leave" },
+                { id: "leave", label: "Leave" },
               ],
               { escapeId: "stay", className: "online-note" },
             );
@@ -876,7 +902,7 @@ export function startOnline(ctx: OnlineContext): Online {
             onOpenSaid?.();
           };
           if (live.on) shareNow();
-          session.hosting?.setWatching(share?.watchers.length ?? 0);
+          session.setWatching(share?.watchers.length ?? 0);
           handlers.onOpen();
           // Until the first position arrives (a moment, or the host's next move for someone joining mid-hand).
           const SITTING = "Taking your seat…";
@@ -922,15 +948,17 @@ export function startOnline(ctx: OnlineContext): Online {
         const restore = nameSeats(at(1), at(2), at(3));
         const next = nextGame(session);
         try {
-          again = await ctx.finished(match, session.table.bot_level, title, session.covered, next.line);
+          const mates = askTablemates(session.seats.map((s) => ({ id: s.user_id, name: s.name })));
+          const foot = el("div", "after-table");
+          foot.append(next.line, ...(mates ? [mates] : []));
+          again = await ctx.finished(match, session.table.bot_level, title, session.covered, foot);
         } finally {
           next.stop();
           restore();
         }
         syncSoon();
-        // Their chair is free for whoever comes next. (A host who moves on leaves the table standing: the
-        // others may still be fetching the end of the game from it. It is swept up with the host's next table.)
-        if (!again) void leaveSeat(row.id, account.id).catch(() => {});
+        // Their chair is free for whoever comes next, and if they were the host, the next player is.
+        if (!again) void leaveSeat(row.id).catch(() => {});
       } else if (!left && !closed && session.table.status === "lobby") {
         // The host was off to the next game before the end of this one had arrived here.
         again = true;
@@ -943,13 +971,13 @@ export function startOnline(ctx: OnlineContext): Online {
     } catch (error) {
       await problem("Couldn't set up another game", error);
     }
-    void leaveSeat(row.id, account.id).catch(() => {});
+    void leaveSeat(row.id).catch(() => {});
     return true;
   }
 
   const hostName = (session: TableSession, first = false): string => session.seats.find((s) => s.user_id === session.table.host_id)?.name ?? (first ? "The host" : "the host");
 
-  /** The host has got up from a finished table (or it is gone): there is no other game to come at it. */
+  /** The table is gone, or has nobody to deal at it: there is no other game to come. */
   const deserted = (table: TableRow | null, seats: readonly SeatRow[]): boolean => !table || !seats.some((s) => s.user_id === table.host_id);
 
   /** What a table whose game this player has finished is at now. (For a moment after the last card it still says "playing".) */
@@ -967,7 +995,8 @@ export function startOnline(ctx: OnlineContext): Online {
         const [table, seats] = await Promise.all([fetchTable(session.table.id), fetchSeats(session.table.id)]);
         if (stopped) return;
         const gone = deserted(table, seats);
-        const said = gone ? `${hostName(session, true)} has left the table.` : nowAt(table!) === "lobby" ? `${hostName(session, true)} is ready for another game.` : nowAt(table!) === "playing" ? "The next game has started. A bot is playing for you until you join." : null;
+        const mine = !gone && table!.host_id === session.account.id;
+        const said = mine ? "The host has left, so the table is yours. Play again keeps it: same friends, same seats." : gone ? `${hostName(session, true)} has left the table.` : nowAt(table!) === "lobby" ? `${hostName(session, true)} is ready for another game.` : nowAt(table!) === "playing" ? "The next game has started. A bot is playing for you until you join." : null;
         if (said && line.textContent !== said) line.textContent = said;
         line.classList.toggle("ready", said !== null && !gone);
         if (gone) return;
@@ -992,7 +1021,6 @@ export function startOnline(ctx: OnlineContext): Online {
     if (session.isHost) {
       hud.setNote("Setting up the table…");
       try {
-        await session.hosting?.sent();
         await reopenTable(id);
         return await fetchTable(id);
       } finally {
@@ -1007,6 +1035,12 @@ export function startOnline(ctx: OnlineContext): Online {
         const [table, seats] = await Promise.all([fetchTable(id), fetchSeats(id)]);
         if (!waiting) return;
         if (deserted(table, seats)) return hud.answerPanel("gone");
+        // The host has got up and this player has the table now.
+        if (table!.host_id === session.account.id && nowAt(table!) === "done") {
+          await reopenTable(id);
+          ready = await fetchTable(id);
+          return hud.answerPanel("ready");
+        }
         if (nowAt(table!) !== "done") {
           ready = table;
           return hud.answerPanel("ready");
@@ -1186,7 +1220,7 @@ export function startOnline(ctx: OnlineContext): Online {
    * table doesn't see them as "Player". Resolves with the name (null: none given), or "cancel".
    */
   async function askName(code: string): Promise<string | null | "cancel"> {
-    await startAuth().catch(() => {});
+    await accountNamed().catch(() => {});
     if ([currentAccount()?.name, localName()].some((n) => n && n !== "Player")) return null;
     // Coming back to a table they already sit at: straight in, the game may be waiting for them.
     if (currentAccount() && (await belongsTo(code).catch(() => false))) return null;
@@ -1217,6 +1251,26 @@ export function startOnline(ctx: OnlineContext): Online {
     openSheet,
     async openLink(link) {
       if (link.kind === "watch") return watch(link.token);
+      if (link.kind === "friend") {
+        clearLinkFromAddress();
+        await startAuth().catch(() => {});
+        const account = currentAccount();
+        if (account && !account.guest) {
+          try {
+            const name = await friends.add(link.code);
+            await hud.showPanel("New friend", [`${name} is on your friends list, and you are on theirs. Find them under Online.`], [{ id: "ok", label: "OK", primary: true }], { className: "online-note" });
+          } catch (error) {
+            await problem("Couldn't add that friend", error);
+          }
+          return;
+        }
+        const choice = await hud.showPanel("Add a friend", ["Someone wants to play euchre with you here. Sign in and you're on each other's friends lists: you see when the other is online, and can invite them with one tap."], [{ id: "google", label: "Continue with Google", primary: true }, { id: "no", label: "Not now" }], { className: "online-note" });
+        if (choice !== "google") return;
+        keepLink(link.code);
+        const wrong = await signInWithGoogle();
+        if (wrong) await problem("Couldn't sign in", wrong);
+        return;
+      }
       // The page opened on the link, so nothing of the solo game is under way: an empty table behind the question.
       ctx.takeTable();
       clearTable();

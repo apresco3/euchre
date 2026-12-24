@@ -25,9 +25,12 @@ export async function openInstallHelp(hud: Hud, way: "ios" | "menu", backLabel?:
   const body = el("div", "install-help");
   if (way === "ios") {
     const list = el("ol", "install-steps");
+    // The icon stays on the line of the word before it.
+    const screen = el("span", "install-keep");
+    screen.append(el("strong", "", "Screen"), icon(ADD_ICON));
     list.append(
       step("Tap ", el("strong", "", "Share"), icon(SHARE_ICON), " in Safari's toolbar. If you don't see it, tap ••• first."),
-      step("Scroll down and tap ", el("strong", "", "Add to Home Screen"), icon(ADD_ICON)),
+      step("Scroll down and tap ", el("strong", "", "Add to Home "), screen),
       step("Tap ", el("strong", "", "Add"), "."),
     );
     body.append(list, el("p", "", "Don't see Add to Home Screen? The page may be open inside another app. Open it in Safari first."));

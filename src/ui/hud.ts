@@ -43,6 +43,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = ""
   return node;
 }
 
+/** The line of keys under a question ("Keys: Y yes · N no · Esc leaves"): it breaks between keys, never inside one. */
+export function keysLine(text: string): HTMLParagraphElement {
+  const line = el("p", "retry-keys");
+  const parts = text.split(" · ");
+  parts.forEach((part, i) => line.append(el("span", "", i < parts.length - 1 ? `${part} ·` : part), " "));
+  return line;
+}
+
 /** Suit symbol (text presentation, so it isn't drawn as an emoji) in its color. */
 export function suitSpan(suit: Suit, extraClass = ""): HTMLSpanElement {
   const span = el("span", `suit ${RED_SUITS.has(suit) ? "red" : "black"} suit-${suit} ${extraClass}`, SUIT_SYMBOLS[suit] + "\uFE0E");
@@ -272,7 +280,7 @@ export class Hud {
     const chips = this.chips;
     chips.append(this.turnedDown, this.lastTrickButton);
     // The name across the table steps aside for these (see placeSeats) as they come and go.
-    new MutationObserver(() => this.placeSeats()).observe(chips, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
+    new MutationObserver(() => this.placeSeats()).observe(chips, { attributes: true, childList: true, subtree: true, attributeFilter: ["hidden"] });
     corner.append(score, chips);
     this.note.setAttribute("role", "status");
     this.peek.addEventListener("click", () => this.hideLastTrick());
@@ -333,8 +341,17 @@ export class Hud {
   }
 
   /** Screen y of the top of your hand: the bid buttons and notes sit just above it. */
+  /** Adds a chip of the game's own under the score box. */
+  addChip(chip: HTMLElement): void {
+    this.chips.prepend(chip);
+  }
+
   setHandTop(y: number): void {
-    this.root.style.setProperty("--hand-edge", `${Math.round(y / uiScale)}px`);
+    const edge = `${Math.round(y / uiScale)}px`;
+    if (this.root.style.getPropertyValue("--hand-edge") === edge) return;
+    this.root.style.setProperty("--hand-edge", edge);
+    // The bid buttons have moved with it: the names and bids keep clear of them.
+    if (this.prompt.classList.contains("show")) this.placeSeats();
   }
 
   /** Closes any dialog, bid prompt, note and trick view, e.g. when a new match starts. Their answers never come. */
@@ -374,6 +391,20 @@ export class Hud {
     };
     // Every tag starts with its seat number; one that has no room for it lets it go (see the end).
     for (const label of this.seats) label.classList.remove("no-place");
+    const boxOf = (node: HTMLElement | null) => {
+      const b = node?.getBoundingClientRect();
+      return b && b.width > 0 ? { left: b.left / z, right: b.right / z, top: b.top / z, bottom: b.bottom / z } : null;
+    };
+    // Lets the stylesheet keep the bid prompt clear of your hand on a phone. Set before the tags are
+    // measured against the prompt, or a turned phone would compare them with where it used to be.
+    const you = this.seatPoints[this.bottom];
+    if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y / z, bounds.height - 36))}px`);
+    const header = boxOf(this.menu);
+    // (A puzzle or a retry finds its buttons a place of their own, after this: see spotFit.ts.)
+    const asked = this.prompt.classList.contains("show") && !document.body.classList.contains("retrying") ? boxOf(this.prompt) : null;
+    /** Whether something this tall and wide, around this point, would lie under the bid buttons. */
+    const underPrompt = (x: number, y: number, node: HTMLElement) =>
+      asked !== null && x + node.offsetWidth / 2 > asked.left && x - node.offsetWidth / 2 < asked.right && y + node.offsetHeight / 2 > asked.top && y - node.offsetHeight / 2 < asked.bottom;
     const place = (point: { x: number; y: number }, who: number): void => {
       const p = { x: point.x / z, y: point.y / z };
       const label = this.seats[who]!;
@@ -381,13 +412,19 @@ export class Hud {
       // Where the seat is drawn: 0 at the bottom, 1 left, 2 across, 3 right.
       const seat = (who - this.bottom + 4) % 4;
       label.dataset.place = String(seat);
-      const y = Math.min(p.y, bounds.height - 36);
+      let y = Math.min(p.y, bounds.height - 36);
       // West's and East's labels grow outward as chips are added, so they don't spread over the cards beside them.
       // Yours sits left of your hand and grows leftward for the same reason.
       // The seat number is all outward growth, however narrow the tag: it never brings a name nearer the cards.
       const number = (label.querySelector(".seat-place") as HTMLElement).offsetWidth;
       const extra = seat !== 2 ? Math.max(0, label.offsetWidth - 96, number > 0 ? number + 4 : 0) / 2 : 0;
-      let x = inside(p.x + (seat === 3 ? extra : -extra), label);
+      // (Six cards, before your discard, reach further out than five.)
+      const six = seat === 0 && label.querySelector(".turn-tag")!.textContent === "Your discard" ? 12 : 0;
+      const wanted = p.x + (seat === 3 ? extra : -extra) - six;
+      let x = inside(wanted, label);
+      // Beside a review or a puzzle the table reaches the window's edge or the panel: a wide tag held on
+      // screen there would lie over the cards beside it, so it goes above them.
+      if ((seat === 1 || seat === 3) && !this.bubblePoints[who] && !this.bubblePoints.includes("above") && Math.abs(wanted - x) > 8) y -= 40;
       if (seat === 2) {
         // On a phone the chips under the score box reach the middle of the top edge, where the name across
         // the table is, and that name is wide once it carries the suit called: it moves over, clear of them.
@@ -399,14 +436,24 @@ export class Hud {
             x = Math.min(bounds.width - half - 6, box.right / z + 8 + half);
           }
         }
+        // In a low, narrow window the header's buttons come as near from the other side.
+        if (header && y - tall < header.bottom && x < header.left && x + half > header.left - 8) x = header.left - 8 - half;
+      }
+      // A name on a phone that the bid buttons would half cover goes level with the one across from it, if that is clear.
+      if ((seat === 1 || seat === 3) && underPrompt(x, y, label)) {
+        const level = (this.seatPoints[(who + 2) % 4]?.y ?? p.y * z) / z;
+        if (level < y && !underPrompt(x, level, label)) y = level;
       }
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
       const at = this.bubblePoints[who];
       const own = at && at !== "above" ? { x: at.x / z, y: at.y / z } : null;
       if (at === "above") {
-        bubble.style.left = `${inside(x, bubble)}px`;
-        bubble.style.top = `${y - 56}px`;
+        // Over the name, or beside it where the score box is in the way (a phone held upright).
+        const score = boxOf(this.scoreBox);
+        const blocked = score !== null && y - 56 < score.bottom && inside(x, bubble) - bubble.offsetWidth / 2 < score.right;
+        bubble.style.left = `${inside(blocked ? x + (label.offsetWidth + bubble.offsetWidth) / 2 + 4 : x, bubble)}px`;
+        bubble.style.top = `${blocked ? y - bubble.offsetHeight / 2 : y - 56}px`;
       } else if (own) {
         // A long bid ("Order it up alone") grows toward the middle of the table, not back over the seat's cards.
         const grow = seat === 2 ? 0 : Math.max(0, bubble.offsetWidth / 2 - 18) * (seat === 1 ? 1 : -1);
@@ -414,18 +461,19 @@ export class Hud {
         bubble.style.top = `${own.y - 16}px`;
       } else if (seat === 2) {
         // Partner's cards are right under their name, so their bubble goes beside it.
-        bubble.style.left = `${inside(x + label.offsetWidth / 2 + bubble.offsetWidth / 2 + 8, bubble)}px`;
+        const off = label.offsetWidth / 2 + bubble.offsetWidth / 2 + 8;
+        // On its left where the header's buttons are on the right.
+        const beside = header && y - bubble.offsetHeight / 2 < header.bottom && x + off + bubble.offsetWidth / 2 > header.left - 4;
+        bubble.style.left = `${inside(beside ? x - off : x + off, bubble)}px`;
         bubble.style.top = `${y - bubble.offsetHeight / 2}px`;
       } else {
+        // Under the name; over it where the bid buttons would cover it there.
+        const over = seat === 0 || underPrompt(inside(x, bubble), y + 24 + bubble.offsetHeight / 2, bubble);
         bubble.style.left = `${inside(x, bubble)}px`;
-        bubble.style.top = `${seat === 0 ? y - 56 : y + 24}px`;
+        bubble.style.top = `${over ? y - (seat === 0 ? 56 : 24 + bubble.offsetHeight) : y + 24}px`;
       }
     };
     this.seatPoints.forEach(place);
-    // Lets the stylesheet keep the bid prompt clear of your hand on a phone. Set before the tags are
-    // measured against the prompt, or a turned phone would compare them with where it used to be.
-    const you = this.seatPoints[this.bottom];
-    if (you) this.root.style.setProperty("--hand-top", `${Math.round(Math.min(you.y / z, bounds.height - 36))}px`);
     // A tag that touches anything else on the table gives up its seat number first, and is placed again without it.
     const numbered = this.seats.filter((label, who) => label.classList.contains("placed") && this.seatPoints[who]);
     if (numbered.length > 0) {

@@ -27,7 +27,12 @@ import { NAME_KEY, cleanName } from "./share";
  */
 
 /** The places the page's rows and links go: each is a row of the Menu (see main.ts). */
-export type HomePlace = "today" | "daily" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "feedback";
+/** The same game with big cards and few words, a page of its own. */
+export const SIMPLE_PAGE = "/simple";
+/** Lessons for someone who has never played (src/simple/course.ts). */
+export const LEARN_PAGE = "/learn";
+
+export type HomePlace = "today" | "daily" | "lessons" | "practice" | "rush" | "lab" | "settle" | "stats" | "online" | "open" | "feedback";
 
 export interface HomeActions {
   /** The gold button: deal a game, or go back to the one under way. */
@@ -300,7 +305,9 @@ export class HomePage {
   private play(model: HomeModel): HTMLElement {
     const box = el("div", "home-play");
     const play = this.button("home-play-btn", "play", () => this.actions.play());
-    play.append(el("span", "home-play-label", model.play.label), el("span", "home-play-detail", model.play.detail));
+    // Short of room, the detail breaks after its dot and nowhere else: "Expert bots ·" over "hand 1".
+    const detail = model.play.detail.split(" · ").map((part) => part.replaceAll(" ", "\u00a0")).join("\u00a0· ");
+    play.append(el("span", "home-play-label", model.play.label), el("span", "home-play-detail", detail));
     box.append(play);
 
     const row = el("div", "home-level");
@@ -380,8 +387,9 @@ export class HomePage {
   private more(model: HomeModel): HTMLElement {
     const nav = el("nav", "home-more");
     nav.setAttribute("aria-label", "More to do");
-    // The header or the Menu has all of them, Stats included; here are the four to pick up on a whim.
+    // The header or the Menu has all of them, Stats included; here are the ones to pick up on a whim.
     const places: [HomePlace, string][] = [
+      ["lessons", "Lessons"],
       ["practice", "Practice"],
       ["rush", "Rush"],
       ["lab", "Lab"],
@@ -419,12 +427,21 @@ export class HomePage {
     return [line];
   }
 
-  /** The way to write in, last on the page (only where messages can be sent: the Menu has the row then). */
+  /** Quiet ways on, last on the page: the simple page (src/simple), a game brought from another app, and writing in (only where messages can be sent: the Menu has the row then). */
   private tell(): HTMLElement[] {
-    if (!menuRow("feedback")) return [];
+    const open = this.button("home-link home-tell", "open", () => this.actions.open("open"));
+    open.textContent = "Review a game from another app";
+    const row = el("div", "home-tells");
+    const simple = el("a", "home-link home-tell home-simple", "Simpler version, bigger cards");
+    simple.href = SIMPLE_PAGE;
+    const learn = el("a", "home-link home-tell", "New to euchre? Learn to play");
+    learn.href = LEARN_PAGE;
+    row.append(learn, simple, open);
+    if (!menuRow("feedback")) return [row];
     const go = this.button("home-link home-tell", "feedback", () => this.actions.open("feedback"));
     go.textContent = "Send feedback";
-    return [go];
+    row.append(go);
+    return [row];
   }
 
   /** The cross at the end of such a line; the line doesn't come back. */

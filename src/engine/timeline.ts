@@ -1,5 +1,5 @@
 import { type HandState, applyAction, dealHand } from "./hand";
-import { type MatchState, deckFor } from "./match";
+import { type MatchState, deckOf } from "./match";
 
 /**
  * A match as a flat list of moments, for replaying it: each hand as dealt,
@@ -31,8 +31,8 @@ export interface Timeline {
 }
 
 /** Replays a hand from its deal, returning every intermediate state. */
-export function replayHand(match: Pick<MatchState, "seed" | "rules" | "key">, handNumber: number, finished: HandState): HandState[] {
-  const states = [dealHand(deckFor(match.seed, handNumber, match.key), finished.dealer, match.rules)];
+export function replayHand(match: Pick<MatchState, "seed" | "rules" | "key" | "outside">, handNumber: number, finished: HandState): HandState[] {
+  const states = [dealHand(deckOf(match, handNumber), finished.dealer, match.rules)];
   for (const { action } of finished.log) states.push(applyAction(states.at(-1)!, action));
   return states;
 }
@@ -43,8 +43,8 @@ export function matchHands(match: MatchState): HandState[] {
 }
 
 /** The match score when hand `handNumber` (from 1) was dealt. */
-export function scoresBefore(match: Pick<MatchState, "history" | "hand">, handNumber: number): [number, number] {
-  const scores: [number, number] = [0, 0];
+export function scoresBefore(match: Pick<MatchState, "history" | "hand" | "outside">, handNumber: number): [number, number] {
+  const scores: [number, number] = [...(match.outside?.start ?? [0, 0])];
   matchHands(match as MatchState)
     .slice(0, handNumber - 1)
     .forEach((hand) => {
@@ -57,7 +57,7 @@ export function scoresBefore(match: Pick<MatchState, "history" | "hand">, handNu
 export function buildTimeline(match: MatchState): Timeline {
   const hands: ReplayHand[] = [];
   const frames: ReplayFrame[] = [];
-  let scores: [number, number] = [0, 0];
+  let scores: [number, number] = [...(match.outside?.start ?? [0, 0])];
   matchHands(match).forEach((finished, h) => {
     const states = replayHand(match, h + 1, finished);
     const startScores = scores;

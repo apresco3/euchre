@@ -9,7 +9,7 @@ import { upcardEdge } from "./bidRoom";
 import { endCelebration } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { exitHeader } from "./exits";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, el, getUiScale, playerIsYou, suitSpan, verb } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, el, keysLine, getUiScale, playerIsYou, suitSpan, verb } from "./hud";
 import { actionLabel, againIcon, byScore, cardLabel, scoreOf, winOf, winShown } from "./review";
 import { playSound } from "./sound";
 import { handHeadline } from "./summary";
@@ -728,7 +728,7 @@ export class WhatIfView {
       }
       body.append(el("p", "whatif-terms", `The same cards in every hand as in the game, ${this.options.levelName} bots in the other seats. Nothing here counts or is kept.`));
       const bidding = hand.phase === "bid1" || hand.phase === "bid2";
-      if (!this.branch.over) body.append(el("p", "retry-keys", `Keys: ${bidding ? "the bid keys as in the game" : "1–6 pick the card in that place"} · U takes your last move back · R starts over · Esc goes back`));
+      if (!this.branch.over) body.append(keysLine(`Keys: ${bidding ? "the bid keys as in the game" : "1–6 pick the card in that place"} · U takes your last move back · R starts over · Esc goes back`));
 
       const over = button("btn secondary", [againIcon(), "Start over"], () => this.restart());
       over.title = "Back to the start of this what-if (R)";

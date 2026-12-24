@@ -173,7 +173,7 @@ function content(lab: boolean): HTMLDivElement {
     ),
     section(
       "Practice",
-      "Practice (in the header, or in the Menu on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and it is not the usual one. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too. The Daily puzzle (in the Menu, and at the top of the Practice sheet) is one puzzle a day, the same for everyone: it counts for your day streak whether you solve it or not, and the result is shared with a tap. Puzzle Rush, under it, is a run of puzzles for a score, the easy ones first: three misses end it, with a three-minute clock or, in Survival, none. A Rush doesn't change your puzzle rating. Count trump plays out the first tricks of a hand you called, one at a time, and asks whether anyone else could still have trump: knowing it is all gone is what lets you go for all five.",
+      "Practice (in the header, or in the Menu on a phone) is a set of puzzles: one decision each, a bid, a discard, a lead or a card to follow with, where one move is clearly best and it is not the usual one. They were found in games between the bots and checked on hundreds of deals of the unseen cards. Mistakes and blunders from your own finished games are added as puzzles too. The Daily puzzle (in the Menu, and at the top of the Practice sheet) is one puzzle a day, the same for everyone: it counts for your day streak whether you solve it or not, and the result is shared with a tap. Puzzle Rush, under it, is a run of puzzles for a score, the easy ones first: three misses end it, with a three-minute clock or, in Survival, none. A Rush doesn't change your puzzle rating. Lessons (on the home page, in the Menu and in Practice) are five short exercises in keeping track of the cards: you watch a hand a trick at a time, then answer from memory whether trump could still be out, which suits have gone around, what the highest card left is, or what became of the turned-up card. The Memory game asks all four about one hand.",
       "Make the move on the table as you would in the game; the box in the corner counts the tricks each side has taken (a puzzle from one of your own games shows the score it was played at). The first move is the one that counts: your puzzle rating goes up when it is the best one, by more on harder puzzles. A move that isn't the best is not called wrong: you are told how far short it falls and what to look at again. Stats shows how you are doing by kind of decision, and Reset practice progress on the Practice sheet starts the pack over.",
       rows("help-rows help-keys", [
         [keys("1", "–", "6"), "Play or discard the card in that place; the bid keys work as in the game"],
@@ -239,6 +239,11 @@ export async function openWelcome(hud: Hud): Promise<BotLevel> {
     question.id = "welcome-question";
     ask.setAttribute("aria-labelledby", question.id);
     ask.append(question);
+    // (A page of its own; coming back from it, the home page is up.)
+    const never = el("a", "btn secondary welcome-choice");
+    never.href = "/learn";
+    never.append(el("span", "welcome-choice-name", "I've never played"), el("span", "welcome-choice-table", "Short lessons: learn it by playing"));
+    ask.append(never);
     for (const [level, name, table] of WELCOME_LEVELS) {
       const b = el("button", "btn secondary welcome-choice");
       b.type = "button";
@@ -252,7 +257,7 @@ export async function openWelcome(hud: Hud): Promise<BotLevel> {
     rules.addEventListener("click", () => choosePanel(rules, "rules"));
     const links = el("div", "welcome-links");
     links.append(rules);
-    body.append(el("p", "welcome-intro", "Four-player euchre against bots. No hints while you play; a full review after."), strip, ask, foot, links);
+    body.append(el("p", "welcome-intro", "Four-player euchre against bots. Each move is marked once you make it, with a full review after."), strip, ask, foot, links);
     const picked = await hud.showPanel("Welcome to Euchre Room", [body], [], { className: "welcome-panel" });
     if (picked === "casual" || picked === "strong" || picked === "expert") return picked;
     await openHelp(hud, { backLabel: "the welcome", only: true });

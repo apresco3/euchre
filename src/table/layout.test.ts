@@ -122,6 +122,10 @@ describe("the upcard", () => {
     const usual = near();
     expect(near(usual + 1)).toBeCloseTo(usual);
     expect(near(usual - 0.5)).toBeCloseTo(usual - 0.5);
-    expect(near(-Infinity)).toBeGreaterThan(-1);
+    // However little room there is, its far edge stays on this side of partner's cards.
+    const all = layoutTable(s, 0, { upcardEdge: -Infinity });
+    const up = all.get(cardKey(s.upcard))!;
+    const nearest = Math.max(...s.hands[2]!.map((c) => all.get(cardKey(c))!.position.z + CARD_H / 2));
+    expect(up.position.z - (CARD_H * up.scale!) / 2).toBeGreaterThan(nearest);
   });
 });

@@ -1,5 +1,6 @@
 import type { FeedbackStart } from "../launch/feedbackSheet";
 import { moveRef, moveWords } from "../launch/reviewRef";
+import { GRADE_COLORS, GRADE_GLYPHS } from "./grades";
 import "./review.css";
 import { type DecisionReview, GREAT_GAP, GRADE_LABELS, type GameReview, type Grade, type HandReview, THRESHOLDS, latestReview, nextReview, showsWinChance } from "../analysis/analyze";
 import { insightFor, reasonsFor, scoreInsight } from "../analysis/reasons";
@@ -8,7 +9,7 @@ import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, actionEquals, teamOf } from "../engine/hand";
 import type { ActionValue, Outcomes } from "../ai/search";
 import type { CardMarker, Table3D } from "../table/scene";
-import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
+import { type Hud, SEAT_NAMES, SUIT_NAMES, SUIT_SYMBOLS, TEAM_NAMES, keysLine, playerIsYou, playerPossessive, suitSpan, verb } from "./hud";
 import { placeNote, placeShown } from "./seatPlace";
 import { DEAL_PLAYOUTS, splitLuck } from "../analysis/luck";
 import { RATE_MAX, RATE_MIN } from "../analysis/scoreScale";
@@ -27,25 +28,7 @@ export { clearKitty };
  * option was worth and why.
  */
 
-export const GRADE_COLORS: Record<Grade, string> = {
-  great: "#4fa6e3",
-  best: "#6dbb4f",
-  good: "#98b97f",
-  inaccuracy: "#e3bd3d",
-  mistake: "#e8893a",
-  blunder: "#dc4148",
-  forced: "#8b8b8b",
-};
-
-const GRADE_GLYPHS: Record<Grade, string> = {
-  great: "!",
-  best: "★",
-  good: "✓",
-  inaccuracy: "?!",
-  mistake: "?",
-  blunder: "??",
-  forced: "→",
-};
+export { GRADE_COLORS };
 
 /** The green a best card is marked out in on the table. */
 export const MARK_BEST = 0x74d455;
@@ -72,6 +55,8 @@ export interface ReviewUi {
 }
 
 export interface ReviewOptions {
+  /** The score the game started at, by team, for one brought in part-way. */
+  readonly startScores?: readonly [number, number];
   /** The game as it may be sent with a message about its review (gameNote in ui/share.ts); null where it isn't offered. */
   readonly game?: string | null;
   /** Open on this decision instead of the summary. */
@@ -1826,7 +1811,7 @@ export class ReviewView {
       const ask = el("div", "retry-ask");
       const how = s.phase === "play" ? `Play a card from ${poss(d.seat)} hand.` : s.phase === "discard" ? "Choose the card to discard." : "Make the bid again on the table.";
       ask.append(el("strong", "", "Find a better move. "), how);
-      const keys = el("p", "retry-keys", s.phase === "play" || s.phase === "discard" ? "Keys: 1–6 pick the card in that place · B shows the best · Esc goes back" : "Keys: the bid keys as in the game · B shows the best · Esc goes back");
+      const keys = keysLine(s.phase === "play" || s.phase === "discard" ? "Keys: 1–6 pick the card in that place · B shows the best · Esc goes back" : "Keys: the bid keys as in the game · B shows the best · Esc goes back");
       body.append(ask, keys);
     } else {
       const tone = r.state === "shown" ? "shown" : v!.grade === null ? "none" : v!.grade === "best" ? "good" : v!.grade === "good" ? "ok" : "bad";
@@ -1948,7 +1933,7 @@ export class ReviewView {
 
   /** The match score when this decision's hand was dealt. */
   private scoresBefore(of: HandReview): number[] {
-    const scores = [0, 0];
+    const scores = [...(this.options.startScores ?? [0, 0])];
     for (const hand of this.review.hands) {
       if (hand === of) break;
       const r = hand.end.result;

@@ -1,8 +1,10 @@
 import "./style.css";
+import { cardKey } from "./engine/cards";
 import { SEATS } from "./engine/hand";
 import type { MatchAnalysis } from "./analysis/client";
 import type { MatchState } from "./engine/match";
 import { GameController, type GameSettings, HUMAN, type MatchEndChoice, type SameStart } from "./game/controller";
+import { unseenMoves, withoutUnseen } from "./egn/unseen";
 import { type CoveredMove, coveredNote, keepCovered, loadCovered, withoutCovered } from "./game/covered";
 import { type Earlier, type Skip, loadSameCards, playedOn, withoutSkipped, worstGrades } from "./game/skip";
 import { handPicker, practiceNote } from "./ui/skipText";
@@ -29,6 +31,7 @@ import type { Action } from "./engine/hand";
 import { seatNumbersOn, setSeatNumbers } from "./ui/seatPlace";
 import { LEVEL_LABELS, SPEED_FACTORS, type Settings, isFirstVisit, loadSettings, openSettings, saveSettings } from "./ui/settings";
 import { countVisit } from "./launch/counts";
+import { type UsedPart, countUse } from "./launch/uses";
 import { askInstall, dismissTip, installWay, tipDismissed, tipFor, watchInstall } from "./launch/install";
 import { openHelp, openWelcome } from "./ui/help";
 import { HomePage, type HomePlace, readHome } from "./ui/home";
@@ -79,6 +82,8 @@ const loadReviewUi = lazy(async () => {
 });
 const loadStats = lazy(() => import("./ui/stats"));
 const loadShareSheet = lazy(() => import("./ui/shareSheet"));
+/** Games from other apps (src/egn): the sheet that asks for the file, and what reads it. */
+const loadEgn = lazy(() => import("./egn/sheet"));
 /** Practice: the puzzle pack, the puzzle screen and the look through your own games for mistakes. */
 const loadPractice = lazy(() => import("./ui/practice"));
 /** Puzzle Rush's own screen (it comes with Practice's files), for starting a run straight from the Menu. */
@@ -167,10 +172,19 @@ function applySettings(s: Settings, redraw: boolean): void {
     document.body.classList.toggle("four-color", s.fourColor);
     if (redraw) table.redrawFaces();
   }
+  // (Once the page's own script is through, the first time.)
+  queueMicrotask(() => {
+    if (s.feedback === false) feedback?.moves.stop();
+    // (Not before the page is up: see warmUp.)
+    else if (analysisKit) void startFeedback().catch(() => {});
+    followFeedback();
+  });
 }
 applySettings(settings, true);
 
 const placeSeats = () => {
+  // With your name above your hand, the bid buttons and notes go above the name (see style.css). First: the names keep clear of them.
+  hud.root.classList.toggle("name-above", table.nameAbove);
   hud.positionSeats(
     SEATS.map((s) => table.project(table.seatAnchor(s))),
     { width: canvas.clientWidth, height: canvas.clientHeight },
@@ -181,8 +195,6 @@ const placeSeats = () => {
     table.bottom,
   );
   hud.setHandTop(table.handTop());
-  // With your name above your hand, the bid buttons and notes go above the name (see style.css).
-  hud.root.classList.toggle("name-above", table.nameAbove);
 };
 placeSeats();
 
@@ -213,8 +225,82 @@ function withAnalysis(queue: (kit: AnalysisKit) => void): void {
   );
 }
 
+/** One more in the day's total for a part of the game (launch/uses.ts), unless that is off. */
+const used = (part: UsedPart): void => {
+  if (__ONLINE__ && !autoplay) void countUse(part);
+};
+
+/**
+ * Feedback as you play: a grade for each of your moves once it stands, and the count of them under the score.
+ * For your own games against the bots, and not Today's deal, which is a score set beside other people's.
+ */
+let feedback: { readonly moves: import("./game/feedback").Feedback; readonly view: import("./ui/feedbackView").FeedbackView; readonly sheet: typeof import("./ui/feedbackView").openFeedbackSheet } | null = null;
+/** When the trick the last card went into leaves the middle of the table: a mark on a card there is gone by then. */
+let trickLeaves = Infinity;
+const wantsFeedback = (): boolean => settings.feedback !== false && !autoplay && !game.idle && !todayActive();
+
+async function startFeedback(): Promise<void> {
+  if (feedback || autoplay || settings.feedback === false) return;
+  const [{ Feedback, lookOptions }, { FeedbackView, openFeedbackSheet }, { Reviewer }, { DEFAULT_ANALYSIS }] = await Promise.all([import("./game/feedback"), import("./ui/feedbackView"), import("./simple/review"), import("./analysis/analyze")]);
+  if (feedback) return;
+  const looker = new Reviewer(undefined, undefined, () => lookOptions(DEFAULT_ANALYSIS, game.level));
+  const view = new FeedbackView(hud, table, () => void feedbackSheet());
+  const moves = new Feedback(
+    looker,
+    (graded) => {
+      if (!wantsFeedback()) return;
+      followFeedback(false);
+      // Behind a sheet, a review or the home page it is counted and no more. A card forced on you needs no comment.
+      if (graded.grade === "forced" || overlay || homePage.shown || hud.modalOpen) return;
+      const { hand } = game.current;
+      const { action } = graded;
+      const lying = action.type === "play" && [hand.trick, hand.tricks.at(-1)].some((t) => t?.plays.some((p) => p.seat === HUMAN && cardKey(p.card) === cardKey(action.card)));
+      const left = lying ? Math.min(1800, trickLeaves - performance.now()) : 0;
+      view.say(graded, left > 350 ? left : 0);
+    },
+    localStorageOrNull(),
+  );
+  feedback = { moves, view, sheet: openFeedbackSheet };
+  followFeedback();
+}
+
+function localStorageOrNull(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Brings the count (and, with `match`, what is being waited for) up to the game as it is. */
+function followFeedback(moved = true): void {
+  if (!feedback) return;
+  if (!wantsFeedback()) {
+    feedback.view.show(null);
+    return;
+  }
+  if (moved) feedback.moves.follow(game.current);
+  feedback.view.show(homePage.shown ? null : feedback.moves.count(game.current));
+}
+
+async function feedbackSheet(): Promise<void> {
+  if (!feedback || hud.modalOpen || overlay) return;
+  const resume = game.pause();
+  const { moves, sheet } = feedback;
+  try {
+    if ((await sheet(hud, moves.count(game.current), moves.graded(game.current))) === "off") {
+      settings.feedback = false;
+      saveSettings(settings);
+      applySettings(settings, false);
+    }
+  } finally {
+    resume();
+  }
+}
+
 const game = new GameController(table, hud, gameSettings, afterMatch, {
   onMatchStart(match) {
+    startFeedback().then(() => followFeedback(), () => {});
     atHome = false;
     cameFromGame = false;
     refreshDots();
@@ -230,6 +316,7 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
     }
   },
   onHandFinished(match) {
+    if (!todayActive()) used("hand");
     withAnalysis((kit) => {
       // Each hand makes a new match object; the seed and the hands so far tell whether it is the same match.
       if (!live || live.match.seed !== match.seed) {
@@ -238,12 +325,19 @@ const game = new GameController(table, hud, gameSettings, afterMatch, {
       }
       live.match = match;
       live.analysis.setLevel(game.level);
-      live.analysis.addHand(match, match.history.length + 1);
+      const n = match.history.length + 1;
+      live.analysis.addHand(match, n, feedback?.moves.graded(match).flatMap((g) => (g.hand === n && g.review ? [g.review] : [])));
     });
   },
   onChange(match) {
     // Today's deal is the same cards for everyone: it isn't sent to people watching this device's games.
     if (!todayActive()) online?.soloChanged(match);
+    if (playerMoved(match)) used(todayActive() ? "today" : "game");
+    const { trick, tricks, phase } = match.hand;
+    // A finished trick lies there for a moment (GameController.apply); any other card stays until its trick is finished.
+    trickLeaves = tricks.length > 0 && (phase === "done" || trick?.plays.length === 0) ? performance.now() + 1250 * table.speed : Infinity;
+    if (trickLeaves === Infinity && trick?.plays.length === 1) feedback?.view.unmark();
+    followFeedback();
   },
   resultNote: soundOffer,
   sameCards(ended) {
@@ -406,6 +500,7 @@ async function afterMatch(match: MatchState, level: BotLevel = game.level, fresh
   // history (so Stats, the win count, the week's goals and the day streak never see it), it does nothing
   // for the rating or the badges, and its review counts only the moves you made yourself.
   const skipped = autoplay ? [] : (loadSameCards(match)?.skipped ?? []);
+  if (fresh) used("finish");
   if (!autoplay) {
     // Kept until you move on, so a reload at the end of a game doesn't lose its review.
     saveFinishedMatch(match, level);
@@ -542,13 +637,13 @@ async function openShared(match: MatchState, name: string | null, linked: BotLev
   setPlayerName(guestName);
   hud.refreshNames();
   game.show(match);
-  const winner = TEAM_NAMES[match.winner!];
   const [a, b] = match.scores;
+  const winner = TEAM_NAMES[match.winner ?? (a >= b ? 0 : 1)];
   const hands = match.history.length + 1;
   // Nothing was analyzed while a shared game was played, so its review starts from scratch.
   const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
   analysis.setLevel(level);
-  const lines = [`${winner} won ${Math.max(a, b)}–${Math.min(a, b)} in ${hands} hands${linked ? ` · ${LEVEL_LABELS[linked]} bots` : ""}`, matchStats(match)];
+  const lines = [`${winner} ${match.winner === null ? "led" : "won"} ${Math.max(a, b)}–${Math.min(a, b)} in ${hands} ${hands === 1 ? "hand" : "hands"}${linked ? ` · ${LEVEL_LABELS[linked]} bots` : ""}`, ...(unseenMoves(match) > 0 ? ["Cards nobody saw are filled in with ones that fit, and moves that depend on them aren't graded."] : []), matchStats(match)];
   const choice = await matchMenu(match, name ? `${name}'s game` : "A shared game", lines, true, analysis, level, undefined, { startAt: refSpot(match, at) });
   analysis.dispose();
   guestName = null;
@@ -556,13 +651,42 @@ async function openShared(match: MatchState, name: string | null, linked: BotLev
   hud.refreshNames();
   clearSharedLink();
   // Today's deal had the table before the link was opened (or was picked from this game's menu): back to it.
-  if (choice === "leave" || (choice === "new" && todayActive())) return resumeOwn();
+  if (choice === "leave" || match.outside || (choice === "new" && todayActive())) return resumeOwn();
   // Playing the shared game's cards is a game of its own: Today's deal waits to be picked up from Practice.
   setTodayActive(false);
   // Looking at someone's game doesn't cost you your own: a match you had under way picks back up.
   const mine = choice === "new" && !autoplay ? loadSavedMatch() : null;
   if (mine) void game.resume(mine.match, mine.level);
   else void game.newMatch(choice === "rematch" ? match : undefined);
+}
+
+/**
+ * A game from another app's file: whose it is, then its result with the replay and the review, as for a
+ * shared game. What was on the table is put back afterwards by whoever ran it.
+ */
+async function openFromFile(): Promise<MenuOutcome> {
+  const { askForGame, aboutGame } = await need(loadEgn);
+  const opened = await askForGame(hud, backLabel());
+  if (opened === "back") return { back: true };
+  if (!opened) return {};
+  used("open");
+  const { match, players } = opened;
+  const before = guestName;
+  guestName = players[0];
+  setPlayerName(guestName);
+  hud.refreshNames();
+  game.show(match);
+  const analysis = new (await need(loadAnalysis)).MatchAnalysis(HUMAN);
+  try {
+    const lines = [...aboutGame(opened, unseenMoves(match)), matchStats(match)];
+    await matchMenu(match, opened.title ?? `${players[0]}'s game`, lines, true, analysis, DEFAULT_LEVEL, undefined, { players });
+    return { borrowed: true };
+  } finally {
+    analysis.dispose();
+    guestName = before;
+    setPlayerName(before);
+    hud.refreshNames();
+  }
 }
 
 /** A finished match being looked at: its analysis, and the review once that is done. */
@@ -591,10 +715,10 @@ const ownReviews = new WeakMap<GameReview, GameReview>();
  */
 function ownReview(study: Study, review: GameReview): GameReview {
   const kit = analysisKit;
-  if (!(study.skipped?.length || study.covered?.length) || !kit) return review;
+  if (!(study.skipped?.length || study.covered?.length || study.match.outside) || !kit) return review;
   let own = ownReviews.get(review);
   if (!own) {
-    own = withoutCovered(withoutSkipped(review, study.skipped ?? [], kit.summarize), study.covered ?? [], kit.summarize);
+    own = withoutUnseen(withoutCovered(withoutSkipped(review, study.skipped ?? [], kit.summarize), study.covered ?? [], kit.summarize), study.match, kit.summarize);
     ownReviews.set(review, own);
     const next = kit.nextReview(review);
     if (next) kit.setNextReview(own, next.then((later) => ownReview(study, later)));
@@ -720,6 +844,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
     gotReview(study, review);
   }
   const kit = await need(loadReviewUi);
+  used("review");
   const { ReviewView, ReplayView } = kit;
   const { latestReview } = await need(loadAnalysis);
   let at = start;
@@ -733,6 +858,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
       (done) =>
         new ReviewView(review, table, hud, HUMAN, done, {
           startAt: at,
+          ...(study.match.outside ? { startScores: study.match.outside.start } : {}),
           // Only a game of the player's own against the bots.
           game: study.own ? gameNote(study.match, study.level) : null,
           ui,
@@ -742,11 +868,7 @@ async function reviewFlow(study: Study, start: ReviewSpot | null = null): Promis
           botsToScore: playsToScore(study.level, study.match.rules),
           onLab: (hand, d) => {
             // The score when that hand was dealt, from the hands before it.
-            const scores = [0, 0];
-            for (const h of review.hands) {
-              const r = h.end.result;
-              if (h.handNumber < hand.handNumber && r?.kind === "played") scores[r.scoringTeam]! += r.points;
-            }
+            const scores = scoresBefore(study.match, hand.handNumber);
             toLab.at = { handNumber: hand.handNumber, step: d.step };
             toLab.lab = { from: { before: d.before, seat: d.seat, scores, level: study.level } };
           },
@@ -807,7 +929,7 @@ async function matchMenu(
   level: BotLevel,
   onReview?: (review: GameReview) => void,
   /** `mine`: a game of the player's own against the bots, whose moves can be repeated; `skipped`: its hands that were played for them. */
-  about: { readonly mine?: boolean; readonly skipped?: readonly Skip[]; readonly covered?: readonly CoveredMove[]; /** At a friends' table: a line about playing again there, kept up to date. */ readonly again?: Node; /** A move to open the review on at once (a link that names one). */ readonly startAt?: ReviewSpot | null } = {},
+  about: { readonly mine?: boolean; readonly skipped?: readonly Skip[]; readonly covered?: readonly CoveredMove[]; /** At a friends' table: a line about playing again there, kept up to date. */ readonly again?: Node; /** A move to open the review on at once (a link that names one). */ readonly startAt?: ReviewSpot | null; /** Who played, by seat, where the game came with names (a file from another app). */ readonly players?: readonly [string, string, string, string] } = {},
 ): Promise<MatchEndChoice> {
   const study: Study = { match, level, analysis, review: null, onReview, ...(about.skipped?.length ? { skipped: about.skipped } : {}), ...(about.covered?.length ? { covered: about.covered } : {}), own: (about.mine ?? !shared) && !autoplay };
   const mine = about.mine ?? !shared;
@@ -834,16 +956,18 @@ async function matchMenu(
   for (;;) {
     // Two groups in fixed places; only the gold moves: to Review first (the replay, for a game someone
     // shared), and once that has been looked at, to the next game.
-    const first = shared ? "replay" : "review";
-    const next = about.again ? "again" : shared ? "rematch" : "new";
+    // One brought from another app was brought for its review.
+    const seen = shared && !match.outside;
+    const first = seen ? "replay" : "review";
+    const next = about.again ? "again" : seen ? "rematch" : "new";
     const gold = reviewed ? next : first;
     const buttons: PanelButton[] = [
-      shared ? { id: "replay", label: "Watch replay", group: STUDY } : { id: "review", label: "Review game", group: STUDY },
-      shared ? { id: "review", label: "Review game", group: STUDY } : { id: "replay", label: "Watch replay", group: STUDY },
-      ...(shared ? [] : [{ id: "share", label: "Share", group: STUDY }]),
+      seen ? { id: "replay", label: "Watch replay", group: STUDY } : { id: "review", label: "Review game", group: STUDY },
+      seen ? { id: "review", label: "Review game", group: STUDY } : { id: "replay", label: "Watch replay", group: STUDY },
+      ...(seen ? [] : [{ id: "share", label: "Share", group: STUDY }]),
       ...(about.again ? [{ id: "again", label: "Play again", group: PLAY }] : []),
-      { id: "new", label: about.again ? "Play the bots" : "New game", group: PLAY },
-      { id: "rematch", label: "Play these cards", group: PLAY },
+      // A game from elsewhere is only looked at: there are no more cards to deal it on with.
+      ...(match.outside ? [{ id: "new", label: "Done", group: STUDY }] : [{ id: "new", label: about.again ? "Play the bots" : "New game", group: PLAY }, { id: "rematch", label: "Play these cards", group: PLAY }]),
     ].map((b): PanelButton => ({ ...b, primary: b.id === gold }));
     // The same cards from a later hand, the ones before it as they went: a quiet line under the buttons.
     if (canSkip) buttons.push({ id: "jump", label: "Play these cards from a later hand", minor: true });
@@ -855,7 +979,7 @@ async function matchMenu(
       await reviewFlow(study);
       if (study.review) reviewed = true;
     } else if (choice === "replay") await replayFlow(study);
-    else if (choice === "share") await (await need(loadShareSheet)).shareMatch(hud, match, level);
+    else if (choice === "share") await (await need(loadShareSheet)).shareMatch(hud, match, level, { review: study.review && analysisKit ? ownReview(study, analysisKit.latestReview(study.review)) : null, players: about.players });
     else if (choice.startsWith("header:")) {
       // Stats, Practice, Settings and the rest, from the header or the Menu: they come back here.
       const id = choice.slice(7);
@@ -902,6 +1026,7 @@ async function statsLoop(): Promise<boolean> {
   const studies = new Map<string, Study>();
   let borrowed = false;
   const { openStats } = await need(loadStats);
+  used("stats");
   for (;;) {
     const choice = await openStats(hud, loadHistory());
     if (choice.type === "close") break;
@@ -964,20 +1089,25 @@ async function practiceLoop(start?: PracticeStart): Promise<boolean> {
 /** A kind of puzzle to open Practice on (asked for from the skill profile in Stats). */
 type PracticeStart = Parameters<Awaited<ReturnType<typeof loadPractice>>["practiceLoop"]>[0]["start"];
 
+/** What Practice and the lessons need to have the table for a while. */
+const tableHost = {
+  hud,
+  table,
+  // The game on the table stops there (it is saved after every move) and gives the table up.
+  takeTable: () => game.show(game.current),
+  open: async (make: (done: () => void) => Overlay): Promise<void> => {
+    await open(make);
+    game.restore();
+  },
+};
+
 function runPractice(practice: Awaited<ReturnType<typeof loadPractice>>, start?: PracticeStart): Promise<boolean> {
   return practice.practiceLoop({
     ...(start ? { start } : {}),
-    hud,
-    table,
+    ...tableHost,
     history: loadHistory,
-    // The game on the table stops there (it is saved after every move) and gives the table up.
-    takeTable: () => game.show(game.current),
     // Picked from the sheet's Today rows: it opens once the sheet is out of the way (see resumeOwn).
     today: () => (todayWanted = true),
-    open: async (make) => {
-      await open(make);
-      game.restore();
-    },
   });
 }
 
@@ -1008,6 +1138,7 @@ type LabStart = import("./ui/lab").LabStart;
  */
 async function labLoop(start: LabStart = {}, back = backLabel(), from: "place" | "review" | "answer" = "place"): Promise<import("./ui/lab").LabOutcome> {
   const lab = await need(loadLab);
+  used("lab");
   const workers = Number(params.get("labWorkers")) || 0;
   let borrowed = false;
   for (;;) {
@@ -1046,6 +1177,7 @@ async function labLoop(start: LabStart = {}, back = backLabel(), from: "place" |
  */
 async function settleLoop(start: import("./ui/settle").SettleStart = {}, back = backLabel()): Promise<{ borrowed: boolean; back: boolean }> {
   const settle = await need(loadSettle);
+  used("settle");
   let borrowed = false;
   for (;;) {
     let outcome: import("./ui/settle").SettleOutcome = { back: false };
@@ -1087,6 +1219,24 @@ async function dailyDirect(): Promise<boolean> {
     menuChanged();
     return true;
   });
+}
+
+/** The hand of a link to one (#puzzle=ID), as posted somewhere: straight onto the table, and the rest of the pack after it. Resolves with whether a game was asked for from there. */
+async function linkedHand(id: string): Promise<boolean> {
+  const practice = await need(loadPractice);
+  const puzzle = practice.linkedPuzzle(id);
+  if (!puzzle) return false;
+  let play = false;
+  used("linked");
+  loadProgress().catch(() => {});
+  await asYou(async () => {
+    game.show(game.current);
+    await open((done) => new practice.PracticeView("all", () => practice.PACK, table, hud, done, false, {}, puzzle, () => {
+      play = true;
+      used("onward");
+    }));
+  });
+  return play;
 }
 
 /** The best three-minute Rush so far, once the part that keeps it has been fetched; 0 before a first run. */
@@ -1543,6 +1693,19 @@ registerMenuRow({
   },
 });
 registerMenuRow({
+  id: "lessons",
+  order: MENU_ORDER.lessons,
+  label: "Lessons",
+  icon: '<path d="M12 6.500c-2-1.500-4.800-2-8.500-2v13.500c3.700 0 6.500.500 8.500 2 2-1.500 4.800-2 8.500-2V4.500c-3.700 0-6.500.500-8.500 2zM12 6.500V20"/>',
+  status: () => "Count trump and keep track of the cards",
+  available: tableFree,
+  run: async () => {
+    const back = backLabel();
+    const practice = await need(loadPractice);
+    return asYou(() => practice.lessonsLoop(tableHost, back));
+  },
+});
+registerMenuRow({
   id: "practice",
   order: MENU_ORDER.practice,
   label: "Practice",
@@ -1602,6 +1765,15 @@ registerMenuRow({
   },
   available: tableFree,
   run: async () => ({ borrowed: await statsLoop() }),
+});
+registerMenuRow({
+  id: "open",
+  order: MENU_ORDER.open,
+  label: "Open a game from another app",
+  icon: '<path d="M4 18.500V6a1.500 1.500 0 0 1 1.500-1.500H10l2 2.500h6.500A1.500 1.500 0 0 1 20 8.500v10a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18.500zM12 16.500v-6M9.500 13l2.500-2.500 2.500 2.500"/>',
+  status: () => "Get the full review of its .egn file",
+  available: tableFree,
+  run: openFromFile,
 });
 if (__ONLINE__) {
   registerMenuRow({
@@ -1777,6 +1949,7 @@ function refreshDots(): void {
   menuButton.classList.toggle("waiting", any);
   menuButton.setAttribute("aria-label", any ? "Menu: something new today" : "Menu");
   homePage.refresh();
+  followFeedback(false);
 }
 onMenuChange(refreshDots);
 refreshDots();
@@ -1820,6 +1993,10 @@ window.addEventListener("keyup", (e) => {
 const labLink = new URLSearchParams(location.hash.slice(1)).get("lab");
 /** A link to an answer (#settle=ID), or to the list of questions (#settle). */
 const settleLink = labLink === null ? new URLSearchParams(location.hash.slice(1)).get("settle") : null;
+/** A link to one hand of the Practice pack (#puzzle=ID). */
+const puzzleLink = new URLSearchParams(location.hash.slice(1)).get("puzzle");
+/** A link to where games from other apps are opened (#open). */
+const openLink = new URLSearchParams(location.hash.slice(1)).has("open");
 const shared = readSharedLink();
 /** A link to a friend's table or to a game being shared live. */
 const onlineLink = loadOnline && !shared ? readOnlineLink() : null;
@@ -1870,12 +2047,29 @@ if (labLink !== null) {
 } else if (settleLink !== null) {
   game.clearTable();
   void sheet(() => settleLoop({ id: settleLink }, undefined)).then(begin);
+} else if (puzzleLink !== null) {
+  game.clearTable();
+  let play = false;
+  void sheet(async () => {
+    play = await linkedHand(puzzleLink);
+  }).then(() => {
+    clearSharedLink();
+    // Straight to the deal, unless there is a game to go back to, or a new player's one question to ask first.
+    if (play && !firstVisit && !todayOpen && !(saved && playerMoved(saved.match))) void game.newMatch();
+    else begin();
+  });
+} else if (openLink) {
+  game.clearTable();
+  void showRow("open").then(() => {
+    clearSharedLink();
+    if (!homePage.shown && !game.inProgress) begin();
+  });
 } else begin();
 
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.has("g") || hash.has("lab") || hash.has("settle") || (loadOnline && readOnlineLink())) location.reload();
+  if (hash.has("g") || hash.has("lab") || hash.has("settle") || hash.has("puzzle") || hash.has("open") || (loadOnline && readOnlineLink())) location.reload();
 });
 
 // Once the table is up and the first cards are out, fetch the parts left for later, so the analysis is there

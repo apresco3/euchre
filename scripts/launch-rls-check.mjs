@@ -63,6 +63,15 @@ for (const [name, over] of [
 ])
   check(`refused: ${name}`, (await call("count_visit", visit(over))) === 400);
 
+const use = (over = {}) => ({ p_day: day(0), p_part: "review", ...over });
+check("a visitor counts a part of the game", (await call("count_use", use())) === 204 && (await call("count_use", use())) === 204);
+for (const [name, over] of [["a part that isn't one", { p_part: "admin" }], ["no part", { p_part: null }], ["a day long past", { p_day: day(-3) }], ["no day", { p_day: null }]]) check(`refused: ${name}`, (await call("count_use", use(over))) === 400);
+for (const [who, client] of [["a visitor", anon], ["a guest", guest]]) {
+  const got = await client.from("use_counts").select("*");
+  check(`${who} can't read the parts used`, got.error !== null || got.data.length === 0);
+  check(`${who} can't write them`, (await client.from("use_counts").insert({ day: day(0), part: "game", devices: 9 })).error !== null);
+}
+
 const sent = randomUUID();
 const note = (over = {}) => ({ p_key: randomUUID(), p_message: "The left bower should be bigger.", p_contact: null, p_screen: "home", p_version: "2026-12-22 abc1234", p_viewport: "390x664", p_browser: "Safari", ...over });
 check("a visitor sends a message", (await call("send_feedback", note({ p_key: sent, p_message: "  First line\nSecond <b>line</b> \n", p_contact: " someone " }))) === 204);

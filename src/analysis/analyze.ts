@@ -783,7 +783,7 @@ export function analyzeMatch(
  * each can be analyzed as soon as it ends, while the next one is played.
  */
 export function analyzeHand(
-  match: Pick<MatchState, "seed" | "rules" | "key">,
+  match: Pick<MatchState, "seed" | "rules" | "key" | "outside">,
   handNumber: number,
   finished: HandState,
   seat: Seat,

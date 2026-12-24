@@ -241,6 +241,34 @@ export function nextWithJack(args: SweepArgs): void {
 }
 
 /**
+ * "Stuck as dealer, lean toward next": everyone has passed twice and the
+ * dealer must name a suit. Random hands an Expert dealer would have turned
+ * the card down on, each of the three suits named on the same deals.
+ */
+export function stuckDealer(args: SweepArgs): void {
+  const { first = 1, seeds = 50, out, deals = 96 } = args;
+  for (let seed = first; seed < first + seeds; seed++) {
+    const deck = shuffle(createDeck(), createRng(mixSeed(seed, 0x57c)));
+    let dealt: HandState = dealHand(deck, LAB_DEALER);
+    const { upcard } = dealt;
+    const hand = dealt.hands[LAB_DEALER]!;
+    for (let i = 0; i < 3; i++) dealt = applyAction(dealt, PASS);
+    if (chooseAction(observe(dealt, LAB_DEALER), { ...BOT_LEVELS.expert, seed: mixSeed(seed, 0x57c) }).action.type !== "pass") continue;
+    const next = sameColorSuit(upcard.suit);
+    const value = (s: Suit) => bidStrength(hand, s, { seat: LAB_DEALER, dealer: LAB_DEALER, upcard, round: 2 });
+    const [green, weaker] = SUITS.filter((s) => s !== next && s !== upcard.suit).sort((a, b) => value(b) - value(a)) as [Suit, Suit];
+    const position: LabPosition = { position: 4, upcard, hand, bids: new Array<Action>(7).fill(PASS), ...scoreOf(args) };
+    const job = prepare(position, { ...labOptions(args, seed), only: [call(next), call(green), call(weaker)] });
+    const chunks = playOut(job, deals);
+    const at = [next, green, weaker].map((s) => indexOf(job, call(s)));
+    const r = summarize(job, chunks);
+    const about = (s: Suit) => ({ suit: s, cards: hand.filter((c) => effectiveSuit(c, s) === s).length, strength: round4(value(s)) });
+    // Next, then the better and the worse of the other two by the strength of the hand in them.
+    appendFileSync(out, JSON.stringify({ seed, hand: keys(hand), upcard: cardKey(upcard), next: about(next), green: about(green), weaker: about(weaker), euchred: at.map((i) => round4(r.options[i]!.outcomes.euchred)), deals: r.deals, ...run(args), ...perDeal(job, chunks, at) }) + "\n");
+  }
+}
+
+/**
  * "When the other side has 9, call anything playable." Bidding spots where
  * an Expert passes on a hand that is not hopeless (within 2.5 of its
  * calling line): the best call against the pass, in points and in the

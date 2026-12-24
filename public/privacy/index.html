@@ -15,13 +15,14 @@
       p, li { color: #d8d2c4; }
       a { color: #e6c46b; }
       .muted { color: #9b968a; font-size: 14px; }
+      .muted a { display: inline-block; padding: 11px 0; }
     </style>
   </head>
   <body>
     <main>
       <h1>Privacy</h1>
-      <p class="muted">Last updated December 22, 2026</p>
-      <p>Euchre Room is a card game that runs in your browser. Without an account, everything you play, your settings, stats and practice progress stay on your device. Two small things can be sent without one: a count of visits, which you can switch off, and feedback, if you write some. Both are described here.</p>
+      <p class="muted">Last updated December 23, 2026</p>
+      <p>Euchre Room is a card game that runs in your browser. Without an account, everything you play, your settings, stats and practice progress stay on your device. Two small things can be sent without one: a count of visits and of which parts get used, which you can switch off, and feedback, if you write some. Both are described here.</p>
       <h2>Counting visits</h2>
       <p>We want to know how many people try the game and how many come back. So once a day at most for each of the site's two pages (the game and the simple page), your browser sends:</p>
       <ul>
@@ -30,8 +31,9 @@
         <li>how long ago this device first opened it, as a range (today, 1 day, 2 to 6 days, and so on up to 30 or more);</li>
         <li>on how many different days it has been used, as a range (1, 2, 3 to 5, 6 to 10, 11 or more).</li>
       </ul>
-      <p>We add one to a total and keep only the totals. There is no row for you or your device, no cookie, no ID, and no company that counts for us. The totals say nothing about anyone, so we keep them. The dates the ranges are worked out from stay on your device.</p>
-      <p>To stop it, open Settings and turn off "Count my visits". That covers both pages in this browser, and deletes the dates kept for it. If your browser sends Do Not Track or Global Privacy Control, nothing is counted.</p>
+      <p>We also want to know which parts of the game people use. So the first time each day that you use one of these on this device, your browser sends the date and its name, and nothing else: starting a game, playing a hand, finishing a game, opening a review, a puzzle, Puzzle Rush, the daily puzzle, Today's deal, a lesson, the Hand lab, "Settle it", Stats, opening a game file, a table with friends, a hand opened from a link to it, or going on from that hand to a full game. On the learn to play page it is starting a lesson, and finishing each one. Nothing else on the simple page is counted this way.</p>
+      <p>We add one to a total and keep only the totals. Nothing ties one total to another, so we can't tell that the same person did two things. There is no row for you or your device, no cookie, no ID, and no company that counts for us. The totals say nothing about anyone, so we keep them. The dates the ranges are worked out from stay on your device.</p>
+      <p>To stop it, open Settings and turn off "Count my visits". That covers all of this, on both pages in this browser, and deletes what was kept for it. If your browser sends Do Not Track or Global Privacy Control, nothing is counted.</p>
       <h2>Feedback</h2>
       <p>If you send us a message, we store what you wrote, how to reach you if you filled that in, and when it arrived. With it goes the screen you wrote from (and the question, if it was about an answer in "Settle it"; or which hand, which trick or bid and which seat, if it was about a move in a game review), the app's version, the size of the window and the browser's family, such as Safari or Chrome. That helps us find the problem. If you write about a game you played against the bots, from its review or its result, the game goes along too unless you untick the box for it: the cards, everyone's moves and the level of the bots, with no names. No other game is attached, and never your name or account, even if you are signed in. We use messages to fix and improve the game, and delete them within about 12 months.</p>
       <h2>Internet addresses</h2>
@@ -42,7 +44,8 @@
         <li>your email address and the display name you choose (from Google: your name and email, nothing else);</li>
         <li>your finished games, rating and badges, practice progress and settings, so they follow you between devices;</li>
         <li>your result and time for the daily puzzle, shown with your display name on that day's leaderboard;</li>
-        <li>for games with friends, the moves played at that table and who sat where.</li>
+        <li>for games with friends, the moves played at that table and who sat where; and, during a game, when your browser was last heard from;</li>
+        <li>if you use the friends list: who your friends are, the friend link we made for you, requests and invitations between you, and when you last had the game open. Your friends see your name, whether you are online and whether you are at a table. Nobody else sees any of that. Either of you can end it, from the list.</li>
       </ul>
       <p>This data is stored with Supabase, our database provider, and the site is hosted by Vercel. We don't sell it, share it with advertisers, or use it for anything but running the game. There are no ads or third-party trackers.</p>
       <h2>Shared links</h2>

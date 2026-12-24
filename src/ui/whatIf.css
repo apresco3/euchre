@@ -111,7 +111,7 @@ body.whatif .peek {
 }
 
 .whatif-sofar {
-  margin: 10px 2px 0;
+  margin: 10px 0 0;
   line-height: 1.5;
   color: #d6d0c3;
 }
@@ -121,7 +121,7 @@ body.whatif .peek {
 }
 
 .whatif-terms {
-  margin: 8px 2px 0;
+  margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--muted);
@@ -245,7 +245,7 @@ body.whatif .peek {
 
 /* What changed, what the review makes of it, and what one playout is. */
 .whatif-notes p {
-  margin: 10px 2px 0;
+  margin: 10px 0 0;
   line-height: 1.45;
   color: #d6d0c3;
   text-wrap: pretty;
@@ -332,6 +332,10 @@ body.whatif .peek {
   .whatif-panel .exit-header.has-up h2 {
     display: block;
   }
+  /* Level with the buttons beside it. */
+  body.spot-asking .whatif-panel .retry-top {
+    align-items: center;
+  }
   .whatif-panel .practice-meta {
     display: none;
   }
@@ -375,7 +379,7 @@ body.whatif .peek {
   }
 }
 
-@media (max-width: 900px) and (max-aspect-ratio: 1/1) {
+@media (max-width: 900px) and (max-aspect-ratio: 1/1), (max-height: 500px) and (min-aspect-ratio: 1/1) and (min-width: 801px) {
   .whatif-row {
     grid-template-columns: 78px minmax(0, 1fr) 42px 42px;
     gap: 2px 8px;
@@ -393,8 +397,8 @@ body.whatif .peek {
 @media (max-width: 400px) {
   .whatif-panel .retry-actions {
     gap: 5px;
-    padding-left: 6px;
-    padding-right: 6px;
+    padding-left: 12px;
+    padding-right: 12px;
   }
   .whatif-panel .retry-actions .btn {
     padding-left: 9px;
@@ -411,7 +415,7 @@ body.whatif .peek {
   align-items: center;
   gap: 12px;
   margin: 10px 0 12px;
-  padding: 10px 12px;
+  padding: 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }

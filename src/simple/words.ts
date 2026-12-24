@@ -7,7 +7,13 @@ import type { CountPuzzle } from "../puzzles/count";
 export const YOU: Seat = 0;
 
 const NAMES = ["You", "Left", "Partner", "Right"] as const;
-export const seatName = (seat: Seat): string => NAMES[seat];
+/** While learning to play, "left" and "right" are to be the bowers and nothing else: the others go by S1 to S4, counted from the dealer's left. Null for the usual names. */
+let countedFrom: Seat | null = null;
+export const nameSeats = (dealer: Seat | null): void => void (countedFrom = dealer);
+const numbered = (seat: Seat, dealer: Seat): string => `S${((seat - dealer + 3) % 4) + 1}`;
+export const seatName = (seat: Seat): string => (countedFrom !== null && teamOf(seat) !== teamOf(YOU) ? numbered(seat, countedFrom) : NAMES[seat]);
+/** What is written at a seat: Partner's number too, where seats have them. */
+export const seatTag = (seat: Seat): string => (countedFrom !== null && seat === partnerOf(YOU) ? `${NAMES[seat]} (${numbered(seat, countedFrom)})` : seatName(seat));
 
 const RANK_NAMES: Record<Rank, string> = { "9": "nine", "10": "ten", J: "jack", Q: "queen", K: "king", A: "ace" };
 const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven"] as const;

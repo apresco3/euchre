@@ -79,6 +79,11 @@
   text-align: left;
 }
 
+/* Over the lessons on their own sheet: clear of the first of them. */
+.sheet-scroll > p.practice-intro:first-child {
+  margin: 2px 0 12px;
+}
+
 .practice-sets {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -237,6 +242,24 @@
 }
 
 /* Puzzle Rush */
+
+/* Beside the table the header has no room for the title as well: the clock, the score and the strikes
+   ran under Close. (The panel is still named Puzzle Rush to a screen reader.) */
+@container (max-width: 480px) {
+  .rush-panel .exit-header.has-up h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Under the score it adds up to, on the same middle. */
+.rush-final + .practice-counted {
+  margin-top: 0;
+  text-align: center;
+}
 
 .practice-rush {
   display: grid;
@@ -423,6 +446,12 @@
   font-weight: 700;
   /* Flush with the lines under it. */
   margin: 10px 0 8px;
+}
+
+/* The score under it is in the middle, and so are the lines around it. */
+.rush-over-title,
+.rush-final + .practice-counted {
+  text-align: center;
 }
 
 .rush-panel .rush-feedback {
@@ -619,4 +648,224 @@
 
 .practice-panel .retry-actions .btn.forward {
   margin-left: auto;
+}
+
+/* The lessons (lesson.ts), in the panel Count trump uses */
+
+.practice-lessons {
+  margin-bottom: 10px;
+}
+
+.lesson-now {
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.lesson-slot .btn {
+  white-space: normal;
+}
+
+/* Three answers stand in one row, not two and one. */
+.lesson-slot:has(> .btn:nth-child(3):last-child) {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.lesson-panel .retry-text,
+.lesson-card figcaption {
+  text-wrap: balance;
+}
+
+/* Which question it is, on a line of its own over the question. */
+.lesson-panel .retry-ask > .detail-count {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.lesson-slot .mini-card {
+  width: 34px;
+  height: 46px;
+}
+
+.lesson-slot .mini-rank,
+.lesson-slot .mini-suit {
+  font-size: 16px;
+}
+
+.lesson-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.lesson-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+}
+
+.lesson-card .mini-card {
+  width: 38px;
+  height: 50px;
+}
+
+.lesson-card .mini-rank,
+.lesson-card .mini-suit {
+  font-size: 18px;
+}
+
+.lesson-card.mark .mini-card {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.lesson-card.dim .mini-card {
+  opacity: 0.38;
+}
+
+.lesson-card figcaption {
+  max-width: 92px;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--muted);
+}
+
+.lesson-card.mark figcaption {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.lesson-aside {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.lesson-point {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+
+.lesson-picks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.lesson-picks.one {
+  grid-template-columns: repeat(12, 1fr);
+}
+
+.lesson-picks .btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 4px;
+  text-transform: capitalize;
+}
+
+.lesson-picks.one .btn[data-kind="suit"] {
+  grid-column: span 3;
+}
+
+.lesson-picks.one .btn[data-kind="value"] {
+  grid-column: span 2;
+}
+
+.lesson-picks .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(224, 181, 82, 0.28);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lesson-picks .lesson-check {
+  grid-column: 1 / -1;
+}
+
+.lesson-score {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.lesson-marks {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.lesson-marks span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-weight: 700;
+  background: #7a2f2a;
+}
+
+.lesson-marks .good {
+  background: #2f6f35;
+}
+
+@media (max-width: 350px) {
+  .lesson-cards {
+    gap: 4px;
+  }
+  .lesson-card .mini-card {
+    width: 34px;
+    height: 46px;
+  }
+}
+
+/* The figures behind an answer, out of the way until asked for. */
+.practice-numbers {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.practice-numbers > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.practice-numbers > summary::-webkit-details-marker {
+  display: none;
+}
+
+.practice-numbers > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 3px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.practice-numbers[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.practice-numbers > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Three buttons beside a question on an upright phone leave no room for what kind of puzzle it is. */
+@media (max-width: 520px), (max-width: 700px) and (max-aspect-ratio: 5/8) {
+  body.spot-asking .practice-panel:has(.retry-actions .btn:nth-child(3)) .practice-kind {
+    display: none;
+  }
 }

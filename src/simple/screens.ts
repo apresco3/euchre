@@ -119,14 +119,16 @@ export function button({ text, suit, card, picked, under, waiting, quiet, press 
 }
 
 export const header = (top: string, leave: Button): HTMLElement => el("header", "", [button(leave, "back"), el("p", "score", top)]);
+/** The top of a screen without a table: what stands at its left is one thing (.ways), so that the title can be in the middle of the page. */
+export const titled = (title: string, leave: Button): HTMLElement => el("header", "titled", [el("div", "ways", [button(leave, "back")]), el("h1", "", title)]);
 
 /** Puts a screen up in place of the last. */
 export function show(screen: HTMLElement): void {
   page().replaceChildren(screen);
 }
 
-export function showStart(buttons: readonly Button[], setting: Button, link?: Button): void {
-  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting"), ...(link ? [button(link, "link")] : [])]));
+export function showStart(buttons: readonly Button[], setting: Button, links: readonly Button[] = []): void {
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting"), ...(links.length > 0 ? [el("div", "links", links.map((b) => button(b, "link")))] : [])]));
 }
 
 /** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
@@ -141,8 +143,7 @@ export function showEnd(title: string, buttons: readonly Button[], leave: Button
 
 /** A box to write in, a line for how to be reached, what goes with it, and Send. Gives what puts a changed note on it. */
 export function showNote(first: Note, attached: string, on: { readonly write: (more: { message?: string; contact?: string }) => void; readonly send: () => void }, leave: Button): (note: Note) => void {
-  const head = header("", leave);
-  head.lastElementChild!.replaceWith(el("h1", "", TITLE));
+  const head = titled(TITLE, leave);
   const message = document.createElement("textarea");
   message.maxLength = MAX_MESSAGE;
   message.value = first.draft.message;
@@ -202,15 +203,13 @@ export function showNote(first: Note, attached: string, on: { readonly write: (m
 
 /** What there is to learn, and apart from it the game that puts it together. */
 export function showList(title: string, lessons: readonly Button[], last: Button, leave: Button): void {
-  const head = header("", leave);
-  head.lastElementChild!.replaceWith(el("h1", "", title));
+  const head = titled(title, leave);
   show(el("main", "end list", [head, ...lessons.map((b) => button(b)), button(last, "big last")]));
 }
 
 /** All the words at once, each a button to what it means. */
 export function showWords(title: string, words: readonly Button[], leave: Button): void {
-  const head = header("", leave);
-  head.lastElementChild!.replaceWith(el("h1", "", title));
+  const head = titled(title, leave);
   show(el("main", "end words", [head, el("div", "word-list", words.map((b) => button(b, "word")))]));
 }
 
@@ -220,8 +219,7 @@ export const shownCards = (cards: readonly Shown[]): HTMLElement[] =>
 
 /** The screen before a lesson. */
 export function showExplainer(title: string, parts: readonly Part[], on: Button, leave: Button): void {
-  const head = header("", leave);
-  head.lastElementChild!.replaceWith(el("h1", "", title));
+  const head = titled(title, leave);
   const body = parts.map((part) => {
     if (typeof part === "string") return el("p", "", part);
     if ("text" in part) return el("p", "trump-is", [icon(part.suit), part.text]);
@@ -245,8 +243,7 @@ export function showScore(title: string, marks: readonly boolean[], text: string
 export function showSeven(on: Button, leave: Button): void {
   const [right, left, ...rest] = sevenTrump(SEVEN.suit);
   const jack = (card: Card, [name, what]: readonly [string, string]) => el("figure", "", [cardPicture(card), el("figcaption", "", [el("b", "", name), el("span", "", what)])]);
-  const head = header("", leave);
-  head.lastElementChild!.replaceWith(el("h1", "", SEVEN.title));
+  const head = titled(SEVEN.title, leave);
   show(
     el("main", "end seven", [
       head,
@@ -310,6 +307,7 @@ function showTable(t: Table, leave: Button): void {
   if (parts.line!.textContent !== t.line) parts.line!.textContent = t.line;
   parts.line!.classList.toggle("yours", t.turn === YOU);
   parts.line!.classList.toggle("good", t.good === true);
+  parts.line!.classList.toggle("wordy", t.line.length > 40);
 
   for (const seat of SEATS) {
     const played = t.plays.find((p) => p.seat === seat)?.card;
@@ -498,7 +496,7 @@ function fitCards(root: HTMLElement): boolean {
   }
   if (root.classList.contains("seven") || root.classList.contains("explainer")) {
     // (On a phone on its side six side by side leave something at the edges.)
-    for (let c = innerHeight < 500 && innerWidth > innerHeight ? Math.min(MOST, innerWidth / 7.4) : MOST; c >= LEAST.look; c -= 2) {
+    for (let c = innerHeight < 500 && innerWidth > innerHeight ? Math.min(MOST, innerWidth / 7.4) : MOST; c >= (root.classList.contains("learn") ? 26 : LEAST.look); c -= 2) {
       set("--c", c);
       if (fits()) return c >= LEAST.table;
     }

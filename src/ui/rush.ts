@@ -1,12 +1,13 @@
 import type { DecisionReview } from "../analysis/analyze";
 import type { Action, Seat } from "../engine/hand";
+import { countUse } from "../launch/uses";
 import { MAX_STRIKES, RUSH_LABELS, RUSH_SECONDS, type RushMode, type RushRun, answered, finish, rng, rushOrder, rushShareText, startRun } from "../puzzles/rush";
 import { loadBests, recordRush } from "../puzzles/rushStore";
-import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, puzzleDecision } from "../puzzles/puzzle";
+import { CATEGORY_LABELS, LEVEL_NAMES, type PuzzleData, nothingMissed, puzzleDecision } from "../puzzles/puzzle";
 import { celebrate } from "../table/moments";
 import type { Table3D } from "../table/scene";
 import { type Exits, exitHeader } from "./exits";
-import { type Hud, el } from "./hud";
+import { type Hud, el, keysLine } from "./hud";
 import { GRADE_COLORS, againIcon, situation } from "./review";
 import { SpotTable, verdictOf } from "./spot";
 
@@ -158,9 +159,10 @@ export class RushView {
   /** Starts a run (or the next one): a fresh order, the clock, the first puzzle. One tap from anywhere that has the screen up. */
   start(): void {
     if (this.closed) return;
+    void countUse("rush");
     this.stopTimers();
     this.run = startRun(this.mode);
-    this.queue = rushOrder(this.pack, rng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0));
+    this.queue = rushOrder(this.pack.filter(nothingMissed), rng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0));
     this.phase = "running";
     document.body.classList.add("rush-live");
     this.startedAt = performance.now();
@@ -315,7 +317,7 @@ export class RushView {
       const ask = el("div", "retry-ask");
       ask.append(el("strong", "", "Find the best move. "), how);
       const cards = s.phase === "play" || s.phase === "discard";
-      body.append(ask, el("p", "retry-keys", `Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · Esc leaves`));
+      body.append(ask, keysLine(`Keys: ${cards ? "1–6 pick the card in that place" : "the bid keys as in the game"} · Esc leaves`));
       return;
     }
     const right = c.right === true;

@@ -20,11 +20,6 @@ export const OPTIONS: AnalysisOptions = { ...OWN, maxDoubtSamples: 160, maxBidSa
 
 export type Question = Pick<AnalysisRequest, "before" | "chosen" | "step" | "seed" | "scores">;
 
-/** The first deals of a decision, dealt before the player has moved in it: what every look at a move there starts from. */
-const FIRST: AnalysisOptions = { ...OPTIONS, firstLook: true, keepProgress: true };
-/** A look at a move that hands on its deals, for the next move looked at in the same place. */
-const HANDED_ON: AnalysisOptions = { ...OPTIONS, keepProgress: true };
-
 /** A move that may be made in a position, by the name its look is asked for under. */
 export interface Possible {
   readonly key: string;
@@ -69,7 +64,19 @@ export class Reviewer {
   constructor(
     private readonly spawn: () => Worker = () => new Worker(new URL("../analysis/analysis.worker.ts", import.meta.url), { type: "module" }),
     private readonly most: number = workersFor(globalThis.navigator?.hardwareConcurrency),
+    /** How each move is looked at: this page's settings, or the main game's (game/feedback.ts). */
+    private readonly options: () => AnalysisOptions = () => OPTIONS,
   ) {}
+
+  /** The first deals of a decision, dealt before the player has moved in it: what every look at a move there starts from. */
+  private get firstLook(): AnalysisOptions {
+    return { ...this.options(), firstLook: true, keepProgress: true };
+  }
+
+  /** A look at a move that hands on its deals, for the next move looked at in the same place. */
+  private get handedOn(): AnalysisOptions {
+    return { ...this.options(), keepProgress: true };
+  }
 
   private ask(request: Omit<AnalysisRequest, "type" | "id">, first: boolean): Promise<Answer | null> {
     const answer = new Promise<Answer | null>((done) => {
@@ -93,7 +100,7 @@ export class Reviewer {
     const ahead: Ahead = {
       done: new Map(),
       stopped: false,
-      first: this.ask({ options: FIRST, ...lead.question }, true).then((got) => {
+      first: this.ask({ options: this.firstLook, ...lead.question }, true).then((got) => {
         ahead.progress = got?.progress;
       }),
     };
@@ -108,7 +115,7 @@ export class Reviewer {
 
   /** Looks at one move of a prepared position on the deals there are, adding what that move needs. */
   private async carryOn(ahead: Ahead, key: string, question: Question): Promise<DecisionReview | null> {
-    const got = await this.ask({ options: HANDED_ON, ...question, ...(ahead.progress ? { progress: ahead.progress } : {}) }, true);
+    const got = await this.ask({ options: this.handedOn, ...question, ...(ahead.progress ? { progress: ahead.progress } : {}) }, true);
     if (!got) return null;
     // (Whichever look has dealt the most has everything the others had.)
     if (got.progress && (got.review.deals ?? 0) >= (ahead.deals ?? 0)) {
@@ -128,7 +135,7 @@ export class Reviewer {
     if (known) return known;
     const ahead = this.ahead.get(at);
     if (ahead) ahead.stopped = true;
-    const answer = ahead ? ahead.first.then(() => ahead.done.get(key) ?? this.carryOn(ahead, key, question)) : this.ask({ options: OPTIONS, ...question }, false).then((got) => got?.review ?? null);
+    const answer = ahead ? ahead.first.then(() => ahead.done.get(key) ?? this.carryOn(ahead, key, question)) : this.ask({ options: this.options(), ...question }, false).then((got) => got?.review ?? null);
     this.answers.set(key, answer);
     return answer;
   }
