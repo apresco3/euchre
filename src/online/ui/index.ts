@@ -64,7 +64,7 @@ export interface OnlineContext {
    * `covered` are the moves a bot made in the player's chair, `again` a line about another game at this
    * table. Resolves with whether the player asked for one.
    */
-  finished(match: MatchState, level: BotLevel, title: string, covered: readonly CoveredMove[], again: Node): Promise<boolean>;
+  finished(match: MatchState, level: BotLevel, title: string, covered: readonly CoveredMove[], again: Node): Promise<"again" | "same" | null>;
   /** The solo match on the table right now, or null while something else has the table. */
   soloMatch(): MatchState | null;
   /** Whether that match is only what the table holds behind the home page: nobody has been dealt it. */
@@ -749,7 +749,7 @@ export function startOnline(ctx: OnlineContext): Online {
       const names = session.names;
       // The table's rows are read again every few seconds; only a real change redraws the lobby (and then
       // whichever button had the focus keeps it).
-      const now = JSON.stringify([t.code, t.host_id, t.bot_level, t.turn_seconds, session.seats, [...session.present].sort()]);
+      const now = JSON.stringify([t.code, t.host_id, t.bot_level, t.turn_seconds, t.same_cards, session.seats, [...session.present].sort()]);
       if (now === drawn) return;
       drawn = now;
       const focused = body.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
@@ -778,6 +778,7 @@ export function startOnline(ctx: OnlineContext): Online {
       const status = el("div", "setting-hint online-status");
       status.setAttribute("role", "status");
       const options = el("div", "online-section");
+      if (t.same_cards !== null) options.append(segmented<string>("Cards", ["New cards", "Same as last game"], (c) => c, () => (session.table.same_cards ? "Same as last game" : "New cards"), (c) => void session.setSameCards(c !== "New cards").catch(() => {})));
       if (session.isHost) {
         options.append(
           segmented<BotLevel>("Bots in the empty seats", Object.keys(BOT_LEVELS) as BotLevel[], (l) => LEVEL_LABELS[l], () => session.table.bot_level, (l) => void session.setOptions(l, session.table.turn_seconds).catch(() => {})),
@@ -819,8 +820,8 @@ export function startOnline(ctx: OnlineContext): Online {
     }
   }
 
-  /** Sits at a table until the match is over or the player leaves. Resolves true: the table was taken over. */
-  async function playTable(row: TableRow, account: Account): Promise<boolean> {
+  /** Sits at a table until the match is over or the player leaves. Resolves true: the table was taken over. `same`: this player asked for the last game's cards again. */
+  async function playTable(row: TableRow, account: Account, same = false): Promise<boolean> {
     ctx.takeTable();
     clearTable();
     history.replaceState(null, "", `${location.pathname}${location.search}#t=${row.code}`);
@@ -849,12 +850,14 @@ export function startOnline(ctx: OnlineContext): Online {
     });
     let left = false;
     let again = false;
+    let sameNext = false;
     try {
       // The frames that arrive before the table is drawn are kept for it.
       const early: Frame[] = [];
       handlers.onFrame = (frame) => early.push(frame);
       handlers.onClosed = () => hud.dismiss();
       await session.start();
+      if (same && !closed) await session.setSameCards(true).catch(() => {});
       if (!closed && session.table.status === "lobby") left = (await holdingTable(() => lobby(session, handlers))) === "left";
       handlers.onLobby = () => {};
       if (!left && !closed) {
@@ -953,7 +956,9 @@ export function startOnline(ctx: OnlineContext): Online {
           const mates = askTablemates(session.seats.map((s) => ({ id: s.user_id, name: s.name })));
           const foot = el("div", "after-table");
           foot.append(next.line, ...(mates ? [mates] : []));
-          again = await ctx.finished(match, session.table.bot_level, title, session.covered, foot);
+          const choice = await ctx.finished(match, session.table.bot_level, title, session.covered, foot);
+          again = choice !== null;
+          sameNext = choice === "same";
         } finally {
           next.stop();
           restore();
@@ -969,7 +974,7 @@ export function startOnline(ctx: OnlineContext): Online {
     if (!again) return true;
     try {
       const table = await sameTable(session);
-      if (table) return await playTable(table, account);
+      if (table) return await playTable(table, account, sameNext);
     } catch (error) {
       await problem("Couldn't set up another game", error);
     }

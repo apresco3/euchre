@@ -25,6 +25,8 @@ export interface TableRow {
   readonly bot_level: BotLevel;
   readonly turn_seconds: number;
   readonly state: PublicState | null;
+  /** In the lobby after a game: whether the next one is on the same cards. Null when there are none to play again. */
+  readonly same_cards: boolean | null;
 }
 
 export interface SeatRow {
@@ -43,6 +45,7 @@ function asTable(raw: unknown): TableRow {
     bot_level: isBotLevel(r.bot_level) ? r.bot_level : "strong",
     turn_seconds: Number(r.turn_seconds) || 0,
     state: (r.state as PublicState | null) ?? null,
+    same_cards: typeof r.same_cards === "boolean" ? r.same_cards : null,
   };
 }
 

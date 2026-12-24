@@ -64,6 +64,12 @@ export interface StoredTable {
   readonly seats: readonly StoredSeat[];
   readonly match: StoredMatch | null;
   readonly open: StoredOpen | null;
+  /** In the lobby after a game: what that one was dealt from, and whether the next is to be dealt from it too. */
+  readonly last?: LastDeal | null;
+}
+
+export interface LastDeal extends Pick<StoredMatch, "seed" | "key" | "firstDealer"> {
+  readonly same: boolean;
 }
 
 export interface Ran {
@@ -135,7 +141,7 @@ export function runCall(stored: StoredTable, user: string, call: TableCall, now:
   const still = (extra: Partial<TableAnswer> = {}): Ran => ({ answer: say(table, game, extra), next: null });
   /** The position after a change to the game, and how long the screens need for it. */
   const played = (g: TableGame, settle: number, ready: readonly string[] = []): Ran => {
-    const next = settleOpen({ ...table, status: g.over ? "done" : "playing", match: { ...keep(g, null, now, settle), ready } }, g);
+    const next = settleOpen({ ...table, last: null, status: g.over ? "done" : "playing", match: { ...keep(g, null, now, settle), ready } }, g);
     return { answer: say(next, g), next };
   };
   const changed = (next: StoredTable): Ran => {
@@ -147,7 +153,8 @@ export function runCall(stored: StoredTable, user: string, call: TableCall, now:
     case "begin": {
       if (!isHost) return no("Only the host can deal");
       if (table.status !== "lobby") return still();
-      return played(TableGame.start(), DEAL_MS);
+      const { last } = table;
+      return played((last?.same && TableGame.restore(last.seed, last.firstDealer, "", undefined, last.key)) || TableGame.start(), DEAL_MS);
     }
     case "options": {
       if (!isHost) return no("Only the host can change that");
@@ -156,8 +163,13 @@ export function runCall(stored: StoredTable, user: string, call: TableCall, now:
     case "again": {
       if (!isHost) return no("Only the host can set up another game");
       if (table.status !== "done") return still();
-      const next: StoredTable = { ...table, status: "lobby", match: null };
+      const { seed, key, firstDealer } = table.match!;
+      const next: StoredTable = { ...table, status: "lobby", match: null, last: { seed, key, firstDealer, same: false } };
       return { answer: say(next, null), next };
+    }
+    case "cards": {
+      if (table.status !== "lobby" || !table.last) return no("There is no game here to take the cards from");
+      return table.last.same === call.same ? still() : changed({ ...table, last: { ...table.last, same: call.same } });
     }
     case "move": {
       if (!game) return no("The game hasn't started");

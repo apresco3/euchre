@@ -104,6 +104,8 @@ export interface PanelButton {
    * row of their own under it, in the order given. Buttons with none go in the plain row.
    */
   readonly group?: string;
+  /** For a button with a look of its own. */
+  readonly className?: string;
 }
 
 export interface PanelOptions {
@@ -1037,7 +1039,7 @@ export class Hud {
       const groupBox = el("div", "btn-groups");
       const opened = performance.now();
       for (const b of buttons) {
-        const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}${b.danger ? " danger" : ""}`, b.label);
+        const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}${b.danger ? " danger" : ""}${b.className ? ` ${b.className}` : ""}`, b.label);
         node.addEventListener("click", () => {
           if (b.danger && performance.now() - opened < 500) return;
           choose(b.id);

@@ -1,7 +1,7 @@
 import { packKey, unpackKey } from "../../engine/record";
 import { isBotLevel } from "../../game/save";
 import type { TableAnswer, TableCall } from "../calls";
-import { type StoredMatch, type StoredOpen, type StoredTable, handsOf, load, publicOf, runCall } from "./run";
+import { type LastDeal, type StoredMatch, type StoredOpen, type StoredTable, handsOf, load, publicOf, runCall } from "./run";
 
 /**
  * One request to the server that runs friends' tables: who is asking, the table as it is stored, the step
@@ -25,7 +25,7 @@ interface Row {
   readonly turnSeconds: number;
   readonly seats: StoredTable["seats"];
   readonly rev: number;
-  readonly data: { readonly match?: (Omit<StoredMatch, "key"> & { readonly key?: string }) | null; readonly open?: StoredOpen | null };
+  readonly data: { readonly match?: (Omit<StoredMatch, "key"> & { readonly key?: string }) | null; readonly open?: StoredOpen | null; readonly last?: (Omit<LastDeal, "key"> & { readonly key?: string }) | null };
 }
 
 export function fromRow(raw: unknown): { readonly table: StoredTable; readonly rev: number } | null {
@@ -33,6 +33,7 @@ export function fromRow(raw: unknown): { readonly table: StoredTable; readonly r
   if (!row || typeof row !== "object") return null;
   const { match } = row.data;
   const { key, ...rest } = match ?? { key: undefined };
+  const { last } = row.data;
   return {
     rev: Number(row.rev),
     table: {
@@ -43,6 +44,7 @@ export function fromRow(raw: unknown): { readonly table: StoredTable; readonly r
       seats: row.seats.map((s) => ({ ...s, seen: Number(s.seen) })),
       match: match ? { ...(rest as Omit<StoredMatch, "key">), ...(key ? { key: unpackKey(key) } : {}) } : null,
       open: row.data.open ?? null,
+      last: last ? { seed: last.seed, firstDealer: last.firstDealer, same: last.same, ...(last.key ? { key: unpackKey(last.key) } : {}) } : null,
     },
   };
 }
@@ -50,12 +52,13 @@ export function fromRow(raw: unknown): { readonly table: StoredTable; readonly r
 export function toRow(table: StoredTable): Record<string, unknown> {
   const game = table.match && load(table.match);
   const { key, ...match } = table.match ?? { key: undefined };
+  const { last } = table;
   return {
     status: table.status,
     level: table.level,
     turnSeconds: table.turnSeconds,
     state: publicOf(table, game),
-    data: { match: table.match ? { ...match, ...(key ? { key: packKey(key) } : {}) } : null, open: table.open },
+    data: { match: table.match ? { ...match, ...(key ? { key: packKey(key) } : {}) } : null, open: table.open, ...(last ? { last: { seed: last.seed, firstDealer: last.firstDealer, same: last.same, ...(last.key ? { key: packKey(last.key) } : {}) } } : {}) },
     hands: handsOf(table, game),
   };
 }
@@ -73,6 +76,8 @@ export function readCall(raw: unknown): TableCall | null {
       return { do: c.do };
     case "options":
       return isBotLevel(c.level) && whole(c.turnSeconds, 600) ? { do: "options", level: c.level, turnSeconds: c.turnSeconds } : null;
+    case "cards":
+      return typeof c.same === "boolean" ? { do: "cards", same: c.same } : null;
     case "move":
       return whole(c.hand, 1000) && whole(c.step, 100) && whole(c.action, 63) ? { do: "move", hand: c.hand, step: c.step, action: c.action } : null;
     case "ready":

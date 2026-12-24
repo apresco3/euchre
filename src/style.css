@@ -2751,6 +2751,23 @@ button.recap-trick.selected {
   }
 }
 
+/* After a game with friends: another one in a color of its own, and two buttons of one size under it on every screen. */
+.match-over .btn-group .prompt-buttons:has(> .again) {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.match-over .btn-group .prompt-buttons > .again {
+  grid-column: 1 / -1;
+}
+.match-over .again.secondary {
+  background: #2c7a4b;
+  border-color: #4a9d6a;
+  color: #fff;
+}
+.match-over .again.secondary:hover {
+  background: #348c57;
+}
+
 /* ---- The welcome: one screen, one question ---- */
 
 /* Never taller than the window: it scrolls inside its own frame, and what is still under its lower edge fades out there. */

@@ -17,6 +17,8 @@ export type TableCall =
   | { readonly do: "tick"; readonly v: number }
   /** The host sets a finished table up for another game. */
   | { readonly do: "again" }
+  /** Before that game is dealt, by anyone at the table: whether it is to be on the cards of the last one. */
+  | { readonly do: "cards"; readonly same: boolean }
   /** The host asks to show everyone's cards to people watching, or stops it; how many watch; a player's answer. */
   | { readonly do: "open"; readonly want: boolean; readonly again?: boolean; readonly watching?: number }
   | { readonly do: "answer"; readonly yes: boolean }

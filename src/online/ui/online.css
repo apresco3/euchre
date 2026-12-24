@@ -147,8 +147,9 @@
     "partner partner partner" auto
     "left . right" auto
     "me me me" auto / 1fr 28px 1fr;
+  /* Every chair is as large as the largest. */
+  grid-template-rows: repeat(3, 1fr);
   gap: 10px 0;
-  align-items: center;
 }
 
 .online-table::before {
@@ -164,6 +165,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
   min-width: 0;
   padding: 8px 10px;

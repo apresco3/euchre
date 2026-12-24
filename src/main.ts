@@ -488,7 +488,7 @@ const loadOnline = __ONLINE__
           const choice = await matchMenu(match, resultTitle(match), resultLines(match, "played with friends", strip, [], covered), false, analysis, level, reviewed, { mine: false, covered, again });
           analysis.dispose();
           rematchNext = choice === "rematch" ? match : null;
-          return choice === "again";
+          return choice === "again" || choice === "same" ? choice : null;
         },
       }));
     })
@@ -965,12 +965,13 @@ async function matchMenu(
       seen ? { id: "replay", label: "Watch replay", group: STUDY } : { id: "review", label: "Review game", group: STUDY },
       seen ? { id: "review", label: "Review game", group: STUDY } : { id: "replay", label: "Watch replay", group: STUDY },
       ...(seen ? [] : [{ id: "share", label: "Share", group: STUDY }]),
-      ...(about.again ? [{ id: "again", label: "Play again", group: PLAY }] : []),
+      ...(about.again ? [{ id: "again", label: "Play again", group: PLAY, className: "again" }, { id: "same", label: "Same cards", group: PLAY }] : []),
       // A game from elsewhere is only looked at: there are no more cards to deal it on with.
-      ...(match.outside ? [{ id: "new", label: "Done", group: STUDY }] : [{ id: "new", label: about.again ? "Play the bots" : "New game", group: PLAY }, { id: "rematch", label: "Play these cards", group: PLAY }]),
+      ...(match.outside ? [{ id: "new", label: "Done", group: STUDY }] : [{ id: "new", label: about.again ? "Play the bots" : "New game", group: PLAY }, ...(about.again ? [] : [{ id: "rematch", label: "Play these cards", group: PLAY }])]),
     ].map((b): PanelButton => ({ ...b, primary: b.id === gold }));
     // The same cards from a later hand, the ones before it as they went: a quiet line under the buttons.
     if (canSkip) buttons.push({ id: "jump", label: "Play these cards from a later hand", minor: true });
+    if (about.again) buttons.push({ id: "rematch", label: "Play these cards against bots", minor: true });
     if (homeFree()) buttons.push({ id: "header:home", label: "Home", minor: true });
     headerRoute = (id) => void hud.answerPanel(`header:${id}`);
     const choice = await hud.showPanel(title, about.again ? [...lines, about.again] : lines, buttons, { className: "match-over", menuLive: true });
