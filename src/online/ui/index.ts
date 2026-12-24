@@ -21,6 +21,7 @@ import { type Frame, frameOfMatch } from "../protocol";
 import { TableSession } from "../session";
 import { localChanged, syncNow, syncStatus } from "../sync";
 import { type Friend, friends, keepLink, keptLink } from "../friends";
+import { chairsFor } from "./chairs";
 import { askTablemates, friendsBox, inviteBox, showInvites } from "./friends";
 import { type SeatRow, type TableRow, belongsTo, createTable, fetchSeats, fetchTable, joinTable, leaveSeat, reopenTable } from "../tables";
 import { LiveTable } from "./liveTable";
@@ -737,7 +738,7 @@ export function startOnline(ctx: OnlineContext): Online {
     // Copy, say) while friends arrive and the seats under it are redrawn.
     const invite = el("div", "online-section");
     invite.append(
-      el("div", "setting-hint", `Send friends this link, or the code ${session.table.code}. They can join without an account.`),
+      el("div", "setting-hint", `Invite friends with this link or the code ${session.table.code}. No account needed.`),
       linkRow(`${location.origin}${location.pathname}#t=${session.table.code}`, "Link to this table"),
     );
     body.append(invite);
@@ -753,25 +754,26 @@ export function startOnline(ctx: OnlineContext): Online {
       drawn = now;
       const focused = body.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
+      // The table as it will be dealt: the player nearest, their partner across from them.
+      const { around, teams } = chairsFor(session.seats, session.account.id, t.host_id, session.present, names);
       const seats = el("div", "online-seats");
-      const team = (title: string, pair: readonly Seat[]) => {
-        const column = el("div", "online-team");
-        column.append(el("div", "panel-title", title));
-        for (const seat of pair) {
-          const taken = session.seats.find((s) => s.seat === seat);
-          const mine = taken?.user_id === session.account.id;
-          const chair = el("button", `online-seat${taken ? " taken" : ""}${mine ? " mine" : ""}`);
-          chair.type = "button";
+      const table = el("div", "online-table");
+      around.forEach(({ seat, name, role, note, move, taken }, place) => {
+        const chair = el(move ? "button" : "div", `online-seat at-${["me", "left", "partner", "right"][place]}${taken ? " taken" : ""}`);
+        if (role) chair.append(el("span", "online-seat-role", role));
+        chair.append(el("span", "online-seat-name", name));
+        if (note && !move) chair.append(el("span", "online-seat-hint", note));
+        if (move) {
+          (chair as HTMLButtonElement).type = "button";
           chair.dataset.key = `seat:${seat}`;
-          const away = taken && !mine && !session.present.has(taken.user_id);
-          chair.append(el("span", "online-seat-name", taken ? `${taken.name}${mine ? " (you)" : ""}` : "Open seat"), el("span", "online-seat-hint", taken ? (taken.user_id === t.host_id ? "Host" : away ? "Away" : "Ready") : `Sit here, or ${names[seat]!.replace(" (bot)", "")} the bot plays`));
-          chair.disabled = taken !== undefined;
-          if (!taken) chair.addEventListener("click", () => void session.sit(seat).catch((error: unknown) => (status.textContent = errorText(error))));
-          column.append(chair);
+          chair.append(el("span", "online-seat-move", move));
+          chair.addEventListener("click", () => void session.sit(seat).catch((error: unknown) => (status.textContent = errorText(error))));
         }
-        return column;
-      };
-      seats.append(team("Partners", [0, 2]), team("Partners", [1, 3]));
+        table.append(chair);
+      });
+      table.setAttribute("role", "group");
+      table.setAttribute("aria-label", teams);
+      seats.append(table);
 
       const status = el("div", "setting-hint online-status");
       status.setAttribute("role", "status");
@@ -780,7 +782,7 @@ export function startOnline(ctx: OnlineContext): Online {
         options.append(
           segmented<BotLevel>("Bots in the empty seats", Object.keys(BOT_LEVELS) as BotLevel[], (l) => LEVEL_LABELS[l], () => session.table.bot_level, (l) => void session.setOptions(l, session.table.turn_seconds).catch(() => {})),
           segmented<number>("Time for a move", TURN_TIMES, (s) => (s === 0 ? "No limit" : `${s}s`), () => session.table.turn_seconds, (s) => void session.setOptions(session.table.bot_level, s).catch(() => {})),
-          el("div", "setting-hint", "Nobody can see anyone else's cards, you included. If anyone drops out, the game goes on and a bot covers for them."),
+          el("div", "setting-hint", "If anyone drops out, a bot covers for them."),
         );
       } else {
         const host = session.seats.find((s) => s.user_id === t.host_id)?.name ?? "the host";
