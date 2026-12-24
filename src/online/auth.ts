@@ -140,7 +140,10 @@ export async function finishGoogle(): Promise<void> {
   }
   if (!back.token || !asked.nonce || asked.state !== back.state) return;
   const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: back.token, nonce: asked.nonce });
-  if (error) console.error(error);
+  if (!error) return;
+  // Not taken: the way by Supabase still works, and with Google signed in already it is a tap or none.
+  console.error(error);
+  await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: returnAddress() } });
 }
 
 /** Leaves for Google's sign-in page. Resolves (with the reason) only if that couldn't start. */

@@ -25,7 +25,7 @@ export const EMAIL_SIGN_IN = false;
  * front page must be among the client's authorized redirect URIs in Google Cloud Console, exactly as written here;
  * anywhere else, and while `on` is false, the sign-in goes by way of Supabase as before.
  */
-export const GOOGLE = { on: false, site: "https://euchre-room.vercel.app", client: "763868505693-545mlk4vdftk0a0k2ir9ou9r97llcplv.apps.googleusercontent.com" } as const;
+export const GOOGLE = { on: true, site: "https://euchre-room.vercel.app", client: "763868505693-545mlk4vdftk0a0k2ir9ou9r97llcplv.apps.googleusercontent.com" } as const;
 
 /** What a sign-in straight with Google brings back in the address: a token, or why there is none. */
 export function googleReturn(hash: string = location.hash): { readonly token: string | null; readonly state: string } | null {

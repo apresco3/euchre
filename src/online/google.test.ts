@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const signIn = vi.fn(async (_: unknown) => ({ error: null }));
-vi.mock("./client", () => ({ supabase: { auth: { signInWithIdToken: signIn } }, errorText: String }));
+const signIn = vi.fn(async (_: unknown): Promise<{ error: Error | null }> => ({ error: null }));
+const bySupabase = vi.fn(async (_: unknown) => ({ error: null }));
+vi.mock("./client", () => ({ supabase: { auth: { signInWithIdToken: signIn, signInWithOAuth: bySupabase } }, errorText: String }));
 
 const kept = new Map<string, string>();
 const place = { hash: "", pathname: "/", search: "", origin: "https://euchre-room.vercel.app" };
@@ -26,6 +27,17 @@ it("asks Google to come straight back here, and signs in with what it brings", a
   expect(signIn).toHaveBeenCalledWith({ provider: "google", token: "a.b.c", nonce });
   expect(place.hash).toBe("");
   expect(kept.size).toBe(0);
+});
+
+it("goes by way of Supabase when the token isn't taken", async () => {
+  const { googleAddress, finishGoogle } = await import("./auth");
+  const state = new URL(await googleAddress()).searchParams.get("state");
+  signIn.mockResolvedValueOnce({ error: new Error("no") });
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  place.hash = `#state=${state}&id_token=a.b.c`;
+  await finishGoogle();
+  quiet.mockRestore();
+  expect(bySupabase).toHaveBeenCalledOnce();
 });
 
 it("takes no token that wasn't asked for here, and none after a refusal", async () => {
