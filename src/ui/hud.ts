@@ -273,10 +273,11 @@ export class Hud {
       label.append(el("span", "seat-name", SEAT_NAMES[seat]!), place, dealer, el("span", "caller-chip"), el("span", "seat-status"), el("span", "turn-tag"));
       return label;
     });
-    // A tag that grows or shrinks (a name, a chip, a smaller letter beside a review) is placed for its new width.
+    // A tag that grows or shrinks (a name, a chip, a smaller letter beside a review) is placed for its new width, and
+    // so are all of them when what they keep clear of does: the Menu can still be folding up when they are first placed.
     if (typeof ResizeObserver !== "undefined") {
       const sizes = new ResizeObserver(() => this.seatPoints.length > 0 && this.placeSeats());
-      for (const seat of this.seats) sizes.observe(seat);
+      for (const node of [...this.seats, score, this.chips, this.menu]) sizes.observe(node);
     }
     this.bubbles = SEATS.map((seat) => el("div", `bubble bubble-${seat}`));
 
@@ -921,10 +922,10 @@ export class Hud {
           title.append(start("Order the "), cardText(req.upcard), ` up to ${to}?`);
         }
         sub.textContent = isDealer && me === 0 && playerIsYou() ? `You're the dealer. ${suit} would be trump` : `${suit} would be trump`;
-        // Pass is always the first button, in both rounds, and no button is lit: the prompt never leans toward an answer.
-        row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
+        // Pass is always the first button, in both rounds, and each kind has the same color every time: the colors tell the answers apart, and never lean toward one.
+        row.append(button("Pass", "bid-pass", "p", () => ({ type: "pass" })));
         const call = isDealer ? "Pick it up" : "Order it up";
-        const go = button([swap(call, `${call} alone`)], "secondary", "o", () => ({ type: "orderUp", alone: alone.checked }));
+        const go = button([swap(call, `${call} alone`)], "bid-call", "o", () => ({ type: "orderUp", alone: alone.checked }));
         onAlone.push((on) => (on ? go.setAttribute("aria-label", `${call} alone`) : go.removeAttribute("aria-label")));
         row.append(go);
       } else {
@@ -935,7 +936,7 @@ export class Hud {
           sub.querySelector(".alone-swap-off")!.toggleAttribute("aria-hidden", on);
           sub.querySelector(".alone-swap-on")!.toggleAttribute("aria-hidden", !on);
         });
-        if (req.canPass) row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
+        if (req.canPass) row.append(button("Pass", "bid-pass", "p", () => ({ type: "pass" })));
         for (const suit of req.suits) {
           const symbol = suitSpan(suit);
           // The suit's name is the button's text; the symbol beside it needn't be read out too.

@@ -548,6 +548,52 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
   background: rgba(232, 113, 95, 0.22);
 }
 
+/* The bid buttons: passing, calling, and calling alone each have a color of their own, whatever the cards are. */
+.btn.bid-pass {
+  background: #7d3a34;
+  border-color: #b0645b;
+  color: #fff;
+}
+
+.btn.bid-pass:hover {
+  background: #914640;
+}
+
+.btn.bid-call {
+  background: #2c7a4b;
+  border-color: #4a9d6a;
+  color: #fff;
+}
+
+.btn.bid-call:hover {
+  background: #348c57;
+}
+
+/* A suit to name looks like the card it is on. */
+.btn.suit-btn {
+  background: #fbf8f1;
+  border-color: #fbf8f1;
+  color: #22201b;
+}
+
+.btn.suit-btn:hover {
+  background: #fff;
+}
+
+.btn.suit-btn .suit.black {
+  color: #22201b;
+}
+
+.btn.suit-btn .suit.red {
+  color: #c22f3a;
+}
+
+.prompt.alone .btn:is(.bid-call, .suit-btn) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1c1608;
+}
+
 .btn.suit-btn .suit {
   font-size: 18px;
 }
@@ -2566,6 +2612,14 @@ button.recap-trick.selected {
   .prompt .prompt-buttons .btn {
     padding-left: 10px;
     padding-right: 10px;
+  }
+}
+
+@media (max-width: 340px) {
+  .hud .prompt .prompt-buttons[data-count="4"] .suit-btn {
+    padding-left: 2px;
+    padding-right: 2px;
+    font-size: 13px;
   }
 }
 
