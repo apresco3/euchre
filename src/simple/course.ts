@@ -127,9 +127,9 @@ const holding = (hand: string, up?: string, was = "Turned up"): Shown[] => [...(
 
 export const COURSE: readonly Lesson[] = [
   {
-    name: "1. The Basics",
+    name: "1. Base Gameplay",
     about: "Fundamentals of Gameplay",
-    done: "Nice! Next, scoring and picking trump.",
+    done: "Nice!",
     minutes: 5,
     steps: [
       { kind: "tell", title: "Welcome to euchre", parts: ["Euchre is a 4 person card game, popular in the Midwest.", [{ card: c("JS") }, { card: c("JC") }, { card: c("AS") }], "It's said to come from German immigrants who played a version called Juckerspiel (“Yooker”), which went on to become the euchre we know today."], button: "Let's Go" },
@@ -193,8 +193,8 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "2. Your first hand",
-    about: "scoring, picking trump, and a whole hand",
+    name: "2. Introducing Trump",
+    about: "Scoring",
     done: "Great job!",
     minutes: 5,
     steps: [
@@ -242,8 +242,8 @@ export const COURSE: readonly Lesson[] = [
   },
   // Every answer from here on is one the simulations are clear about: the best by more than their error, over 700 deals or more of each hand.
   {
-    name: "3. Calling trump",
-    about: "when to say yes, and when to pass",
+    name: "3. Calling Trump",
+    about: "Calling vs Passing",
     minutes: 3,
     done: "You know when to call it!",
     steps: [
@@ -259,7 +259,7 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "4. What to throw away",
+    name: "4. Discards",
     about: "when you deal and pick it up",
     minutes: 2,
     done: "Your hand is in good shape!",
@@ -272,7 +272,7 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "5. What to play first",
+    name: "5. What to Lead",
     about: "starting a trick, and helping Partner",
     minutes: 3,
     done: "You know where to start!",
@@ -288,7 +288,7 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "6. Going alone",
+    name: "6. Going Alone",
     about: "4 points on your own",
     minutes: 2,
     done: "That's the whole course. Go win some!",
