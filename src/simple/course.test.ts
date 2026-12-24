@@ -42,7 +42,7 @@ describe("learning to play", () => {
     expect(end("Your first trick").tricks.map((t) => t.winner)).toEqual([2, 1, 0]);
     // Nobody lets on that there is such a thing as trump.
     expect(end("Your first trick").tricks.flatMap((t) => t.plays).some((p) => effectiveSuit(p.card, "clubs") === "clubs")).toBe(false);
-    expect(end("Trumping in").tricks.map((t) => t.winner)).toEqual([0]);
+    expect(end("Trumping In").tricks.map((t) => t.winner)).toEqual([0]);
     expect(end("Which trump?").tricks.map((t) => t.winner)).toEqual([0]);
     const hand = end("Your first hand");
     expect(hand.tricks.map((t) => t.winner)).toEqual([0, 0, 3, 0, 2]);
