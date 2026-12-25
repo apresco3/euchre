@@ -450,13 +450,16 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
     if (isTrump(chosen) && !isTrump(best) && !makers) {
       return `Leading trump helps the side that called it. Defending, ${who.possessive} trump is worth more kept for their good cards.`;
     }
+    // An opening trump to a partner who ordered up is a sound lead even where another comes out ahead (ai/partnerLead.ts): no warning against it.
+    // (Unless a jack was turned up: the dealer has the right bower then, and the warning is true.)
+    const toPartner = view.maker === partner && view.pickedUp && view.upcard.rank !== "J" && view.tricks.length === 0;
     // A trump led into a bigger one that is still out.
     const over = trumpOut.find((c) => power(c) > power(chosen));
-    if (isTrump(chosen) && !isTrump(best) && over) {
+    if (isTrump(chosen) && !isTrump(best) && over && !toPartner) {
       return `The ${trumpName(over, trump)} was still out and beats the ${cardName(chosen)}, so this trump lead could lose the trick and a trump with it.`;
     }
     // The last trump, and a sure trick: better kept than led.
-    if (isTrump(chosen) && !isTrump(best) && view.hand.filter(isTrump).length === 1 && view.hand.length > 1) {
+    if (isTrump(chosen) && !isTrump(best) && view.hand.filter(isTrump).length === 1 && view.hand.length > 1 && !toPartner) {
       return (
         `The ${trumpName(chosen, trump)} is ${who.possessive} last trump and takes a trick whenever it is played. ` +
         `Kept back, it stops the other side's good cards and wins the lead back; led now, it leaves ${who.subject} with nothing to trump with.`
@@ -473,6 +476,7 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
       }
       return `${top}: it takes the trick unless it is trumped.`;
     }
+    if (isTrump(chosen) && !isTrump(best) && toPartner) return `Leading trump to a partner who called is a sound idea. Here the ${cardName(best)} came out ahead.`;
     return null;
   }
 

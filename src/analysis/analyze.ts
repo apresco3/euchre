@@ -4,6 +4,7 @@ import { matchHands, replayHand } from "../engine/timeline";
 import { mixSeed } from "../engine/rng";
 import { observe } from "../engine/view";
 import { type ActionValue, type BotLevel, mean, preferredIndex } from "../ai/search";
+import { leadOutcomes, ledToPartner, partnerLead } from "../ai/partnerLead";
 import { type EvaluatorState, RolloutEvaluator } from "../ai/rollout";
 import type { SamplingOptions } from "../ai/sampler";
 import { heuristicAction } from "../ai/heuristic";
@@ -405,14 +406,59 @@ function paired(a: readonly number[], b: readonly number[]): number[] {
 }
 
 /**
+ * The opening lead to a partner who ordered up, where trump is right
+ * (partnerLead.ts): the option to lead, which options lead trump, and
+ * whether the playouts after those are read up. (Not at a Casual table:
+ * they are nearly as far ahead there as they should be.)
+ */
+interface ToPartner {
+  readonly lead: number;
+  readonly trumps: readonly boolean[];
+  readonly readUp: boolean;
+}
+
+function toPartner(view: PlayerView, actions: readonly Action[], scale: ScoreScale | null, level: BotLevel | undefined): ToPartner | null {
+  const card = partnerLead(view, !scale || scale.worth(2) > scale.worth(1));
+  if (!card) return null;
+  return {
+    lead: actions.findIndex((a) => a.type === "play" && cardEquals(a.card, card)),
+    trumps: actions.map((a) => a.type === "play" && effectiveSuit(a.card, view.trump) === view.trump),
+    readUp: level !== "casual",
+  };
+}
+
+/**
+ * Which option's numbers each one reads where trump is right to lead to
+ * partner. Now and then the deals still put a side card ahead, and where
+ * that was tried the two came out level. So a trump lead behind the best
+ * side card reads that card's numbers, and the one to lead reads the best
+ * of any: it is never marked down, and it is the lead to name.
+ */
+function neverBehind({ lead, trumps }: ToPartner, perDeal: readonly (readonly number[])[], twins: readonly number[]): number[] {
+  const top = twins.map((first, i) => {
+    if (first !== i || !trumps[i]) return first;
+    let [best, most] = [i, 0];
+    perDeal.forEach((list, j) => {
+      if (twins[j] !== j || j === i || (trumps[j] && i !== twins[lead])) return;
+      const ahead = mean(paired(list, perDeal[i]!));
+      if (ahead > most) [best, most] = [j, ahead];
+    });
+    return best;
+  });
+  return twins.map((first) => top[first]!);
+}
+
+/**
  * Reads the grade-deciding numbers off the deals scored so far. With a
  * `scale`, every deal's result is first read as what it does to the chance
  * of winning the game (on the scale of points), and everything below,
  * the stopping rule included, works on that.
  */
-function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly number[], cheaper: readonly number[], natural: Action, trump: Suit | null, softCap: number, scale: ScoreScale | null): Verdict {
-  const plain = evaluator.perDeal;
-  const perDeal = scale ? plain.map((list) => list.map(scale.worth)) : plain;
+function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly number[], cheaper: readonly number[], natural: Action, trump: Suit | null, softCap: number, scale: ScoreScale | null, partner: ToPartner | null): Verdict {
+  const readUp = partner?.readUp ? partner.trumps : null;
+  const read = (worth: (points: number) => number) => evaluator.perDeal.map((list, i) => list.map(readUp?.[i] ? (points) => ledToPartner(points, worth) : worth));
+  const plain = readUp ? read((points) => points) : evaluator.perDeal;
+  const perDeal = scale ? read(scale.worth) : plain;
   // A card that can never do better than a cheaper one of its suit (dominated.ts) is not rated above that card: where
   // the deals put it ahead, which can only be noise, it reads the cheaper card's numbers, as a twin reads its twin's.
   const ahead0 = (i: number, j: number) => {
@@ -421,10 +467,12 @@ function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly numb
     for (let d = 0; d < n; d++) sum += perDeal[i]![d]! - perDeal[j]![d]!;
     return sum > 0;
   };
-  const same = twins.map((first, i) => {
-    const low = cheaper[i]! < 0 ? -1 : twins[cheaper[i]!]!;
-    return low >= 0 && low !== first && ahead0(first, low) ? low : first;
-  });
+  const same = partner
+    ? neverBehind(partner, perDeal, twins)
+    : twins.map((first, i) => {
+        const low = cheaper[i]! < 0 ? -1 : twins[cheaper[i]!]!;
+        return low >= 0 && low !== first && ahead0(first, low) ? low : first;
+      });
   // An option interchangeable with an earlier one is not played out itself: it reads that one's numbers.
   const chosenIndex = same[chosen]!;
   const scored = (i: number) => twins[i] === i;
@@ -439,7 +487,8 @@ function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly numb
     return Math.min(Math.max(placed, Math.min(...lists[i]!)), Math.max(...lists[i]!));
   };
   const valueOf = placedIn(perDeal);
-  const values: ActionValue[] = evaluator.actions.map((action, i) => ({ action, value: valueOf(same[i]!), outcomes: evaluator.outcomes(same[i]!) }));
+  const outcomesOf = (i: number) => (readUp?.[i] ? leadOutcomes(evaluator.outcomes(i)) : evaluator.outcomes(i));
+  const values: ActionValue[] = evaluator.actions.map((action, i) => ({ action, value: valueOf(same[i]!), outcomes: outcomesOf(same[i]!) }));
   // The same in plain points, for what the move would have been worth with no score to play to.
   const pointsOf = scale ? placedIn(plain) : valueOf;
   const points = scale ? evaluator.actions.map((_, i) => pointsOf(same[i]!)) : values.map((v) => v.value);
@@ -599,6 +648,9 @@ export function reviewInStages(
   const chosenIndex = evaluator.actions.findIndex((a) => actionEquals(a, chosen));
   if (chosenIndex < 0) throw new Error("The chosen action wasn't legal");
   const natural = heuristicAction(view);
+  const partner = toPartner(view, evaluator.actions, scale, options.level);
+  // Where trump is right to lead to partner, that is the move to name among equals.
+  const usual = partner ? evaluator.actions[partner.lead]! : natural;
   // Touching cards play the same, so only one of them is played out.
   const same = interchangeable(view, evaluator.actions);
   same.forEach((first, i) => {
@@ -618,10 +670,10 @@ export function reviewInStages(
   const more = (cap: number) => evaluator.add(Math.min(batch, cap - evaluator.deals));
   if (evaluator.deals === 0) more(base);
   const cheaper = dominated(view, evaluator.actions);
-  let verdict = judge(evaluator, chosenIndex, same, cheaper, natural, before.trump, 2 * batch, scale);
+  let verdict = judge(evaluator, chosenIndex, same, cheaper, usual, before.trump, 2 * batch, scale, partner);
   while (!verdict.settled && evaluator.deals < capFor(verdict) && !options.firstLook) {
     more(capFor(verdict));
-    verdict = judge(evaluator, chosenIndex, same, cheaper, natural, before.trump, 2 * batch, scale);
+    verdict = judge(evaluator, chosenIndex, same, cheaper, usual, before.trump, 2 * batch, scale, partner);
   }
   const provisional = !verdict.settled && evaluator.deals < capFor(verdict);
 

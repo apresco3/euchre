@@ -223,6 +223,34 @@ describe("a table on the server", () => {
     room.do(A, { do: "begin" });
     expect(room.game.seed).not.toBe(seed);
   });
+
+  it("deals the last game's cards again when somebody asks for them, and only then", () => {
+    const room = new Room();
+    const dealt = () => room.t.seats.map((s) => room.game.privateHand(s.seat).cards.map(cardKey).join());
+    expect(room.do(A, { do: "cards", same: true }).ok).toBe(false);
+    room.do(A, { do: "begin" });
+    const first = dealt();
+    const { seed, firstDealer } = room.game;
+    expect(room.do(B, { do: "cards", same: true }).ok).toBe(false);
+    while (!room.game.over) room.step();
+    room.do(A, { do: "again" });
+    // Nothing of what the cards are dealt from is told to anyone.
+    const said = room.do(B, { do: "cards", same: true });
+    expect(said).toMatchObject({ ok: true, status: "lobby", state: null, hand: null });
+    expect(JSON.stringify(said)).not.toContain(String(seed));
+    room.do(A, { do: "begin" });
+    expect(room.game).toMatchObject({ seed, firstDealer });
+    expect(room.game.actions).toBe("");
+    expect(dealt()).toEqual(first);
+    expect(room.t.last).toBeNull();
+    // A third time is asked for again, and can be taken back.
+    while (!room.game.over) room.step();
+    room.do(A, { do: "again" });
+    room.do(B, { do: "cards", same: true });
+    room.do(A, { do: "cards", same: false });
+    room.do(A, { do: "begin" });
+    expect(room.game.seed).not.toBe(seed);
+  });
 });
 
 describe("a request to it", () => {

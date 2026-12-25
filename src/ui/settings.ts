@@ -219,6 +219,15 @@ function settingsPanel(hud: Hud, settings: Settings, apply: (settings: Settings)
   });
 }
 
+/** Whether settings are kept here: bots were picked at the welcome, or something was set. */
+export function settingsKept(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether this browser has never had the game open: no welcome was shown and nothing of the game is stored. */
 export function isFirstVisit(): boolean {
   try {

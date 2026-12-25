@@ -18,7 +18,7 @@ import { lessonQuestion, memoryRound } from "../lessons/lessons";
 import { EXPLAINERS, type MemoryPlace, type Part, type Shown, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, partsText, proofCards, stepLevel, turnedUpText } from "./lesson";
 import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
 import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
-import { SEVEN_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, SEVEN_KEY, TELL_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
 import { WORDS, greenSuits } from "./glossary";
 import { checkStock, stockOf } from "./stock";
 import { why } from "./why";
@@ -309,6 +309,12 @@ describe("keeping the game", () => {
     for (const text of [null, "", "{", "null", "[]", "7", '"x"', "{}", ...[{ v: 2 }, { seed: "1" }, { dealer: 9 }, { moves: 5 }, { moves: "AAAA" }, { moves: "é" }, { moves: "w".repeat(9000) }].map((bad) => JSON.stringify({ ...good, ...bad }))]) {
       expect(unpackGame(text)).toBeNull();
     }
+  });
+
+  it("keeps its names apart, so that no setting writes over another", () => {
+    const names = [ASK_KEY, TELL_KEY, GAME_KEY, PUZZLE_KEY, HERE_KEY, KEPT_KEY, COUNT_KEY, LEARNED_KEY, SEVEN_KEY];
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(name).toMatch(/^euchre\.simple\./);
   });
 
   it("carries on when storage is blocked or full", () => {

@@ -362,7 +362,7 @@ dialog.words-in {
     left: 116%;
   }
 }
-/* Seven on the list: closer together, so that all of them are in sight. */
+/* Six on the list: closer together, so that all of them are in sight. */
 .end.list.course {
   gap: 10px;
 }
@@ -372,9 +372,6 @@ dialog.words-in {
   flex-direction: column;
   gap: 0;
 }
-.end.list.course .last {
-  margin-top: 6px;
-}
 /* (On a phone what some are about takes two lines, and has to stay inside its box.) */
 @media (max-width: 480px), (orientation: landscape) and (max-height: 500px) {
   .end.list.course .big {
@@ -383,6 +380,12 @@ dialog.words-in {
   }
   .course .under {
     font-size: calc(var(--text) * 0.88);
+  }
+}
+/* (On one line beside Home and the way to the steps.) */
+@media (max-width: 380px) {
+  .end.list.course header h1 {
+    font-size: calc(var(--large) * 1.02);
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
@@ -409,9 +412,6 @@ dialog.words-in {
   }
   .course .under {
     font-size: calc(var(--text) * 0.74);
-  }
-  .end.list.course .last {
-    margin-top: 3px;
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {

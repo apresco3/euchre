@@ -376,6 +376,14 @@ export class TableSession {
     await this.ask({ do: "options", level, turnSeconds });
   }
 
+  /** The next game on the cards of the last one, or on new ones: anyone at the table may choose, before it is dealt. */
+  async setSameCards(same: boolean): Promise<void> {
+    if (this.table.status !== "lobby" || this.table.same_cards === null || this.table.same_cards === same) return;
+    this.table = { ...this.table, same_cards: same };
+    this.events.onLobby();
+    await this.ask({ do: "cards", same });
+  }
+
   /** The host deals the first hand. */
   async begin(): Promise<void> {
     const { ok, why } = await this.ask({ do: "begin" });

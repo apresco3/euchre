@@ -15,7 +15,7 @@ import { upcardEdge } from "../ui/bidRoom";
 import { skipLine } from "../ui/skipText";
 import { botSearch } from "./botSeed";
 import { attachTableText, describeTable } from "../ui/tableText";
-import { saveMatch } from "./save";
+import { saveMatch, saveAsked } from "./save";
 import { type Earlier, type SameCards, type SkipKind, handRestart, legalMatch, loadSameCards, redoFrom, redoHand, restAsBefore, sameCards, saveSameCards, skipKind, startFrom, withSkip } from "./skip";
 
 /** Runs a match: deals, asks you or the bots for each move, and animates the table. */
@@ -72,13 +72,16 @@ export interface SameStart {
   readonly on?: { readonly match: MatchState; readonly same: SameCards };
 }
 
+/** A game taken straight from another screen's button takes no card for this long: a second tap there would play one. */
+const FIRST_TAP_MS = 700;
+
 /** What the table shows of a skipped hand, at each animation speed: the whole of it lasts about this long. */
 const SKIP_SHOW_MS = 1300;
 /** How long the line about a skipped hand, with its "Play it instead", stays up. */
 const SKIP_LINE_MS = 6500;
 
-/** What to do after a match: a fresh deal, the same cards again, another game at the same friends' table (`again`), or nothing (`leave`: the page puts something else on the table itself). */
-export type MatchEndChoice = "new" | "rematch" | "again" | "leave";
+/** What to do after a match: a fresh deal, the same cards again, another game at the same friends' table (`again`; `same`: on the same cards), or nothing (`leave`: the page puts something else on the table itself). */
+export type MatchEndChoice = "new" | "rematch" | "again" | "same" | "leave";
 
 /**
  * A fixed number of hands played as a set (Today's deal) in place of a match to 10: the bots are the
@@ -230,13 +233,28 @@ export class GameController {
     return this.resume(at, level, set);
   }
 
-  /** Picks a saved, unfinished match back up where it stopped. */
-  async resume(saved: MatchState, level: BotLevel, set: SetPlay | null = null): Promise<void> {
+  /** Picks a saved, unfinished match back up where it stopped; `fromButton` when a button over the table was pressed for it (see FIRST_TAP_MS). */
+  async resume(saved: MatchState, level: BotLevel, set: SetPlay | null = null, fromButton = false): Promise<void> {
     // Saved between hands: the result was already seen, so go straight to the next deal.
     const match = saved.hand.phase === "done" && saved.winner === null ? nextHand(saved) : saved;
     // A game on cards played before knows the earlier game again after a reload (kept beside it: skip.ts).
-    const gen = this.begin(match, level, set, set ? null : loadSameCards(match));
-    const hand = match.hand;
+    await this.pickUp(this.begin(match, level, set, set ? null : loadSameCards(match)), fromButton);
+  }
+
+  /** Starts a new match, abandoning any in progress, from where `match` stands: its first hand may be under way (a puzzle's, played on). */
+  async playFrom(match: MatchState): Promise<void> {
+    const gen = this.begin(match, this.settings.botLevel);
+    this.save();
+    if (!this.settings.autoplay) {
+      saveSameCards(null);
+      saveAsked(match.seed);
+    }
+    await this.pickUp(gen, true);
+  }
+
+  /** Puts the match on the table as it stands and plays on. */
+  private async pickUp(gen: number, fromButton = false): Promise<void> {
+    const { hand } = this.match;
     const fresh = hand.log.length === 0;
     if (!fresh) {
       this.refreshHud();
@@ -246,6 +264,11 @@ export class GameController {
         for (const e of hand.log) {
           if (e.action.type !== "discard" && e.action.type !== "play") this.hud.showBid(e.seat, bidLabel(e.action, e.seat === hand.dealer));
         }
+      }
+      if (fromButton) {
+        await new Promise((resolve) => setTimeout(resolve, FIRST_TAP_MS));
+        if (!this.alive(gen)) return;
+        this.clearQueue();
       }
     }
     await this.run(gen, fresh);

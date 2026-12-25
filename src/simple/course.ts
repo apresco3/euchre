@@ -127,9 +127,9 @@ const holding = (hand: string, up?: string, was = "Turned up"): Shown[] => [...(
 
 export const COURSE: readonly Lesson[] = [
   {
-    name: "1. The Basics",
+    name: "1. Base Gameplay",
     about: "Fundamentals of Gameplay",
-    done: "Nice! Next, scoring and picking trump.",
+    done: "Nice!",
     minutes: 5,
     steps: [
       { kind: "tell", title: "Welcome to euchre", parts: ["Euchre is a 4 person card game, popular in the Midwest.", [{ card: c("JS") }, { card: c("JC") }, { card: c("AS") }], "It's said to come from German immigrants who played a version called Juckerspiel (“Yooker”), which went on to become the euchre we know today."], button: "Let's Go" },
@@ -193,8 +193,8 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "2. Your first hand",
-    about: "scoring, picking trump, and a whole hand",
+    name: "2. Introducing Trump",
+    about: "Scoring",
     done: "Great job!",
     minutes: 5,
     steps: [
@@ -242,8 +242,8 @@ export const COURSE: readonly Lesson[] = [
   },
   // Every answer from here on is one the simulations are clear about: the best by more than their error, over 700 deals or more of each hand.
   {
-    name: "3. Calling trump",
-    about: "when to say yes, and when to pass",
+    name: "3. Calling Trump",
+    about: "Calling vs Passing",
     minutes: 3,
     done: "You know when to call it!",
     steps: [
@@ -259,7 +259,7 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "4. What to throw away",
+    name: "4. Discards",
     about: "when you deal and pick it up",
     minutes: 2,
     done: "Your hand is in good shape!",
@@ -272,15 +272,16 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "5. What to play first",
+    name: "5. What to Lead",
     about: "starting a trick, and helping Partner",
     minutes: 3,
     done: "You know where to start!",
     steps: [
       { kind: "tell", title: "If you called trump", parts: ["Starting with trump makes everyone else use theirs up. Then your other cards are safer.", { point: "With the right bower, play it first. Nothing can beat it." }] },
       { kind: "choose", title: "You called hearts", text: "You go first. Which card do you play?", cards: ["JH", "AH", "10H", "AC", "9C"], answer: 0, right: "Yes! It wins for sure, and everyone has to play a trump if they have one.", wrong: "You have the best card in the game. Use it to pull out their trump." },
-      { kind: "tell", title: "With only the left bower", parts: ["The right bower can still beat your left bower. So don't start with it.", { point: "Start with a smaller trump. It can pull out the right bower and leave yours the highest." }] },
+      { kind: "tell", title: "If you called with only the left bower", parts: ["The right bower can still beat your left bower. So don't start with it.", { point: "Start with a smaller trump. It can pull out the right bower and leave yours the highest." }] },
       { kind: "choose", title: "You called hearts", text: "Which of these do you play first?", cards: ["JD", "QH", "10C"], answer: 1, right: "Right. If the right bower comes out, your left bower is now the highest.", wrong: "Start with a trump, but save the left bower while the right one is still out there." },
+      { kind: "tell", title: "If Partner called trump", parts: ["Partner has good trump. Help pull out everyone else's.", { point: "If you have a bower, start with it. Even the left one!" }] },
       { kind: "tell", title: "If they called trump", parts: ["Don't start with trump. That only helps them.", { point: "Start with an Ace of another suit. It wins if nobody can trump it." }] },
       { kind: "choose", title: "S4 called hearts", text: "You go first. Which card do you play?", cards: ["AS", "KH", "10C", "QC", "9D"], answer: 0, right: "Yes! An Ace is your best chance to win a trick.", wrong: "They called hearts, so leave hearts alone. Which other card is the highest of its suit?" },
       { kind: "tell", title: "When Partner is winning", parts: ["You're a team. If Partner is winning the trick, you don't have to.", { point: "Don't trump Partner's Ace. Save your trump for later." }] },
@@ -288,7 +289,7 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
   {
-    name: "6. Going alone",
+    name: "6. Going Alone",
     about: "4 points on your own",
     minutes: 2,
     done: "That's the whole course. Go win some!",

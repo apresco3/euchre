@@ -1,10 +1,12 @@
-import { type Action, type HandState, type Team, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
+import { type Action, type HandState, type Team, actionEquals, applyAction, legalActions, teamOf, trickWinner } from "../engine/hand";
 import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
-import { RANKS, type Suit } from "../engine/cards";
+import { type Card, RANKS, type Suit, cardStrength, effectiveSuit } from "../engine/cards";
+import { dominated } from "../analysis/dominated";
 import { bidPosition, cardValue, casualBid, heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { honestResult, modelBid } from "./bidmodel";
 import { blindTricks } from "./blind";
+import { partnerLead } from "./partnerLead";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { DoubleDummy, cardIndex, makerTricksSoFar, positionOf, teamPoints } from "./solver";
 
@@ -87,6 +89,12 @@ export interface SearchOptions {
    * hand only to be overtrumped. 0 (default) thinks about every card.
    */
   readonly habit?: number;
+  /**
+   * Leads trump to a partner who ordered up where that has been measured to
+   * be right (partnerLead.ts), with no search: a search sees every card and
+   * makes too little of drawing trump for partner.
+   */
+  readonly leadsToPartner?: boolean;
   /** How the hidden cards are dealt (how the bids are read, how many candidates are drawn). Defaults to the sampler's own. */
   readonly sampling?: SamplingOptions;
   /**
@@ -106,6 +114,9 @@ function handWorth(leaf: LeafValues | undefined, makerTricks: number, alone: boo
   if (!leaf) return teamPoints(makerTricks, alone, makers, team);
   return leaf[team]![(makers === team ? 0 : 4) + (makerTricks < 3 ? 0 : makerTricks < 5 ? 1 : alone ? 3 : 2)]!;
 }
+
+/** Whether all five tricks are worth more to `team` than the point for making it: not once it has 9. */
+const marchPays = (leaf: LeafValues | undefined, team: Team) => handWorth(leaf, 5, false, team, team) > handWorth(leaf, 3, false, team, team);
 
 /** Bids are scored on honest results (see `honest`), so a call need only just beat passing: the margin is for the luck of the deals drawn. */
 export const CALL_MARGIN = 0.05;
@@ -144,14 +155,15 @@ const LONE_SWEEP = 0.4;
  *   meant. Half its cards are played by habit (ace first, else a low card;
  *   take the trick as cheaply as possible), the rest on a look at 8 deals
  *   that gets close decisions wrong fairly often (clear ones rarely).
+ *   Nobody told it to lead trump to a partner who ordered up.
  *
  * Measured on duplicate matches (1,000 games each): Expert beats Strong 60%,
  * Strong beats Casual 67% and Expert beats Casual 75%.
  */
 export const BOT_LEVELS = {
   casual: { samples: 8, bidding: "rules", habit: 0.5, slip: 0.15, callMargin: 0, aloneMargin: 0, laterBids: "rules", sampling: { oversample: 1, trust: { floor: 1 } } },
-  strong: { samples: 16, bidSamples: 64, passWeak: true, slip: 0.15, sweep: LONE_SWEEP, ...SOUND_BIDDING, sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
-  expert: { samples: 96, bidSamples: 128, sweep: LONE_SWEEP, ...SOUND_BIDDING, sampling: EXPERT_SAMPLING },
+  strong: { samples: 16, bidSamples: 64, passWeak: true, slip: 0.15, sweep: LONE_SWEEP, leadsToPartner: true, ...SOUND_BIDDING, sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
+  expert: { samples: 96, bidSamples: 128, sweep: LONE_SWEEP, leadsToPartner: true, ...SOUND_BIDDING, sampling: EXPERT_SAMPLING },
 } as const satisfies Record<string, Omit<SearchOptions, "seed">>;
 
 export type BotLevel = keyof typeof BOT_LEVELS;
@@ -347,14 +359,17 @@ export function pickIndex(values: readonly ActionValue[], view: PlayerView, opti
 const isAlone = (a: Action) => (a.type === "orderUp" || a.type === "callTrump") && a.alone;
 
 /**
- * The bot's move, with the values it compared (none for a bid made by
- * rule, which compares nothing).
+ * The bot's move, with the values it compared (none for a move made by
+ * rule or habit, which compares nothing).
  */
 export function chooseAction(view: PlayerView, options: SearchOptions, consider?: (action: Action) => boolean): { action: Action; values: ActionValue[] } {
   const bidding = view.phase === "bid1" || view.phase === "bid2";
   if (bidding && options.bidding === "rules") return { action: casualBid(view, createRng(mixSeed(options.seed, 0xb1d))), values: [] };
   if (bidding && options.passWeak && quickPass(view)) return { action: { type: "pass" }, values: [] };
   if (view.phase === "play" && (options.habit ?? 0) > 0 && createRng(mixSeed(options.seed, 0x4ab1))() < options.habit!) return { action: heuristicAction(view), values: [] };
+  // (Before a slip can be drawn: a player who knows to lead trump to partner doesn't forget it.)
+  const lead = options.leadsToPartner ? partnerLead(view, marchPays(options.leaf, teamOf(view.seat))) : null;
+  if (lead) return { action: { type: "play", card: lead }, values: [] };
   const worth = consider ?? (bidding && options.sift ? plausibleBid(view) : undefined);
   const values = evaluateActions(view, bidding && options.bidSamples ? { ...options, samples: options.bidSamples } : options, worth);
   const best = pickIndex(values, view, options);
@@ -367,7 +382,9 @@ export function chooseAction(view: PlayerView, options: SearchOptions, consider?
  * The card a player who sometimes slips ends up playing: an option is drawn
  * with odds that fall off with how far it looks behind the best, and of the
  * options worth the same as the one drawn, the natural, cheapest one is
- * played (a slip is a misjudged card, not an ace thrown for no reason).
+ * played. A slip is a misjudged card, never one wasted for nothing: it steps
+ * down to the cheapest card that does the same (see cheapestAlike), and last
+ * to play it doesn't take a trick partner has already won.
  */
 function slipIndex(values: readonly ActionValue[], best: number, view: PlayerView, slip: number, rng: () => number): number {
   const top = values[best]!.value;
@@ -378,5 +395,30 @@ function slipIndex(values: readonly ActionValue[], best: number, view: PlayerVie
   if (top - values[drawn]!.value < TIE) return best;
   const level = values[drawn]!.value;
   const alike = values.map((_, i) => i).filter((i) => Math.abs(values[i]!.value - level) < TIE);
-  return preferredIndex(values, heuristicAction(view), view.trump, alike);
+  const slipped = preferredIndex(values, heuristicAction(view), view.trump, alike);
+  const actions = values.map((v) => v.action);
+  return takesPartners(view, actions[slipped]!) && !takesPartners(view, actions[best]!) ? best : cheapestAlike(view, actions, slipped);
+}
+
+/**
+ * The cheapest card that does what this one does whoever holds what: the ace
+ * of trump takes a trick last to play as the right bower would, the nine
+ * loses one as the king would (dominated.ts), and a dealer who throws an ace
+ * may as well throw the ten of its suit.
+ */
+function cheapestAlike(view: PlayerView, actions: readonly Action[], index: number): number {
+  const from = actions[index]!;
+  if (from.type !== "discard") {
+    const cheaper = dominated(view, actions)[index]!;
+    return cheaper < 0 ? index : cheaper;
+  }
+  const suit = (c: Card) => effectiveSuit(c, view.trump);
+  const rank = (a: Action) => (a.type === "discard" && suit(a.card) === suit(from.card) ? cardStrength(a.card, view.trump!, suit(a.card)) : Infinity);
+  return actions.reduce((low, a, i) => (rank(a) < rank(actions[low]!) ? i : low), index);
+}
+
+/** Whether this card, last to play, would take a trick partner has already won. */
+function takesPartners({ trick, trump, seat, sittingOut }: PlayerView, action: Action): boolean {
+  if (action.type !== "play" || !trick || !trump || trick.plays.length !== (sittingOut === null ? 3 : 2)) return false;
+  return teamOf(trickWinner(trick.plays, trump)) === teamOf(seat) && trickWinner([...trick.plays, { seat, card: action.card }], trump) === seat;
 }

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Merry Christmas, Dad!</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#1c5c36" />
+    <meta name="color-scheme" content="light" />
+    <!-- What a message with the link in it shows: not the card itself. -->
+    <meta property="og:title" content="For Dad 🎄" />
+    <meta property="og:description" content="Tap to open" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Kept on a phone's home screen, it is the game that opens (simple/index.html has the same). -->
+    <link rel="manifest" href="/simple.webmanifest" />
+    <link rel="prefetch" href="/simple" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: #1c5c36; }
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #fff; -webkit-tap-highlight-color: transparent; }
+      main {
+        min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh;
+        padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+      }
+      svg { display: block; width: auto; height: 43vh; height: 43dvh; max-width: 90vw; }
+      .words { display: flex; flex-direction: column; align-items: center; gap: 3vh; width: 100%; max-width: 420px; }
+      h1 { margin: 0; font-size: clamp(30px, 10.8vw, 50px); line-height: 1.08; font-weight: 800; text-align: center; }
+      h1 span { display: inline-block; }
+      p { margin: 0; font-size: clamp(21px, 6.2vw, 28px); line-height: 1.25; font-weight: 600; text-align: center; text-wrap: balance; }
+      a { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 76px; padding: 8px 16px; border: 3px solid #16201a; border-radius: 14px; background: #ffd84a; color: #16201a; box-shadow: 0 3px 0 rgb(0 0 0 / 35%); font-size: clamp(26px, 7.5vw, 34px); font-weight: 700; text-decoration: none; text-align: center; }
+      a:active { transform: translateY(2px); box-shadow: 0 1px 0 rgb(0 0 0 / 35%); }
+      a:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+      /* The lights take turns, about once a second and never all at once. */
+      .lights g { animation: blink 1.8s ease-in-out infinite; }
+      .lights g:nth-child(2) { animation-delay: -0.6s; }
+      .lights g:nth-child(3) { animation-delay: -1.2s; }
+      .star { animation: shine 1.8s ease-in-out infinite; }
+      @keyframes blink { 0%, 45%, 100% { opacity: 1; } 65%, 80% { opacity: 0.12; } }
+      @keyframes shine { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.05; } }
+      @media (orientation: landscape) and (max-height: 560px) {
+        main { flex-direction: row; gap: 6vw; }
+        svg { height: 84vh; height: 84dvh; }
+        h1 { font-size: clamp(30px, 11vh, 52px); }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 220 262" role="img" aria-label="A Christmas tree with blinking lights">
+        <rect x="96" y="222" width="28" height="34" rx="3" fill="#7a4a25" />
+        <g fill="#2fa35c" stroke="#0f3d22" stroke-width="3" stroke-linejoin="round">
+          <path d="M110 118 L14 226 Q110 246 206 226 Z" />
+          <path d="M110 74 L32 168 Q110 186 188 168 Z" fill="#35b266" />
+          <path d="M110 30 L52 110 Q110 126 168 110 Z" fill="#3cc072" />
+        </g>
+        <g fill="none" stroke="#0f3d22" stroke-width="2" opacity="0.55">
+          <path d="M66 94 Q112 114 150 87" />
+          <path d="M50 150 Q112 172 170 146" />
+          <path d="M34 206 Q112 230 188 204" />
+        </g>
+        <circle class="star" cx="110" cy="31" r="30" fill="#ffe680" />
+        <path d="M110 4 L117.6 21.5 L136.6 23.4 L122.4 36 L126.5 54.7 L110 45 L93.5 54.7 L97.6 36 L83.4 23.4 L102.4 21.5 Z" fill="#ffd84a" stroke="#8a6400" stroke-width="2" stroke-linejoin="round" />
+        <!-- Each light with its glow behind it. -->
+        <defs>
+          <g id="r"><circle r="13" fill="#ff5a5a" opacity="0.35" /><circle r="6.5" fill="#ff3b3b" stroke="#fff" stroke-width="1.5" /></g>
+          <g id="y"><circle r="13" fill="#ffe680" opacity="0.4" /><circle r="6.5" fill="#ffd21f" stroke="#fff" stroke-width="1.5" /></g>
+          <g id="b"><circle r="13" fill="#7cc4ff" opacity="0.4" /><circle r="6.5" fill="#2f9bff" stroke="#fff" stroke-width="1.5" /></g>
+          <g id="p"><circle r="13" fill="#ffa3e6" opacity="0.4" /><circle r="6.5" fill="#ff5fd0" stroke="#fff" stroke-width="1.5" /></g>
+        </defs>
+        <g class="lights">
+          <g><use href="#r" x="78" y="99" /><use href="#b" x="146" y="90" /><use href="#y" x="92" y="160" /><use href="#p" x="166" y="149" /><use href="#b" x="62" y="215" /><use href="#r" x="140" y="217" /></g>
+          <g><use href="#y" x="101" y="104" /><use href="#p" x="58" y="152" /><use href="#r" x="118" y="161" /><use href="#p" x="88" y="219" /><use href="#y" x="164" y="212" /></g>
+          <g><use href="#p" x="125" y="101" /><use href="#b" x="143" y="156" /><use href="#y" x="38" y="208" /><use href="#b" x="114" y="221" /><use href="#r" x="186" y="205" /></g>
+        </g>
+      </svg>
+      <div class="words">
+        <h1><span>Merry Christmas,</span> <span>Dad!</span></h1>
+        <p>I put all my tips in this for you.</p>
+        <a href="/simple">Play euchre</a>
+      </div>
+    </main>
+  </body>
+</html>

@@ -155,34 +155,60 @@ export function askTablemates(mates: readonly { readonly id: string; readonly na
   return box;
 }
 
-/** Shows an invitation beside whatever is on screen, until it is answered or has run out. `join` goes to the table. */
+/** Shows an invitation in the middle of the screen, over whatever is there (blurred meanwhile), until it is answered or has run out. `join` goes to the table. */
 export function showInvites(hud: Hud, busy: () => string | null, join: (invite: Invite) => void): void {
-  const card = el("div", "panel online-ask friend-invite");
-  card.setAttribute("role", "group");
+  const cover = el("div", "friend-cover");
+  const card = el("div", "panel result friend-invite");
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-label", "An invitation");
   const line = el("p");
   line.setAttribute("role", "status");
   const buttons = el("div", "prompt-buttons");
-  card.append(line, buttons);
+  card.append(el("h2", "", "Play with friends?"), line, buttons);
+  cover.append(card);
+  let before: Element | null = null;
+  let since = 0;
+  /** It can come up under a finger on its way to a card: taps in its first moment are not answers. */
+  const soon = () => performance.now() - since < 500;
+  const close = () => {
+    cover.remove();
+    if (before instanceof HTMLElement && before.isConnected) before.focus();
+  };
+  // The keys of the game under it are not for it, and Tab stays on the two buttons.
+  cover.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    const all = [...buttons.querySelectorAll("button")];
+    if (e.key === "Escape" && !soon()) all[1]?.click();
+    if (e.key === "Tab") {
+      e.preventDefault();
+      all[document.activeElement === all[0] ? 1 : 0]?.focus();
+    }
+  });
   let shown = "";
   friends.onChange(({ invites }) => {
     const invite = invites.find((i) => i.code !== busy());
     const key = invite ? `${invite.id}:${invite.code}` : "";
     if (key === shown) return;
     shown = key;
-    if (!invite) return card.remove();
+    if (!invite) return close();
     line.textContent = `${invite.name} is asking you to their table.`;
     const away = () => {
-      card.remove();
+      if (soon()) return;
+      close();
       void friends.seen(invite.id).catch(() => {});
     };
     buttons.replaceChildren(
       small("Join", () => {
-        card.remove();
+        if (soon()) return;
+        close();
         void friends.seen(invite.id).catch(() => {}).then(() => join(invite));
       }, "btn primary"),
       small("Not now", away, "btn secondary"),
     );
-    hud.root.append(card);
+    if (!cover.isConnected) before = document.activeElement;
+    since = performance.now();
+    hud.root.append(cover);
+    buttons.querySelector("button")!.focus({ preventScroll: true });
   });
 }

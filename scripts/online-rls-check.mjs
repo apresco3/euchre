@@ -138,6 +138,11 @@ check("a player can't set up the next game", !(await ask(stranger, { do: "again"
 check("nobody new joins a finished game", (await player.client.rpc("join_table", { p_code: table.code, p_name: "Player" })).error !== null);
 check("the host puts the table back in its lobby", (await ask(host, { do: "again" })).answer.status === "lobby");
 check("...with nothing left of the last game", (await denied(stranger.client.from("table_hands").select("*"))) && (await server.rpc("table_load", { p_table: table.id })).data.data.match === null);
+const sameCards = async (who) => (await who.client.from("tables").select("same_cards").eq("id", table.id).single()).data?.same_cards;
+check("the table says it could be played on the same cards again", (await sameCards(stranger)) === false);
+check("a player can't write that into the row", (await denied(stranger.client.from("tables").update({ same_cards: true }).eq("id", table.id).select())) && (await sameCards(stranger)) === false);
+check("...but can ask for it, and everyone sees it", (await ask(stranger, { do: "cards", same: true })).answer.ok && (await sameCards(host)) === true);
+check("...and take it back", (await ask(host, { do: "cards", same: false })).answer.ok && (await sameCards(stranger)) === false);
 check("...with everyone where they sat", (await seatOf(stranger)) === lateSeat);
 check("whoever left the last game may take any free seat in the next", !(await player.client.rpc("join_table", { p_code: table.code, p_name: "Player", p_seat: 3 })).error && (await seatOf(player)) === 3);
 

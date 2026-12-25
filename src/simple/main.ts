@@ -24,8 +24,8 @@ import { CALLED, waitOrTap } from "./pace";
 import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written } from "./note";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
-import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, TELL_KEY, learnKey, learnedOf, lessonKey, packGame, reachKey, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
-import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showScore, showSeven, showStart, showWords } from "./screens";
+import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, TELL_KEY, learnKey, learnedOf, lessonKey, packGame, reachKey, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { type Button, type LookBack, type Table, type Tick, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showQuestion, showScore, showSettings, showSeven, showStart, showWords } from "./screens";
 import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, nameSeats, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
 import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
@@ -60,6 +60,8 @@ let puzzle = puzzleAt(read(PUZZLE_KEY));
 
 /** When the player wants to hear about mistakes. */
 let tell: Tell = TELLS.find((t) => t === read(TELL_KEY)) ?? "move";
+/** Whether that is asked before each new game. */
+let asks = read(ASK_KEY) !== "no";
 
 /** Where the player is: a game, a puzzle, the lessons or one of them. */
 let place: Place | null = null;
@@ -82,6 +84,17 @@ const once =
     act();
   };
 const press = (text: string, act: () => void, more: Partial<Button> = {}): Button => ({ text, press: once(act), ...more });
+/** The same for a box to tick: it may lie where the button was that brought it up. */
+const tickOf = (text: string, on: boolean, act: (on: boolean) => void): Tick => ({
+  text,
+  on,
+  change: (to) => {
+    if (Date.now() - lastTap < DOUBLE_TAP) return false;
+    lastTap = Date.now();
+    act(to);
+    return true;
+  },
+});
 
 /** Says something to a screen reader. */
 function say(text: string): void {
@@ -427,6 +440,19 @@ async function tableReady(now: number): Promise<boolean> {
   return now === visit;
 }
 
+/** On with the game there is, or a new one: before that comes when to be told about mistakes, unless the player has had enough of being asked. */
+function play(): void {
+  if (game || !asks) void playGame();
+  else askTell();
+}
+/** One more, whatever there was. */
+function playNew(): void {
+  game = null;
+  saveGame();
+  reviewer.clear();
+  void playGame();
+}
+
 async function playGame(): Promise<void> {
   const now = go("game");
   if (!(await tableReady(now))) return;
@@ -544,13 +570,8 @@ async function tryAgain(match: MatchState, handNumber: number, from: HandState, 
   focusFirst();
 }
 
-const another = (quiet = false): Button =>
-  press("Play another game", () => {
-    game = null;
-    saveGame();
-    reviewer.clear();
-    void playGame();
-  }, { quiet });
+/** (The finished game is there until the question is answered: it may still be looked back at.) */
+const another = (quiet = false): Button => press("Play another game", () => (asks ? askTell() : playNew()), { quiet });
 
 function gameOver(): void {
   visit++;
@@ -966,7 +987,12 @@ const depth = (): number => {
   const at = history.state as Inside | null;
   return at?.inside ? (at.depth ?? 1) : 0;
 };
-const deeper = (): void => history.pushState({ inside: true, depth: depth() + 1 } satisfies Inside, "");
+/** How far in it was when last seen, to know the phone's Back from its Forward. */
+let deep = depth();
+const deeper = (): void => {
+  history.pushState({ inside: true, depth: depth() + 1 } satisfies Inside, "");
+  deep = depth();
+};
 
 /** Leaves whatever was going on for a game, a puzzle or a lesson, and lets the phone's own Back lead to where it was chosen. */
 function go(to: Place): number {
@@ -999,6 +1025,8 @@ const showListOf = (at: Place | null): void => (isLearn(at) ? showCourse() : sho
 const leave = (): Button => (inLesson(place) || stepBack ? toList : home);
 
 addEventListener("popstate", () => {
+  const back = depth() < deep;
+  deep = depth();
   if (homeward && depth() > 0) history.replaceState(null, "");
   if (stepBack && !homeward) {
     // The phone has gone back past this screen already: in again, and one screen back.
@@ -1006,8 +1034,9 @@ addEventListener("popstate", () => {
     return stepBack();
   }
   homeward = false;
-  // (From the words to the list of lessons, where they once were, is out to the start all the same.)
-  if (place === "words" && depth() > 0) history.replaceState(null, "");
+  // From a game begun at the end of a lesson, say, Back is out to the start, however far in that was.
+  if (back && depth() > 0 && !inLesson(place) && !document.querySelector(".start")) history.replaceState(null, "");
+  deep = depth();
   if (depth() === 0) start();
   else if (inLesson(place)) showListOf(place);
   else if (visit === 0 || !document.querySelector(".table, .lookback, .end")) void resume();
@@ -1020,25 +1049,31 @@ function start(): void {
   nameSeats(null);
   stepBack = null;
   write(HERE_KEY, null, session);
-  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showCourse, { under: "learn to play" }), press(WORDS_TITLE, openWords)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), [press("The full game", () => void location.assign("/")), ...(feedbackEnabled ? [press(TITLE, writeNote)] : [])]);
+  showStart(
+    [press(game ? "Keep playing" : "Play a game", play), press("Puzzles", () => void playPuzzle()), press(COURSE_TITLE, showCourse), press("Level up your strategy", showLessons), press(WORDS_TITLE, openWords)],
+    [press(SETTINGS_TITLE, openSettings), press("The full game", () => void location.assign("/")), ...(feedbackEnabled ? [press(TITLE, writeNote)] : [])],
+  );
   fit();
   focusFirst();
 }
 
 const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(Number(name.slice(5))) : name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
 
-/** Learning to play, from the first card on, and the way to the lessons in keeping track of the cards. */
+const COURSE_TITLE = "Learn to play";
+const SETTINGS_TITLE = "Settings";
+
+/** Learning to play, from the first card on. */
 function showCourse(): void {
   go("lessons");
   const learned = learnedOf(read(LEARNED_KEY));
   const lessons = course.map(({ name, about, minutes }, i) => press(`${learned.includes(i + 1) ? "✓ " : ""}${name}`, () => openLesson(LEARN_PLACES[i]!), { under: learned.includes(i + 1) ? "done" : reached(i + 1, 0) ? `${about}, ${minutes} min` : `after lesson ${i}` }));
-  showList("Lessons", lessons, press("Keep track of the cards", showLessons, { under: "for when you know the rules" }), home);
+  showList(COURSE_TITLE, lessons, null, home);
   document.querySelector(".end.list")!.classList.add("course");
   document.querySelectorAll<HTMLButtonElement>(".course > .big").forEach((b, i) => (b.disabled = i < course.length && !reached(i + 1, 0)));
   putMap(() => openMap(0, 0));
   editWords(COURSE.map((_, i) => [i + 1, -1] as const), showCourse);
   fit();
-  say("Lessons");
+  say(COURSE_TITLE);
   focusFirst();
 }
 
@@ -1095,7 +1130,7 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   write(LEARNED_KEY, [...new Set([...learnedOf(read(LEARNED_KEY)), n])].join(","));
   const next = course[n];
   const title = lesson.done;
-  const playNow = press("Play a game", () => void playGame());
+  const playNow = press("Play a game", play);
   const go2 = next ? [press(`Next: ${next.name.slice(3)}`, () => void playLearn(n + 1), { quiet: n > 1 })] : [];
   showEnd(title, n === 1 ? [...go2, press("All the lessons", showCourse, { quiet: true })] : [playNow, ...go2, press("All the lessons", showCourse, { quiet: true })], leave());
   fit();
@@ -1103,12 +1138,12 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   focusFirst();
 }
 
+/** For whoever knows the rules: the lessons in keeping track of the cards. */
 function showLessons(): void {
   go("track");
-  stepBack = showCourse;
-  showList("Keep track", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
+  showList("Level up", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
   fit();
-  say("Keep track of the cards");
+  say("Level up your strategy");
   focusFirst();
 }
 
@@ -1131,20 +1166,53 @@ function showWord(i: number): void {
   focusFirst();
 }
 
-/** When to be told about mistakes. Choosing goes back to the start. */
-function chooseTell(): void {
+const TELL_QUESTION = "When should mistakes be pointed out?";
+function setTell(to: Tell): void {
+  tell = to;
+  write(TELL_KEY, to);
+}
+function setAsks(to: boolean): void {
+  asks = to;
+  write(ASK_KEY, to ? null : "no");
+}
+
+/** Before a new game: when to be told about mistakes. An answer begins the game. */
+function askTell(): void {
   if (depth() === 0) deeper();
   visit++;
-  const title = "When should mistakes be pointed out?";
-  const choose = (t: Tell) => () => {
-    tell = t;
-    write(TELL_KEY, t);
-    history.back();
+  let again = true;
+  const answer = (t: Tell) => () => {
+    setTell(t);
+    if (!again) setAsks(false);
+    playNew();
   };
-  showEnd(title, TELLS.map((t) => press(tellText(t), choose(t), { quiet: t !== tell })), leave());
+  const answers = TELLS.map((t) => press(tellText(t), answer(t), { quiet: t !== tell }));
+  showQuestion(TELL_QUESTION, answers, read(TELL_KEY) === null ? -1 : TELLS.indexOf(tell), tickOf("Don't ask me again", false, (on) => (again = !on)), `You can change this in ${SETTINGS_TITLE}.`, leave());
   fit();
-  say(title);
-  focusFirst();
+  say(TELL_QUESTION);
+  focusChosen();
+}
+/** From the keyboard: to the choice there is, so that Enter alone changes nothing. */
+function focusChosen(): void {
+  if (byKeyboard) document.querySelector<HTMLElement>(".end .big:not(.quiet)")?.focus();
+}
+
+function openSettings(): void {
+  if (depth() === 0) deeper();
+  visit++;
+  const choices = TELLS.map((t, i) =>
+    press(tellText(t), () => {
+      setTell(t);
+      mark(i);
+      fit();
+      say(`${tellText(t)}.`);
+    }),
+  );
+  const mark = showSettings(SETTINGS_TITLE, TELL_QUESTION, choices, tickOf("Ask me before each game", asks, setAsks), leave());
+  mark(TELLS.indexOf(tell));
+  fit();
+  say(SETTINGS_TITLE);
+  focusChosen();
 }
 
 /** What is being written to whoever makes the game, for as long as the page is open: going elsewhere loses none of it. */

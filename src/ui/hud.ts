@@ -104,6 +104,8 @@ export interface PanelButton {
    * row of their own under it, in the order given. Buttons with none go in the plain row.
    */
   readonly group?: string;
+  /** For a button with a look of its own. */
+  readonly className?: string;
 }
 
 export interface PanelOptions {
@@ -261,7 +263,7 @@ export class Hud {
 
     this.seats = SEATS.map((seat) => {
       const label = el("div", `seat seat-${seat}`);
-      const dealer = el("span", "dealer-chip", "D");
+      const dealer = el("span", "dealer-chip", "Dealer");
       dealer.title = "Dealer";
       // The seat number ("S1") is written for the eye; a screen reader gets it in full.
       const place = el("span", "seat-place");
@@ -271,6 +273,12 @@ export class Hud {
       label.append(el("span", "seat-name", SEAT_NAMES[seat]!), place, dealer, el("span", "caller-chip"), el("span", "seat-status"), el("span", "turn-tag"));
       return label;
     });
+    // A tag that grows or shrinks (a name, a chip, a smaller letter beside a review) is placed for its new width, and
+    // so are all of them when what they keep clear of does: the Menu can still be folding up when they are first placed.
+    if (typeof ResizeObserver !== "undefined") {
+      const sizes = new ResizeObserver(() => this.seatPoints.length > 0 && this.placeSeats());
+      for (const node of [...this.seats, score, this.chips, this.menu]) sizes.observe(node);
+    }
     this.bubbles = SEATS.map((seat) => el("div", `bubble bubble-${seat}`));
 
     this.trumpBox.hidden = true;
@@ -491,6 +499,13 @@ export class Hud {
         place(this.seatPoints[who]!, who);
       }
     }
+    // Whatever moved it, a tag is never left hanging over the side of the screen.
+    this.seats.forEach((label, who) => {
+      if (!this.seatPoints[who]) return;
+      const { left, right, width } = label.getBoundingClientRect();
+      const over = width === 0 ? 0 : left < 0 ? 4 - left : right > this.seatBounds.width ? this.seatBounds.width - 4 - right : 0;
+      if (over !== 0) label.style.left = `${parseFloat(label.style.left) + over / z}px`;
+    });
     this.placeSkipLine();
     this.fitSkip();
   }
@@ -532,7 +547,7 @@ export class Hud {
 
   /**
    * Writes each seat's number from the dealer on its tag ("West S1"); also called when the "Seat numbers"
-   * setting changes. The dealer's is the gold D, which is S4. They count from the real dealer whichever
+   * setting changes. The dealer's is the gold tag, which is S4. They count from the real dealer whichever
    * chair the table is turned to.
    */
   refreshPlaces(): void {
@@ -906,11 +921,11 @@ export class Hud {
           const to = me === 0 ? (partner ? "your partner" : `${name} (opponent)`) : `${name} (${partner ? "partner" : "opponent"})`;
           title.append(start("Order the "), cardText(req.upcard), ` up to ${to}?`);
         }
-        sub.textContent = `${suit} would be trump`;
-        // Pass is always the first button, in both rounds, and no button is lit: the prompt never leans toward an answer.
-        row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
+        sub.textContent = isDealer && me === 0 && playerIsYou() ? `You're the dealer. ${suit} would be trump` : `${suit} would be trump`;
+        // Pass is always the first button, in both rounds, and each kind has the same color every time: the colors tell the answers apart, and never lean toward one.
+        row.append(button("Pass", "bid-pass", "p", () => ({ type: "pass" })));
         const call = isDealer ? "Pick it up" : "Order it up";
-        const go = button([swap(call, `${call} alone`)], "secondary", "o", () => ({ type: "orderUp", alone: alone.checked }));
+        const go = button([swap(call, `${call} alone`)], "bid-call", "o", () => ({ type: "orderUp", alone: alone.checked }));
         onAlone.push((on) => (on ? go.setAttribute("aria-label", `${call} alone`) : go.removeAttribute("aria-label")));
         row.append(go);
       } else {
@@ -921,7 +936,7 @@ export class Hud {
           sub.querySelector(".alone-swap-off")!.toggleAttribute("aria-hidden", on);
           sub.querySelector(".alone-swap-on")!.toggleAttribute("aria-hidden", !on);
         });
-        if (req.canPass) row.append(button("Pass", "secondary", "p", () => ({ type: "pass" })));
+        if (req.canPass) row.append(button("Pass", "bid-pass", "p", () => ({ type: "pass" })));
         for (const suit of req.suits) {
           const symbol = suitSpan(suit);
           // The suit's name is the button's text; the symbol beside it needn't be read out too.
@@ -1037,7 +1052,7 @@ export class Hud {
       const groupBox = el("div", "btn-groups");
       const opened = performance.now();
       for (const b of buttons) {
-        const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}${b.danger ? " danger" : ""}`, b.label);
+        const node = el("button", b.minor ? "link-btn" : `btn ${b.primary ? "primary" : "secondary"}${b.danger ? " danger" : ""}${b.className ? ` ${b.className}` : ""}`, b.label);
         node.addEventListener("click", () => {
           if (b.danger && performance.now() - opened < 500) return;
           choose(b.id);

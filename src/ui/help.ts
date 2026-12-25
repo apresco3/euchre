@@ -107,7 +107,7 @@ function content(lab: boolean): HTMLDivElement {
       "Words euchre players use, and the review and the puzzles with them.",
       rows("help-rows help-terms", [
         ["First, second, third seat", "The player left of the dealer speaks first, the dealer's partner second, the player on the dealer's right third. The dealer speaks last"],
-        ["S1, S2, S3, S4", "The same places in short, beside each name at the table: S1 sits left of the dealer and leads the first trick, S4 is the dealer (the gold D). They move with the deal"],
+        ["S1, S2, S3, S4", "The same places in short, beside each name at the table: S1 sits left of the dealer and leads the first trick, S4 is the dealer (marked Dealer). They move with the deal"],
         ["Order up, pick up", "Making the turned-up card's suit trump. The dealer takes the card and discards one"],
         ["Turned down", "Everyone passed the turned-up card. Its suit can't be named in the second round"],
         ["Next", "The suit of the same color as the one turned down. A common call from first seat in the second round, since the dealer's side has just passed on that color"],

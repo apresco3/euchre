@@ -5,6 +5,7 @@
   --line: rgba(255, 255, 255, 0.12);
   --gold: #d9bd7a;
   --accent: #e0b552;
+  --safe-bottom: env(safe-area-inset-bottom, 0px); /* read by the table, see scene.ts */
   --red: #e2505c;
   font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--ink);
@@ -34,6 +35,18 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
+}
+
+/* Saved to a phone's home screen the page can reach under the clock, and held sideways under the camera: what is pinned
+   to an edge keeps clear of both. (The line about skipped hands is placed under these, see placeSkipLine.) */
+.hud > :is(.corner, .menu, .trump-box, .online-ask) {
+  margin-top: env(safe-area-inset-top, 0px);
+}
+.hud > .corner {
+  margin-left: env(safe-area-inset-left, 0px);
+}
+.hud:not(.home-open) > :is(.menu, .trump-box) {
+  margin-right: env(safe-area-inset-right, 0px);
 }
 
 .hud button,
@@ -266,7 +279,7 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
   opacity: 0.55;
 }
 
-/* The seat number from the dealer ("S1"): a quiet badge beside the name, centered in the tag like the dealer's D. */
+/* The seat number from the dealer ("S1"): a quiet badge beside the name, centered in the tag like the dealer's. */
 .seat-place {
   display: none;
 }
@@ -353,9 +366,9 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
 
 .dealer-chip {
   display: none;
-  width: 20px;
   height: 20px;
-  border-radius: 50%;
+  padding: 0 8px;
+  border-radius: 999px;
   background: var(--gold);
   color: #2a2110;
   font-size: 11px;
@@ -366,6 +379,7 @@ body.four-color :is(.trump-symbol, .caller-chip .suit, .bubble .suit, .mini-card
 .seat.dealer .dealer-chip {
   display: grid;
 }
+
 
 .caller-chip {
   display: none;
@@ -545,6 +559,52 @@ body.four-color .prompt-title .card-text .suit.suit-diamonds {
 
 .btn.danger:hover {
   background: rgba(232, 113, 95, 0.22);
+}
+
+/* The bid buttons: passing, calling, and calling alone each have a color of their own, whatever the cards are. */
+.btn.bid-pass {
+  background: #7d3a34;
+  border-color: #b0645b;
+  color: #fff;
+}
+
+.btn.bid-pass:hover {
+  background: #914640;
+}
+
+.btn.bid-call {
+  background: #2c7a4b;
+  border-color: #4a9d6a;
+  color: #fff;
+}
+
+.btn.bid-call:hover {
+  background: #348c57;
+}
+
+/* A suit to name looks like the card it is on. */
+.btn.suit-btn {
+  background: #fbf8f1;
+  border-color: #fbf8f1;
+  color: #22201b;
+}
+
+.btn.suit-btn:hover {
+  background: #fff;
+}
+
+.btn.suit-btn .suit.black {
+  color: #22201b;
+}
+
+.btn.suit-btn .suit.red {
+  color: #c22f3a;
+}
+
+.prompt.alone .btn:is(.bid-call, .suit-btn) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1c1608;
 }
 
 .btn.suit-btn .suit {
@@ -2568,6 +2628,14 @@ button.recap-trick.selected {
   }
 }
 
+@media (max-width: 340px) {
+  .hud .prompt .prompt-buttons[data-count="4"] .suit-btn {
+    padding-left: 2px;
+    padding-right: 2px;
+    font-size: 13px;
+  }
+}
+
 /* On a short phone Pass and three suits keep to one row, as they do under a puzzle (spotFit.css): the second
    row lay over the bids and the names beside the table. A suit's sign goes above its name. */
 @media (max-width: 480px) and (max-height: 700px) {
@@ -2749,6 +2817,75 @@ button.recap-trick.selected {
   .match-over .btn-group .btn {
     min-height: 40px;
   }
+}
+
+/* "Cards or play?" under a result (ui/reviewLuck.ts). It has its height before there is anything in it. */
+.result-luck {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  width: min(400px, 100%);
+  min-height: 146px;
+  box-sizing: border-box;
+  margin: 12px auto 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.result-luck:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.result-luck .luck-title {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.result-luck .luck-line {
+  min-height: 2.7em;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.result-luck .luck-bar-waiting {
+  margin: 0;
+}
+.result-luck .luck-key {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+}
+.result-luck .luck-key-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A phone has room for one of the two tables: this one says more about the game. */
+@media (max-width: 560px), (max-height: 480px) {
+  .match-over:has(.result-luck) .stats {
+    display: none;
+  }
+}
+
+/* After a game with friends: another one in a color of its own, and two buttons of one size under it on every screen. */
+.match-over .btn-group .prompt-buttons:has(> .again) {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.match-over .btn-group .prompt-buttons > .again {
+  grid-column: 1 / -1;
+}
+.match-over .again.secondary {
+  background: #2c7a4b;
+  border-color: #4a9d6a;
+  color: #fff;
+}
+.match-over .again.secondary:hover {
+  background: #348c57;
 }
 
 /* ---- The welcome: one screen, one question ---- */

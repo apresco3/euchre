@@ -19,6 +19,22 @@ export const SUPABASE_KEY: string = typeof __SUPABASE_KEY__ === "string" ? __SUP
  */
 export const EMAIL_SIGN_IN = false;
 
+/**
+ * Signing in with Google straight from this site, so that Google's page says where you are going by our own address
+ * and not Supabase's. The client ID is public (it is in the address of Google's page). Works only from `site`, whose
+ * front page must be among the client's authorized redirect URIs in Google Cloud Console, exactly as written here;
+ * anywhere else, and while `on` is false, the sign-in goes by way of Supabase as before.
+ */
+export const GOOGLE = { on: true, site: "https://euchre-room.vercel.app", client: "763868505693-545mlk4vdftk0a0k2ir9ou9r97llcplv.apps.googleusercontent.com" } as const;
+
+/** What a sign-in straight with Google brings back in the address: a token, or why there is none. */
+export function googleReturn(hash: string = location.hash): { readonly token: string | null; readonly state: string } | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const state = params.get("state");
+  if (!state?.startsWith("google.") || !(params.has("id_token") || params.has("error"))) return null;
+  return { token: params.get("id_token"), state };
+}
+
 /** A link into the online features: a friend's table (#t=CODE), a game to watch (#w=TOKEN) or somebody to have as a friend (#f=CODE). */
 export type OnlineLink = { readonly kind: "table"; readonly code: string } | { readonly kind: "watch"; readonly token: string } | { readonly kind: "friend"; readonly code: string };
 
@@ -36,7 +52,7 @@ export function readOnlineLink(hash: string = location.hash): OnlineLink | null 
 /** Whether this page load is the way back from a sign-in (a magic link or Google), which the online part must finish. */
 export function returningFromSignIn(): boolean {
   const hash = location.hash;
-  return hash.includes("access_token=") || hash.includes("error_description=") || new URLSearchParams(location.search).has("code");
+  return googleReturn(hash) !== null || hash.includes("access_token=") || hash.includes("error_description=") || new URLSearchParams(location.search).has("code");
 }
 
 /** Whether someone has signed in on this device before (their session is kept by the Supabase client). */

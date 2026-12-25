@@ -156,6 +156,15 @@ export class Table3D {
     }
 
     window.addEventListener("resize", () => this.resize());
+    // Saved to a phone's home screen the page can come to its height without a word (the window's "resize" never comes).
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+        // Without its stylesheet, should that not arrive, a canvas is as large as its picture: fitted to itself it would grow for ever.
+        if (w === canvas.width && h === canvas.height) return;
+        if (w !== this.sized.width || h !== this.sized.height) this.resize();
+      }).observe(canvas);
+    }
     canvas.addEventListener("pointermove", (e) => this.pointerMove(e));
     canvas.addEventListener("pointerleave", () => this.setHover(null));
     canvas.addEventListener("click", (e) => this.click(e));
@@ -230,11 +239,20 @@ export class Table3D {
     return new TableFx(this.scene, lamp, fill, sky);
   }
 
+  /** The canvas's size when the view was last fitted to it, and how many pixels your hand is raised at that size. */
+  private sized = { width: 0, height: 0 };
+  private lift = 0;
+
   resize(): void {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
+    // Off the page for another screen (the simple page) it has no size: it keeps the one it had, to come back to.
+    if (w === 0 || h === 0) return;
+    this.sized = { width: w, height: h };
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
+    // Held upright, your hand stays above the bar phones without a home button have along the bottom.
+    this.lift = aspect < 1 ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-bottom")) || 0 : 0;
     this.camera.aspect = aspect;
     this.camera.fov = 40;
     // Fit the table's width; look down more steeply on tall, narrow screens.
@@ -284,7 +302,7 @@ export class Table3D {
     const slope = forward.y - tan * up.y;
     if (slope < 0) dist = Math.min(dist, (0.85 - base) / slope);
     const halfHeight = dist * tan;
-    const center = home.clone().add(forward.clone().multiplyScalar(dist)).add(up.clone().multiplyScalar(-(halfHeight - 0.62)));
+    const center = home.clone().add(forward.clone().multiplyScalar(dist)).add(up.clone().multiplyScalar(-(halfHeight - 0.62 - (2 * halfHeight * this.lift) / Math.max(1, this.sized.height))));
     const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.22);
     // Small screens get bigger cards in the middle of the table.
     const tableScale = 1.7 + 0.25 * Math.max(this.tall, this.short);

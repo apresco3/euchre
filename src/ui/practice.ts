@@ -5,6 +5,7 @@ import type { Action, Seat } from "../engine/hand";
 import type { HistoryEntry } from "../game/history";
 import { type Day, dailyPuzzle, dailyShareText, dayKey, dayLabel, dayOf, loadDaily, recordDaily } from "../puzzles/daily";
 import { type MineScan, harvest, scanHistory } from "../puzzles/mine";
+import { type Onward, onward } from "../puzzles/onward";
 import { CATEGORIES, CATEGORY_LABELS, CATEGORY_NOTES, type Category, LEVEL_NAMES, type PuzzleData, leadUp, puzzleDecision } from "../puzzles/puzzle";
 import { type Progress, loadPractice, nextPuzzle, overall, recordResult, resetProgress, solvedCount } from "../puzzles/store";
 import packText from "../puzzles/pack.json?raw";
@@ -146,6 +147,22 @@ function scoreOf(p: PuzzleData): readonly number[] {
   return p.score ?? [0, 0];
 }
 
+/** How somebody who opened a link to a hand goes on from it into a game. */
+export interface LinkVisit {
+  /** Nobody has played in this browser yet. */
+  readonly first: boolean;
+  /** Whether a game of theirs is under way: the way on is then back to it, and it is not dealt over. */
+  readonly waiting: () => boolean;
+  /** Asked for, just before this screen closes: a game that opens with this hand, or (null) a new one, or the one that waits. */
+  readonly go: (on: Onward | null) => void;
+}
+
+/** What stands under the answer to a hand from a link: that it can be played, from here or from the deal. */
+function inviteText(here: boolean, state: "right" | "wrong" | "shown", first: boolean): string {
+  const play = !here ? "Play this hand yourself from the deal" : state === "right" ? "See how it goes: play it out against bots" : state === "wrong" ? "Not convinced? Play it out your way against bots" : "Now you: play it out against bots";
+  return `${play}, then carry on to a full game.${first ? " It's free, with no sign-up." : ""}`;
+}
+
 /** The puzzle screen: the table beside (or above) a panel that asks, judges and explains. */
 export class PracticeView {
   private readonly panel = el("aside", "review-panel practice-panel");
@@ -194,6 +211,14 @@ export class PracticeView {
     e.preventDefault();
   };
 
+  /** Whether a game was waiting when the buttons were last drawn, and when to look again: one may have been begun in another tab. */
+  private waited = false;
+  private readonly back: readonly (readonly [EventTarget, string])[] = [[window, "pageshow"], [window, "storage"], [document, "visibilitychange"]];
+  private readonly lookAgain = (): void => {
+    const state = this.current?.state;
+    if ((state === "answered" || state === "shown") && this.visit!.waiting() !== this.waited) this.render();
+  };
+
   constructor(
     private readonly set: PuzzleSet,
     /** The puzzles of the set as they stand: the player's own mistakes can still be coming in. */
@@ -207,16 +232,17 @@ export class PracticeView {
     private readonly exits: Exits = {},
     /** The puzzle to begin with, answered before or not (a link to it); the set goes on from there. */
     private readonly first: PuzzleData | null = null,
-    /** Whoever came by a link may not know there is a game here: asked for from under an answer, once this screen has closed. */
-    private readonly playGame: (() => void) | null = null,
+    /** Set for whoever came by a link to `first`, who may not know there is a game here. */
+    private readonly visit: LinkVisit | null = null,
   ) {
     this.spot = new SpotTable(table, hud, HUMAN);
     this.spot.dock(this.panel);
     this.progress = loadPractice().progress;
     this.panel.setAttribute("aria-label", "Practice");
     this.panel.dataset.mode = "retry";
+    this.panel.classList.toggle("from-link", visit !== null);
     this.live.setAttribute("aria-live", "polite");
-    const header = exitHeader(review ? "Missed puzzle" : set === "daily" ? "Daily puzzle" : exits.up === "Practice" ? "Puzzle" : "Practice", this.meta, exits, () => this.close());
+    const header = exitHeader(review ? "Missed puzzle" : set === "daily" ? "Daily puzzle" : visit ? "Euchre Room" : exits.up === "Practice" ? "Puzzle" : "Practice", this.meta, exits, () => this.close());
     this.view.setAttribute("aria-label", "Puzzle");
     this.view.tabIndex = -1;
     this.panel.append(header, this.view, this.live);
@@ -227,6 +253,7 @@ export class PracticeView {
     // The table makes room for the panel: measure again, then deal the first position.
     this.table.resize();
     window.addEventListener("keydown", this.keyHandler);
+    if (visit) for (const [target, name] of this.back) target.addEventListener(name, this.lookAgain);
     this.next();
     this.view.focus({ preventScroll: true });
   }
@@ -419,6 +446,10 @@ export class PracticeView {
       this.meta.replaceChildren(el("span", "practice-kind", "Review"));
       return;
     }
+    if (this.visit && this.current?.puzzle === this.first) {
+      this.meta.replaceChildren();
+      return;
+    }
     const streak = this.progress.streak;
     const rating = el("span", "practice-rating", `Puzzle rating ${Math.round(this.progress.rating)}`);
     rating.title = "Goes up when the first move is the best one, by more on harder puzzles";
@@ -456,9 +487,11 @@ export class PracticeView {
     const daily = this.set === "daily";
     const count = el("span", "detail-count", this.review ? "Missed in your rush" : daily ? `Daily · ${dayLabel(this.day)}` : `${all.filter((x) => this.progress.done[x.id]?.solved).length} / ${all.length} solved`);
     count.title = daily ? "Today's puzzle: the same one for everybody" : `${SET_LABELS[this.set]}: puzzles solved at the first move`;
-    top.append(kind, count);
+    // Somebody who came to see one hand has not taken up a set of 154, or a rating.
+    const posted = this.visit !== null && p === this.first;
+    top.append(kind, ...(posted ? [] : [count]));
     const source = mine ? ` · from your game of ${dateFormat.format(p.at)}` : "";
-    body.append(top, el("div", "detail-where", `${situation(d)}${source}`));
+    body.append(...(posted && c.state !== "asking" ? [] : [top]), el("div", "detail-where", `${situation(d)}${source}`));
 
     const v = c.picked ? verdictOf(d, c.picked) : null;
     const right = v !== null && (v.grade === "best" || v.grade === "great");
@@ -466,6 +499,9 @@ export class PracticeView {
     const other = mine ? "your move in the game" : "the usual move";
     // One of the player's own mistakes that the score decided: win chances, as its review gave them. Else expected points.
     const scored = byScore(d);
+    // Where a game begun from this hand would start: after the move just made, or at the question if the answer was shown.
+    const on = this.visit && c.state !== "asking" && c.state !== "leading" ? onward(p, c.state === "shown" ? null : c.picked) : null;
+    const waiting = (this.waited = this.visit?.waiting() ?? false);
     const lead = `${scored ? winLost(d) : d.loss.toFixed(2)} more than ${other}, `;
     const worth = (action: Action, value: number) => {
       const win = scored ? winOf(d, action) : null;
@@ -529,7 +565,7 @@ export class PracticeView {
       if (why) box.append(el("p", "retry-why", why));
       else box.append(text);
       // The first answer is the one that counts: say what it did to the rating.
-      if (c.result !== null && c.counted) {
+      if (c.result !== null && c.counted && !posted) {
         const change = Math.round(this.progress.rating) - Math.round(c.ratingBefore);
         const counted = el("p", `practice-counted ${c.result ? "up" : "down"}`);
         counted.append(c.result ? "Solved at the first move" : "Not solved at the first move", ` · puzzle rating ${change >= 0 ? "+" : "−"}${Math.abs(change)}`);
@@ -548,6 +584,7 @@ export class PracticeView {
         }
       }
       body.append(box);
+      if (posted && on && !waiting) body.append(el("p", "retry-invite", inviteText(on.here, c.state === "shown" ? "shown" : right ? "right" : "wrong", this.visit!.first)));
       const numbers = el("details", "practice-numbers");
       numbers.open = this.numbersOpen;
       numbers.addEventListener("toggle", () => (this.numbersOpen = numbers.open));
@@ -576,19 +613,14 @@ export class PracticeView {
     // The way forward is the one gold button, at the right; what looks back at this puzzle is beside it, plain.
     const again = button("btn secondary", [againIcon(), "Try again"], () => this.again());
     again.title = "The same puzzle again (R)";
-    const answer = button("btn secondary", "Show answer", () => this.showAnswer());
+    const answer = button("btn secondary", this.visit ? [el("span", "wide-word", "Show answer"), el("span", "narrow-word", "Answer")] : "Show answer", () => this.showAnswer());
     answer.title = "Show the best move (B)";
-    const next = button(`btn ${c.state !== "asking" ? "primary" : "secondary"} retry-next forward`, [c.state === "asking" ? "Skip " : this.playGame ? "Another hand " : "Next puzzle ", el("span", "", "▶")], () => this.next());
+    // Under the hand of a link the way forward is to play it: another puzzle stands beside that, plain.
+    const onFirst = posted && on !== null && !waiting;
+    const next = button(`btn ${c.state !== "asking" && !onFirst ? "primary" : "secondary"} retry-next${onFirst ? "" : " forward"}`, [c.state === "asking" ? "Skip " : this.visit ? "Another hand " : "Next puzzle ", ...(onFirst ? [] : [el("span", "", "▶")])], () => this.next());
     next.title = c.state === "asking" ? "Another puzzle; this one isn't counted (N or →)" : "The next puzzle (N or →)";
-    // Solved by somebody who came by a link: the game itself, in the place of the same hand again.
-    if (this.playGame && solved) {
-      const play = button("btn secondary", "Play a full game", () => {
-        this.playGame!();
-        this.close();
-      });
-      play.title = "A game against bots, with every move looked at";
-      actions.append(play);
-    } else if (c.state !== "asking") actions.append(again);
+    // (Solved by somebody who came by a link, the game takes the place of the same hand again.)
+    if (c.state !== "asking" && !(this.visit && solved)) actions.append(again);
     if (c.state === "asking" && s.phase === "play" && s.tricks.length > 0) {
       const watch = button("btn secondary", [againIcon(), "Watch again"], () => void this.lead());
       watch.title = "The tricks before this, once more";
@@ -606,7 +638,21 @@ export class PracticeView {
       }
     } else if (this.review) {
       if (c.state !== "asking") actions.append(button("btn primary retry-next forward", "Back to results", () => this.close()));
+    } else if (this.visit && c.state !== "asking") {
+      const go = (to: Onward | null) => {
+        this.visit!.go(to);
+        this.close();
+      };
+      const play = waiting
+        ? button("btn secondary", "Back to your game", () => go(null))
+        : button(`btn ${onFirst ? "primary forward" : "secondary"}`, [!on ? "Play a full game" : on.here ? "Play it out" : "Play this hand", ...(onFirst ? [" ", el("span", "", "▶")] : [])], () => go(on));
+      if (!waiting) play.title = "Against bots, and on to a full game to 10, with every move of yours looked at";
+      // The gold button is the last, at the right. Short of the answer there is no room for another hand as well.
+      if (!onFirst) actions.append(play, next);
+      else actions.append(...(solved ? [next] : []), play);
     } else if (this.puzzles().length > 1 || c.state !== "asking") actions.append(next);
+    // On a short screen the invitation is below the fold: the least of it stands over the button.
+    if (onFirst) actions.prepend(el("p", "retry-invite-short", `A game against bots${this.visit!.first ? ". Free, no sign-up" : ""}`));
 
     view.replaceChildren(body, actions);
     if (hadFocus) view.focus({ preventScroll: true });
@@ -623,6 +669,7 @@ export class PracticeView {
     this.leading++;
     this.spot.release();
     window.removeEventListener("keydown", this.keyHandler);
+    for (const [target, name] of this.back) target.removeEventListener(name, this.lookAgain);
     this.panel.remove();
     document.body.classList.remove("reviewing", "retrying", "practicing");
     this.hud.setScoreMode("match");
