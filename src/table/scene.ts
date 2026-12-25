@@ -246,6 +246,8 @@ export class Table3D {
   resize(): void {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
+    // Off the page for another screen (the simple page) it has no size: it keeps the one it had, to come back to.
+    if (w === 0 || h === 0) return;
     this.sized = { width: w, height: h };
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
