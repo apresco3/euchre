@@ -17,8 +17,10 @@
  * 5: the bots bid better (ai/bidmodel.ts), and the review plays hands on with them and reads their bids card by card.
  * 6: they play their lone hands better (ai/blind.ts), and what the review knows of their play and of the
  * worth of each score was counted again from the new bots' games.
+ * 7: trump led to a partner who ordered up is rated at what it comes to at the table (ai/partnerLead.ts), and is no
+ * longer marked down where it is right; and Strong and Casual bots don't waste a card when they slip.
  */
-export const GRADING = 6;
+export const GRADING = 7;
 
 /** Whether something kept from a review was made with the grading in use now. */
 export const currentGrading = (mark: unknown): boolean => mark === GRADING;

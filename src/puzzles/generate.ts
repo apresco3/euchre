@@ -118,7 +118,8 @@ export function scanSeed(seed: number, counts: ScanCounts = { decisions: 0, scre
     const closeBid = bidding && top.length > 1 && top[0]!.value - top[1]!.value < CLOSE_BID;
     const valueOf = (action: Action) => botValues.find((v) => actionEquals(v.action, action))?.value;
     const lead = (valueOf(botMove) ?? 0) - (valueOf(routine) ?? 0);
-    const differs = !actionEquals(routine, botMove) && (bidding || lead >= (focus === "all" ? SEARCH_LEAD : SEARCH_LEAD / 2));
+    // (Trump led to a partner who called is led by rule, with no search to rate it: always worth a look.)
+    const differs = !actionEquals(routine, botMove) && (bidding || botValues.length === 0 || lead >= (focus === "all" ? SEARCH_LEAD : SEARCH_LEAD / 2));
     // Bids take most of the time and turn up most of the puzzles; a scan of the cards alone fills in the other kinds.
     const wanted = focus === "all" || (focus === "cards" && !bidding) || (focus === "discards" && s.phase === "discard");
     if (legalActions(s).length > 1 && wanted && (closeBid || differs)) {

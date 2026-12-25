@@ -6,6 +6,7 @@ import { dominated } from "../analysis/dominated";
 import { bidPosition, cardValue, casualBid, heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { honestResult, modelBid } from "./bidmodel";
 import { blindTricks } from "./blind";
+import { partnerLead } from "./partnerLead";
 import { type SamplingOptions, sampleDeals } from "./sampler";
 import { DoubleDummy, cardIndex, makerTricksSoFar, positionOf, teamPoints } from "./solver";
 
@@ -88,6 +89,12 @@ export interface SearchOptions {
    * hand only to be overtrumped. 0 (default) thinks about every card.
    */
   readonly habit?: number;
+  /**
+   * Leads trump to a partner who ordered up where that has been measured to
+   * be right (partnerLead.ts), with no search: a search sees every card and
+   * makes too little of drawing trump for partner.
+   */
+  readonly leadsToPartner?: boolean;
   /** How the hidden cards are dealt (how the bids are read, how many candidates are drawn). Defaults to the sampler's own. */
   readonly sampling?: SamplingOptions;
   /**
@@ -145,14 +152,15 @@ const LONE_SWEEP = 0.4;
  *   meant. Half its cards are played by habit (ace first, else a low card;
  *   take the trick as cheaply as possible), the rest on a look at 8 deals
  *   that gets close decisions wrong fairly often (clear ones rarely).
+ *   Nobody told it to lead trump to a partner who ordered up.
  *
  * Measured on duplicate matches (1,000 games each): Expert beats Strong 60%,
  * Strong beats Casual 67% and Expert beats Casual 75%.
  */
 export const BOT_LEVELS = {
   casual: { samples: 8, bidding: "rules", habit: 0.5, slip: 0.15, callMargin: 0, aloneMargin: 0, laterBids: "rules", sampling: { oversample: 1, trust: { floor: 1 } } },
-  strong: { samples: 16, bidSamples: 64, passWeak: true, slip: 0.15, sweep: LONE_SWEEP, ...SOUND_BIDDING, sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
-  expert: { samples: 96, bidSamples: 128, sweep: LONE_SWEEP, ...SOUND_BIDDING, sampling: EXPERT_SAMPLING },
+  strong: { samples: 16, bidSamples: 64, passWeak: true, slip: 0.15, sweep: LONE_SWEEP, leadsToPartner: true, ...SOUND_BIDDING, sampling: { trust: { floor: 0 }, discard: { floor: 0.02 } } },
+  expert: { samples: 96, bidSamples: 128, sweep: LONE_SWEEP, leadsToPartner: true, ...SOUND_BIDDING, sampling: EXPERT_SAMPLING },
 } as const satisfies Record<string, Omit<SearchOptions, "seed">>;
 
 export type BotLevel = keyof typeof BOT_LEVELS;
@@ -348,14 +356,17 @@ export function pickIndex(values: readonly ActionValue[], view: PlayerView, opti
 const isAlone = (a: Action) => (a.type === "orderUp" || a.type === "callTrump") && a.alone;
 
 /**
- * The bot's move, with the values it compared (none for a bid made by
- * rule, which compares nothing).
+ * The bot's move, with the values it compared (none for a move made by
+ * rule or habit, which compares nothing).
  */
 export function chooseAction(view: PlayerView, options: SearchOptions, consider?: (action: Action) => boolean): { action: Action; values: ActionValue[] } {
   const bidding = view.phase === "bid1" || view.phase === "bid2";
   if (bidding && options.bidding === "rules") return { action: casualBid(view, createRng(mixSeed(options.seed, 0xb1d))), values: [] };
   if (bidding && options.passWeak && quickPass(view)) return { action: { type: "pass" }, values: [] };
   if (view.phase === "play" && (options.habit ?? 0) > 0 && createRng(mixSeed(options.seed, 0x4ab1))() < options.habit!) return { action: heuristicAction(view), values: [] };
+  // (Before a slip can be drawn: a player who knows to lead trump to partner doesn't forget it.)
+  const lead = options.leadsToPartner ? partnerLead(view) : null;
+  if (lead) return { action: { type: "play", card: lead }, values: [] };
   const worth = consider ?? (bidding && options.sift ? plausibleBid(view) : undefined);
   const values = evaluateActions(view, bidding && options.bidSamples ? { ...options, samples: options.bidSamples } : options, worth);
   const best = pickIndex(values, view, options);
