@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type HandState, applyAction, dealHand, legalActions } from "../engine/hand";
+import { type Action, type HandState, actionEquals, applyAction, dealHand, legalActions, teamOf, trickWinner } from "../engine/hand";
 import { deckFor } from "../engine/match";
 import { createRng } from "../engine/rng";
 import { handWith } from "../engine/testing";
 import { observe } from "../engine/view";
-import { parseCard } from "../engine/cards";
+import { cardKey, parseCard } from "../engine/cards";
+import { dominated } from "../analysis/dominated";
 import { bidStrength, casualStrength, heuristicAction } from "./heuristic";
 import { type ActionValue, BOT_LEVELS, CALL_MARGIN, chooseAction, evaluateActions, pickIndex } from "./search";
 
@@ -113,6 +114,96 @@ describe("search bot", () => {
     }
     expect(slips).toBeGreaterThan(0);
     expect(slips).toBeLessThan(20);
+  });
+
+  describe("a slip is never a card wasted for nothing", () => {
+    const line = (s: HandState, ...cards: string[]) => cards.reduce((at, key) => applyAction(at, { type: "play", card: parseCard(key) }), s);
+    /** South dealt, picked up `upcard` and threw the nine of diamonds; then the cards led and played to South. */
+    const dealer = (hand: string, upcard: string, others: [string, string, string], kitty: string, ...cards: string[]) => {
+      let s = handWith({ dealer: 0, hands: [`${hand} 9D`, ...others], upcard, kitty });
+      for (let i = 0; i < 3; i++) s = applyAction(s, { type: "pass" });
+      s = applyAction(s, { type: "orderUp", alone: false });
+      return line(applyAction(s, { type: "discard", card: parseCard("9D") }), ...cards);
+    };
+    /** What a bot that slips plays there over many seeds: all its cards, and those of them that are slips (the same search with no slip plays another). */
+    const plays = (s: HandState, level: "strong" | "casual" = "strong", seeds = 120) => {
+      const [all, slips] = [new Set<string>(), new Set<string>()];
+      const card = (seed: number, slip: number) => {
+        const { action } = chooseAction(observe(s, s.turn), { ...BOT_LEVELS[level], habit: 0, slip, seed });
+        return "card" in action ? cardKey(action.card) : action.type;
+      };
+      for (let seed = 1; seed <= seeds; seed++) {
+        const played = card(seed, BOT_LEVELS[level].slip);
+        all.add(played);
+        if (played !== card(seed, 0)) slips.add(played);
+      }
+      return { all, slips };
+    };
+
+    it("trumps a side lead last to play with the ace of trump, and keeps the right", () => {
+      // First trick: West's ace of clubs has it and South, out of clubs, takes it with the ace of hearts as surely as with the jack.
+      const s = dealer("AH KS 10S QD", "JH", ["AC 9S QS 10D QH", "KC JC AS KD 9H", "9C 10C JS AD KH"], "QC 10H JD", "AC", "KC", "9C");
+      const strong = plays(s);
+      expect(strong.all).toContain("AH");
+      expect(strong.all).not.toContain("JH");
+      // It still slips: now and then it throws a card off and lets the trick go.
+      expect(strong.slips.size).toBeGreaterThan(0);
+      expect(plays(s, "casual").slips).not.toContain("JH");
+    });
+
+    it("plays the lowest of a suit when it can't win", () => {
+      // West leads the right bower: South's ace of trump would fall under it, and South has the nine.
+      const s = dealer("AH KS 10S QD", "9H", ["JH AC 9S QS 10D", "QH KC JC AS KD", "10H 9C 10C JS AD"], "QC KH JD", "JH", "QH", "10H");
+      expect([...plays(s).all]).toEqual(["9H"]);
+      // Then the ace of clubs: whatever South makes of it, no spade but the ten is thrown on it.
+      const next = plays(line(s, "9H", "AC", "KC", "9C"));
+      expect(next.all.size).toBeGreaterThan(1);
+      expect(next.all).not.toContain("KS");
+    });
+
+    it("throws the lowest of a suit when it has picked up", () => {
+      // The dealer holds two of each suit, the turned-up nine among them: whichever suit it misjudges, it keeps the better card of it.
+      let s = handWith({ dealer: 0, hands: ["KH AS 10S KD 9D", "JH AC 9S QS 10D", "QH KC JC JD AD", "10H 9C 10C JS QD"], upcard: "9H", kitty: "QC KS AH" });
+      for (let i = 0; i < 3; i++) s = applyAction(s, { type: "pass" });
+      const { slips } = plays(applyAction(s, { type: "orderUp", alone: false }), "strong", 60);
+      expect(slips.size).toBeGreaterThan(0);
+      for (const kept of ["KH", "AS", "KD"]) expect(slips).not.toContain(kept);
+    });
+
+    it("leaves partner's trick alone last to play", () => {
+      // North's ace of clubs has it. South, out of clubs, has two trump and three cards to throw off.
+      const s = dealer("KH KS QS QD", "9H", ["10C 9S 10S 10D QH", "AC JC AS KD JH", "9C QC JS AD AH"], "KC 10H JD", "10C", "AC", "9C");
+      const { all } = plays(s);
+      expect(all.size).toBeGreaterThan(1);
+      for (const trump of ["9H", "KH"]) expect(all).not.toContain(trump);
+    });
+
+    it("holds in any hand: a slip has no cheaper card that does the same, and takes no trick from partner", () => {
+      let slips = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        let s: HandState = dealHand(deckFor(seed, 5), (seed % 4) as 0 | 1 | 2 | 3);
+        while (s.phase !== "done") {
+          const view = observe(s, s.turn);
+          const legal = legalActions(s);
+          if (s.phase === "play" && legal.length > 1 && s.trick!.plays.length > 0) {
+            const search = { samples: 6, seed: seed * 100 + s.log.length };
+            const sure = chooseAction(view, search).action;
+            const loose = chooseAction(view, { ...search, slip: 0.6 }).action;
+            const at = legal.findIndex((a) => actionEquals(a, loose));
+            if (!actionEquals(loose, sure)) {
+              slips++;
+              expect(dominated(view, legal)[at]).toBe(-1);
+              const { plays: down } = s.trick!;
+              const takes = (a: Action) => trickWinner([...down, { seat: s.turn, card: (a as Extract<Action, { type: "play" }>).card }], s.trump!) === s.turn;
+              const partners = down.length === (s.sittingOut === null ? 3 : 2) && teamOf(trickWinner(down, s.trump!)) === teamOf(s.turn);
+              if (partners && takes(loose)) expect(takes(sure)).toBe(true);
+            }
+          }
+          s = applyAction(s, heuristicAction(view));
+        }
+      }
+      expect(slips).toBeGreaterThan(50);
+    });
   });
 
   it("plays a share of a Casual bot's cards by habit: the rule-based card, with nothing compared", () => {

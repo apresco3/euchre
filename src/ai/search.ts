@@ -1,7 +1,8 @@
-import { type Action, type HandState, type Team, actionEquals, applyAction, legalActions, teamOf } from "../engine/hand";
+import { type Action, type HandState, type Team, actionEquals, applyAction, legalActions, teamOf, trickWinner } from "../engine/hand";
 import { createRng, mixSeed } from "../engine/rng";
 import { type PlayerView, observe } from "../engine/view";
-import { RANKS, type Suit } from "../engine/cards";
+import { type Card, RANKS, type Suit, cardStrength, effectiveSuit } from "../engine/cards";
+import { dominated } from "../analysis/dominated";
 import { bidPosition, cardValue, casualBid, heuristicAction, plausibleBid, quickPass } from "./heuristic";
 import { honestResult, modelBid } from "./bidmodel";
 import { blindTricks } from "./blind";
@@ -367,7 +368,9 @@ export function chooseAction(view: PlayerView, options: SearchOptions, consider?
  * The card a player who sometimes slips ends up playing: an option is drawn
  * with odds that fall off with how far it looks behind the best, and of the
  * options worth the same as the one drawn, the natural, cheapest one is
- * played (a slip is a misjudged card, not an ace thrown for no reason).
+ * played. A slip is a misjudged card, never one wasted for nothing: it steps
+ * down to the cheapest card that does the same (see cheapestAlike), and last
+ * to play it doesn't take a trick partner has already won.
  */
 function slipIndex(values: readonly ActionValue[], best: number, view: PlayerView, slip: number, rng: () => number): number {
   const top = values[best]!.value;
@@ -378,5 +381,30 @@ function slipIndex(values: readonly ActionValue[], best: number, view: PlayerVie
   if (top - values[drawn]!.value < TIE) return best;
   const level = values[drawn]!.value;
   const alike = values.map((_, i) => i).filter((i) => Math.abs(values[i]!.value - level) < TIE);
-  return preferredIndex(values, heuristicAction(view), view.trump, alike);
+  const slipped = preferredIndex(values, heuristicAction(view), view.trump, alike);
+  const actions = values.map((v) => v.action);
+  return takesPartners(view, actions[slipped]!) && !takesPartners(view, actions[best]!) ? best : cheapestAlike(view, actions, slipped);
+}
+
+/**
+ * The cheapest card that does what this one does whoever holds what: the ace
+ * of trump takes a trick last to play as the right bower would, the nine
+ * loses one as the king would (dominated.ts), and a dealer who throws an ace
+ * may as well throw the ten of its suit.
+ */
+function cheapestAlike(view: PlayerView, actions: readonly Action[], index: number): number {
+  const from = actions[index]!;
+  if (from.type !== "discard") {
+    const cheaper = dominated(view, actions)[index]!;
+    return cheaper < 0 ? index : cheaper;
+  }
+  const suit = (c: Card) => effectiveSuit(c, view.trump);
+  const rank = (a: Action) => (a.type === "discard" && suit(a.card) === suit(from.card) ? cardStrength(a.card, view.trump!, suit(a.card)) : Infinity);
+  return actions.reduce((low, a, i) => (rank(a) < rank(actions[low]!) ? i : low), index);
+}
+
+/** Whether this card, last to play, would take a trick partner has already won. */
+function takesPartners({ trick, trump, seat, sittingOut }: PlayerView, action: Action): boolean {
+  if (action.type !== "play" || !trick || !trump || trick.plays.length !== (sittingOut === null ? 3 : 2)) return false;
+  return teamOf(trickWinner(trick.plays, trump)) === teamOf(seat) && trickWinner([...trick.plays, { seat, card: action.card }], trump) === seat;
 }
