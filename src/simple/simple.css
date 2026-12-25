@@ -212,10 +212,20 @@ button:focus-visible {
 .start {
   gap: 16px;
 }
-.start .big {
+.start .big,
+.end.question .big,
+.end.list.settings .big {
+  /* Never lower than what is in it: words on two lines make their own box higher, not all the page's words smaller. */
   flex: 0 1 96px;
-  min-height: 66px;
+  min-height: auto;
   padding-block: 2px;
+}
+/* (Nor lower than a finger wants, for words on one.) */
+:is(.start, .question, .settings) > .big::before {
+  content: "";
+  width: 0;
+  height: 56px;
+  margin-right: -8px;
 }
 /* A box to tick: its words are as good to press as the box. */
 .tick {
@@ -227,6 +237,13 @@ button:focus-visible {
   font-size: calc(var(--text) * 1.1);
   font-weight: 700;
   cursor: pointer;
+}
+.tick span {
+  text-wrap: balance;
+}
+.ticks .aside {
+  text-align: center;
+  text-wrap: balance;
 }
 .tick input {
   flex: none;
@@ -255,11 +272,6 @@ button:focus-visible {
 }
 .end.question h1 {
   margin-bottom: 6px;
-}
-/* (The answers give way first where the height is short.) */
-.end.question .big {
-  flex: 0 1 96px;
-  min-height: 64px;
 }
 @media (orientation: portrait) and (max-height: 700px) {
   .end.question {
@@ -1830,8 +1842,9 @@ h1.good {
 }
 /* The boxes of the start, and a choice, on a very short one. */
 @media (orientation: portrait) and (max-height: 600px) {
-  .end.question.question .big {
-    min-height: 60px;
+  .start .big {
+    font-size: var(--large);
+    line-height: 1.02;
   }
   .end.question.question {
     gap: 9px;
@@ -1944,8 +1957,12 @@ h1.good {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 260px));
     justify-content: center;
-    align-content: center;
+    align-content: start;
     gap: 14px;
+  }
+  .end.question .big,
+  .end.list.settings .big {
+    align-self: stretch;
   }
   .settings header,
   .settings > .asks,
@@ -2018,7 +2035,7 @@ h1.good {
   }
 }
 /* Lower still, the boxes of the start give a little. */
-@media (orientation: landscape) and (max-height: 349px) {
+@media (orientation: landscape) and (max-height: 365px) {
   .start {
     gap: 8px 14px;
   }
