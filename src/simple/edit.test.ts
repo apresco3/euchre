@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { COURSE } from "./course";
+import { CALLING, COURSE as LEARN } from "./course";
 import { fieldsOf, lessonFields, reworded } from "./edit";
+
+const COURSE = [...LEARN, CALLING];
 
 describe("new words for the lessons", () => {
   it("leaves everything as it is when there are none", () => {
@@ -12,7 +14,7 @@ describe("new words for the lessons", () => {
     const words = new Map(all.map((t) => [t, `<${t}>`]));
     const out = reworded(COURSE, words);
     for (const [i, lesson] of out.entries()) {
-      expect(lesson.name).toBe(`${i + 1}. <${COURSE[i]!.name.slice(3)}>`);
+      expect(lesson.name).toBe(i < LEARN.length ? `${i + 1}. <${COURSE[i]!.name.slice(3)}>` : `<${CALLING.name}>`);
       for (const [j, step] of lesson.steps.entries()) {
         const old = COURSE[i]!.steps[j]!;
         expect(fieldsOf(step).map((f) => f.text)).toEqual(fieldsOf(old).map((f) => `<${f.text}>`));

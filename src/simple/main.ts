@@ -966,6 +966,7 @@ async function playMemory(): Promise<void> {
 type LearnPlace = `learn${number}`;
 /** The lessons, in new words while they are being edited (edit.ts). */
 let course: readonly Lesson[] = COURSE;
+let calling: Lesson = CALLING;
 let editor: Editor | null = null;
 let editing: typeof import("./edit") | null = null;
 const LEARN_PLACES: readonly LearnPlace[] = COURSE.map((_, i) => `learn${i + 1}` as const);
@@ -1021,7 +1022,9 @@ const toList = press("Back", () => {
   // (Come back to by an address of its own, or from when Count trump was on the start screen.)
   else showListOf(place);
 });
-const showListOf = (at: Place | null): void => (isLearn(at) ? showCourse() : showLessons());
+/** While the words are being edited "When to call" is on the list of Learn to play too, and leads back there if it was opened there. */
+let callFromCourse = true;
+const showListOf = (at: Place | null): void => (isLearn(at) || (at === "call" && editor && callFromCourse) ? showCourse() : showLessons());
 const leave = (): Button => (inLesson(place) || stepBack ? toList : home);
 
 addEventListener("popstate", () => {
@@ -1067,11 +1070,11 @@ function showCourse(): void {
   go("lessons");
   const learned = learnedOf(read(LEARNED_KEY));
   const lessons = course.map(({ name, about, minutes }, i) => press(`${learned.includes(i + 1) ? "✓ " : ""}${name}`, () => openLesson(LEARN_PLACES[i]!), { under: learned.includes(i + 1) ? "done" : reached(i + 1, 0) ? `${about}, ${minutes} min` : `after lesson ${i}` }));
-  showList(COURSE_TITLE, lessons, null, home);
+  showList(COURSE_TITLE, lessons, editor ? press(calling.name, () => openLesson("call"), { under: "in Level up" }) : null, home);
   document.querySelector(".end.list")!.classList.add("course");
   document.querySelectorAll<HTMLButtonElement>(".course > .big").forEach((b, i) => (b.disabled = i < course.length && !reached(i + 1, 0)));
   putMap(() => openMap(0, 0));
-  editWords(COURSE.map((_, i) => [i + 1, -1] as const), showCourse);
+  editWords([...COURSE.map((_, i) => [i + 1, -1] as const), [CALL_AT, -1]], showCourse);
   fit();
   say(COURSE_TITLE);
   focusFirst();
@@ -1084,11 +1087,12 @@ function editWords(what: readonly (readonly [lesson: number, step: number])[], a
   const { fieldsOf, lessonFields, reworded } = editing;
   const by = editor;
   const groups = what.map(([n, i]) => {
-    const lesson = COURSE[n - 1]!;
+    const lesson = n === CALL_AT ? CALLING : COURSE[n - 1]!;
     return { name: i < 0 ? lesson.name : `${lesson.name}, step ${i + 1}: ${lesson.steps[i]!.title}`, fields: i < 0 ? lessonFields(lesson) : fieldsOf(lesson.steps[i]!) };
   });
   by.put({ name: groups.length > 1 ? "the list of lessons" : groups[0]!.name, groups }, () => {
     course = reworded(COURSE, by.words);
+    calling = reworded([CALLING], by.words)[0]!;
     again();
   });
 }
@@ -1100,12 +1104,14 @@ const reached = (n: number, step: number): boolean => {
   const far = Math.max(-1, ...[reachKey(n), learnKey(n)].map((key) => Number(read(key) ?? -1)).filter(Number.isInteger));
   return step <= far || (step === 0 && (n === 1 || learned.includes(n - 1)));
 };
+/** Where "When to call" stands among the lessons while they are being edited: after those of learning to play. */
+const CALL_AT = COURSE.length + 1;
 /** All the steps of all the lessons, to go to any that has been come to. */
 const openMap = (n: number, at: number): void =>
-  showMap(course.map((lesson, i) => {
+  showMap([...course, ...(editor ? [calling] : [])].map((lesson, i) => {
     const stops = stopsOf(lesson);
     const here = i + 1 === n ? stops.filter(({ step }) => step <= at).at(-1) : undefined;
-    return { name: lesson.name, stops: stops.map((stop) => ({ name: stop.name, open: reached(i + 1, stop.step), here: stop === here, go: () => void playLearn(i + 1, stop.step) })) };
+    return { name: lesson.name, stops: stops.map((stop) => ({ name: stop.name, open: reached(i + 1, stop.step), here: stop === here, go: () => void (i + 1 === CALL_AT ? playCalling(stop.step) : playLearn(i + 1, stop.step)) })) };
   }));
 async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0): Promise<void> {
   const now = go(LEARN_PLACES[n - 1]!);
@@ -1141,24 +1147,35 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
 const CALL_KEY = "euchre.simple.call";
 /** When to call: shown as a lesson of learning to play is, from where it was left, with nothing locked and nothing kept once it is done. */
 async function playCalling(from = Number(read(CALL_KEY) ?? 0) || 0): Promise<void> {
+  if (place === "track") callFromCourse = false;
+  else if (place !== "call" && place !== null) callFromCourse = true;
   const now = go("call");
+  let at = from;
   const step = (i: number) => {
+    at = i;
     write(CALL_KEY, i > 0 ? String(i) : null);
     stepBack = i > 0 ? () => void playCalling(i - 1) : null;
   };
-  await runLesson(CALLING, from, step, { press, leave, say, fit, focusFirst, wait, here: () => now === visit, tableReady: () => tableReady(now), showTable, tableOf, showCall: (table) => showCall(table, now), map: () => {} });
+  const edits = () => {
+    if (!editor) return;
+    putMap(() => openMap(CALL_AT, at));
+    editWords([[CALL_AT, at]], () => void playCalling(at));
+  };
+  await runLesson(calling, from, step, { press, leave, say, fit, focusFirst, wait, here: () => now === visit, tableReady: () => tableReady(now), showTable, tableOf, showCall: (table) => showCall(table, now), map: edits });
   stepBack = null;
+  closeMap();
   write(CALL_KEY, null);
-  showEnd(CALLING.done, [press("Play a game", play), press("All the lessons", showLessons, { quiet: true })], leave());
+  showEnd(calling.done, [press("Play a game", play), press("All the lessons", () => showListOf("call"), { quiet: true })], leave());
   fit();
-  say(CALLING.done);
+  say(calling.done);
   focusFirst();
 }
 
 /** For whoever knows the rules: when to call, and the lessons in keeping track of the cards. */
 function showLessons(): void {
   go("track");
-  showList("Level up", [press(CALLING.name, () => openLesson("call")), ...(["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name)))], press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
+  showList("Level up", [press(calling.name, () => openLesson("call")), ...(["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name)))], press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
+  editWords([[CALL_AT, -1]], showLessons);
   fit();
   say("Level up your strategy");
   focusFirst();
@@ -1289,6 +1306,7 @@ async function edit(): Promise<void> {
   editing = await import("./edit");
   editor = await editing.letIn();
   course = editing.reworded(COURSE, editor.words);
+  calling = editing.reworded([CALLING], editor.words)[0]!;
   resume();
 }
 if (location.hash === "#edit" && location.pathname.startsWith("/learn")) void edit();

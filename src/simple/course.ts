@@ -312,7 +312,8 @@ export const COURSE: readonly Lesson[] = [
  */
 export const CALLING: Lesson = {
   name: "When to call",
-  about: "Calling vs Passing",
+  // (Its box on the list has the name alone.)
+  about: "",
   minutes: 3,
   done: "You know when to call it!",
   steps: [

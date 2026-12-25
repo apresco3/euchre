@@ -44,8 +44,11 @@ export function fieldsOf(step: Step): Field[] {
   }
   return all.filter((f, i) => all.findIndex((g) => g.text === f.text) === i);
 }
-/** The words of a lesson outside its steps. (Its number is not part of its name to be changed.) */
-export const lessonFields = (lesson: Lesson): Field[] => [...some("Name", lesson.name.slice(3)), ...some("Under the name", lesson.about), ...some("At the end", lesson.done)];
+/** The number before a lesson's name, for those that have one: not part of the name to be changed. */
+const numberOf = (name: string): string => /^\d+\. /.exec(name)?.[0] ?? "";
+const bare = (name: string): string => name.slice(numberOf(name).length);
+/** The words of a lesson outside its steps. */
+export const lessonFields = (lesson: Lesson): Field[] => [...some("Name", bare(lesson.name)), ...some("Under the name", lesson.about), ...some("At the end", lesson.done)];
 
 /** The lessons with the new words in place of the old. Only whole sentences, and only those that are said: nothing about a card or a move changes. */
 export function reworded(lessons: readonly Lesson[], words: Words): Lesson[] {
@@ -58,7 +61,7 @@ export function reworded(lessons: readonly Lesson[], words: Words): Lesson[] {
       return value;
     };
     const { name, ...rest } = lesson;
-    return { ...(swap(rest) as Omit<Lesson, "name">), name: name.slice(0, 3) + (words.get(name.slice(3)) ?? name.slice(3)) };
+    return { ...(swap(rest) as Omit<Lesson, "name">), name: numberOf(name) + (words.get(bare(name)) ?? bare(name)) };
   });
 }
 
