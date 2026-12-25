@@ -31,7 +31,7 @@ import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
 import { Picker } from "./picker";
 import { reason, why } from "./why";
-import { COURSE, type Lesson } from "./course";
+import { CALLING, COURSE, type Lesson } from "./course";
 import type { Editor } from "./edit";
 import { closeMap, putMap, runLesson, showMap, stopsOf } from "./learn";
 
@@ -969,7 +969,7 @@ let course: readonly Lesson[] = COURSE;
 let editor: Editor | null = null;
 let editing: typeof import("./edit") | null = null;
 const LEARN_PLACES: readonly LearnPlace[] = COURSE.map((_, i) => `learn${i + 1}` as const);
-const TRACK_PLACES = ["count", ...TAUGHT, "memory"] as const;
+const TRACK_PLACES = ["call", "count", ...TAUGHT, "memory"] as const;
 type TrackPlace = (typeof TRACK_PLACES)[number];
 type LessonPlace = LearnPlace | TrackPlace;
 const LESSON_PLACES: readonly LessonPlace[] = [...LEARN_PLACES, ...TRACK_PLACES];
@@ -1057,7 +1057,7 @@ function start(): void {
   focusFirst();
 }
 
-const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(Number(name.slice(5))) : name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
+const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(Number(name.slice(5))) : name === "call" ? playCalling() : name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
 
 const COURSE_TITLE = "Learn to play";
 const SETTINGS_TITLE = "Settings";
@@ -1138,10 +1138,27 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   focusFirst();
 }
 
-/** For whoever knows the rules: the lessons in keeping track of the cards. */
+const CALL_KEY = "euchre.simple.call";
+/** When to call: shown as a lesson of learning to play is, from where it was left, with nothing locked and nothing kept once it is done. */
+async function playCalling(from = Number(read(CALL_KEY) ?? 0) || 0): Promise<void> {
+  const now = go("call");
+  const step = (i: number) => {
+    write(CALL_KEY, i > 0 ? String(i) : null);
+    stepBack = i > 0 ? () => void playCalling(i - 1) : null;
+  };
+  await runLesson(CALLING, from, step, { press, leave, say, fit, focusFirst, wait, here: () => now === visit, tableReady: () => tableReady(now), showTable, tableOf, showCall: (table) => showCall(table, now), map: () => {} });
+  stepBack = null;
+  write(CALL_KEY, null);
+  showEnd(CALLING.done, [press("Play a game", play), press("All the lessons", showLessons, { quiet: true })], leave());
+  fit();
+  say(CALLING.done);
+  focusFirst();
+}
+
+/** For whoever knows the rules: when to call, and the lessons in keeping track of the cards. */
 function showLessons(): void {
   go("track");
-  showList("Level up", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
+  showList("Level up", [press(CALLING.name, () => openLesson("call")), ...(["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name)))], press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
   fit();
   say("Level up your strategy");
   focusFirst();

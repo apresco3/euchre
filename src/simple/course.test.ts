@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { cardKey, createDeck, effectiveSuit } from "../engine/cards";
 import { applyAction, legalActions, actionEquals, playableCards } from "../engine/hand";
 import { nameSeats, seatName } from "./words";
-import { COURSE, boardRows, dealt } from "./course";
+import { CALLING, COURSE, boardRows, dealt } from "./course";
 
-const steps = COURSE.flatMap((l) => l.steps.map((step, i) => ({ step, at: `${l.name} ${i + 1}` })));
+const steps = [...COURSE, CALLING].flatMap((l) => l.steps.map((step, i) => ({ step, at: `${l.name} ${i + 1}` })));
 
 describe("learning to play", () => {
   it("has hands that are whole, and moves the rules allow", () => {

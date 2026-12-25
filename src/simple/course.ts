@@ -304,3 +304,31 @@ export const COURSE: readonly Lesson[] = [
     ],
   },
 ];
+
+/**
+ * "When to call", at the top of Level up: what makes a call, by who picks up the card, and next. The same hand is asked
+ * about twice, with Partner dealing and with an opponent. Every answer is the best by three times its error or more, over
+ * 1,000 deals of each hand at 0-0 with Expert bots around the table.
+ */
+export const CALLING: Lesson = {
+  name: "When to call",
+  about: "Calling vs Passing",
+  minutes: 3,
+  done: "You know when to call it!",
+  steps: [
+    { kind: "tell", title: "A good hand to call", parts: ["Your team needs 3 tricks. Partner can usually get one, so look for 2 in your own hand.", { point: "Call with 3 trump, or with the right bower and 1 more." }, [{ card: c("JH"), caption: "Right bower", mark: true }, { card: c("10H"), caption: "1 more" }], "But it depends on who picks up the card."] },
+    { kind: "tell", title: "Who picks it up?", parts: ["The dealer gets the card, and it's a trump.", { point: "You or Partner deals: it helps your team, so call." }, { point: "An opponent deals: it helps them. Wait for 3 trump, with the right bower or an Ace." }] },
+    { kind: "choose", title: "You deal", text: "Everyone passed. What do you do?", shown: holding("JH KS QD 10C 9C", "10H"), words: ["Pick it up", "Pass"], answer: 0, right: "Yes! You have the right bower, and the 10 makes 1 more.", wrong: "You get to keep that 10. With it, you'd have the right bower and 1 more." },
+    { kind: "choose", title: "Partner deals", text: "The first player passed. It's your turn.", shown: holding("JH 9H KS QD 10C", "10H"), words: ["Tell Partner to pick it up", "Pass"], answer: 0, right: "Yes! The right bower and 1 more, and Partner gets a trump too.", wrong: "You have the right bower and 1 more, and the 10 would go to Partner." },
+    { kind: "choose", title: "An opponent deals", text: "The very same cards, and you go first. But now an opponent would get the 10.", shown: holding("JH 9H KS QD 10C", "10H"), words: ["Tell them to pick it up", "Pass"], answer: 1, right: "Right. The 10 would help them, and you only have 2 trump.", wrong: "Now the 10 goes to the other team. You'd want 3 trump of your own." },
+    { kind: "choose", title: "An opponent deals", text: "You go first. What about this hand?", shown: holding("KC QC 9C AH 10D", "10C"), words: ["Tell them to pick it up", "Pass"], answer: 0, right: "Yes! 3 trump and an Ace is enough, even though they get the 10.", wrong: "Count your clubs. That's 3 trump, and you have an Ace too." },
+    { kind: "tell", title: "If everyone passes", parts: ["The card is turned down, and you can name another suit. The best one is often “next”.", { point: "Next is the other suit of the same color." }, [{ card: c("9H"), caption: "Turned down", dim: true }, { card: c("JD"), caption: "Next: diamonds", mark: true }], "They turned down a heart, so they probably have no red Jack. Partner might!"] },
+    { kind: "tell", title: "When to call next", parts: ["You go first, and an opponent turned the card down.", { point: "Call next with its Jack and 1 more. Often any 2 of it and an Ace will do." }, "Just the Jack alone isn't enough."] },
+    { kind: "choose", title: "Call next?", text: "An opponent turned down the 9 of hearts. You go first.", shown: holding("JD 10D KC 9C QS", "9H", "Turned down"), words: ["Diamonds", "Clubs", "Pass"], answer: 0, right: "Yes! Diamonds are next, and you have the Jack and 1 more.", wrong: "Which suit is the same color as hearts? You have its Jack." },
+    { kind: "choose", title: "Call next?", text: "An opponent turned down the 9 of hearts. You go first.", shown: holding("JD KC 10C QS 9S", "9H", "Turned down"), words: ["Diamonds", "Clubs", "Pass"], answer: 2, right: "Right. The Jack is all alone, and there's no Ace to help.", wrong: "You have no suit with enough in it. The Jack alone won't get 3 tricks." },
+    { kind: "choose", title: "Call next?", text: "An opponent turned down the 10 of clubs. You go first.", shown: holding("KS 10S AH QD 9D", "10C", "Turned down"), words: ["Spades", "Diamonds", "Pass"], answer: 0, right: "Yes! Spades are next. 2 spades and an Ace are enough here.", wrong: "Clubs are black, so which suit is next? You have 2 of them, and an Ace." },
+    { kind: "tell", title: "If Partner turned it down", parts: ["Then it's the other way around. Partner probably has nothing in that color.", { point: "Look at the other color instead." }] },
+    { kind: "choose", title: "Partner turned it down", text: "Partner turned down the 9 of hearts. The first player passed again. It's your turn.", shown: holding("KS 10S 9S KD AC", "9H", "Turned down"), words: ["Spades", "Diamonds", "Pass"], answer: 0, right: "Yes! Partner didn't like red, and you have 3 spades and an Ace.", wrong: "Partner didn't like red. What do you have 3 of?" },
+    { kind: "tell", title: "To remember", parts: [{ point: "You or Partner deals: 3 trump, or the right bower and 1 more." }, { point: "An opponent deals: 3 trump, with the right bower or an Ace." }, { point: "They turned it down: try next." }] },
+  ],
+};
