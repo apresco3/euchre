@@ -10,7 +10,7 @@ import { why } from "../simple/why";
 import { botMove } from "./botMove";
 import { heuristicAction } from "./heuristic";
 import { leadOutcomes, ledToPartner, partnerLead } from "./partnerLead";
-import { BOT_LEVELS, chooseAction } from "./search";
+import { BOT_LEVELS, type BotLevel, chooseAction } from "./search";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -24,10 +24,14 @@ const NOTE = "AS JS QH QS KS";
 const deal = (north = NOTE, south = "JC AC 10C AH 9D", west = "9S 10H JD KD QC", east = "10S KH QD 10D AD", kitty = "9H JH 9C") => handWith({ dealer: 1, hands: [south, west, north, east], upcard: "KC", kitty });
 /** South orders it up in third seat, West picks up and throws `thrown`, and it is North's lead. */
 const ordered = (s: HandState, thrown = "9S") => moves(s, PASS, PASS, ORDER, { type: "discard", card: parseCard(thrown) });
-const lead = (s: HandState) => {
-  const card = partnerLead(observe(s, s.turn));
+const lead = (s: HandState, marchPays?: boolean) => {
+  const card = partnerLead(observe(s, s.turn), marchPays);
   return card && cardKey(card);
 };
+/** The jack of clubs turned up and picked up by West: nobody but the dealer has the right bower. */
+const jackUp = () => ordered(handWith({ dealer: 1, hands: ["KC QC 10C AH KS", "9S 10H JD KD 9C", "AC JS 9H AD 10S", "QS KH QD 10D QH"], upcard: "JC", kitty: "JH 9D AS" }));
+/** The left bower alone, with no ace beside it and no diamond. */
+const bareLeft = () => ordered(deal("9H JS QH QS KS", undefined, undefined, undefined, "AS JH 9C"));
 
 describe("trump led to a partner who ordered up", () => {
   it("is the bower, whatever goes with it", () => {
@@ -40,6 +44,31 @@ describe("trump led to a partner who ordered up", () => {
   it("is a lone lower trump only with a card in every other suit", () => {
     expect(lead(ordered(deal("AS 9C QH QS JH", undefined, undefined, undefined, "9H KS JS")))).toBeNull();
     expect(lead(ordered(deal("AS 9C QH QS AD", undefined, undefined, "10S KH QD 10D KS", "9H JH JS")))).toBe("9C");
+  });
+
+  it("is a lone bower with a suit missing only beside a side ace, or for the left where a march still pays", () => {
+    const right = (north: string, south: string, kitty: string) => lead(ordered(deal(north, south, undefined, undefined, kitty)));
+    expect(right("JC AS QH QS KS", "JS AC 10C AH 9D", "9H JH 9C")).toBe("JC");
+    expect(right("JC 9D QH QS KS", "JS AC 10C AH 9H", "AS JH 9C")).toBe("JC");
+    expect(right("JC 9H QH QS KS", "JS AC 10C AH 9D", "AS JH 9C")).toBeNull();
+    expect([lead(bareLeft()), lead(bareLeft(), false)]).toEqual(["JS", null]);
+    expect(lead(ordered(deal()), false)).toBe("JS");
+    // The bots know it by the score: North's side is the first of the two.
+    const view = observe(bareLeft(), 2);
+    for (const level of ["strong", "expert"] as const) {
+      for (const scores of [[0, 0], [8, 9], [2, 9]] as const) expect(botMove(view, { ...BOT_LEVELS[level], seed: 3, scores })).toEqual({ action: play("JS"), values: [] });
+      for (const scores of [[9, 9], [9, 4]] as const) {
+        const thought = botMove(view, { ...BOT_LEVELS[level], seed: 3, scores });
+        expect(thought.values.length).toBeGreaterThan(1);
+        expect(thought).toEqual(botMove(view, { ...BOT_LEVELS[level], leadsToPartner: false, seed: 3, scores }));
+      }
+    }
+  });
+
+  it("has no say when a jack was turned up, as the dealer has the right bower", () => {
+    expect(lead(jackUp())).toBeNull();
+    const view = observe(jackUp(), 2);
+    for (const level of ["strong", "expert"] as const) expect(chooseAction(view, { ...BOT_LEVELS[level], seed: 1 })).toEqual(chooseAction(view, { ...BOT_LEVELS[level], leadsToPartner: false, seed: 1 }));
   });
 
   it("is left to the hand with two lower trump, or none", () => {
@@ -103,8 +132,8 @@ describe("trump led to a partner who ordered up", () => {
 });
 
 describe("the review of a lead to a partner who ordered up", () => {
-  const options = { samples: 24, maxSamples: 48, maxDoubtSamples: 48, playerSamples: 6, level: "expert" as const, human: 2 as Seat };
-  const review = (s: HandState, card: string, seed: number, scores?: readonly [number, number]) => reviewDecision(s, play(card), s.log.length, options, seed, scores);
+  const options = { samples: 24, maxSamples: 48, maxDoubtSamples: 48, playerSamples: 6, human: 2 as Seat };
+  const review = (s: HandState, card: string, seed: number, scores?: readonly [number, number], level: BotLevel = "expert") => reviewDecision(s, play(card), s.log.length, { ...options, level }, seed, scores);
   const at = (d: ReturnType<typeof review>, card: string) => d.values.find((v) => actionEquals(v.action, play(card)))!;
 
   it("never marks the left bower down, and names it best whatever was led", () => {
@@ -123,6 +152,31 @@ describe("the review of a lead to a partner who ordered up", () => {
       expect(other.best).toEqual(play(other.loss < THRESHOLDS.best ? "QH" : "JS"));
       expect(insightFor(observe(s, 2), play("QH"), play("JS"), other.values)).toMatch(/Your side called trump/);
     }
+  });
+
+  it("leaves the trump where the deals put it when a jack was turned up, or for the left alone at 9", () => {
+    // The dealer has the right bower: a side ace led there is no mistake, and the left is not lifted level with it.
+    const jack = review(jackUp(), "AD", 1);
+    expect(["best", "great", "good"]).toContain(jack.grade);
+    expect(at(jack, "JS").value).toBeLessThan(at(jack, "AD").value);
+    const behind = [1, 2, 3, 4].map((seed) => {
+      const d = review(bareLeft(), "JS", seed, [9, 9]);
+      return at(d, "JS").value < Math.max(...d.values.map((v) => v.value)) - 1e-9;
+    });
+    expect(behind).toContain(true);
+  });
+
+  it("reads the playouts up at a Strong or Expert table and not at a Casual one", () => {
+    // Read as they are, a value is a whole number of points over the deals.
+    const whole = (level: BotLevel) => {
+      const d = review(ordered(deal()), "JS", 1, undefined, level);
+      const points = at(d, "JS").value * d.deals!;
+      return Math.abs(points - Math.round(points)) < 1e-6;
+    };
+    expect([whole("casual"), whole("strong"), whole("expert")]).toEqual([true, false, false]);
+    const casual = review(ordered(deal()), "JS", 1, undefined, "casual");
+    expect(casual.best).toEqual(play("JS"));
+    expect(["best", "great"]).toContain(casual.grade);
   });
 
   it("shows how the hand ends so that it adds up to the value shown", () => {
@@ -157,5 +211,14 @@ describe("the review of a lead to a partner who ordered up", () => {
       for (const text of [insightFor(view, play("9C"), play(better), values), why(view, play("9C"), play(better), values)]) expect(text).not.toMatch(/could lose the trick|last trump/);
     }
     expect(insightFor(view, play("9C"), play("QH"), [])).toBe("Leading trump to a partner who called is a sound idea. Here the Q♥ came out ahead.");
+    // Two lower trump: no telling the player to keep them, either.
+    const two = observe(ordered(deal("AS 9C QH AC AD", "JC JS 10C AH 9D", undefined, "10S KH QD 10D KS", "9H JH QS")), 2);
+    for (const worse of ["9C", "AC"]) expect(why(two, play(worse), play("QH"), [])).not.toMatch(/only two trump|could lose the trick/);
+  });
+
+  it("still warns against the left bower led when the right was turned up, for the dealer has it", () => {
+    const view = observe(jackUp(), 2);
+    expect(insightFor(view, play("JS"), play("AD"), [])).toMatch(/^The right bower \(J♣\) was still out and beats the J♠/);
+    expect(why(view, play("JS"), play("AD"), [])).toMatch(/right bower is still out and beats your left bower/);
   });
 });

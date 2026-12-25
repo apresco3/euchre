@@ -181,7 +181,7 @@ export const ANSWERS: readonly SettleAnswer[] = [
     question: "Always lead trump when your partner called?",
     answer: "Often better, rarely worse.", sure: "lean",
     why: "It matters most when you also hold an ace: with their trump gone, your ace is more likely to win a trick.",
-    turns: ["With one trump and no ace, it usually makes little difference.", "If your partner ordered from third seat, always lead a bower."],
+    turns: ["With one trump and no ace, it usually makes little difference.", "If your partner ordered from third seat, lead a bower, unless a jack was turned up."],
     hands: 2077, against: "than the best other lead",
     splits: [
       { label: "All hands", better: 43, same: 45, worse: 12 },

@@ -1,14 +1,14 @@
-2937 spots, hand points for the leader's side; ± is one standard error, the number of spots in brackets
-Expert with the rule less without: +0.186 ± 0.032 (1079) where the lead changes, +0.068 ± 0.012 (2937) over all the spots
-  it led a side card in 31.4% of the spots: +0.211 ± 0.037 (922)
-  it led a lower trump in 5.3% of the spots: +0.038 ± 0.046 (157)
-Strong with the rule less without: +0.185 ± 0.024 (1906) where the lead changes, +0.120 ± 0.016 (2937) over all the spots
-  it led a side card in 59.7% of the spots: +0.208 ± 0.026 (1754)
-  it led a lower trump in 5.2% of the spots: -0.072 ± 0.045 (152)
-The rule's card less the best side card: Expert bots playing on +0.219 ± 0.019 (2937), Casual bots +0.155 ± 0.020 (2937)
-  euchred: 10.7% after the rule's card, 13.3% after the side card
-  all five: 25.0% after the rule's card, 11.0% after the side card
-The review's playouts, uncorrected: +0.085 ± 0.015 (568)
-  euchred, the rule's card less the side card: -0.0021 ± 0.0046 (568); at the table -0.0262 ± 0.0059 (2937)
-  all five, the rule's card less the side card: +0.0786 ± 0.0050 (568); at the table +0.1399 ± 0.0076 (2937)
-  after the rule's card: euchred 0.324, one point 0.515, all five 0.161
+2817 spots, hand points for the leader's side; ± is one standard error, the number of spots in brackets
+Expert with the rule less without: +0.201 ± 0.034 (984) where the lead changes, +0.070 ± 0.012 (2817) over all the spots
+  it led a side card in 29.4% of the spots: +0.232 ± 0.039 (828)
+  it led a lower trump in 5.5% of the spots: +0.038 ± 0.046 (156)
+Strong with the rule less without: +0.192 ± 0.026 (1819) where the lead changes, +0.124 ± 0.017 (2817) over all the spots
+  it led a side card in 59.2% of the spots: +0.216 ± 0.027 (1668)
+  it led a lower trump in 5.4% of the spots: -0.073 ± 0.045 (151)
+The rule's card less the best side card: Expert bots playing on +0.229 ± 0.020 (2817), Casual bots +0.160 ± 0.021 (2817)
+  euchred: 10.8% after the rule's card, 13.6% after the side card
+  all five: 25.7% after the rule's card, 11.3% after the side card
+The review's playouts, uncorrected: +0.092 ± 0.015 (548)
+  euchred, the rule's card less the side card: -0.0036 ± 0.0047 (548); at the table -0.0284 ± 0.0060 (2817)
+  all five, the rule's card less the side card: +0.0812 ± 0.0052 (548); at the table +0.1441 ± 0.0078 (2817)
+  after the rule's card: euchred 0.315, one point 0.519, all five 0.166

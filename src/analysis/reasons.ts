@@ -451,7 +451,8 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, who: Voice): st
       return `Leading trump helps the side that called it. Defending, ${who.possessive} trump is worth more kept for their good cards.`;
     }
     // An opening trump to a partner who ordered up is a sound lead even where another comes out ahead (ai/partnerLead.ts): no warning against it.
-    const toPartner = view.maker === partner && view.pickedUp && view.tricks.length === 0;
+    // (Unless a jack was turned up: the dealer has the right bower then, and the warning is true.)
+    const toPartner = view.maker === partner && view.pickedUp && view.upcard.rank !== "J" && view.tricks.length === 0;
     // A trump led into a bigger one that is still out.
     const over = trumpOut.find((c) => power(c) > power(chosen));
     if (isTrump(chosen) && !isTrump(best) && over && !toPartner) {

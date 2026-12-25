@@ -189,7 +189,8 @@ function playReason(view: PlayerView, worse: Card, better: Card): string | null 
     if (isTrump(better) && !isTrump(worse) && makers) return "Your side called trump. Lead trump first, before they can use theirs on your good cards.";
     if (isTrump(worse) && !isTrump(better) && !makers) return "They called trump, so leading trump helps them. Save yours to trump their good cards.";
     // An opening trump to a partner who ordered up is a sound lead even where another comes out ahead (ai/partnerLead.ts): no warning against it.
-    const toPartner = view.maker === partner && view.pickedUp && view.tricks.length === 0;
+    // (Unless a jack was turned up: the dealer has the right bower then, and the warning is true.)
+    const toPartner = view.maker === partner && view.pickedUp && view.upcard.rank !== "J" && view.tricks.length === 0;
     const over = trumpOut.filter((c) => pow(c) > pow(worse)).at(0);
     if (isTrump(worse) && !isTrump(better) && over && !toPartner) return `The ${name(over)} is still out and beats your ${name(worse)}. Leading it could lose the trick and a trump too.`;
     if (isTrump(worse) && !isTrump(better) && view.hand.filter(isTrump).length === 1 && view.hand.length > 1 && !toPartner) {
@@ -203,7 +204,7 @@ function playReason(view: PlayerView, worse: Card, better: Card): string | null 
       return `${top} wins unless someone trumps it.`;
     }
     const mine = view.hand.filter(isTrump).length;
-    if (isTrump(worse) && !isTrump(better) && makers && mine === 2 && partner !== view.sittingOut) {
+    if (isTrump(worse) && !isTrump(better) && makers && mine === 2 && partner !== view.sittingOut && !toPartner) {
       return "You have only two trump left. Keep them to win tricks later, and give Partner a chance to win this one.";
     }
     if (!isTrump(worse) && !isTrump(better)) {

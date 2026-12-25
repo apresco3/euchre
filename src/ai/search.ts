@@ -115,6 +115,9 @@ function handWorth(leaf: LeafValues | undefined, makerTricks: number, alone: boo
   return leaf[team]![(makers === team ? 0 : 4) + (makerTricks < 3 ? 0 : makerTricks < 5 ? 1 : alone ? 3 : 2)]!;
 }
 
+/** Whether all five tricks are worth more to `team` than the point for making it: not once it has 9. */
+const marchPays = (leaf: LeafValues | undefined, team: Team) => handWorth(leaf, 5, false, team, team) > handWorth(leaf, 3, false, team, team);
+
 /** Bids are scored on honest results (see `honest`), so a call need only just beat passing: the margin is for the luck of the deals drawn. */
 export const CALL_MARGIN = 0.05;
 /** Going alone needs a little more than a tie: it gives up partner for the sweep, and only that. */
@@ -365,7 +368,7 @@ export function chooseAction(view: PlayerView, options: SearchOptions, consider?
   if (bidding && options.passWeak && quickPass(view)) return { action: { type: "pass" }, values: [] };
   if (view.phase === "play" && (options.habit ?? 0) > 0 && createRng(mixSeed(options.seed, 0x4ab1))() < options.habit!) return { action: heuristicAction(view), values: [] };
   // (Before a slip can be drawn: a player who knows to lead trump to partner doesn't forget it.)
-  const lead = options.leadsToPartner ? partnerLead(view) : null;
+  const lead = options.leadsToPartner ? partnerLead(view, marchPays(options.leaf, teamOf(view.seat))) : null;
   if (lead) return { action: { type: "play", card: lead }, values: [] };
   const worth = consider ?? (bidding && options.sift ? plausibleBid(view) : undefined);
   const values = evaluateActions(view, bidding && options.bidSamples ? { ...options, samples: options.bidSamples } : options, worth);

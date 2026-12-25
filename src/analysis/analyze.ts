@@ -405,18 +405,25 @@ function paired(a: readonly number[], b: readonly number[]): number[] {
   return out;
 }
 
-/** The opening lead to a partner who ordered up, where trump is right (partnerLead.ts): the option to lead, and which options lead trump. */
+/**
+ * The opening lead to a partner who ordered up, where trump is right
+ * (partnerLead.ts): the option to lead, which options lead trump, and
+ * whether the playouts after those are read up. (Not at a Casual table:
+ * they are nearly as far ahead there as they should be.)
+ */
 interface ToPartner {
   readonly lead: number;
   readonly trumps: readonly boolean[];
+  readonly readUp: boolean;
 }
 
-function toPartner(view: PlayerView, actions: readonly Action[]): ToPartner | null {
-  const card = partnerLead(view);
+function toPartner(view: PlayerView, actions: readonly Action[], scale: ScoreScale | null, level: BotLevel | undefined): ToPartner | null {
+  const card = partnerLead(view, !scale || scale.worth(2) > scale.worth(1));
   if (!card) return null;
   return {
     lead: actions.findIndex((a) => a.type === "play" && cardEquals(a.card, card)),
     trumps: actions.map((a) => a.type === "play" && effectiveSuit(a.card, view.trump) === view.trump),
+    readUp: level !== "casual",
   };
 }
 
@@ -448,8 +455,9 @@ function neverBehind({ lead, trumps }: ToPartner, perDeal: readonly (readonly nu
  * the stopping rule included, works on that.
  */
 function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly number[], cheaper: readonly number[], natural: Action, trump: Suit | null, softCap: number, scale: ScoreScale | null, partner: ToPartner | null): Verdict {
-  const read = (worth: (points: number) => number) => evaluator.perDeal.map((list, i) => list.map(partner?.trumps[i] ? (points) => ledToPartner(points, worth) : worth));
-  const plain = partner ? read((points) => points) : evaluator.perDeal;
+  const readUp = partner?.readUp ? partner.trumps : null;
+  const read = (worth: (points: number) => number) => evaluator.perDeal.map((list, i) => list.map(readUp?.[i] ? (points) => ledToPartner(points, worth) : worth));
+  const plain = readUp ? read((points) => points) : evaluator.perDeal;
   const perDeal = scale ? read(scale.worth) : plain;
   // A card that can never do better than a cheaper one of its suit (dominated.ts) is not rated above that card: where
   // the deals put it ahead, which can only be noise, it reads the cheaper card's numbers, as a twin reads its twin's.
@@ -479,7 +487,7 @@ function judge(evaluator: RolloutEvaluator, chosen: number, twins: readonly numb
     return Math.min(Math.max(placed, Math.min(...lists[i]!)), Math.max(...lists[i]!));
   };
   const valueOf = placedIn(perDeal);
-  const outcomesOf = (i: number) => (partner?.trumps[i] ? leadOutcomes(evaluator.outcomes(i)) : evaluator.outcomes(i));
+  const outcomesOf = (i: number) => (readUp?.[i] ? leadOutcomes(evaluator.outcomes(i)) : evaluator.outcomes(i));
   const values: ActionValue[] = evaluator.actions.map((action, i) => ({ action, value: valueOf(same[i]!), outcomes: outcomesOf(same[i]!) }));
   // The same in plain points, for what the move would have been worth with no score to play to.
   const pointsOf = scale ? placedIn(plain) : valueOf;
@@ -640,7 +648,7 @@ export function reviewInStages(
   const chosenIndex = evaluator.actions.findIndex((a) => actionEquals(a, chosen));
   if (chosenIndex < 0) throw new Error("The chosen action wasn't legal");
   const natural = heuristicAction(view);
-  const partner = toPartner(view, evaluator.actions);
+  const partner = toPartner(view, evaluator.actions, scale, options.level);
   // Where trump is right to lead to partner, that is the move to name among equals.
   const usual = partner ? evaluator.actions[partner.lead]! : natural;
   // Touching cards play the same, so only one of them is played out.

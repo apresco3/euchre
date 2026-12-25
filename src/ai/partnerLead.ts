@@ -12,31 +12,47 @@ import type { Outcomes } from "./search";
  * waste of one. At a table it is what makes those cards good.
  *
  * The rule: with either bower lead the highest trump, and lead a lone lower
- * trump with a card in every other suit. In 2,937 such spots that Expert
- * bots bid themselves to, played on by Expert bots, it was worth 0.22 ± 0.02
- * points a hand more than the best side card (all five tricks 25% of the
- * time for 11%, euchred 11% for 13%), and 0.16 ± 0.02 more with Casual bots
- * (scripts/lab/partnerLead.ts). Two kinds of neural network, each seeing
- * only its own cards, agree over 127,000 spots, whatever is turned up and,
- * to within the noise, at every match score. Even where the search had trump
- * furthest behind, it lost nothing. So the Strong and Expert bots lead it as
- * a rule, with nothing to weigh, and the review rates it by the two shares
- * below.
+ * trump with a card in every other suit. In 2,817 such spots that Expert
+ * bots bid themselves to, played on by Expert bots, it was worth 0.23 ± 0.02
+ * points a hand more than the best side card (all five tricks 26% of the
+ * time for 11%, euchred 11% for 14%). Strong bots gain as much where they
+ * led a side card, and at a Casual table it is worth about half (0.12 ± 0.02).
+ * Two kinds of neural network, each seeing only its own cards, agree over
+ * 61,000 spots at every match score. So the Strong and Expert bots lead it
+ * as a rule, with nothing to weigh, and the review rates it by the two
+ * shares below. (scripts/lab/partnerLead.ts)
  *
- * Outside it (a lone trump with a suit missing, two lower ones, round 2,
- * defending) the same lead gained nothing or lost, and there is no rule.
+ * The bowers hold up whoever plays the hand, simple rule-followers too. The
+ * lone lower trump leans on partner playing it well: at a table of
+ * rule-followers it gained little or lost, so it is not taught as an "always".
+ *
+ * Where it stops:
+ * - A jack turned up. The dealer has the right bower then, and trump led
+ *   into it gained nothing, or lost.
+ * - A lone right with a suit missing and no side ace: no gain at 0–0
+ *   (+0.03 ± 0.05), and at 9–9, where only a euchre matters, euchred 3.6 ± 1.1
+ *   times more in 100. The left alone in the same hand gains at 0–0
+ *   (+0.15 ± 0.06), but at 9 it is euchred 2.5 ± 0.9 times more.
+ * - A lone lower trump with a suit missing, two lower ones, round 2 and
+ *   defending: the same lead gained nothing or lost.
  */
 
-/** The trump to lead to a partner who ordered up, or null where the rule has nothing to say. It goes by what the player can see. */
-export function partnerLead(view: PlayerView): Card | null {
+/**
+ * The trump to lead to a partner who ordered up, or null where the rule has nothing to say. It goes by what the player
+ * can see, and by whether all five tricks would be worth more to their side than one point (not once it has 9).
+ */
+export function partnerLead(view: PlayerView, marchPays = true): Card | null {
   const { hand, trump } = view;
   if (view.phase !== "play" || !trump || view.tricks.length > 0 || view.trick?.plays.length !== 0) return null;
-  if (view.maker !== partnerOf(view.seat) || view.alone || !view.pickedUp) return null;
+  if (view.maker !== partnerOf(view.seat) || view.alone || !view.pickedUp || view.upcard.rank === "J") return null;
   const trumps = hand.filter((c) => effectiveSuit(c, trump) === trump).sort((a, b) => cardStrength(b, trump, trump) - cardStrength(a, trump, trump));
   const best = trumps[0];
   if (!best) return null;
-  const suits = new Set(hand.map((c) => effectiveSuit(c, trump))).size;
-  return best.rank === "J" || (trumps.length === 1 && suits === 4) ? best : null;
+  const bower = best.rank === "J";
+  if (trumps.length > 1) return bower ? best : null;
+  if (new Set(hand.map((c) => effectiveSuit(c, trump))).size === 4) return best;
+  // A lone trump with a suit missing: only a bower, and only with a side ace to make good or, for the left, a march to play for.
+  return bower && (hand.some((c) => c.rank === "A") || (best.suit !== trump && marchPays)) ? best : null;
 }
 
 /**
@@ -45,8 +61,10 @@ export function partnerLead(view: PlayerView): Card | null {
  * weaker hands than third seat orders up on. So of the playouts that follow
  * it, the first share of those that end in a euchre are read as made, and
  * the second share of those that score one point as all five tricks.
- * Together that is 0.13 points: what the review was short of the bots' real
- * hands (0.13 ± 0.02) and about what it was short of the networks' (0.12 ± 0.02).
+ * Together that is 0.13 points: what the review was short of the Expert bots'
+ * real hands (0.14 ± 0.02), of the Strong bots' (0.12 ± 0.06) and of the
+ * networks' (0.12 ± 0.02). At a Casual table it is short by only 0.05 ± 0.02,
+ * and there nothing is read up (analyze.ts).
  */
 const MADE = 0.07;
 const SWEPT = 0.12;
