@@ -127,8 +127,8 @@ export function show(screen: HTMLElement): void {
   page().replaceChildren(screen);
 }
 
-export function showStart(buttons: readonly Button[], setting: Button, links: readonly Button[] = []): void {
-  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), button(setting, "big setting"), ...(links.length > 0 ? [el("div", "links", links.map((b) => button(b, "link")))] : [])]));
+export function showStart(buttons: readonly Button[], links: readonly Button[]): void {
+  show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), el("div", "links", links.map((b) => button(b, "link")))]));
 }
 
 /** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
@@ -139,6 +139,36 @@ export const whyNode = (why: string | Button): HTMLElement => el("p", "why", typ
 
 export function showEnd(title: string, buttons: readonly Button[], leave: Button): void {
   show(el("main", "end", [header("", leave), el("h1", "", title), ...buttons.map((b) => button(b))]));
+}
+
+/** A box to tick, with its words beside it. */
+export interface Tick {
+  readonly text: string;
+  readonly on: boolean;
+  readonly change: (on: boolean) => void;
+}
+function tickBox({ text, on, change }: Tick): HTMLElement {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = on;
+  box.addEventListener("change", () => change(box.checked));
+  return el("label", "tick", [box, el("span", "", text)]);
+}
+
+/** A question before going on: a few answers, and under them a box to tick with a line on it. */
+export function showQuestion(title: string, answers: readonly Button[], tick: Tick, aside: string, leave: Button): void {
+  show(el("main", "end question", [header("", leave), el("h1", "", title), ...answers.map((b) => button(b)), el("div", "ticks", [tickBox(tick), el("p", "aside", aside)])]));
+}
+
+/** What can be set: one choice of a few, the present one with its tick, and a box. A tap changes it there and then. */
+export function showSettings(title: string, question: string, choices: readonly (Button & { readonly chosen: boolean })[], tick: Tick, leave: Button): void {
+  const nodes = choices.map((b) => {
+    const node = button({ ...b, text: `${b.chosen ? "✓ " : ""}${b.text}`, quiet: !b.chosen });
+    node.setAttribute("aria-label", b.text);
+    node.setAttribute("aria-pressed", String(b.chosen));
+    return node;
+  });
+  show(el("main", "end list settings", [titled(title, leave), el("p", "asks", question), ...nodes, tickBox(tick)]));
 }
 
 /** A box to write in, a line for how to be reached, what goes with it, and Send. Gives what puts a changed note on it. */
@@ -202,9 +232,9 @@ export function showNote(first: Note, attached: string, on: { readonly write: (m
 }
 
 /** What there is to learn, and apart from it the game that puts it together. */
-export function showList(title: string, lessons: readonly Button[], last: Button, leave: Button): void {
+export function showList(title: string, lessons: readonly Button[], last: Button | null, leave: Button): void {
   const head = titled(title, leave);
-  show(el("main", "end list", [head, ...lessons.map((b) => button(b)), button(last, "big last")]));
+  show(el("main", "end list", [head, ...lessons.map((b) => button(b)), ...(last ? [button(last, "big last")] : [])]));
 }
 
 /** All the words at once, each a button to what it means. */

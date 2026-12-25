@@ -362,7 +362,7 @@ dialog.words-in {
     left: 116%;
   }
 }
-/* Seven on the list: closer together, so that all of them are in sight. */
+/* Six on the list: closer together, so that all of them are in sight. */
 .end.list.course {
   gap: 10px;
 }
@@ -371,9 +371,6 @@ dialog.words-in {
   font-size: calc(var(--large) * 0.98);
   flex-direction: column;
   gap: 0;
-}
-.end.list.course .last {
-  margin-top: 6px;
 }
 /* (On a phone what some are about takes two lines, and has to stay inside its box.) */
 @media (max-width: 480px), (orientation: landscape) and (max-height: 500px) {
@@ -409,9 +406,6 @@ dialog.words-in {
   }
   .course .under {
     font-size: calc(var(--text) * 0.74);
-  }
-  .end.list.course .last {
-    margin-top: 3px;
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {

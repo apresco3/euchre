@@ -24,8 +24,8 @@ import { CALLED, waitOrTap } from "./pace";
 import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written } from "./note";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
-import { COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, TELL_KEY, learnKey, learnedOf, lessonKey, packGame, reachKey, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
-import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showScore, showSeven, showStart, showWords } from "./screens";
+import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, TELL_KEY, learnKey, learnedOf, lessonKey, packGame, reachKey, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { type Button, type LookBack, type Table, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showQuestion, showScore, showSettings, showSeven, showStart, showWords } from "./screens";
 import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, nameSeats, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
 import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
@@ -60,6 +60,8 @@ let puzzle = puzzleAt(read(PUZZLE_KEY));
 
 /** When the player wants to hear about mistakes. */
 let tell: Tell = TELLS.find((t) => t === read(TELL_KEY)) ?? "move";
+/** Whether that is asked before each new game. */
+let asks = read(ASK_KEY) !== "no";
 
 /** Where the player is: a game, a puzzle, the lessons or one of them. */
 let place: Place | null = null;
@@ -427,6 +429,12 @@ async function tableReady(now: number): Promise<boolean> {
   return now === visit;
 }
 
+/** On with the game there is, or a new one: before that comes when to be told about mistakes, unless the player has had enough of being asked. */
+function play(): void {
+  if (game || !asks) void playGame();
+  else askTell();
+}
+
 async function playGame(): Promise<void> {
   const now = go("game");
   if (!(await tableReady(now))) return;
@@ -549,7 +557,7 @@ const another = (quiet = false): Button =>
     game = null;
     saveGame();
     reviewer.clear();
-    void playGame();
+    play();
   }, { quiet });
 
 function gameOver(): void {
@@ -1020,25 +1028,31 @@ function start(): void {
   nameSeats(null);
   stepBack = null;
   write(HERE_KEY, null, session);
-  showStart([press(game ? "Keep playing" : "Play a game", () => void playGame()), press("Puzzles", () => void playPuzzle()), press("Lessons", showCourse, { under: "learn to play" }), press(WORDS_TITLE, openWords)], press("Corrections", chooseTell, { under: tellText(tell).toLowerCase() }), [press("The full game", () => void location.assign("/")), ...(feedbackEnabled ? [press(TITLE, writeNote)] : [])]);
+  showStart(
+    [press(game ? "Keep playing" : "Play a game", play), press("Puzzles", () => void playPuzzle()), press(COURSE_TITLE, showCourse), press("Level up your strategy", showLessons), press(WORDS_TITLE, openWords)],
+    [press(SETTINGS_TITLE, openSettings), press("The full game", () => void location.assign("/")), ...(feedbackEnabled ? [press(TITLE, writeNote)] : [])],
+  );
   fit();
   focusFirst();
 }
 
 const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(Number(name.slice(5))) : name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
 
-/** Learning to play, from the first card on, and the way to the lessons in keeping track of the cards. */
+const COURSE_TITLE = "Learn to play";
+const SETTINGS_TITLE = "Settings";
+
+/** Learning to play, from the first card on. */
 function showCourse(): void {
   go("lessons");
   const learned = learnedOf(read(LEARNED_KEY));
   const lessons = course.map(({ name, about, minutes }, i) => press(`${learned.includes(i + 1) ? "✓ " : ""}${name}`, () => openLesson(LEARN_PLACES[i]!), { under: learned.includes(i + 1) ? "done" : reached(i + 1, 0) ? `${about}, ${minutes} min` : `after lesson ${i}` }));
-  showList("Lessons", lessons, press("Keep track of the cards", showLessons, { under: "for when you know the rules" }), home);
+  showList(COURSE_TITLE, lessons, null, home);
   document.querySelector(".end.list")!.classList.add("course");
   document.querySelectorAll<HTMLButtonElement>(".course > .big").forEach((b, i) => (b.disabled = i < course.length && !reached(i + 1, 0)));
   putMap(() => openMap(0, 0));
   editWords(COURSE.map((_, i) => [i + 1, -1] as const), showCourse);
   fit();
-  say("Lessons");
+  say(COURSE_TITLE);
   focusFirst();
 }
 
@@ -1095,7 +1109,7 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   write(LEARNED_KEY, [...new Set([...learnedOf(read(LEARNED_KEY)), n])].join(","));
   const next = course[n];
   const title = lesson.done;
-  const playNow = press("Play a game", () => void playGame());
+  const playNow = press("Play a game", play);
   const go2 = next ? [press(`Next: ${next.name.slice(3)}`, () => void playLearn(n + 1), { quiet: n > 1 })] : [];
   showEnd(title, n === 1 ? [...go2, press("All the lessons", showCourse, { quiet: true })] : [playNow, ...go2, press("All the lessons", showCourse, { quiet: true })], leave());
   fit();
@@ -1103,12 +1117,12 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   focusFirst();
 }
 
+/** For whoever knows the rules: the lessons in keeping track of the cards. */
 function showLessons(): void {
   go("track");
-  stepBack = showCourse;
-  showList("Keep track", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
+  showList("Level up", (["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name))), press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
   fit();
-  say("Keep track of the cards");
+  say("Level up your strategy");
   focusFirst();
 }
 
@@ -1131,20 +1145,42 @@ function showWord(i: number): void {
   focusFirst();
 }
 
-/** When to be told about mistakes. Choosing goes back to the start. */
-function chooseTell(): void {
+const TELL_QUESTION = "When should mistakes be pointed out?";
+function setTell(to: Tell): void {
+  tell = to;
+  write(TELL_KEY, to);
+}
+function setAsks(to: boolean): void {
+  asks = to;
+  write(ASK_KEY, to ? null : "no");
+}
+
+/** Before a new game: when to be told about mistakes. An answer begins the game. */
+function askTell(): void {
   if (depth() === 0) deeper();
   visit++;
-  const title = "When should mistakes be pointed out?";
-  const choose = (t: Tell) => () => {
-    tell = t;
-    write(TELL_KEY, t);
-    history.back();
+  let again = true;
+  const answer = (t: Tell) => () => {
+    setTell(t);
+    if (!again) setAsks(false);
+    void playGame();
   };
-  showEnd(title, TELLS.map((t) => press(tellText(t), choose(t), { quiet: t !== tell })), leave());
+  showQuestion(TELL_QUESTION, TELLS.map((t) => press(tellText(t), answer(t), { quiet: t !== tell })), { text: "Don't ask me again", on: false, change: (on) => (again = !on) }, `You can change this in ${SETTINGS_TITLE}.`, leave());
   fit();
-  say(title);
+  say(TELL_QUESTION);
   focusFirst();
+}
+
+function openSettings(): void {
+  if (depth() === 0) deeper();
+  visit++;
+  const choose = (t: Tell) => () => {
+    setTell(t);
+    openSettings();
+    if (byKeyboard) document.querySelector<HTMLElement>(".settings [aria-pressed=true]")?.focus();
+  };
+  showSettings(SETTINGS_TITLE, TELL_QUESTION, TELLS.map((t) => ({ ...press(tellText(t), choose(t)), chosen: t === tell })), { text: "Ask me before each game", on: asks, change: setAsks }, leave());
+  fit();
 }
 
 /** What is being written to whoever makes the game, for as long as the page is open: going elsewhere loses none of it. */

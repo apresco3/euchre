@@ -23,6 +23,8 @@ export const COUNT_KEY = "euchre.simple.count";
 
 /** When the player wants to hear about mistakes: a Tell (words.ts). */
 export const TELL_KEY = "euchre.simple.tell";
+/** Whether that is asked before each new game: "no" once the player has said not to. */
+export const ASK_KEY = "euchre.simple.ask";
 
 /** Learning to play (course.ts): how far into a lesson the player is, and the lessons gone through, as "1,2". */
 export const learnKey = (n: number): string => `euchre.simple.learn.${n}`;

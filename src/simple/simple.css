@@ -153,11 +153,6 @@ button:focus-visible {
   font: inherit;
   font-weight: 700;
 }
-/* A setting, with what is chosen now under its name. */
-.big.setting {
-  flex-direction: column;
-  gap: 2px;
-}
 .under {
   font-size: var(--text);
   font-weight: 600;
@@ -222,9 +217,68 @@ button:focus-visible {
   min-height: 66px;
   padding-block: 2px;
 }
-.start .big:has(.under) {
+/* A box to tick: its words are as good to press as the box. */
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 4px 8px;
+  font-size: calc(var(--text) * 1.1);
+  font-weight: 700;
+  cursor: pointer;
+}
+.tick input {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  accent-color: var(--yellow);
+}
+.tick input:focus-visible {
+  outline: 5px solid #fff;
+  outline-offset: 3px;
+}
+.ticks {
+  display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: center;
+}
+/* (Home has a line of its own over the question: the two would meet on a small phone.) */
+.end.question header {
+  position: static;
+  width: 100%;
+  margin-bottom: auto;
+}
+.end.question {
+  gap: 18px;
+}
+.end.question h1 {
+  margin-bottom: 6px;
+}
+/* (The answers give way first where the height is short.) */
+.end.question .big {
+  flex: 0 1 96px;
+  min-height: 64px;
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .end.question {
+    gap: 12px;
+  }
+  .end.question h1 {
+    margin-bottom: 0;
+    font-size: calc(var(--large) * 1.3);
+  }
+}
+.question .ticks {
+  margin-bottom: auto;
+}
+.asks {
+  margin: 12px 0 0;
+  font-size: calc(var(--text) * 1.15);
+  font-weight: 700;
+  text-align: center;
+  text-wrap: balance;
 }
 .end header {
   position: absolute;
@@ -1776,8 +1830,14 @@ h1.good {
 }
 /* The boxes of the start, and a choice, on a very short one. */
 @media (orientation: portrait) and (max-height: 600px) {
+  .end.question.question .big {
+    min-height: 60px;
+  }
+  .end.question.question {
+    gap: 9px;
+  }
   .start {
-    gap: 11px;
+    gap: 10px;
   }
   .end:not(.seven, .list, .explainer, .words, .note-page) .big {
     min-height: 84px;
@@ -1843,7 +1903,7 @@ h1.good {
     align-self: end;
   }
   .start h1,
-  .start .setting,
+  .start > .big:last-of-type,
   .start .links {
     grid-column: 1 / 3;
   }
@@ -1877,6 +1937,40 @@ h1.good {
   .list header,
   .end.list .last {
     grid-column: 1 / 3;
+  }
+  /* Three answers side by side. */
+  .end.question,
+  .end.list.settings {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 260px));
+    justify-content: center;
+    align-content: center;
+    gap: 14px;
+  }
+  .settings header,
+  .settings > .asks,
+  .settings > .tick,
+  .end.question h1,
+  .question .ticks {
+    grid-column: 1 / 4;
+    margin: 0;
+  }
+  /* (Over the title, which has the whole row: it is Home that is pressed there.) */
+  .end.question header {
+    grid-area: 1 / 1;
+    position: relative;
+    inset: 0;
+    z-index: 1;
+    width: max-content;
+    margin: 0;
+  }
+  .end.question h1 {
+    grid-row: 1;
+    padding: 0 0 0 110px;
+    font-size: calc(var(--large) * 1.2);
+  }
+  .settings > .tick {
+    justify-self: center;
   }
   .end.list .last {
     margin-top: 4px;
