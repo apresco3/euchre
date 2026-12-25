@@ -183,6 +183,13 @@ function applySettings(s: Settings, redraw: boolean): void {
 }
 applySettings(settings, true);
 
+/** Takes up the settings as they are kept: another tab, or an account, may have changed them since this page read them. */
+function takeKeptSettings(): void {
+  if (!settingsKept()) return;
+  Object.assign(settings, loadSettings());
+  applySettings(settings, true);
+}
+
 const placeSeats = () => {
   // With your name above your hand, the bid buttons and notes go above the name (see style.css). First: the names keep clear of them.
   hud.root.classList.toggle("name-above", table.nameAbove);
@@ -474,8 +481,7 @@ const loadOnline = __ONLINE__
         hud,
         table,
         settingsSynced() {
-          Object.assign(settings, loadSettings());
-          applySettings(settings, true);
+          takeKeptSettings();
           game.adoptLevel();
           homePage.refresh();
         },
@@ -669,8 +675,11 @@ async function openShared(match: MatchState, name: string | null, linked: BotLev
   setTodayActive(false);
   // Looking at someone's game doesn't cost you your own: a match you had under way picks back up.
   const mine = choice === "new" && !autoplay ? loadSavedMatch() : null;
-  if (mine) void game.resume(mine.match, mine.level);
-  else void game.newMatch(choice === "rematch" ? match : undefined);
+  if (mine) void game.resume(mine.match, mine.level, null, true);
+  else {
+    settleFinished();
+    void game.newMatch(choice === "rematch" ? match : undefined);
+  }
 }
 
 /**
@@ -1377,7 +1386,7 @@ const homePage = new HomePage(
   {
     play() {
       const waiting = waitingGame();
-      if (waiting) void game.resume(waiting.match, waiting.level);
+      if (waiting) void game.resume(waiting.match, waiting.level, null, true);
       else void game.newMatch();
     },
     newGame: () => void askNewGame(),
@@ -2072,7 +2081,8 @@ const newHere = (): boolean => !settingsKept() && !gameWaits() && finishedGame()
 
 /** A finished game whose result may never have come up is kept and rated as any other (once) before a new one takes its place. */
 function settleFinished(): void {
-  const last = finishedGame();
+  const under = loadSavedMatch();
+  const last = autoplay || (under && playerMoved(under.match)) ? null : loadFinishedMatch();
   if (!last) return;
   if (!loadSameCards(last.match)?.skipped.length) {
     recordMatch(last.match, last.level);
@@ -2082,8 +2092,8 @@ function settleFinished(): void {
   clearFinishedMatch();
 }
 
-/** Opens the page on whatever it has to go back to: a link, a game under way, a finished one, the welcome, or the empty table. */
-function begin(): void {
+/** Opens the page on whatever it has to go back to: a link, a game under way, a finished one, the welcome, or the empty table. `fromButton` when a button of a link's screen was pressed for it. */
+function begin(fromButton = false): void {
   const [saved, finished] = [savedGame(), finishedGame()];
   if (onlineLink && loadOnline) {
     // Straight to the table or the game being watched; your own game is picked back up afterwards.
@@ -2101,12 +2111,12 @@ function begin(): void {
   } else if (todayOpen()) {
     labelNewGame(true);
     startToday();
-  } else if (saved) void game.resume(saved.match, saved.level);
+  } else if (saved) void game.resume(saved.match, saved.level, null, fromButton);
   else if (finished) {
     // The page was closed on a finished game: back to its result, review and replay.
     showFinished(finished);
   } else if (autoplay) void game.newMatch();
-  else if (firstVisit) {
+  else if (firstVisit && !settingsKept()) {
     // A new player answers one question, which picks the bots to start against, and the cards are dealt.
     void openWelcome(hud).then((level) => {
       settings.botLevel = level;
@@ -2119,13 +2129,18 @@ function begin(): void {
     home();
   }
 }
+/** What comes after a link's own screen, which may have been up for a while. */
+function afterLink(): void {
+  takeKeptSettings();
+  begin(true);
+}
 if (labLink !== null) {
   // The table stays empty behind it; closing the lab opens the page as it would have opened without the link.
   game.clearTable();
-  void sheet(() => labLoop({ code: labLink }, undefined)).then(begin);
+  void sheet(() => labLoop({ code: labLink }, undefined)).then(afterLink);
 } else if (settleLink !== null) {
   game.clearTable();
-  void sheet(() => settleLoop({ id: settleLink }, undefined)).then(begin);
+  void sheet(() => settleLoop({ id: settleLink }, undefined)).then(afterLink);
 } else if (puzzleLink !== null) {
   game.clearTable();
   let play: Awaited<ReturnType<typeof linkedHand>> = null;
@@ -2133,9 +2148,10 @@ if (labLink !== null) {
     play = await linkedHand(puzzleLink);
   }).then(() => {
     clearSharedLink();
-    if (!play || gameWaits()) return begin();
+    if (!play || gameWaits()) return afterLink();
     const { on } = play;
-    if (!on && firstVisit) return begin();
+    if (!on && firstVisit) return afterLink();
+    takeKeptSettings();
     if (newHere()) {
       // They know the game, and have just said what they would do in it: the bots of "I play", with no question in between.
       settings.botLevel = "strong";
@@ -2151,9 +2167,14 @@ if (labLink !== null) {
   game.clearTable();
   void showRow("open").then(() => {
     clearSharedLink();
-    if (!homePage.shown && !game.inProgress) begin();
+    if (!homePage.shown && !game.inProgress) afterLink();
   });
 } else begin();
+
+// Gone back to with the browser's own buttons, a page can come out of memory with an old table: the game is as it was saved last.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted && !game.idle) location.reload();
+});
 
 // Opening another game link in this tab only changes the #fragment; reload to show it.
 window.addEventListener("hashchange", () => {

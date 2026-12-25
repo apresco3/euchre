@@ -233,12 +233,12 @@ export class GameController {
     return this.resume(at, level, set);
   }
 
-  /** Picks a saved, unfinished match back up where it stopped. */
-  async resume(saved: MatchState, level: BotLevel, set: SetPlay | null = null): Promise<void> {
+  /** Picks a saved, unfinished match back up where it stopped; `fromButton` when a button over the table was pressed for it (see FIRST_TAP_MS). */
+  async resume(saved: MatchState, level: BotLevel, set: SetPlay | null = null, fromButton = false): Promise<void> {
     // Saved between hands: the result was already seen, so go straight to the next deal.
     const match = saved.hand.phase === "done" && saved.winner === null ? nextHand(saved) : saved;
     // A game on cards played before knows the earlier game again after a reload (kept beside it: skip.ts).
-    await this.pickUp(this.begin(match, level, set, set ? null : loadSameCards(match)));
+    await this.pickUp(this.begin(match, level, set, set ? null : loadSameCards(match)), fromButton);
   }
 
   /** Starts a new match, abandoning any in progress, from where `match` stands: its first hand may be under way (a puzzle's, played on). */
