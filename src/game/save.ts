@@ -145,6 +145,25 @@ export function loadFinishedMatch(): StoredMatch | null {
   }
 }
 
+const ASKED_KEY = "euchre.asked";
+
+/** The shuffles of a game that was asked for by its first hand (one from a link): it is gone back to before a move in it. */
+export function saveAsked(seed: number): void {
+  try {
+    localStorage.setItem(ASKED_KEY, String(seed));
+  } catch {
+    // Nothing to do.
+  }
+}
+
+export function wasAsked(match: MatchState): boolean {
+  try {
+    return localStorage.getItem(ASKED_KEY) === String(match.seed);
+  } catch {
+    return false;
+  }
+}
+
 export function clearFinishedMatch(): void {
   try {
     localStorage.removeItem(FINISHED_KEY);

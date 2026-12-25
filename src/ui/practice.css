@@ -193,8 +193,37 @@
   line-height: 1.4;
 }
 
+.narrow-word,
+.retry-invite-short {
+  display: none;
+}
+
+.retry-invite-short {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  text-align: right;
+  color: var(--muted);
+}
+
+/* No room for the whole of it above the fold. */
+@media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {
+  .from-link .retry-invite {
+    display: none;
+  }
+  .from-link .retry-invite-short {
+    display: block;
+  }
+}
+
 /* Short of the answer there are three buttons: on the narrowest phones they still share one row. */
 @media (max-width: 360px) {
+  .from-link .wide-word {
+    display: none;
+  }
+  .from-link .narrow-word {
+    display: inline;
+  }
   .from-link .retry-actions {
     gap: 6px;
     padding-inline: 10px;

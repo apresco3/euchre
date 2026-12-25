@@ -57,8 +57,8 @@ export class Feedback {
 
   constructor(
     private readonly looker: Looker,
-    /** A move of yours has just been graded. */
-    private readonly onGrade: (graded: Graded) => void,
+    /** A move of yours has just been graded; `quiet` when it was made before the game began, and has been spoken of. */
+    private readonly onGrade: (graded: Graded, quiet: boolean) => void,
     private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = null,
     private readonly key = "euchre.feedback",
   ) {}
@@ -81,6 +81,14 @@ export class Feedback {
     const action = heuristicAction(observe(hand, HUMAN));
     // A head start on the likeliest move, whose deals serve any other: nothing of it is shown.
     this.looker.prepare(this.placeOf(match, hand), [{ key: this.placeOf(match, hand) + actionChar(action), question: question(match, match.handNumber, hand.log.length, hand, action) }]);
+  }
+
+  /** A match that opens with a move of yours already made (`before`, the answer to a puzzle): graded as any other is. */
+  opened(before: MatchState, match: MatchState): void {
+    if (match.seed !== this.seed) this.start(match);
+    const step = before.hand.log.length;
+    const made = match.hand.log[step];
+    if (made?.seat === HUMAN && !this.grades.has(nameOf(match.handNumber, step, made.action))) this.grade(before, match.handNumber, step, before.hand, made.action, true);
   }
 
   private start(match: MatchState): void {
@@ -114,7 +122,7 @@ export class Feedback {
 
   private placeOf = (match: MatchState, hand: HandState): string => `${match.seed}:${match.handNumber}:${hand.log.map((e) => actionChar(e.action)).join("")}>`;
 
-  private grade(match: MatchState, hand: number, step: number, before: HandState, action: Action): void {
+  private grade(match: MatchState, hand: number, step: number, before: HandState, action: Action, quiet = false): void {
     const put = (grade: Grade, review: DecisionReview | null) => {
       const graded: Graded = { hand, step, action, grade, review };
       this.grades.set(nameOf(hand, step, action), graded);
@@ -123,7 +131,7 @@ export class Feedback {
       } catch {
         // Counted for as long as the page is open.
       }
-      this.onGrade(graded);
+      this.onGrade(graded, quiet);
     };
     if (legalActions(before).length < 2) return put("forced", null);
     const at = this.placeOf(match, before);

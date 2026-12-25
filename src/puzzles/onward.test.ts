@@ -20,6 +20,7 @@ describe("from a puzzle into a game", () => {
         expect(hand.dealer).toBe(p.dealer);
         if (on.here) {
           here++;
+          expect(on.before!.hand.log).toEqual(before.log);
           expect(hand.log.slice(0, -1)).toEqual(before.log);
           expect(hand.log.at(-1)).toEqual({ seat: 0, action: parseAction(a) });
           expect(before.log.every((e) => e.seat !== 0 || e.action.type === "pass")).toBe(true);
@@ -36,6 +37,17 @@ describe("from a puzzle into a game", () => {
     }
     expect(here).toBeGreaterThan(100);
     expect(deal).toBeGreaterThan(100);
+  });
+
+  it("asks the question again of somebody who was shown the answer", () => {
+    for (const p of pack) {
+      const { before } = puzzleDecision(p);
+      const on = onward(p, null)!;
+      expect(on.before).toBeUndefined();
+      expect(on.match.hand.log).toEqual(on.here ? before.log : []);
+      expect(on.here).toBe(onward(p, parseAction(p.best))!.here);
+      if (on.here) expect(on.match.hand.turn).toBe(0);
+    }
   });
 
   it("is a game like any other: kept, and picked up again as it was", () => {

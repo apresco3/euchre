@@ -15,7 +15,7 @@ import { upcardEdge } from "../ui/bidRoom";
 import { skipLine } from "../ui/skipText";
 import { botSearch } from "./botSeed";
 import { attachTableText, describeTable } from "../ui/tableText";
-import { saveMatch } from "./save";
+import { saveMatch, saveAsked } from "./save";
 import { type Earlier, type SameCards, type SkipKind, handRestart, legalMatch, loadSameCards, redoFrom, redoHand, restAsBefore, sameCards, saveSameCards, skipKind, startFrom, withSkip } from "./skip";
 
 /** Runs a match: deals, asks you or the bots for each move, and animates the table. */
@@ -71,6 +71,9 @@ export interface SameStart {
   /** Carried on from a playout (skip.ts, playedOn): the game as it stands, against the earlier game's bots. */
   readonly on?: { readonly match: MatchState; readonly same: SameCards };
 }
+
+/** A game taken straight from another screen's button takes no card for this long: a second tap there would play one. */
+const FIRST_TAP_MS = 700;
 
 /** What the table shows of a skipped hand, at each animation speed: the whole of it lasts about this long. */
 const SKIP_SHOW_MS = 1300;
@@ -242,12 +245,15 @@ export class GameController {
   async playFrom(match: MatchState): Promise<void> {
     const gen = this.begin(match, this.settings.botLevel);
     this.save();
-    if (!this.settings.autoplay) saveSameCards(null);
-    await this.pickUp(gen);
+    if (!this.settings.autoplay) {
+      saveSameCards(null);
+      saveAsked(match.seed);
+    }
+    await this.pickUp(gen, true);
   }
 
   /** Puts the match on the table as it stands and plays on. */
-  private async pickUp(gen: number): Promise<void> {
+  private async pickUp(gen: number, fromButton = false): Promise<void> {
     const { hand } = this.match;
     const fresh = hand.log.length === 0;
     if (!fresh) {
@@ -258,6 +264,11 @@ export class GameController {
         for (const e of hand.log) {
           if (e.action.type !== "discard" && e.action.type !== "play") this.hud.showBid(e.seat, bidLabel(e.action, e.seat === hand.dealer));
         }
+      }
+      if (fromButton) {
+        await new Promise((resolve) => setTimeout(resolve, FIRST_TAP_MS));
+        if (!this.alive(gen)) return;
+        this.clearQueue();
       }
     }
     await this.run(gen, fresh);

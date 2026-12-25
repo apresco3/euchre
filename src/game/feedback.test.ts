@@ -77,6 +77,30 @@ describe("feedback as you play", () => {
     expect(got).toHaveLength(0);
   }, 60_000);
 
+  it("grades the move a game was begun with, without a word", async () => {
+    const got: [Graded, boolean][] = [];
+    const feedback = new Feedback(reviewer(), (g, quiet) => got.push([g, quiet]));
+    let before = createMatch({ seed: 41 });
+    while (before.hand.turn !== 0) before = applyMatchAction(before, heuristicAction(observe(before.hand, before.hand.turn)));
+    const step = before.hand.log.length;
+    const match = applyMatchAction(before, legalActions(before.hand).at(-1)!);
+    feedback.opened(before, match);
+    // The game has gone on by the time it is looked at.
+    const later = applyMatchAction(match, heuristicAction(observe(match.hand, match.hand.turn)));
+    feedback.follow(later);
+    for (let k = 0; k < 400 && got.length < 1; k++) await settle();
+    expect(got).toHaveLength(1);
+    const [g, quiet] = got[0]!;
+    expect(quiet).toBe(true);
+    expect(g).toMatchObject({ hand: 1, step });
+    const alone = reviewDecision(before.hand, match.hand.log[step]!.action, step, options, decisionSeed(match.seed, 1, step), [0, 0]);
+    expect([g.grade, g.review!.loss]).toEqual([alone.grade, alone.loss]);
+    expect(Object.values(feedback.count(later)).reduce((a, b) => a + b)).toBe(1);
+    feedback.opened(before, later);
+    for (let k = 0; k < 20; k++) await settle();
+    expect(got).toHaveLength(1);
+  }, 60_000);
+
   it("keeps the count over a reload, and starts again with another match", async () => {
     const kept = new Map<string, string>();
     const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
