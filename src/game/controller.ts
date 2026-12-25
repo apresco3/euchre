@@ -235,8 +235,20 @@ export class GameController {
     // Saved between hands: the result was already seen, so go straight to the next deal.
     const match = saved.hand.phase === "done" && saved.winner === null ? nextHand(saved) : saved;
     // A game on cards played before knows the earlier game again after a reload (kept beside it: skip.ts).
-    const gen = this.begin(match, level, set, set ? null : loadSameCards(match));
-    const hand = match.hand;
+    await this.pickUp(this.begin(match, level, set, set ? null : loadSameCards(match)));
+  }
+
+  /** Starts a new match, abandoning any in progress, from where `match` stands: its first hand may be under way (a puzzle's, played on). */
+  async playFrom(match: MatchState): Promise<void> {
+    const gen = this.begin(match, this.settings.botLevel);
+    this.save();
+    if (!this.settings.autoplay) saveSameCards(null);
+    await this.pickUp(gen);
+  }
+
+  /** Puts the match on the table as it stands and plays on. */
+  private async pickUp(gen: number): Promise<void> {
+    const { hand } = this.match;
     const fresh = hand.log.length === 0;
     if (!fresh) {
       this.refreshHud();

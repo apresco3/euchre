@@ -187,6 +187,24 @@
   margin-bottom: 8px;
 }
 
+/* Under the answer to a hand from a link: that it can be played. */
+.retry-invite {
+  margin: 10px 0 0;
+  line-height: 1.4;
+}
+
+/* Short of the answer there are three buttons: on the narrowest phones they still share one row. */
+@media (max-width: 360px) {
+  .from-link .retry-actions {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .from-link .retry-actions .btn {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
+
 /* Whatever the buttons say, none is ever pushed off the panel. */
 .practice-panel .retry-actions {
   flex-wrap: wrap;

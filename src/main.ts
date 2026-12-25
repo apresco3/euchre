@@ -1257,20 +1257,25 @@ async function dailyDirect(): Promise<boolean> {
   });
 }
 
-/** The hand of a link to one (#puzzle=ID), as posted somewhere: straight onto the table, and the rest of the pack after it. Resolves with whether a game was asked for from there. */
-async function linkedHand(id: string): Promise<boolean> {
+/**
+ * The hand of a link to one (#puzzle=ID), as posted somewhere: straight onto the table, and the rest of the pack after it.
+ * Resolves with the game asked for from there: one that opens with a hand (`match`), a new one (or the one that waits) if
+ * that is null, or nothing.
+ */
+async function linkedHand(id: string, waiting: boolean): Promise<{ readonly match: MatchState | null } | null> {
   const practice = await need(loadPractice);
   const puzzle = practice.linkedPuzzle(id);
-  if (!puzzle) return false;
-  let play = false;
+  if (!puzzle) return null;
+  let play: { readonly match: MatchState | null } | null = null;
   used("linked");
   loadProgress().catch(() => {});
   await asYou(async () => {
     game.show(game.current);
-    await open((done) => new practice.PracticeView("all", () => practice.PACK, table, hud, done, false, {}, puzzle, () => {
-      play = true;
+    const go = (match: MatchState | null) => {
+      play = { match };
       used("onward");
-    }));
+    };
+    await open((done) => new practice.PracticeView("all", () => practice.PACK, table, hud, done, false, {}, puzzle, { first: firstVisit, waiting, go }));
   });
   return play;
 }
@@ -2085,14 +2090,24 @@ if (labLink !== null) {
   void sheet(() => settleLoop({ id: settleLink }, undefined)).then(begin);
 } else if (puzzleLink !== null) {
   game.clearTable();
-  let play = false;
+  // A game to go back to is never dealt over from here.
+  const waiting = todayOpen || (saved !== null && playerMoved(saved.match));
+  let play: Awaited<ReturnType<typeof linkedHand>> = null;
   void sheet(async () => {
-    play = await linkedHand(puzzleLink);
+    play = await linkedHand(puzzleLink, waiting);
   }).then(() => {
     clearSharedLink();
-    // Straight to the deal, unless there is a game to go back to, or a new player's one question to ask first.
-    if (play && !firstVisit && !todayOpen && !(saved && playerMoved(saved.match))) void game.newMatch();
-    else begin();
+    if (!play || waiting) return begin();
+    if (play.match) {
+      if (firstVisit) {
+        // They know the game, and have just said what they would do in it: the bots of "I play", with no question in between.
+        settings.botLevel = "strong";
+        saveSettings(settings);
+        applySettings(settings, false);
+      }
+      void game.playFrom(play.match);
+    } else if (firstVisit) begin();
+    else void game.newMatch();
   });
 } else if (openLink) {
   game.clearTable();
