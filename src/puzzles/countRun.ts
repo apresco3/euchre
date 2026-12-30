@@ -1,4 +1,4 @@
-import { type Card, cardEquals, isLeftBower } from "../engine/cards";
+import { type Card, cardEquals, cardStrength, isLeftBower } from "../engine/cards";
 import { type HandState, type Seat, applyAction } from "../engine/hand";
 import { createMatch } from "../engine/match";
 import type { CountPuzzle } from "./count";
@@ -55,9 +55,15 @@ export function whereText(p: CountPuzzle, names: readonly string[]): Words {
 /** What to do about it: the point of having counted. */
 export function lessonText(p: CountPuzzle): Words {
   if (!p.left) return ["Nobody can trump your other cards now, and your own trump wins whenever you play it. Don't waste it: that is often the difference between three tricks and all five."];
+  // One your partner was seen to pick up is no danger, and none of theirs to pull out.
+  if (p.theirs.length === 0) return ["Only your partner could still have trump, so the other side can't trump your cards."];
   if (p.best) return ["Nothing still out beats your ", p.mine[0]!, ", so leading it can pull trump out."];
-  return ["The ", p.out[0]!, " beats your best trump, so leading trump could lose the trick."];
+  if (beats(p, p.mine[0]!, p.theirs[0]!)) return ["The ", p.out[0]!, " beats your ", p.mine[0]!, ", but the other side can't have it, so leading trump can still pull theirs out."];
+  return ["The ", p.theirs[0]!, " beats your best trump, so leading trump could lose the trick."];
 }
+
+/** Whether one trump beats another. */
+const beats = (p: CountPuzzle, a: Card, b: Card): boolean => cardStrength(a, p.state.trump!, p.state.trump!) > cardStrength(b, p.state.trump!, p.state.trump!);
 
 // The best run of right answers, kept on this device alone.
 

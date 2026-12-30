@@ -21,7 +21,7 @@ import { answered, attachedText, newNote, pressedSend, roomFor, sendText, writte
 import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, SEVEN_KEY, TELL_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
 import { WORDS, greenSuits } from "./glossary";
 import { checkStock, stockOf } from "./stock";
-import { why } from "./why";
+import { reason, why } from "./why";
 import { countPuzzle, nextCount } from "../puzzles/count";
 import { againText, bidText, calledText, countText, finalText, list, questionText, refusal, resultText, SEVEN, seatMarks, sevenTrump, sortHand, tricksText } from "./words";
 
@@ -251,6 +251,50 @@ describe("choosing the one thing to say", () => {
     ];
     expect(why(observe(lead2, 0), card("JD"), card("10C"), values(0.6, 0.8))).toMatch(/only two trump left/);
     expect(why(observe(lead2, 0), card("9C"), card("10C"), values(0.6, 0.8).map((v, i) => (i === 2 ? { ...v, outcomes: { ...none, makerOne: 0.6 } } : v)))).not.toMatch(/looks close/);
+  });
+
+  it("never makes a danger of a trump Partner is known to have", () => {
+    // From a player's note: you called hearts, Partner dealt and picked up the right bower, and you lead the left to the third trick.
+    const order: Action = { type: "orderUp", alone: false };
+    const throwQC: Action = { type: "discard", card: parseCard("QC") };
+    const cardsOf = (keys: string) => keys.split(" ").map(card);
+    const [you, them, partner, right] = ["QD JC 10H 9C JD", "10D AC JS KD KS", "10S QH 9H QC KH", "AD KC 10C QS AS"];
+    const withPartner = observe(play(deal(2, "JH", [you, them, partner, right]), pass, order, throwQC, ...cardsOf("AD QD 10D 9H 10S QS 10H JS")), 0);
+    const values = [
+      { action: card("9C"), value: 1.72, outcomes: { ...none, makerOne: 0.28, march: 0.72 } },
+      { action: card("JD"), value: 1.32, outcomes: { ...none, makerOne: 0.68, march: 0.32 } },
+    ];
+    expect(why(withPartner, card("JD"), card("9C"), values)).toBe("Your side gets the point either way. Lead the nine of clubs instead of the left bower, and you take all five tricks more often.");
+    expect(why(withPartner, card("JD"), card("9C"), [])).toBe("The left bower is your last trump, and they have nothing that beats it. Save it to stop their good cards.");
+    // The same cards with an opponent the dealer: the danger is real, and said as ever.
+    const withThem = observe(play(deal(1, "JH", [you, partner, them, right]), pass, pass, order, throwQC, ...cardsOf("10D AD QD 9H 10S KS QS 10H")), 0);
+    for (const v of [values, []]) expect(why(withThem, card("JD"), card("9C"), v)).toBe("The right bower is still out and beats your left bower. Leading it could lose the trick and a trump too.");
+    // Partner has the last trump there is: there is none of theirs to pull out before the ace.
+    const last = play(deal(2, "QC", ["QD 9C KC AC AS", "JD JS 10H QH KS", "KD JC 9D 9S 9H", "10D 10C JH AH KH"]), pass, order, { type: "discard", card: parseCard("9S") }, ...cardsOf("10D QD JD KD JC 10C 9C JS 9D JH KC 10H"));
+    expect(why(observe(last, 0), card("AS"), card("AC"), [])).not.toMatch(/pull out|can't be trumped|before they/);
+    // Partner's ace, picked up, can't come down from the player after you.
+    const ace = play(deal(2, "AH", ["9H KH JD AS JS", "QC 10C 10D 9D 10S", "KC JC KD QS 9S", "AC 9C AD KS QD"]), pass, order, { type: "discard", card: parseCard("9S") }, card("AC"));
+    expect(why(observe(ace, 0), card("9H"), card("KH"), [])).toBe("Left still has to play and could beat the nine of hearts. Now they can only beat the king of hearts with the right bower.");
+    // Nor is one that Right picked up gone, though Right has played to this trick and can't use it here.
+    const up: readonly Action[] = [pass, pass, pass, order];
+    const led = play(deal(3, "JS", ["KS JC KD 9H QD", "AC QS JD KC JH", "9C KH QC 9S 10D", "9D AS QH 10C 10H"]), ...up, { type: "discard", card: parseCard("9D") }, ...cardsOf("9H JH KH 10H 9C 10C"));
+    expect(why(observe(led, 0), card("KS"), card("JC"), [])).toBe("Left still has to play and could beat the king of spades. They can't beat the left bower now.");
+    const trumped = play(deal(3, "JS", ["KC 10S 10D AS QS", "JD AD QD 10H 9C", "KH 9H 10C JC KD", "AC 9S KS QH 9D"]), ...up, { type: "discard", card: parseCard("QH") }, ...cardsOf("10D JD KD 9D 9H 9S"));
+    expect(why(observe(trumped, 0), card("10S"), card("AS"), [])).toBe("Left still has to play and could beat the ten of spades. Now they can only beat the ace of spades with the left bower.");
+  });
+
+  it("never calls a suit safer that the other side is known to be out of, nor blames them for your own ace", () => {
+    // Right has shown out of clubs: a club led will be trumped, however few are left to beat it.
+    const order: Action = { type: "orderUp", alone: false };
+    const s = play(deal(3, "JD", ["KH JC AD KC QC", "10S 9S 10D 10H KD", "AC 10C 9C 9D JS", "QH KS QD AH QS"]), pass, pass, pass, order, { type: "discard", card: parseCard("QH") }, ..."JC 10D 9C QS 9S JS KS AD".split(" ").map(card));
+    expect(reason(observe(s, 0), card("KH"), card("KC"), [])).toBeNull();
+    // Left trumped a diamond and Right a heart: more diamonds than hearts are still out, but Left has none of them.
+    const trumped = play(deal(2, "JS", ["KH QD AH JC AD", "9C AC QH 10S 9S", "10H QC KS JH 9H", "JD QS KD 10D 10C"]), order, { type: "discard", card: parseCard("QC") }, ..."10D QD 9S KS 9H QS KH QH 10C JC 9C 10H".split(" ").map(card));
+    expect(reason(observe(trumped, 0), card("AH"), card("AD"), [])).toBeNull();
+    // Right turned the ten of spades down, and the only spade above your king is your ace.
+    const diamonds: Action = { type: "callTrump", suit: "diamonds", alone: false };
+    const down = play(deal(3, "10S", ["JS 10C KS 9D AS", "JC QC 10H QD 9H", "9C KC AD JD 10D", "QH AH JH 9S KD"]), pass, pass, pass, pass, pass, pass, diamonds);
+    expect(reason(observe(down, 0), card("KS"), card("AS"), [])).toBe("Your ace of spades wins unless someone trumps it.");
   });
 
   it("doesn't recommend a pass that is only a wait to go alone, nor talk down a call that nearly always makes", () => {
@@ -810,5 +854,7 @@ describe("count trump", () => {
       expect(text.length).toBeLessThan(200);
     }
     expect(countPuzzle(nextCount(3).seed)).not.toBeNull();
+    // The one trump left is the ace Partner was seen to pick up: nothing to pull out.
+    expect(countText(countPuzzle(673121)!)).toMatch(/Someone could still have the ace of diamonds\. Only Partner can, so the other side can't trump your cards\.$/);
   });
 });

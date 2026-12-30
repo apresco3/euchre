@@ -9,7 +9,9 @@ import { heuristicAction } from "../ai/heuristic";
 import { type DecisionReview, type HandReview, analyzeMatch, decisionAccuracy, gradeFor, interchangeable, recommendedIndex, replayHand, reviewDecision, summarize, withTable } from "./analyze";
 import { reviewSampling } from "../ai/rollout";
 import { bidWeight, sampleDeals } from "../ai/sampler";
-import { insightFor, reasonsFor } from "./reasons";
+import { insightFor, partnersCard, reasonsFor } from "./reasons";
+import { reason } from "../simple/why";
+import { trumpName } from "../simple/words";
 import { parseCard } from "../engine/cards";
 
 // These play hands out thousands of times; on a busy machine the slower ones pass the default five seconds.
@@ -587,10 +589,10 @@ describe("what the tricks so far demand", () => {
     // Spades, called by North. North led the 10♦ and East played the 9♦: South holds J♦ and A♦, with West still to play.
     const view = observe(spot(95020, 2, "P P P O XQC AH 9H QH 9S 10D 9D"), 0);
     expect(insightFor(view, play("JD"), play("AD"), [])).toBe("West still plays after you and could beat the J♦ with the Q♦ or K♦; the A♦ can only be trumped.");
-    // South called hearts and has two tricks. North's K♣ is winning; South is out of clubs and West has yet to play.
+    // South called hearts and has two tricks. North's K♣ is winning; South is out of clubs and West has yet to play. The left bower (J♦) hasn't been seen, but West is out of trump.
     const trumpIn = observe(spot(88001, 1, "P P P P P P CH JH QH 9H 9C AD KD QS 10D KC 10C"), 0);
     expect(insightFor(trumpIn, play("AS"), play("KH"), [])).toBe(
-      "Your side has 2 tricks and needs just one more to make the point. West still plays after you and could beat your partner's K♣ with the A♣; nothing left beats the K♥.",
+      "Your side has 2 tricks and needs just one more to make the point. West still plays after you and could beat your partner's K♣ with the A♣; nobody left on the other side can beat the K♥.",
     );
   });
 
@@ -646,6 +648,151 @@ describe("a high card in the suit the dealer turned down", () => {
     expect(reasonsFor(view, club, king, []).some((r) => r === "East turned hearts down, so probably holds few or none")).toBe(true);
     // Leading something else, with no heart in question: nothing about the turned-down suit.
     expect(reasonsFor(view, club, play("JD"), []).some((r) => r.includes("turned hearts down"))).toBe(false);
+  });
+});
+
+/** A hand from its deal: the bids, the dealer's discard, then the cards by key. */
+const upTo = (hand: HandState, bids: readonly Action[], thrown: string, cards: string) =>
+  [...bids, { type: "discard", card: parseCard(thrown) } as Action, ...cards.split(" ").filter(Boolean).map(play)].reduce(applyAction, hand);
+const PASS: Action = { type: "pass" };
+const ORDER: Action = { type: "orderUp", alone: false };
+
+/** From a player's note: South called hearts, partner North dealt and picked up the right bower, and South leads the left to the third trick. */
+const rightWithPartner = () =>
+  upTo(
+    handWith({ dealer: 2, hands: ["QD JC 10H 9C JD", "10D AC JS KD KS", "10S QH 9H QC KH", "AD KC 10C QS AS"], upcard: "JH", kitty: "AH 9S 9D" }),
+    [PASS, ORDER],
+    "QC",
+    "AD QD 10D 9H 10S QS 10H JS",
+  );
+/** The same hands with West the dealer in North's place: the right bower is against South. */
+const rightWithWest = () =>
+  upTo(
+    handWith({ dealer: 1, hands: ["QD JC 10H 9C JD", "10S QH 9H QC KH", "10D AC JS KD KS", "AD KC 10C QS AS"], upcard: "JH", kitty: "AH 9S 9D" }),
+    [PASS, PASS, ORDER],
+    "QC",
+    "10D AD QD 9H 10S KS QS 10H",
+  );
+
+describe("a trump known to be in partner's hand", () => {
+  const shares = (makerOne: number, march: number, euchred = 0) => ({ euchred, makerOne, march, loner: 0, oppEuchred: 0, oppOne: 0, oppMarch: 0, oppLoner: 0 });
+  const values = (euchred = 0) => [
+    { action: play("9C"), value: 1.72, outcomes: shares(0.28, 0.72) },
+    { action: play("JD"), value: 1.32, outcomes: shares(0.68 - euchred, 0.32, euchred) },
+  ];
+
+  it("is no danger to a trump led: what that gave up is the march", () => {
+    const view = observe(rightWithPartner(), 0);
+    expect(insightFor(view, play("JD"), play("9C"), values())).toBe(
+      "Your side makes the point either way. What this lead gives up is the march: all five tricks come 32% of the time after it, against 72% after the better lead.",
+    );
+    // With no such figures, or the point not safe, what can be said of the card itself.
+    for (const v of [[], values(0.1)]) {
+      expect(insightFor(view, play("JD"), play("9C"), v)).toBe(
+        "The left bower (J♦) is your last trump, and the other side has nothing that beats it. " +
+          "Kept back, it stops the other side's good cards and wins the lead back; led now, it leaves you with nothing to trump with.",
+      );
+    }
+    expect(insightFor(view, play("JD"), play("9C"), values(), "Sam")).not.toMatch(/\b[Yy]ou(r)?\b/);
+    const facts = reasonsFor(view, play("JD"), play("9C"), values());
+    expect(facts).toContain("Trump still out: A♥, K♥ and Q♥, besides your partner's right bower (J♥)");
+    expect(facts).toContain("Your partner picked up the J♥ and hasn't played it");
+  });
+
+  it("is still a danger when an opponent picked it up, in the same words as ever", () => {
+    const view = observe(rightWithWest(), 0);
+    for (const v of [[], values()]) expect(insightFor(view, play("JD"), play("9C"), v)).toBe("The right bower (J♥) was still out and beats the J♦, so this trump lead could lose the trick and a trump with it.");
+    const facts = reasonsFor(view, play("JD"), play("9C"), []);
+    expect(facts).toContain("4 trump still out, including the right bower (J♥)");
+    expect(facts).toContain("West picked up the J♥ and hasn't played it");
+  });
+
+  it("is not drawn from the other side by leading trump, nor able to trump an ace", () => {
+    // North picked up the queen of clubs and holds the only trump South can't see; South leads the fourth trick.
+    const s = upTo(
+      handWith({ dealer: 2, hands: ["QD 9C KC AC AS", "JD JS 10H QH KS", "KD JC 9D 9S 9H", "10D 10C JH AH KH"], upcard: "QC", kitty: "10S QS AD" }),
+      [PASS, ORDER],
+      "9S",
+      "10D QD JD KD JC 10C 9C JS 9D JH KC 10H",
+    );
+    const view = observe(s, 0);
+    expect(insightFor(view, play("AS"), play("AC"), [])).toBeNull();
+    expect(reasonsFor(view, play("AS"), play("AC"), [])).toContain("The only trump still out is your partner's Q♣");
+  });
+
+  it("cannot come down from an opponent still to play", () => {
+    // East leads a club, South has none, West is to play: North holds the ace of hearts picked up.
+    const lead = (upcard: string, south: string, kitty: string) =>
+      observe(upTo(handWith({ dealer: 2, hands: [south, "QC 10C 10D 9D 10S", "KC JC KD QS 9S", "AC 9C AD KS QD"], upcard, kitty }), [PASS, ORDER], "9S", "AC"), 0);
+    const ace = lead("AH", "9H KH JD AS JS", "JH QH 10H");
+    expect(insightFor(ace, play("9H"), play("KH"), [])).toBe("West still plays after you and could beat the 9♥ with the 10♥ or Q♥; here the K♥ loses only to the right bower (J♥).");
+    // Nothing but partner's ace is between the king and the left bower.
+    expect(insightFor(ace, play("KH"), play("JD"), [])).toBeNull();
+    const right = lead("JH", "QH KH JD AS JS", "AH 10H 9H");
+    expect(insightFor(right, play("KH"), play("JD"), [])).toBe("West still plays after you and could beat the K♥ with the A♥; nobody left on the other side can beat the left bower (J♦).");
+  });
+
+  it("is not counted among the trump a lead draws, nor passed over as if there were no others", () => {
+    // North picked up the queen of hearts.
+    const s = upTo(handWith({ dealer: 2, hands: ["KC AH KH JH JS", "10D AS QS KD 9H", "10S 9S JD 9C QC", "JC 9D AD QD 10H"], upcard: "QH", kitty: "10C AC KS" }), [PASS, ORDER], "10S", "AD KH 10D 9S");
+    expect(insightFor(observe(s, 0), play("KC"), play("JH"), [])).toBe(
+      "Leading the right bower (J♥) draws the trump the other side could still have, the left bower (J♦), 10♥ and 9♥, before it can be used on your K♣; led first, the K♣ can be trumped.",
+    );
+  });
+});
+
+describe("a trump known to be with an opponent who has played to the trick", () => {
+  it("can't beat a card in this trick, and isn't spoken of as gone", () => {
+    // East picked up the jack of spades and led to the second trick, or is winning it; West is still to play.
+    const led = upTo(handWith({ dealer: 3, hands: ["KS JC KD 9H QD", "AC QS JD KC JH", "9C KH QC 9S 10D", "9D AS QH 10C 10H"], upcard: "JS", kitty: "AH AD 10S" }), [PASS, PASS, PASS, ORDER], "9D", "9H JH KH 10H 9C 10C");
+    expect(insightFor(observe(led, 0), play("KS"), play("JC"), [])).toBe("West still plays after you and could beat the K♠ with the A♠; nobody left on the other side can beat the left bower (J♣).");
+    const trumped = upTo(handWith({ dealer: 3, hands: ["KC 10S 10D AS QS", "JD AD QD 10H 9C", "KH 9H 10C JC KD", "AC 9S KS QH 9D"], upcard: "JS", kitty: "JH AH QC" }), [PASS, PASS, PASS, ORDER], "QH", "10D JD KD 9D 9H 9S");
+    expect(insightFor(observe(trumped, 0), play("10S"), play("AS"), [])).toBe("West still plays after you and could beat the 10♠ with the K♠; here the A♠ loses only to the left bower (J♣).");
+  });
+});
+
+describe("the card partner picked up, over many hands", () => {
+  it("is in no sentence on why one card beats another, in either app", () => {
+    let spots = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      // North deals and South or North orders it up.
+      let s = dealHand(deckFor(seed, 3), 2);
+      for (const bid of seed % 2 ? [PASS, ORDER] : [PASS, PASS, PASS, ORDER]) s = applyAction(s, bid);
+      while (s.phase !== "done") {
+        const view = observe(s, s.turn);
+        const [legal, held] = [legalActions(s), s.phase === "play" ? partnersCard(view) : null];
+        if (held) {
+          expect(s.hands[2]).toContainEqual(held);
+          for (const a of legal) {
+            for (const b of legal) {
+              if (a === b) continue;
+              spots++;
+              expect(insightFor(view, a, b, []) ?? "").not.toContain(`${held.rank}${{ spades: "♠", hearts: "♥", clubs: "♣", diamonds: "♦" }[held.suit]}`);
+              expect(reason(view, a, b, []) ?? "").not.toContain(trumpName(held, s.trump));
+            }
+          }
+        }
+        // Any card, so that the hands go every way they can.
+        s = applyAction(s, s.phase === "play" ? legal[(seed * 7 + s.log.length * 5) % legal.length]! : heuristicAction(view));
+      }
+    }
+    expect(spots).toBeGreaterThan(300);
+  });
+});
+
+describe("trump both opponents have shown out of", () => {
+  // South leads the right bower and neither West nor East has a heart: the ace and king still out can only be with North, or out of play.
+  const s = () =>
+    upTo(
+      handWith({ dealer: 3, hands: ["JH QH AS 9C 10C", "KS QS JS AD KD", "JD KH KC QC 9D", "AC JC QD 10D 9S"], upcard: "9H", kitty: "AH 10H 10S" }),
+      [PASS, PASS, ORDER],
+      "9H",
+      "AS KS 9D 9S JH QS JD 10D",
+    );
+  it("is no danger to a trump led, and can't trump a suit they are out of", () => {
+    const view = observe(s(), 0);
+    expect(insightFor(view, play("QH"), play("10C"), [])).not.toMatch(/still out and beats|draws/);
+    expect(insightFor(view, play("QH"), play("10C"), [])).toMatch(/^The Q♥ is your last trump, and the other side has nothing that beats it\./);
   });
 });
 

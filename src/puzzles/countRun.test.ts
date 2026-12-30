@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { cardEquals, cardKey, isLeftBower } from "../engine/cards";
-import { type CountPuzzle, nextCount } from "./count";
+import { type CountPuzzle, countPuzzle, nextCount } from "./count";
 import { type Words, countSteps, leftBower, lessonText, loadBestRun, parseBest, pickedUpBy, recordRun, whereText } from "./countRun";
 
 const NAMES = ["You", "West", "Partner", "East"];
@@ -33,9 +33,18 @@ describe("the answer in words", () => {
       if (taken) expect(where).toContain(`${NAMES[dealer]} picked up the ${cardKey(p.state.upcard)} and hasn't played it.`);
       else expect(where).not.toContain("picked up");
       if (!taken || p.out.length > 1) expect(where).toContain("in someone's hand or out of play");
+      // (Of the one Partner picked up, below.)
+      if (taken && dealer === 2) continue;
       if (p.best) expect(lesson).toContain(`beats your ${cardKey(p.mine[0]!)}`);
       else expect(lesson).toContain(`The ${cardKey(p.out[0]!)} beats your best trump`);
     }
+  });
+
+  it("never makes a danger, or a trump to pull out, of the one Partner picked up", () => {
+    // Hands you called with Partner dealing. The jack of hearts went to Partner, and you have the other red jack.
+    expect(text(lessonText(countPuzzle(3223041)!))).toBe("The JH beats your JD, but the other side can't have it, so leading trump can still pull theirs out.");
+    // The ace of diamonds is the one trump out, and Partner has it.
+    expect(text(lessonText(countPuzzle(673121)!))).toBe("Only your partner could still have trump, so the other side can't trump your cards.");
   });
 
   it("finds the left bower wherever it is", () => {

@@ -1,10 +1,10 @@
 import { type Card, type Suit, cardEquals, cardStrength, effectiveSuit, isLeftBower, isRightBower, sameColorSuit } from "../engine/cards";
-import { type Action, SEATS, actionEquals, partnerOf, teamOf, trickWinner } from "../engine/hand";
+import { type Action, actionEquals, partnerOf, teamOf, trickWinner } from "../engine/hand";
 import type { PlayerView } from "../engine/view";
 import { bestDiscard, handValue } from "../ai/heuristic";
 import { knownVoids } from "../ai/sampler";
 import type { ActionValue, Outcomes } from "../ai/search";
-import { singletons, turnedDown, unseenCards } from "../analysis/reasons";
+import { marchShares, mayHold, opponentsOf, partnersCard, singletons, turnedDown, unseenCards } from "../analysis/reasons";
 import { capital, cardName, list, number, oneOf, seatName, trumpName } from "./words";
 
 /**
@@ -22,7 +22,7 @@ export function why(view: PlayerView, worse: Action, better: Action, values: rea
 /** The reason, or null when nothing simple tells the two moves apart. */
 export function reason(view: PlayerView, worse: Action, better: Action, values: readonly ActionValue[]): string | null {
   if (actionEquals(worse, better)) return null;
-  if (better.type === "play") return worse.type === "play" ? playReason(view, worse.card, better.card) : null;
+  if (better.type === "play") return worse.type === "play" ? playReason(view, worse.card, better.card, values) : null;
   if (better.type === "discard") return worse.type === "discard" ? discardReason(view, worse.card, better.card) : null;
   return bidReason(view, worse, better, values);
 }
@@ -148,7 +148,7 @@ function needText(view: PlayerView): string {
   return done === 4 ? "You need this last trick. " : done === 3 ? "You need both of the last two tricks. " : "You need all three tricks left. ";
 }
 
-function playReason(view: PlayerView, worse: Card, better: Card): string | null {
+function playReason(view: PlayerView, worse: Card, better: Card, values: readonly ActionValue[]): string | null {
   const me = view.seat;
   const trump = view.trump!;
   const trick = view.trick!;
@@ -157,64 +157,81 @@ function playReason(view: PlayerView, worse: Card, better: Card): string | null 
   const pow = (c: Card) => power(c, trump);
   const name = (c: Card) => trumpName(c, trump);
   const voids = knownVoids(view);
-  const opponents = SEATS.filter((s) => teamOf(s) !== teamOf(me) && s !== view.sittingOut);
+  const opponents = opponentsOf(view);
   const unseen = unseenCards(view);
   /** Nothing of its suit that could still turn up beats it. */
   const boss = (c: Card) => ![...unseen, ...view.hand].some((x) => effectiveSuit(x, trump) === effectiveSuit(c, trump) && pow(x) > pow(c));
   const trumpOut = unseen.filter(isTrump).sort((a, b) => pow(b) - pow(a));
+  /** Those an opponent could have: the only ones to fear, or to pull out. */
+  const against = trumpOut.filter((c) => opponents.some((s) => mayHold(view, s, c)));
+  /** The card Partner is known to have. Where it beats a card led, that isn't "nothing", nor the others the "only" ones. */
+  const partners = partnersCard(view);
   const need = needText(view);
   const upcardPlayed = [...view.tricks, trick].some((t) => t.plays.some((p) => cardEquals(p.card, view.upcard)));
 
   if (trick.plays.length === 0) {
-    const ruffers = (c: Card) => (isTrump(c) ? [] : opponents.filter((s) => voids[s]!.has(effectiveSuit(c, trump)) && !voids[s]!.has(trump)));
+    const ruffers = (c: Card) => (isTrump(c) ? [] : opponents.filter((s) => voids[s]!.has(effectiveSuit(c, trump)) && against.some((x) => mayHold(view, s, x))));
     const [bad, good] = [ruffers(worse), ruffers(better)];
-    if (bad.length > 0 && good.length === 0 && trumpOut.length > 0) {
+    if (bad.length > 0 && good.length === 0) {
       return `${list(bad.map(seatName))} ${bad.length > 1 ? "are" : "is"} out of ${effectiveSuit(worse, trump)} and could trump your ${cardName(worse)}.`;
     }
     const makers = view.maker !== null && teamOf(view.maker) === teamOf(me);
-    if (isTrump(better) && boss(better) && trumpOut.length > 0 && !opponents.every((s) => voids[s]!.has(trump))) {
-      const holder = view.pickedUp && isTrump(view.upcard) && !upcardPlayed && opponents.includes(view.dealer) ? view.dealer : null;
+    if (isTrump(better) && boss(better) && against.length > 0) {
+      const holder = view.pickedUp && against.some((c) => cardEquals(c, view.upcard)) ? view.dealer : null;
       if (!isTrump(worse)) {
-        if (holder !== null && trumpOut.length === 1) return `${need}${seatName(holder)} still has the ${name(view.upcard)}. Lead your ${name(better)} to pull it out, and your ${cardName(worse)} can't be trumped.`;
+        if (holder !== null && against.length === 1) return `${need}${seatName(holder)} still has the ${name(view.upcard)}. Lead your ${name(better)} to pull it out, and your ${cardName(worse)} can't be trumped.`;
         if (!boss(worse)) return `${need}Your ${name(better)} can't be beaten. Lead it now to pull out their trump.`;
         return `${need}Lead your ${name(better)} first to pull out their trump. Then they can't use it on your ${cardName(worse)}.`;
       }
-      const over = trumpOut.filter((c) => pow(c) > pow(worse));
+      const over = against.filter((c) => pow(c) > pow(worse));
       if (over.length > 0) return `${need}Your ${name(better)} can't be beaten. The ${name(worse)} can lose to the ${name(over.at(-1)!)}.`;
     }
     if (isTrump(worse) && isTrump(better) && pow(better) > pow(worse)) {
-      const [low, high] = [worse, better].map((c) => trumpOut.filter((x) => pow(x) > pow(c)));
-      if (high!.length === 1 && low!.length > 1) return `${need}Only the ${name(high![0]!)} can beat your ${name(better)}. The ${name(worse)} can also lose to the ${name(low!.at(-1)!)}.`;
+      const [low, high] = [worse, better].map((c) => against.filter((x) => pow(x) > pow(c)));
+      const partnerBeats = partners !== null && pow(partners) > pow(better);
+      if (partnerBeats && high!.length === 0 && low!.length > 0) return `${need}They have nothing that beats your ${name(better)}. The ${name(worse)} can lose to the ${name(low!.at(-1)!)}.`;
+      if (high!.length === 1 && low!.length > 1) {
+        const only = partnerBeats ? `They can only beat your ${name(better)} with the ${name(high![0]!)}.` : `Only the ${name(high![0]!)} can beat your ${name(better)}.`;
+        return `${need}${only} The ${name(worse)} can also lose to the ${name(low!.at(-1)!)}.`;
+      }
     }
-    if (isTrump(better) && !isTrump(worse) && makers) return "Your side called trump. Lead trump first, before they can use theirs on your good cards.";
+    const over = against.find((c) => pow(c) > pow(worse));
+    // Beaten only by a trump Partner has, or one out of play: no danger to lead. What it can still cost is all five tricks.
+    const onlyPartners = isTrump(worse) && !over && trumpOut.some((c) => pow(c) > pow(worse));
+    if (onlyPartners && marchShares(values, { type: "play", card: worse }, { type: "play", card: better })) {
+      return `Your side gets the point either way. Lead the ${name(better)} instead of the ${name(worse)}, and you take all five tricks more often.`;
+    }
+    if (isTrump(better) && !isTrump(worse) && makers && against.length > 0) return "Your side called trump. Lead trump first, before they can use theirs on your good cards.";
     if (isTrump(worse) && !isTrump(better) && !makers) return "They called trump, so leading trump helps them. Save yours to trump their good cards.";
     // An opening trump to a partner who ordered up is a sound lead even where another comes out ahead (ai/partnerLead.ts): no warning against it.
-    // (Unless a jack was turned up: the dealer has the right bower then, and the warning is true.)
+    // (Unless a jack was turned up: the dealer, an opponent on this lead, has the right bower then, and the warning is true.)
     const toPartner = view.maker === partner && view.pickedUp && view.upcard.rank !== "J" && view.tricks.length === 0;
-    const over = trumpOut.filter((c) => pow(c) > pow(worse)).at(0);
     if (isTrump(worse) && !isTrump(better) && over && !toPartner) return `The ${name(over)} is still out and beats your ${name(worse)}. Leading it could lose the trick and a trump too.`;
     if (isTrump(worse) && !isTrump(better) && view.hand.filter(isTrump).length === 1 && view.hand.length > 1 && !toPartner) {
-      return `The ${name(worse)} is your last trump, and it wins any time you play it. Save it to stop their good cards.`;
+      return `The ${name(worse)} is your last trump, and ${onlyPartners ? "they have nothing that beats it" : "it wins any time you play it"}. Save it to stop their good cards.`;
     }
     if (!isTrump(better) && boss(better) && !boss(worse)) {
       const top = better.rank === "A" ? `Your ${cardName(better)}` : `Your ${cardName(better)} is the highest ${oneOf(better.suit)} left. It`;
-      const safe = trumpOut.length === 0 || opponents.every((s) => voids[s]!.has(trump));
-      if (safe) return `${top} can't lose. Take that trick first.`;
-      if (turnedDown(view) === better.suit && opponents.includes(view.dealer)) return `${top} wins unless someone trumps it. A higher ${oneOf(effectiveSuit(worse, trump))} could beat your ${cardName(worse)}.`;
+      if (against.length === 0) return `${top} can't lose. Take that trick first.`;
+      // (The higher one may be your own.)
+      const higher = unseen.some((c) => effectiveSuit(c, trump) === effectiveSuit(worse, trump) && pow(c) > pow(worse) && opponents.some((s) => mayHold(view, s, c)));
+      if (higher && turnedDown(view) === better.suit && opponents.includes(view.dealer)) return `${top} wins unless someone trumps it. A higher ${oneOf(effectiveSuit(worse, trump))} could beat your ${cardName(worse)}.`;
       return `${top} wins unless someone trumps it.`;
     }
     const mine = view.hand.filter(isTrump).length;
     if (isTrump(worse) && !isTrump(better) && makers && mine === 2 && partner !== view.sittingOut && !toPartner) {
       return "You have only two trump left. Keep them to win tricks later, and give Partner a chance to win this one.";
     }
-    if (!isTrump(worse) && !isTrump(better)) {
+    // (Neither can be said of a suit one of them is out of and can trump.)
+    if (!isTrump(worse) && !isTrump(better) && good.length === 0) {
       const [a, b] = [effectiveSuit(worse, trump), effectiveSuit(better, trump)];
       const out = (suit: Suit) => unseen.filter((c) => effectiveSuit(c, trump) === suit);
-      if (a !== b && boss(worse) && boss(better) && trumpOut.length > 0 && out(b).length > out(a).length) {
+      if (a !== b && boss(worse) && boss(better) && against.length > 0 && out(b).length > out(a).length) {
         return `More ${b} than ${a} are still out, so your ${cardName(better)} is less likely to be trumped.`;
       }
-      const above = (c: Card) => out(effectiveSuit(c, trump)).filter((x) => pow(x) > pow(c)).length;
-      if (above(better) > 0 && above(better) < above(worse)) return `Fewer cards can beat your ${cardName(better)} than your ${cardName(worse)}.`;
+      const above = (c: Card) => out(effectiveSuit(c, trump)).filter((x) => pow(x) > pow(c));
+      const [low, high] = [worse, better].map((c) => above(c).filter((x) => opponents.some((s) => mayHold(view, s, x))).length);
+      if (above(better).length > 0 && high! < low!) return `Fewer cards can beat your ${cardName(better)} than your ${cardName(worse)}.`;
     }
     return null;
   }
@@ -229,7 +246,7 @@ function playReason(view: PlayerView, worse: Card, better: Card): string | null 
   const partnerToCome = partner !== view.sittingOut && !played.includes(partner);
   const led = effectiveSuit(trick.plays[0]!.card, trump);
   /** Cards still out that an opponent yet to play could hold and that would beat `card` here. */
-  const beaters = (card: Card) => unseen.filter((c) => toCome.some((s) => !voids[s]!.has(effectiveSuit(c, trump))) && cardStrength(c, trump, led) > cardStrength(card, trump, led));
+  const beaters = (card: Card) => unseen.filter((c) => cardStrength(c, trump, led) > cardStrength(card, trump, led) && toCome.some((s) => mayHold(view, s, c)));
 
   /** The better card takes the trick and so, for now, does `standing`: what an opponent still to play can do about each. */
   const overtaken = (standing: Card, label: string): string | null => {
@@ -240,13 +257,19 @@ function playReason(view: PlayerView, worse: Card, better: Card): string | null 
     const danger = known
       ? `${seatName(view.dealer)} has the ${name(view.upcard)} and can beat ${label}.`
       : `${list(toCome.map(seatName))} still ${toCome.length === 1 ? "has" : "have"} to play and could beat ${label}.`;
+    // Another may beat it too, but be with Partner or with someone who has played to this trick: then these aren't the "only" ones, nor is it "nothing".
+    const others = unseen.some((c) => cardStrength(c, trump, led) > cardStrength(better, trump, led) && !riskBest.some((b) => cardEquals(b, c)));
     const safe =
       riskBest.length === 0
-        ? `Nothing can beat the ${name(better)}.`
+        ? others
+          ? `They can't beat the ${name(better)} now.`
+          : `Nothing can beat the ${name(better)}.`
         : !isTrump(better) && riskBest.every(isTrump)
           ? `Only a trump can beat the ${name(better)}.`
           : riskBest.length === 1
-            ? `Only the ${name(riskBest[0]!)} can beat the ${name(better)}.`
+            ? others
+              ? `Now they can only beat the ${name(better)} with the ${name(riskBest[0]!)}.`
+              : `Only the ${name(riskBest[0]!)} can beat the ${name(better)}.`
             : isTrump(better)
               ? `Only a higher trump can beat the ${name(better)}.`
               : `The ${name(better)} is much harder to beat.`;
@@ -260,7 +283,6 @@ function playReason(view: PlayerView, worse: Card, better: Card): string | null 
       if (risk) return risk;
       const cash = view.hand.filter((c) => !cardEquals(c, better) && boss(c) && (isTrump(c) || c.rank === "A")).sort((a, b) => pow(b) - pow(a))[0];
       if (cash) return `${need}Take this trick yourself, so that you go first next and can lead your ${name(cash)}.`;
-      if (beaters(holding).length > 0) return `Partner's ${name(holding)} could still be beaten. The ${name(better)} makes the trick safe.`;
       return null;
     }
   } else {

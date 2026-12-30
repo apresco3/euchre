@@ -108,12 +108,13 @@ export const SEVEN = {
 export const sevenTrump = (trump: Suit): Card[] => sortHand(createDeck().filter((c) => effectiveSuit(c, trump) === trump), trump);
 
 /** The answer to "Count trump": where the seven are, and what to make of it. */
-export function countText({ played, mine, out, left, best, state }: CountPuzzle): string {
+export function countText({ played, mine, out, theirs, left, best, state }: CountPuzzle): string {
   if (!left) return `${capital(number(played.length))} trump have been played and you have the last ${number(mine.length)}. Nobody can trump your cards now. Don't waste ${mine.length === 1 ? "it" : "them"}.`;
   const down = `${number(played.length)} ${played.length === 1 ? "has" : "have"} been played`;
   const name = (c: Card) => `the ${trumpName(c, state.trump)}`;
   const unseen = out.length > 2 ? `the other ${number(out.length)}` : list(out.map(name));
-  const lesson = best ? ` Lead your ${trumpName(mine[0]!, state.trump)} to pull trump out.` : "";
+  // The turned card Partner was seen to pick up is none of theirs to pull out.
+  const lesson = theirs.length === 0 ? " Only Partner can, so the other side can't trump your cards." : best ? ` Lead your ${trumpName(mine[0]!, state.trump)} to pull trump out.` : "";
   return `There are seven trump. ${capital(down)} and you have ${number(mine.length)}. Someone could still have ${unseen}.${lesson}`;
 }
 

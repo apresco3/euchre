@@ -1,5 +1,5 @@
 import { knownVoids } from "../ai/sampler";
-import { unseenCards } from "../analysis/reasons";
+import { mayHold, opponentsOf, unseenCards } from "../analysis/reasons";
 import { type Card, cardStrength, effectiveSuit } from "../engine/cards";
 import { type HandState, type Seat, SEATS, applyAction } from "../engine/hand";
 import { createMatch } from "../engine/match";
@@ -29,6 +29,8 @@ export interface CountPuzzle {
   readonly mine: readonly Card[];
   /** Trump you have not seen, best first. */
   readonly out: readonly Card[];
+  /** Of those, the ones the other side could have: not the turned card your partner picked up. */
+  readonly theirs: readonly Card[];
   /** Your best trump beats every one still out. */
   readonly best: boolean;
 }
@@ -60,7 +62,8 @@ export function countPuzzle(seed: number): CountPuzzle | null {
   const left = out.length > 0 && SEATS.some((s) => s !== YOU && !voids[s]!.has(trump));
   // Trump out of play that everyone has shown they don't have: true, but a harder thing to learn first.
   if (!left && out.length > 0) return null;
-  return { seed, state, left, played, mine, out, best: out.length === 0 || power(mine[0]!) > power(out[0]!) };
+  const theirs = out.filter((c) => opponentsOf(view).some((s) => mayHold(view, s, c)));
+  return { seed, state, left, played, mine, out, theirs, best: out.length === 0 || power(mine[0]!) > power(out[0]!) };
 }
 
 /** The next question from `seed` on, "yes" and "no" about as often as each other. */
