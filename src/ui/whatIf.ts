@@ -137,6 +137,16 @@ export class WhatIfView {
   private readonly meta = el("div", "practice-meta");
   private readonly live = el("div", "sr-only");
   private readonly chip = el("div", "chip whatif-chip");
+  /**
+   * What the panel says is drawn again at every move; the buttons under it stay. One that is replaced while
+   * a finger is on it never gets the press, and the bots go on playing in the meantime.
+   */
+  private body = el("div", "retry-body");
+  private readonly actions = el("nav", "retry-actions");
+  private readonly undoButton = button("btn secondary", "Undo move", () => this.undo());
+  private readonly overLabel = el("span", "", "Start over");
+  private readonly overButton = button("btn secondary", [againIcon(), this.overLabel], () => this.restart());
+  private readonly doneButton = button("btn primary retry-next forward", "", () => this.close());
   /** On an upright phone: the bid buttons under the panel and the table fitted to what is left (see spotFit.ts). */
   private readonly fit: SpotFit;
   private readonly branch: WhatIfBranch;
@@ -192,6 +202,15 @@ export class WhatIfView {
     const header = exitHeader("What if", this.meta, { up, leave: () => (this.all = true) }, () => this.close());
     this.view.setAttribute("aria-label", "What if");
     this.view.tabIndex = -1;
+    this.actions.setAttribute("aria-label", "What if");
+    this.undoButton.setAttribute("aria-label", "Undo your last move");
+    this.undoButton.title = "Take back your last move and what followed it (U or Backspace)";
+    this.overButton.title = "Back to the start of this what-if (R)";
+    const back = options.from === "review" ? "Back to review" : "Back to replay";
+    this.doneButton.textContent = back;
+    this.doneButton.title = `${back}, where you left it (Esc)`;
+    this.actions.append(this.undoButton, this.overButton);
+    this.view.append(this.body, this.actions);
     this.panel.append(header, this.view, this.live);
 
     // The sign that this is not the game: a chip under the score, there for as long as the playout is.
@@ -255,13 +274,15 @@ export class WhatIfView {
   /** The player's move: the one the playout opens with, their last card (played for them), or the one they make on the table. */
   private async yourMove(hand: HandState): Promise<Action> {
     const first = this.first;
-    this.first = null;
     // Nothing on the screen moves while a move is made for the player or by a bot; it is fitted afresh when one is asked for.
     this.fit.set("hold");
     if (first && legalActions(hand).some((a) => actionEquals(a, first))) {
       await sleep(450 * this.table.speed);
+      // (Kept until here: starting over, by its button or its key, waits for this move.)
+      this.first = null;
       return first;
     }
+    this.first = null;
     if (lastCard(hand, this.seat)) {
       await sleep(450 * this.table.speed);
       return legalActions(hand)[0]!;
@@ -387,12 +408,19 @@ export class WhatIfView {
     this.say(`Your last move is taken back. ${this.turnWords(this.branch.state)}`);
   }
 
-  /** Back to the moment the playout started from. */
+  /**
+   * Back to the moment the playout started from. At that moment already it lays the hand out and asks for the
+   * move again: with nothing but the ways out left to press, the screen looks frozen to somebody who hasn't
+   * seen that it is their turn. (Not before the move the playout opens with has been made.)
+   */
   private restart(): void {
-    if (this.closed || !this.branch.moved) return;
+    if (this.closed || this.first) return;
     this.branch.restart();
     this.rewound();
-    this.say(`Back to the start of the what-if. ${this.turnWords(this.branch.state)}`);
+    const hand = this.branch.state;
+    this.say(`Back to the start of the what-if. ${this.turnWords(hand)}`);
+    // Said over the hand too. (Not in the bidding: the bid buttons are there, and say it.)
+    if (this.picking) this.hud.flashNote(`Back to the start. ${this.turnWords(hand)}`, hand.phase === "discard" && !this.fit.phone ? DISCARD_NOTE : "");
   }
 
   // What the page passes on (see main.ts)
@@ -579,21 +607,13 @@ export class WhatIfView {
     const view = this.view;
     const hadFocus = view.contains(document.activeElement);
     const body = el("div", "retry-body");
-    const actions = el("nav", "retry-actions");
-    actions.setAttribute("aria-label", "What if");
     const spot = this.spot;
     const start = this.branch.start;
     const was = playedOf(spot);
-    const back = this.options.from === "review" ? "Back to review" : "Back to replay";
 
     const top = el("div", "retry-top practice-top whatif-top");
     top.append(el("span", "whatif-where", `Hand ${spot.handNumber} · from ${momentOf(start).toLowerCase()}`));
     body.append(top);
-
-    const undo = button("btn secondary", this.ended ? "Undo" : "Undo move", () => this.undo());
-    undo.setAttribute("aria-label", "Undo your last move");
-    undo.title = "Take back your last move and what followed it (U or Backspace)";
-    undo.disabled = !this.branch.canUndo;
 
     if (this.ended) {
       const end = this.ended.end;
@@ -682,12 +702,6 @@ export class WhatIfView {
         if (can) next.append(button("btn secondary", "Carry on the game", () => void this.carryOn(end)));
         table.after(next);
       }
-
-      const again = button("btn secondary", [againIcon(), "Try another way"], () => this.restart());
-      again.title = "Back to the start of this what-if (R)";
-      const done = button("btn primary retry-next forward", back, () => this.close());
-      done.title = `${back}, where you left it (Esc)`;
-      actions.append(undo, again, done);
     } else {
       const hand = this.branch.state;
       const original = was.log[spot.step]!;
@@ -729,14 +743,18 @@ export class WhatIfView {
       body.append(el("p", "whatif-terms", `The same cards in every hand as in the game, ${this.options.levelName} bots in the other seats. Nothing here counts or is kept.`));
       const bidding = hand.phase === "bid1" || hand.phase === "bid2";
       if (!this.branch.over) body.append(keysLine(`Keys: ${bidding ? "the bid keys as in the game" : "1–6 pick the card in that place"} · U takes your last move back · R starts over · Esc goes back`));
-
-      const over = button("btn secondary", [againIcon(), "Start over"], () => this.restart());
-      over.title = "Back to the start of this what-if (R)";
-      over.disabled = !this.branch.moved;
-      actions.append(undo, over);
     }
 
-    view.replaceChildren(body, actions);
+    // (Their words too are only touched when they change: a press can be on the word itself.)
+    const name = (node: HTMLElement, text: string) => node.textContent !== text && (node.textContent = text);
+    name(this.undoButton, this.ended ? "Undo" : "Undo move");
+    this.undoButton.disabled = !this.branch.canUndo;
+    name(this.overLabel, this.ended ? "Try another way" : "Start over");
+    this.overButton.disabled = this.first !== null;
+    if (!this.ended) this.doneButton.remove();
+    else if (!this.doneButton.isConnected) this.actions.append(this.doneButton);
+    this.body.replaceWith(body);
+    this.body = body;
     if (hadFocus) view.focus({ preventScroll: true });
   }
 

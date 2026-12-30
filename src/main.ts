@@ -24,6 +24,7 @@ import { decodeMatch } from "./engine/record";
 import type { BotLevel } from "./ai/search";
 import { BotClient } from "./ai/client";
 import { botSearch, playsToScore } from "./game/botSeed";
+import { SteadyBot } from "./game/steadyBot";
 import { scoresBefore } from "./engine/timeline";
 import { TODAY_LEVEL, todaySeed } from "./today/deal";
 import { leaveToday, onTodayActive, setTodayActive, setTodayOpener, todayActive, todayOnTable, todayStatus } from "./today/index";
@@ -768,13 +769,12 @@ function followReview(study: Study, review: GameReview): void {
   );
 }
 
-/** The bot the review asks "what would you have done here?"; started the first time it is needed. */
-let reviewBot: BotClient | null = null;
+/** The bot the review asks "what would you have done here?" and its playouts are played against; started the first time it is needed. */
+const reviewBot = new SteadyBot(() => new BotClient());
 
 /** What a bot of the game's level does in the player's seat at a decision: the search the table's bots ran, with the seed that move had. */
 function botMoveFor(study: Study): (hand: HandReview, decision: DecisionReview) => Promise<Action> {
   return async (hand, d) => {
-    reviewBot ??= new BotClient();
     const { action } = await reviewBot.choose(observe(d.before, d.seat), botSearch(study.level, study.match, hand.handNumber, d.step, scoresBefore(study.match, hand.handNumber)));
     return action;
   };
@@ -795,8 +795,6 @@ function playOutFor(study: Study, ui: Awaited<ReturnType<typeof loadReviewUi>>, 
     const spot = ui.whatIfSpot(study.match, at.handNumber, at.step, study.level, HUMAN);
     const under = overlay;
     if (!spot || !under) return Promise.resolve(false);
-    reviewBot ??= new BotClient();
-    const bot = reviewBot;
     return new Promise((resolve) => {
       overlay = new ui.WhatIfView({
         spot,
@@ -806,7 +804,7 @@ function playOutFor(study: Study, ui: Awaited<ReturnType<typeof loadReviewUi>>, 
         first,
         review: () => (study.review && analysisKit ? analysisKit.latestReview(study.review) : null),
         levelName: LEVEL_LABELS[study.level],
-        choose: async (view, options) => (await bot.choose(view, options)).action,
+        choose: async (view, options) => (await reviewBot.choose(view, options)).action,
         ...(study.own ? { carryOn: carryOnFor(study, at) } : {}),
         onClose: (all) => {
           overlay = under;

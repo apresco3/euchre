@@ -85,6 +85,12 @@ body.reviewing .trump-box {
   font-size: 14px;
 }
 
+/* A dialog over one of these screens ("Carry on this game?") stands over its panel too, which takes no taps meanwhile:
+   under the panel its buttons were cut off, and the panel's own looked as if they should answer. */
+body.reviewing .hud:has(> .overlay.show) {
+  z-index: 1;
+}
+
 .review-panel .suit.black {
   color: #e9e9e9;
 }
