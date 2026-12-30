@@ -9,7 +9,7 @@ import { heuristicAction } from "../ai/heuristic";
 import { type DecisionReview, type HandReview, analyzeMatch, decisionAccuracy, gradeFor, interchangeable, recommendedIndex, replayHand, reviewDecision, summarize, withTable } from "./analyze";
 import { reviewSampling } from "../ai/rollout";
 import { bidWeight, sampleDeals } from "../ai/sampler";
-import { insightFor, partnersCard, reasonsFor } from "./reasons";
+import { drawsPartner, insightFor, partnersCard, reasonsFor } from "./reasons";
 import { reason } from "../simple/why";
 import { trumpName } from "../simple/words";
 import { parseCard } from "../engine/cards";
@@ -738,6 +738,45 @@ describe("a trump known to be in partner's hand", () => {
     expect(insightFor(observe(s, 0), play("KC"), play("JH"), [])).toBe(
       "Leading the right bower (J♥) draws the trump the other side could still have, the left bower (J♦), 10♥ and 9♥, before it can be used on your K♣; led first, the K♣ can be trumped.",
     );
+  });
+});
+
+describe("trump led again after partner followed", () => {
+  // South called hearts and led the right bower, and has the left; whether partner had a heart to give is the difference.
+  const after = (north: string, kitty: string, gave: string) =>
+    observe(upTo(handWith({ dealer: 3, hands: ["JH JD AC KS 9C", "9H AH AS QS 10S", north, "QD 10D QC 10C 9S"], upcard: "KH", kitty }), [ORDER], "9S", `JH 9H ${gave} KH`), 0);
+  it("owns up to what it may cost partner, unless partner is out of trump", () => {
+    const [more, none] = [after("10H KC KD 9D AD", "QH JS JC", "10H"), after("JS KC KD 9D AD", "QH 10H JC", "9D")];
+    const cost = " It can take a trump from your partner too, but drawing the other side's is worth more here.";
+    expect(insightFor(more, play("AC"), play("JD"), [])).toBe(
+      `Leading the left bower (J♦), the highest trump left, draws the trump still out, the A♥ and Q♥, before it can be used on your A♣; led first, the A♣ can be trumped.${cost}`,
+    );
+    expect(insightFor(more, play("AC"), play("JD"), [], "Sam")).toContain("a trump from Sam's partner too");
+    expect(insightFor(none, play("AC"), play("JD"), [])).toMatch(/led first, the A♣ can be trumped\.$/);
+    expect(drawsPartner(more)).toBe("may");
+    expect(drawsPartner(none)).toBeNull();
+    // Nor before trump has been led at all, when it is what everybody expects.
+    expect(drawsPartner(observe(upTo(handWith({ dealer: 3, hands: ["JH JD AC KS 9C", "9H AH AS QS 10S", "10H KC KD 9D AD", "QD 10D QC 10C 9S"], upcard: "KH", kitty: "QH JS JC" }), [ORDER], "9S", ""), 0))).toBeNull();
+    // One trump out, the ace, is with partner or with the other side, never with both.
+    const one = observe(upTo(handWith({ dealer: 3, hands: ["JH JD QH AC KS", "9H AH AS QS 10S", "10H KC KD 9D AD", "QD 10D QC 10C 9S"], upcard: "KH", kitty: "9C JS JC" }), [ORDER], "9S", "JH 9H 10H KH"), 0);
+    expect(drawsPartner(one)).toBeNull();
+    expect(insightFor(one, play("AC"), play("JD"), [])).toMatch(/led first, the A♣ can be trumped\.$/);
+    // Partner dealt, picked up the king and still has it: that one is sure to go.
+    const sure = observe(
+      upTo(handWith({ dealer: 2, hands: ["JH QH AC KS QD", "9H AH QC QS 10S", "10H KC KD 9D AD", "9C 10D 10C 9S AS"], upcard: "KH", kitty: "JD JS JC" }), [PASS, ORDER], "9D", "9C AC QC KC JH 9H 10H 9S"),
+      0,
+    );
+    expect(drawsPartner(sure)).toBe("will");
+    expect(insightFor(sure, play("KS"), play("QH"), [])).toMatch(/^Your side called trump: .* It takes a trump from your partner too, but drawing the other side's is worth more here\.$/);
+    expect(reason(sure, play("KS"), play("QH"), [])).toBe(
+      "Your side called trump. Lead trump first, before they can use theirs on your good cards. It takes one from Partner too, but getting theirs out helps more here.",
+    );
+    // In the plain page's words.
+    expect(reason(more, play("AC"), play("JD"), [])).toBe(
+      "Lead your left bower first to pull out their trump. Then they can't use it on your ace of clubs. It may take one from Partner too, but getting theirs out helps more here.",
+    );
+    expect(reason(more, play("KS"), play("JD"), [])).toBe("Your left bower can't be beaten. Lead it now to pull out their trump. It may take one from Partner too, but getting theirs out helps more here.");
+    expect(reason(none, play("KS"), play("JD"), [])).toBe("Your left bower can't be beaten. Lead it now to pull out their trump.");
   });
 });
 

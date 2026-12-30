@@ -204,6 +204,23 @@ export function partnersCard(view: PlayerView): Card | null {
   return unseenCards(view).find((c) => cardEquals(c, view.upcard)) ?? null;
 }
 
+/**
+ * Whether leading trump now is leading it again, to a partner who followed the last time: what a player may well
+ * hold against it (both bowers led one after the other, say), and so to be answered. "will" where partner is known to
+ * have one, "may" where they could, and null where they can't or where it could cost them only what the other side then
+ * doesn't have (a single trump is with one or the other).
+ */
+export function drawsPartner(view: PlayerView): "may" | "will" | null {
+  const [partner, trump] = [partnerOf(view.seat), view.trump];
+  if (trump === null || partner === view.sittingOut || view.maker === null || teamOf(view.maker) !== teamOf(view.seat)) return null;
+  if (!view.tricks.some((t) => effectiveSuit(t.plays[0]!.card, trump) === trump && teamOf(t.plays[0]!.seat) === teamOf(view.seat))) return null;
+  const out = unseenCards(view).filter((c) => effectiveSuit(c, trump) === trump);
+  const theirs = out.filter((c) => opponentsOf(view).some((s) => mayHold(view, s, c)));
+  if (!out.some((c) => mayHold(view, partner, c) && theirs.some((t) => !cardEquals(t, c)))) return null;
+  const known = partnersCard(view);
+  return known && effectiveSuit(known, trump) === trump ? "will" : "may";
+}
+
 /** The opponents playing this hand. */
 export const opponentsOf = (view: PlayerView): Seat[] => SEATS.filter((s) => teamOf(s) !== teamOf(view.seat) && s !== view.sittingOut);
 
@@ -457,6 +474,9 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, values: readonl
       return `${capital(list(bad.map(who.seat)))} had already shown out of ${effectiveSuit(chosen, trump)}, so this lead could be trumped.`;
     }
     const makers = view.maker !== null && teamOf(view.maker) === teamOf(me);
+    const partners = drawsPartner(view);
+    /** What a trump led again may cost partner, owned up to: added to a reason that isn't long already. */
+    const cost = partners ? ` It ${partners === "will" ? "takes" : "can take"} a trump from ${who.possessive} partner too, but drawing the other side's is worth more here.` : "";
     const boss = (c: Card) => ![...unseen, ...view.hand].some((x) => effectiveSuit(x, trump) === effectiveSuit(c, trump) && power(x) > power(c));
     // The highest trump left, led while the other side may still hold some: it pulls their trump before it can be used.
     if (isTrump(best) && boss(best) && against.length > 0) {
@@ -475,7 +495,7 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, values: readonl
         // (With one of them partner's, these aren't all the trump still out.)
         const whose = partnersCard(view) ? "the trump the other side could still have" : "the trump still out";
         const out = against.length <= 3 ? `${whose}, the ${list(against.map((c) => trumpName(c, trump)))}${known},` : `trump${known}`;
-        return `${start}Leading the ${trumpName(best, trump)}${top} draws ${out} before it can be used on ${who.possessive} ${cardName(chosen)}; led first, the ${cardName(chosen)} can be trumped.`;
+        return `${start}Leading the ${trumpName(best, trump)}${top} draws ${out} before it can be used on ${who.possessive} ${cardName(chosen)}; led first, the ${cardName(chosen)} can be trumped.${need ? "" : cost}`;
       }
       const over = against.filter((c) => power(c) > power(chosen));
       if (over.length > 0) {
@@ -492,7 +512,7 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, values: readonl
     }
     // (With one trump out, or none, there is next to nothing to draw.)
     if (isTrump(best) && !isTrump(chosen) && makers && against.length > 1) {
-      return `${capital(who.possessive)} side called trump: leading it draws the opponents' trump before they can use it on ${who.possessive} side's good cards.`;
+      return `${capital(who.possessive)} side called trump: leading it draws the opponents' trump before they can use it on ${who.possessive} side's good cards.${cost}`;
     }
     if (isTrump(chosen) && !isTrump(best) && !makers) {
       return `Leading trump helps the side that called it. Defending, ${who.possessive} trump is worth more kept for their good cards.`;

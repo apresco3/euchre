@@ -4,7 +4,7 @@ import type { PlayerView } from "../engine/view";
 import { bestDiscard, handValue } from "../ai/heuristic";
 import { knownVoids } from "../ai/sampler";
 import type { ActionValue, Outcomes } from "../ai/search";
-import { marchShares, mayHold, opponentsOf, partnersCard, singletons, turnedDown, unseenCards } from "../analysis/reasons";
+import { drawsPartner, marchShares, mayHold, opponentsOf, partnersCard, singletons, turnedDown, unseenCards } from "../analysis/reasons";
 import { capital, cardName, list, number, oneOf, seatName, trumpName } from "./words";
 
 /**
@@ -176,12 +176,15 @@ function playReason(view: PlayerView, worse: Card, better: Card, values: readonl
       return `${list(bad.map(seatName))} ${bad.length > 1 ? "are" : "is"} out of ${effectiveSuit(worse, trump)} and could trump your ${cardName(worse)}.`;
     }
     const makers = view.maker !== null && teamOf(view.maker) === teamOf(me);
+    const partnerToo = drawsPartner(view);
+    /** What a trump led again may cost Partner, owned up to. (Not after what you need: three sentences are enough.) */
+    const cost = partnerToo ? ` It ${partnerToo === "will" ? "takes" : "may take"} one from Partner too, but getting theirs out helps more here.` : "";
     if (isTrump(better) && boss(better) && against.length > 0) {
       const holder = view.pickedUp && against.some((c) => cardEquals(c, view.upcard)) ? view.dealer : null;
       if (!isTrump(worse)) {
         if (holder !== null && against.length === 1) return `${need}${seatName(holder)} still has the ${name(view.upcard)}. Lead your ${name(better)} to pull it out, and your ${cardName(worse)} can't be trumped.`;
-        if (!boss(worse)) return `${need}Your ${name(better)} can't be beaten. Lead it now to pull out their trump.`;
-        return `${need}Lead your ${name(better)} first to pull out their trump. Then they can't use it on your ${cardName(worse)}.`;
+        if (!boss(worse)) return `${need}Your ${name(better)} can't be beaten. Lead it now to pull out their trump.${need ? "" : cost}`;
+        return `${need}Lead your ${name(better)} first to pull out their trump. Then they can't use it on your ${cardName(worse)}.${need ? "" : cost}`;
       }
       const over = against.filter((c) => pow(c) > pow(worse));
       if (over.length > 0) return `${need}Your ${name(better)} can't be beaten. The ${name(worse)} can lose to the ${name(over.at(-1)!)}.`;
@@ -201,7 +204,7 @@ function playReason(view: PlayerView, worse: Card, better: Card, values: readonl
     if (onlyPartners && marchShares(values, { type: "play", card: worse }, { type: "play", card: better })) {
       return `Your side gets the point either way. Lead the ${name(better)} instead of the ${name(worse)}, and you take all five tricks more often.`;
     }
-    if (isTrump(better) && !isTrump(worse) && makers && against.length > 0) return "Your side called trump. Lead trump first, before they can use theirs on your good cards.";
+    if (isTrump(better) && !isTrump(worse) && makers && against.length > 0) return `Your side called trump. Lead trump first, before they can use theirs on your good cards.${cost}`;
     if (isTrump(worse) && !isTrump(better) && !makers) return "They called trump, so leading trump helps them. Save yours to trump their good cards.";
     // An opening trump to a partner who ordered up is a sound lead even where another comes out ahead (ai/partnerLead.ts): no warning against it.
     // (Unless a jack was turned up: the dealer, an opponent on this lead, has the right bower then, and the warning is true.)
