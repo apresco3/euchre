@@ -23,7 +23,7 @@ export type Step =
    * All 24 cards, a suit to a row, nine to ace. With `trump`, its row is lit; `jacks` is how many of the two have
    * moved to the top of it. `tap`: the card that is asked for.
    */
-  | { readonly kind: "board"; readonly title: string; readonly text: string; readonly trump?: Suit; readonly jacks?: 0 | 1 | 2; readonly lit?: readonly string[]; readonly tap?: Asked & { readonly card: string; /** The right card is a jack, and goes to where this many have moved. */ readonly jacks?: 1 | 2 }; /** Said once the lit jack has moved to where `jacks` has it. It waits where it was until the player sets it off. */ readonly moved?: string }
+  | { readonly kind: "board"; readonly title: string; readonly text: string; readonly trump?: Suit; readonly jacks?: 0 | 1 | 2; readonly lit?: readonly string[]; readonly tap?: Asked & { readonly card: string; /** The same card of any suit will do. */ readonly anySuit?: true; /** The right card is a jack, and goes to where this many have moved. */ readonly jacks?: 1 | 2 }; /** Said once the lit jack has moved to where `jacks` has it. It waits where it was until the player sets it off. */ readonly moved?: string }
   /** A question with cards or words to choose from; `answer` is the place of the right one. */
   | { readonly kind: "choose"; readonly title: string; readonly text: string; /** What the question is about, to be looked at. */ readonly shown?: readonly Shown[]; readonly cards?: readonly string[]; readonly words?: readonly string[]; readonly answer: number; readonly right: string; readonly wrong: string }
   /** Cards played on the table, some of them yours. */
@@ -134,8 +134,8 @@ export const COURSE: readonly Lesson[] = [
     steps: [
       { kind: "tell", title: "Welcome to euchre", parts: ["Euchre is a 4 person card game, popular in the Midwest.", [{ card: c("JS") }, { card: c("JC") }, { card: c("AS") }], "It's said to come from German immigrants who played a version called Juckerspiel (“Yooker”), which went on to become the euchre we know today."], button: "Let's Go" },
       { kind: "seats", title: "You have a partner", text: "You are partners with the person across from you. The people on either side of you are the opposing team. The first team to 10 points wins." },
-      { kind: "board", title: "The cards", text: "Euchre uses only 24 cards: 9 up to the Ace.", lit: [] },
-      { kind: "board", title: "The cards", text: "The 9 is the lowest and the Ace is the highest. Tap the highest heart.", tap: { card: "AH", right: "Yes! The Ace is the highest.", wrong: "Not that one. Hearts have red hearts on them, and the highest is the A." } },
+      { kind: "board", title: "The cards", text: "Euchre uses only 24 cards, in 4 suits: spades, clubs, hearts and diamonds. For now, no suit is better than another.", lit: [] },
+      { kind: "board", title: "The cards", text: "In every suit, the 9 is the lowest and the Ace is the highest. Tap one of the highest cards.", tap: { card: "AH", anySuit: true, right: "Yes! The Ace is the highest.", wrong: "Not that one. The highest is the Ace, the card with an A on it." } },
       {
         kind: "table",
         title: "Your first trick",

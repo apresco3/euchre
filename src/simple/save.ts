@@ -25,6 +25,17 @@ export const COUNT_KEY = "euchre.simple.count";
 export const TELL_KEY = "euchre.simple.tell";
 /** Whether that is asked before each new game: "no" once the player has said not to. */
 export const ASK_KEY = "euchre.simple.ask";
+/** Whether the player had played euchre before they came here: "yes" or "no", asked on the first visit. */
+export const PLAYED_KEY = "euchre.simple.played";
+/** Nothing of this page has been kept here yet. (False where nothing can be: they would be asked every time.) */
+export function firstVisit(store: () => Storage = () => localStorage): boolean {
+  try {
+    const kept = store();
+    return !Array.from({ length: kept.length }, (_, i) => kept.key(i) ?? "").some((key) => key.startsWith("euchre.simple."));
+  } catch {
+    return false;
+  }
+}
 
 /** Learning to play (course.ts): how far into a lesson the player is, and the lessons gone through, as "1,2". */
 export const learnKey = (n: number): string => `euchre.simple.learn.${n}`;

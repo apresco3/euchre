@@ -17,10 +17,10 @@ export function setFourColor(on: boolean): void {
 }
 export const suitColor = (suit: Suit) => (fourColor ? FOUR_COLORS[suit] : isRed(suit) ? RED : BLACK);
 
-/** Faces with corners large enough to read at arm's length and little else, in place of the usual ones: for the simple page. */
-let bigCorners = false;
-export function setBigCorners(on: boolean): void {
-  bigCorners = on;
+/** Faces with one large letter or number and one large suit, in place of the usual ones: for the simple page. */
+let plainFaces = false;
+export function setPlainFaces(on: boolean): void {
+  plainFaces = on;
 }
 
 /** Traces a suit symbol centered at (x, y) fitting in a `size` box, then fills it. */
@@ -106,53 +106,16 @@ const PIPS: Record<"9" | "10", [number, number][]> = {
 const COURT_TINT: Record<string, string> = { [FOUR_COLORS.clubs]: "#e0efe5", [FOUR_COLORS.diamonds]: "#e0e9f6" };
 const FACE_NAMES = { J: "J", Q: "Q", K: "K" } as const;
 
-/** The rest of a card with big corners, between them: as the simple page draws its own (src/simple/cards.ts), in hundredths of the width. */
-function drawBigCorners(ctx: CanvasRenderingContext2D, { rank, suit }: Card, color: string): void {
+/** The whole of a plain face: what the card is and its suit, once each, as the simple page draws its own (src/simple/cards.ts), in hundredths of the width. */
+function drawPlainFace(ctx: CanvasRenderingContext2D, { rank, suit }: Card, color: string): void {
   const u = ART_W / 100;
-  const text = (letter: string, x: number, y: number, size: number, family: string, most?: number) => {
-    ctx.fillStyle = color;
-    ctx.font = `700 ${size * u}px ${family}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillText(letter, x * u, y * u, most);
-  };
-  const turned = (draw: () => void) => {
-    ctx.save();
-    ctx.translate(ART_W, ART_H);
-    ctx.rotate(Math.PI);
-    draw();
-    ctx.restore();
-  };
-  const corner = () => {
-    text(rank, 19, 38, rank === "10" ? 36 : 42, `-apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`, 32 * u);
-    drawSuit(ctx, suit, 19 * u, 56 * u, 26 * u);
-  };
-  corner();
-  turned(corner);
-  if (rank === "A") return drawSuit(ctx, suit, ART_W / 2, ART_H / 2, 44 * u);
-  if (rank === "9" || rank === "10") {
-    const half = () => {
-      for (const x of [43, 61]) for (const y of [38.5, 59.5]) drawSuit(ctx, suit, x * u, y * u, 13 * u);
-      if (rank === "10") drawSuit(ctx, suit, 52 * u, 49 * u, 13 * u);
-    };
-    half();
-    // (The two columns stand a little right of the middle, clear of the upper corner; so they do turned over.)
-    ctx.save();
-    ctx.translate(4 * u, 0);
-    turned(half);
-    ctx.restore();
-    if (rank === "9") drawSuit(ctx, suit, 52 * u, 70 * u, 13 * u);
-    return;
-  }
-  roundedRect(ctx, 36 * u, 34 * u, 32 * u, 72 * u, 5 * u);
-  ctx.fillStyle = COURT_TINT[color] ?? (isRed(suit) ? "#f7e4e2" : "#e4e8ef");
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = color;
-  ctx.stroke();
-  text(rank, 52, 81, 38, `Georgia, "Times New Roman", serif`);
-  drawSuit(ctx, suit, 52 * u, 46 * u, 13 * u);
-  drawSuit(ctx, suit, 52 * u, 95 * u, 13 * u);
+  ctx.fillStyle = color;
+  ctx.font = `700 ${66 * u}px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(rank, (rank === "10" ? 38 : 32) * u, 57 * u, 60 * u);
+  // (Left of the middle, where the next card of a hand of six doesn't cover it.)
+  drawSuit(ctx, suit, 43 * u, 98 * u, 56 * u);
 }
 
 export function drawCardFace(card: Card): HTMLCanvasElement {
@@ -166,8 +129,8 @@ export function drawCardFace(card: Card): HTMLCanvasElement {
   ctx.strokeStyle = "#d9d2c3";
   ctx.stroke();
 
-  if (bigCorners) {
-    drawBigCorners(ctx, card, color);
+  if (plainFaces) {
+    drawPlainFace(ctx, card, color);
     return canvas;
   }
 

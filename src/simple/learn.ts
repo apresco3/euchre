@@ -103,7 +103,7 @@ function flat(step: Exclude<Step, { kind: "table" }>, share: number, last: strin
         const { tap } = step;
         const [node, move] = board(step, tap ? (card, at) => {
           if (!on.classList.contains("later")) return;
-          if (cardEquals(card, parseCard(tap.card))) {
+          if (tap.anySuit ? card.rank === parseCard(tap.card).rank : cardEquals(card, parseCard(tap.card))) {
             if (tap.jacks) move(tap.jacks, tap.card, () => answered(tap.right));
             else {
               at.classList.add("lit");

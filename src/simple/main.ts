@@ -24,9 +24,9 @@ import { CALLED, waitOrTap } from "./pace";
 import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written } from "./note";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
 import { LEVEL, PARTNER_LEVEL, Reviewer } from "./review";
-import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, TELL_KEY, learnKey, learnedOf, lessonKey, packGame, reachKey, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
-import { type Button, type LookBack, type Table, type Tick, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showQuestion, showScore, showSettings, showSeven, showStart, showWords } from "./screens";
-import { ALONE_QUESTION, COUNT_QUESTION, TELLS, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, nameSeats, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
+import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PLAYED_KEY, PUZZLE_KEY, TELL_KEY, firstVisit, learnKey, learnedOf, lessonKey, packGame, reachKey, read, sawIt, seen, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { type Button, type LookBack, type Table, type Tick, type View, drawnTable, fit, showEnd, showExplainer, showList, showNote, showPlayed, showQuestion, showScore, showSettings, showSeven, showStart, showWords } from "./screens";
+import { ALONE_QUESTION, COUNT_QUESTION, TELLS, TELL_WHEN, type Tell, YOU, againText, bidText, calledText, capital, cardName, countText, dealsText, finalText, nameSeats, pickUpText, playText, questionText, refusal, resultText, scoreText, seatName, sortHand, takesText, tellText, tricksText } from "./words";
 import { WORDS, WORDS_TITLE, partsOf } from "./glossary";
 import { STOCK_HINT, STOCK_QUESTION, checkStock, stockOf } from "./stock";
 import { Picker } from "./picker";
@@ -962,7 +962,7 @@ async function playMemory(): Promise<void> {
 
 /* ---------- Going from one screen to another ---------- */
 
-/** Learning to play (course.ts), a place for each lesson; and the lessons in keeping track of the cards. */
+/** Learning to play (course.ts), a place for each lesson; and the lessons in strategy. (The memory game is a game: it is on the start, and leads back there.) */
 type LearnPlace = `learn${number}`;
 /** The lessons, in new words while they are being edited (edit.ts). */
 let course: readonly Lesson[] = COURSE;
@@ -970,12 +970,12 @@ let calling: Lesson = CALLING;
 let editor: Editor | null = null;
 let editing: typeof import("./edit") | null = null;
 const LEARN_PLACES: readonly LearnPlace[] = COURSE.map((_, i) => `learn${i + 1}` as const);
-const TRACK_PLACES = ["call", "count", ...TAUGHT, "memory"] as const;
+const TRACK_PLACES = ["call", "count", ...TAUGHT] as const;
 type TrackPlace = (typeof TRACK_PLACES)[number];
 type LessonPlace = LearnPlace | TrackPlace;
 const LESSON_PLACES: readonly LessonPlace[] = [...LEARN_PLACES, ...TRACK_PLACES];
 const isLearn = (at: Place | null): at is LearnPlace => (LEARN_PLACES as readonly (Place | null)[]).includes(at);
-type Place = "game" | "puzzle" | "words" | "lessons" | "track" | LessonPlace;
+type Place = "game" | "memory" | "puzzle" | "words" | "lessons" | "track" | LessonPlace;
 const inLesson = (at: Place | null): at is LessonPlace => (LESSON_PLACES as readonly (Place | null)[]).includes(at);
 const session = () => sessionStorage;
 
@@ -1052,15 +1052,16 @@ function start(): void {
   nameSeats(null);
   stepBack = null;
   write(HERE_KEY, null, session);
+  if (firstVisit()) return askPlayed();
   showStart(
-    [press(game ? "Keep playing" : "Play a game", play), press("Puzzles", () => void playPuzzle()), press(COURSE_TITLE, showCourse), press("Level up your strategy", showLessons), press(WORDS_TITLE, openWords)],
+    [press(game ? "Keep playing" : "Play a game", play), press(ROUND_NAME, () => void playMemory()), press("Puzzles", () => void playPuzzle()), press(COURSE_TITLE, showCourse), press("Level up your strategy", showLessons), press(WORDS_TITLE, openWords)],
     [press(SETTINGS_TITLE, openSettings), press("The full game", () => void location.assign("/")), ...(feedbackEnabled ? [press(TITLE, writeNote)] : [])],
   );
   fit();
   focusFirst();
 }
 
-const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(Number(name.slice(5))) : name === "call" ? playCalling() : name === "count" ? playCount() : name === "memory" ? playMemory() : playLesson(name));
+const openLesson = (name: LessonPlace): void => void (isLearn(name) ? playLearn(Number(name.slice(5))) : name === "call" ? playCalling() : name === "count" ? playCount() : playLesson(name));
 
 const COURSE_TITLE = "Learn to play";
 const SETTINGS_TITLE = "Settings";
@@ -1132,6 +1133,8 @@ async function playLearn(n: number, from = Number(read(learnKey(n)) ?? 0) || 0):
   stepBack = null;
   closeMap();
   if (!editor) void countUse(`learn${n}` as UsedPart);
+  // Learning here, and never yet asked about mistakes: they needn't be.
+  if (read(PLAYED_KEY) !== "yes") newToIt();
   write(learnKey(n), null);
   write(LEARNED_KEY, [...new Set([...learnedOf(read(LEARNED_KEY)), n])].join(","));
   const next = course[n];
@@ -1174,7 +1177,7 @@ async function playCalling(from = Number(read(CALL_KEY) ?? 0) || 0): Promise<voi
 /** For whoever knows the rules: when to call, and the lessons in keeping track of the cards. */
 function showLessons(): void {
   go("track");
-  showList("Level up", [press(calling.name, () => openLesson("call")), ...(["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name)))], press(ROUND_NAME, () => openLesson("memory"), { under: "all of it together" }), leave());
+  showList("Level up", [press(calling.name, () => openLesson("call")), ...(["count", ...TAUGHT] as const).map((name) => press(LESSON_NAMES[name], () => openLesson(name)))], null, leave());
   editWords([[CALL_AT, -1]], showLessons);
   fit();
   say("Level up your strategy");
@@ -1200,6 +1203,31 @@ function showWord(i: number): void {
   focusFirst();
 }
 
+const PLAYED_QUESTION = "Have you played euchre before?";
+/** The first time of all: someone new goes straight to the first lesson. */
+function askPlayed(): void {
+  showPlayed(PLAYED_QUESTION, [
+    press("Yes, I have", () => {
+      write(PLAYED_KEY, "yes");
+      start();
+    }),
+    press("No, teach me", () => {
+      newToIt();
+      void playLearn(1);
+    }),
+  ]);
+  fit();
+  say(PLAYED_QUESTION);
+  focusFirst();
+}
+/** Someone who has never played isn't asked about hands and mistakes before a game: they hear of each as it happens. It can be changed in Settings. */
+function newToIt(): void {
+  write(PLAYED_KEY, "no");
+  if (read(TELL_KEY) !== null) return;
+  setTell("move");
+  setAsks(false);
+}
+
 const TELL_QUESTION = "When should mistakes be pointed out?";
 function setTell(to: Tell): void {
   tell = to;
@@ -1220,7 +1248,7 @@ function askTell(): void {
     if (!again) setAsks(false);
     playNew();
   };
-  const answers = TELLS.map((t) => press(tellText(t), answer(t), { quiet: t !== tell }));
+  const answers = TELLS.map((t) => press(tellText(t), answer(t), { quiet: t !== tell, under: TELL_WHEN[t] }));
   showQuestion(TELL_QUESTION, answers, read(TELL_KEY) === null ? -1 : TELLS.indexOf(tell), tickOf("Don't ask me again", false, (on) => (again = !on)), `You can change this in ${SETTINGS_TITLE}.`, leave());
   fit();
   say(TELL_QUESTION);
@@ -1240,7 +1268,7 @@ function openSettings(): void {
       mark(i);
       fit();
       say(`${tellText(t)}.`);
-    }),
+    }, { under: TELL_WHEN[t] }),
   );
   const mark = showSettings(SETTINGS_TITLE, TELL_QUESTION, choices, tickOf("Ask me before each game", asks, setAsks), leave());
   mark(TELLS.indexOf(tell));
@@ -1285,12 +1313,14 @@ function resume(): void {
   const here = read(HERE_KEY, session);
   if (here === "game" && game) void playGame();
   else if (here === "puzzle") void playPuzzle();
+  else if (here === "memory") void playMemory();
   else if (here === "words") openWords();
   else if (here === "lessons") showCourse();
   else if (here === "track") showLessons();
   else if (LESSON_PLACES.some((name) => name === here)) openLesson(here as LessonPlace);
   // The address to send to someone who has never played: straight into the first lesson, or the list once that is done.
   else if (here === null && location.pathname.startsWith("/learn")) {
+    if (!editor && firstVisit()) newToIt();
     if (editor || learnedOf(read(LEARNED_KEY)).includes(1)) showCourse();
     else void playLearn(1);
   } else start();

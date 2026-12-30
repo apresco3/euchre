@@ -18,7 +18,7 @@ import { lessonQuestion, memoryRound } from "../lessons/lessons";
 import { EXPLAINERS, type MemoryPlace, type Part, type Shown, TAUGHT, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, partsText, proofCards, stepLevel, turnedUpText } from "./lesson";
 import { RESULT_TEXT, sendFeedback } from "../launch/feedback";
 import { answered, attachedText, newNote, pressedSend, roomFor, sendText, written } from "./note";
-import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PUZZLE_KEY, SEVEN_KEY, TELL_KEY, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
+import { ASK_KEY, COUNT_KEY, GAME_KEY, HERE_KEY, KEPT_KEY, LEARNED_KEY, PLAYED_KEY, PUZZLE_KEY, SEVEN_KEY, TELL_KEY, firstVisit, packGame, read, unpackGame, unpackLesson, unpackMemory, write } from "./save";
 import { WORDS, greenSuits } from "./glossary";
 import { checkStock, stockOf } from "./stock";
 import { reason, why } from "./why";
@@ -356,9 +356,19 @@ describe("keeping the game", () => {
   });
 
   it("keeps its names apart, so that no setting writes over another", () => {
-    const names = [ASK_KEY, TELL_KEY, GAME_KEY, PUZZLE_KEY, HERE_KEY, KEPT_KEY, COUNT_KEY, LEARNED_KEY, SEVEN_KEY];
+    const names = [ASK_KEY, PLAYED_KEY, TELL_KEY, GAME_KEY, PUZZLE_KEY, HERE_KEY, KEPT_KEY, COUNT_KEY, LEARNED_KEY, SEVEN_KEY];
     expect(new Set(names).size).toBe(names.length);
     for (const name of names) expect(name).toMatch(/^euchre\.simple\./);
+  });
+
+  it("knows a first visit from the page's own names alone", () => {
+    const holding = (...keys: string[]) => () => ({ length: keys.length, key: (i: number) => keys[i] ?? null }) as unknown as Storage;
+    expect(firstVisit(holding())).toBe(true);
+    // The app's own storage, and the counts, say nothing of this page.
+    expect(firstVisit(holding("euchre.settings", "euchre.launch.visits"))).toBe(true);
+    for (const key of [PLAYED_KEY, GAME_KEY, LEARNED_KEY]) expect(firstVisit(holding("euchre.settings", key))).toBe(false);
+    // Where nothing can be kept they would be asked every time.
+    expect(firstVisit(() => { throw new Error("blocked"); })).toBe(false);
   });
 
   it("carries on when storage is blocked or full", () => {

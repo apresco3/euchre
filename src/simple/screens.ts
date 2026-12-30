@@ -131,6 +131,11 @@ export function showStart(buttons: readonly Button[], links: readonly Button[]):
   show(el("main", "start", [el("h1", "", "Euchre"), ...buttons.map((b) => button(b)), el("div", "links", links.map((b) => button(b, "link")))]));
 }
 
+/** Before the first start of all: whether they know the game. */
+export function showPlayed(question: string, answers: readonly Button[]): void {
+  show(el("main", "start played", [el("h1", "", "Euchre"), el("p", "asks", question), ...answers.map((b) => button(b))]));
+}
+
 /** How a verdict looks: a tick and green for a good one, another mark and colour for one that could be better. */
 export const verdictClass = (good: boolean | undefined): string => (good === undefined ? "" : good ? "good" : "better-one");
 
@@ -161,7 +166,7 @@ function tickBox({ text, on, change }: Tick): HTMLElement {
 export function showQuestion(title: string, answers: readonly Button[], last: number, tick: Tick, aside: string, leave: Button): void {
   const nodes = answers.map((b, i) => {
     const node = button(i === last ? { ...b, text: `✓ ${b.text}` } : b);
-    if (i === last) node.setAttribute("aria-label", `${b.text}, as last time`);
+    if (i === last) node.setAttribute("aria-label", `${b.text}, as last time${b.under ? `: ${b.under}` : ""}`);
     return node;
   });
   show(el("main", "end question", [header("", leave), el("h1", "", title), ...nodes, el("div", "ticks", [tickBox(tick), el("p", "aside", aside)])]));
@@ -173,10 +178,11 @@ export function showSettings(title: string, question: string, choices: readonly 
   show(el("main", "end list settings", [titled(title, leave), el("p", "asks", question), ...nodes, tickBox(tick)]));
   return (chosen) =>
     nodes.forEach((node, i) => {
-      const { text } = choices[i]!;
-      node.textContent = i === chosen ? `✓ ${text}` : text;
+      const { text, under } = choices[i]!;
+      // (The words themselves come first in the button: see button().)
+      node.firstChild!.textContent = i === chosen ? `✓ ${text}` : text;
       node.classList.toggle("quiet", i !== chosen);
-      node.setAttribute("aria-label", text);
+      node.setAttribute("aria-label", under ? `${text}: ${under}` : text);
       node.setAttribute("aria-pressed", String(i === chosen));
     });
 }

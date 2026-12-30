@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { type Card, cardKey } from "../engine/cards";
 import { type Action, type HandState, type Seat, type Trick, SEATS } from "../engine/hand";
-import { setBigCorners } from "../table/cardArt";
+import { setPlainFaces } from "../table/cardArt";
 import { CARD_H, CARD_W, type HandFrame, type Placement, dealOrder, deckPlacement, layoutTable, sortHand } from "../table/layout";
 import { type CardMarker, Table3D } from "../table/scene";
 import { GLIDE } from "./pace";
@@ -97,7 +97,7 @@ export class RealTable implements View {
     parts.stage.append(this.canvas, ...this.tags, parts.hand);
     parts.foot.append(parts.line, parts.title, parts.heading, parts.pair, parts.why, parts.situation, parts.buttons);
     this.root = el("main", "real", [el("div", "top", [parts.head, parts.facts]), parts.stage, parts.foot]);
-    setBigCorners(true);
+    setPlainFaces(true);
     this.table = new Table3D(this.canvas);
     if (this.still) this.table.speed = 0;
     let lost = 0;

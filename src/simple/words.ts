@@ -122,6 +122,8 @@ export function countText({ played, mine, out, theirs, left, best, state }: Coun
 export const TELLS = ["move", "hand", "game"] as const;
 export type Tell = (typeof TELLS)[number];
 export const tellText = (tell: Tell): string => (tell === "game" ? "At the end of the game" : `After each ${tell}`);
+/** When that is, for whoever doesn't know what a hand is. */
+export const TELL_WHEN: Readonly<Record<Tell, string>> = { move: "as soon as it happens", hand: "once all 5 tricks are played", game: "when a team has 10 points" };
 
 /** Why a dimmed card cannot be played, or null when it can. */
 export function refusal(state: HandState, card: Card): string | null {

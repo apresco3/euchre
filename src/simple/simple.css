@@ -208,7 +208,7 @@ button:focus-visible {
   color: var(--ink);
   text-wrap: balance;
 }
-/* The five of the start, as high as there is room for and all alike. */
+/* The six of the start, as high as there is room for and all alike. */
 .start {
   gap: 16px;
 }
@@ -226,6 +226,20 @@ button:focus-visible {
   width: 0;
   height: 56px;
   margin-right: -8px;
+}
+/* (Two lines of words are high enough by themselves.) */
+:is(.question, .settings) > .big:has(.under) {
+  flex-direction: column;
+  gap: 1px;
+  padding-block: 7px;
+}
+:is(.question, .settings) > .big:has(.under)::before {
+  content: none;
+}
+/* The very first screen: a question and its two answers. */
+.start.played .asks {
+  margin: 0 0 8px;
+  font-size: calc(var(--large) * 1.1);
 }
 /* A box to tick: its words are as good to press as the box. */
 .tick {
@@ -1840,8 +1854,27 @@ h1.good {
     min-height: calc(var(--large) * 2.4 + 156px);
   }
 }
+/* Six boxes and the links under them, on a short phone held upright: a little closer and lower. */
+@media (orientation: portrait) and (max-height: 720px) {
+  .start {
+    gap: 10px;
+  }
+  .start h1 {
+    margin-bottom: 4px;
+  }
+  .start > .big::before {
+    height: 46px;
+  }
+}
 /* The boxes of the start, and a choice, on a very short one. */
 @media (orientation: portrait) and (max-height: 600px) {
+  .start h1 {
+    margin-bottom: 0;
+    font-size: calc(var(--large) * 1.4);
+  }
+  .start > .big::before {
+    height: 42px;
+  }
   .start .big {
     font-size: var(--large);
     line-height: 1.02;
@@ -1850,7 +1883,7 @@ h1.good {
     gap: 9px;
   }
   .start {
-    gap: 10px;
+    gap: 7px;
   }
   .end:not(.seven, .list, .explainer, .words, .note-page) .big {
     min-height: 84px;
@@ -1916,7 +1949,7 @@ h1.good {
     align-self: end;
   }
   .start h1,
-  .start > .big:last-of-type,
+  .start.played .asks,
   .start .links {
     grid-column: 1 / 3;
   }
