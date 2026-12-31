@@ -358,6 +358,10 @@ const isCall = (a: Action): a is Extract<Action, { type: "orderUp" | "callTrump"
 const SHAKY_CALL = 0.3;
 /** A call euchred less often than this wasn't made on too thin a hand, even where passing was better. */
 const THIN_CALL = 0.25;
+/** An order-up euchred this often is one a player makes knowing it: a donation. */
+const DONATED = 0.7;
+/** Lone hands a pass lets through this often are worth a word, even where stopping them costs too much. */
+const LONERS_LET_IN = 0.05;
 
 function bidInsight(view: PlayerView, chosen: Action, best: Action, values: readonly ActionValue[], who: Voice): string | null {
   const scored = (a: Action) => values.find((v) => actionEquals(v.action, a));
@@ -393,6 +397,13 @@ function bidInsight(view: PlayerView, chosen: Action, best: Action, values: read
       if (theirs.loner > mine.loner + 0.15) return `${calls}: ${who.possessive} side goes on to take all five alone ${pct(theirs.loner)} of the time.`;
       if (theirs.oppEuchred > 0.3) return `${calls}: the other side then calls and is euchred ${pct(theirs.oppEuchred)} of the time.`;
       return `${calls}.`;
+    }
+    // Ordering up an opponent's card on a hand like this may be meant to stop a lone hand, so weigh it as that too.
+    if (chosen.type === "orderUp" && !chosen.alone && teamOf(view.dealer) !== teamOf(view.seat) && mine.euchred >= DONATED && theirs && theirs.oppLoner >= LONERS_LET_IN) {
+      return (
+        `This hand was too thin to call, and as a donation it gives away more than it saves: ${said(chosen)} is euchred ${pct(mine.euchred)} of the time, ` +
+        `while after a pass the other side takes all five alone ${pct(theirs.oppLoner)} of the time.`
+      );
     }
     return `This hand was too thin to call: ${said(chosen)} is euchred ${pct(mine.euchred)} of the time, which costs more than passing does.`;
   }

@@ -519,6 +519,34 @@ describe("a thin call that is still the best bid", () => {
   });
 });
 
+describe("a donation where the score doesn't call for one", () => {
+  // South is first to speak with no heart in hand, and the J♥ is turned up to East, who deals.
+  const spot = () => {
+    const before = handWith({ dealer: 3, hands: ["9C KD KC QS AS", "9D AH KS 10C 10D", "AD 10H QH JS KH", "JC AC QD QC 9H"], upcard: "JH", kitty: "9S 10S JD" });
+    return observe(before, 0);
+  };
+  const outcomes = (o: Partial<NonNullable<ReturnType<typeof reviewDecision>["values"][number]["outcomes"]>>) => ({ euchred: 0, makerOne: 0, march: 0, loner: 0, oppEuchred: 0, oppOne: 0, oppMarch: 0, oppLoner: 0, ...o });
+  const pass: Action = { type: "pass" };
+  const order = (alone = false): Action => ({ type: "orderUp", alone });
+  const values = (euchred: number, loner: number, alone = false) => [
+    { action: pass, value: -1.3, outcomes: outcomes({ oppOne: 0.93 - loner, oppEuchred: 0.07, oppLoner: loner }) },
+    { action: order(alone), value: -1.7, outcomes: outcomes({ euchred, makerOne: 1 - euchred }) },
+  ];
+
+  it("weighs the lone hands it stops against what it gives away", () => {
+    expect(insightFor(spot(), order(), pass, values(0.9, 0.13))).toBe(
+      "This hand was too thin to call, and as a donation it gives away more than it saves: ordering it up is euchred 90% of the time, while after a pass the other side takes all five alone 13% of the time.",
+    );
+  });
+
+  it("is only for a hand that is nearly always euchred, with partner in, where a pass does let lone hands through", () => {
+    const thin = /^This hand was too thin to call: ordering it up( alone)? is euchred \d+% of the time, which costs more than passing does\.$/;
+    expect(insightFor(spot(), order(), pass, values(0.5, 0.13))).toMatch(thin);
+    expect(insightFor(spot(), order(), pass, values(0.9, 0.02))).toMatch(thin);
+    expect(insightFor(spot(), order(true), pass, values(0.9, 0.13, true))).toMatch(thin);
+  });
+});
+
 /**
  * Clubs ordered up to West, who picked up the Q♣ and still holds it. The makers have two tricks and
  * South, who has just won the third, leads to the fourth holding the A♣ (the highest trump left) and A♠.
