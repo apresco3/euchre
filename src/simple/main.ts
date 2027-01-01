@@ -709,7 +709,7 @@ async function playPuzzle(earlier = true): Promise<void> {
     const line = openingLine(openingOf(observe(state, YOU)));
     say(line);
     await new Promise<void>((on) => {
-      showTable(tableOf(id, dealt, top, line, { asking: false, passed: [], buttons: [press("Next", on)] }));
+      showTable(tableOf(id, dealt, top, line, { passed: [], buttons: [press("Next", on)] }));
       focusFirst();
     });
     if (now !== visit) return;
