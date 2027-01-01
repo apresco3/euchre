@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { THRESHOLDS, interchangeable } from "../analysis/analyze";
+import { scoreScale } from "../analysis/scoreScale";
 import { type Action, actionEquals, legalActions } from "../engine/hand";
 import { insightFor } from "../analysis/reasons";
 import { observe } from "../engine/view";
@@ -43,6 +44,19 @@ describe("puzzle moves", () => {
 });
 
 describe("the practice pack", () => {
+  it("has the right answer for 0–0, the score it is shown at", () => {
+    // What each way the hand can end is worth, in the order the pack keeps them.
+    const points = [-2, 1, 2, 4, 2, -1, -2, -4];
+    for (const p of PACK) {
+      const { before } = puzzleDecision(p);
+      const scale = scoreScale(before.rules, [0, 0], before.dealer, 0)!;
+      const win = (token: string) => p.opts.find((o) => o.a === token)!.o!.reduce((sum, share, i) => sum + share * scale.win(points[i]!), 0);
+      const top = Math.max(...p.opts.map((o) => win(o.a)));
+      expect(top - win(p.best), p.id).toBeLessThan(0.002);
+      expect(win(p.best), p.id).toBeGreaterThan(win(p.obvious));
+    }
+  });
+
   it("has enough puzzles, each with its own id", () => {
     expect(PACK.length).toBeGreaterThanOrEqual(40);
     expect(new Set(PACK.map((p) => p.id)).size).toBe(PACK.length);

@@ -279,6 +279,15 @@ describe("special hands", () => {
     expect(openingText(openingOf(observe(state, 0)))).toBe("The ace of hearts was turned up. You called hearts and picked it up. You threw away the king of clubs.");
   });
 
+  it("tells who called trump from who picked the card up", () => {
+    // From a player's note: Left ordered it up to Partner, who was dealing.
+    const state = hands(1, 2, 35, (s) => s.dealer === 2 && s.maker === 1 && !s.alone && observe(s, 0).pickedUp)[0]!;
+    const q = ask(state, 2, "whatHappened")!;
+    expect(answer(q)).toEqual({ type: "pickedUp", seat: 2 });
+    expect(questionText(q)).toBe("Who picked up the card that was turned up? It may not be who called trump.");
+    expect(explanation(asQuestion(state, 2, q))).toMatch(/^Left called (\w+), but the \w+ of \1 went to the dealer, and that was Partner\.$/);
+  });
+
   it("does not count another dealer's discard out: it was not seen", () => {
     let seen = 0;
     for (const state of hands(400, 3, 31, (s) => s.dealer !== 0 && s.discarded !== null && effectiveSuit(s.discarded, s.trump) !== s.trump)) {

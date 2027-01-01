@@ -142,7 +142,7 @@ function nudge(cat: Category, d: DecisionReview, picked: Action): string {
   return "Look at who is winning the trick, and whether your high cards and trump are better kept.";
 }
 
-/** The match score a puzzle was played at (South's team first); 0–0, and not shown, when it has none. */
+/** The match score a puzzle was played at (South's team first). One from the pack is set at 0–0, where the move worth the most points is the best for the game too (puzzle.test.ts). */
 function scoreOf(p: PuzzleData): readonly number[] {
   return p.score ?? [0, 0];
 }
@@ -356,12 +356,13 @@ export class PracticeView {
   }
 
   /**
-   * The score box beside a puzzle. One from a game of the player's shows the match score it was played
-   * at, as the game did; one from the pack has no match, so the box is titled Tricks and counts those
-   * alone (none yet while the bidding is on).
+   * The score box beside a puzzle: the match score it was played at, or 0–0 for one from the pack. A
+   * mistake of the player's kept from before the score counted has none to show, so the box is titled
+   * Tricks and counts those alone (none yet while the bidding is on).
    */
   private showTricks(d: DecisionReview): void {
-    const scored = this.current?.puzzle.score !== undefined;
+    const p = this.current?.puzzle;
+    const scored = p !== undefined && (p.score !== undefined || p.at === undefined);
     this.hud.setScoreMode(scored ? "match" : "tricks");
     if (!scored && d.before.phase !== "play") this.hud.setTricks([0, 0]);
   }
@@ -596,7 +597,7 @@ export class PracticeView {
         const title = [scored ? "Your team's chance of winning the game, and its expected points this hand, judged on what you could see" : "Expected points for your team this hand, judged on what you could see"];
         const options = optionsBox(d, { title, chosenTag: mine ? "in the game" : "usual", tried: c.state === "answered" ? c.picked : null, triedTag: "you", bestOnly: true });
         // Which way the puzzle was judged: a spot from a game at the score it was played at, one of the pack's on the hand's points alone.
-        options.append(el("p", "options-note", d.match ? `Judged at the score it was played at, ${d.match.score[0]}–${d.match.score[1]}, as the review of that game judged it.` : mine ? "Judged on the points of the hand alone." : "A puzzle from the pack has no match score: the best move is the one worth the most points in the hand."));
+        options.append(el("p", "options-note", d.match ? `Judged at the score it was played at, ${d.match.score[0]}–${d.match.score[1]}, as the review of that game judged it.` : mine ? "Judged on the points of the hand alone." : "Judged at 0–0, where the best move is the one worth the most points in the hand. Near the end of a game the score can change the answer."));
         numbers.append(options);
         const facts = factsOf(d, HUMAN);
         if (facts.length > 0) {

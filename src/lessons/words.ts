@@ -47,7 +47,7 @@ export function questionText({ ask }: Pick<Asked, "ask">): string {
     case "whichTurned":
       return "Which card was turned up at the start?";
     case "whatHappened":
-      return "What happened to the turned-up card?";
+      return "Who picked up the card that was turned up? It may not be who called trump.";
   }
 }
 
@@ -121,7 +121,7 @@ export function explanation(question: Pick<Question, "ask" | "options" | "right"
       if (opening.leftLying) return `The ${card} was turned up, and it stayed there because ${name(opening.dealer)} is sitting out.`;
       if (taker === null) return `The ${card} was turned up, and nobody wanted it, so it was turned down.`;
       if (taker === caller) return `The ${card} was turned up, and ${midName(taker)} dealt and picked it up.`;
-      return `The ${card} was turned up, and ${midName(taker)} picked it up when ${midName(caller)} called ${trump}.`;
+      return `${name(caller)} called ${trump}, but the ${card} went to the dealer, and that was ${midName(taker)}.`;
     }
   }
 }

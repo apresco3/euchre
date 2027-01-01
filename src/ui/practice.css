@@ -53,8 +53,7 @@
   color: #a9cf96;
 }
 
-/* A puzzle from the pack has no match score (a move is worth its points in this hand alone): the box,
-   titled Tricks, counts the tricks. One from a game of yours keeps the score it was played at. */
+/* Where there is no match score to show (the lessons, a rush): the box, titled Tricks, counts the tricks. */
 .score-box.tricks-only .points {
   display: none;
 }

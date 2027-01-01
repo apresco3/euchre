@@ -700,7 +700,8 @@ async function playPuzzle(earlier = true): Promise<void> {
   write(PUZZLE_KEY, PUZZLES[puzzle]!.id);
   const { decision } = open;
   const state = decision.before;
-  const top = "Puzzle";
+  // The pack is judged on the points of the hand, which is right for the start of a game.
+  const top = `Puzzle. ${scoreText([0, 0])}`;
   const id = PUZZLES[puzzle]!.id;
 
   if (earlier && state.trump && !(await leadUp(id, state, top, now))) return;
