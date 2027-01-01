@@ -4,6 +4,9 @@ import { scoreScale } from "../analysis/scoreScale";
 import { type Action, actionEquals, legalActions } from "../engine/hand";
 import { insightFor } from "../analysis/reasons";
 import { observe } from "../engine/view";
+import { openingOf } from "../lessons/lessons";
+import { openingLine } from "../simple/lesson";
+import { why } from "../simple/why";
 import { CATEGORIES, type PuzzleData, actionToken, categorize, parseAction, puzzleDecision, puzzleState } from "./puzzle";
 import packText from "./pack.json?raw";
 
@@ -40,6 +43,35 @@ describe("puzzle moves", () => {
     expect(categorize(bid, { type: "orderUp", alone: false }, { type: "pass" })).toBe("bidding");
     expect(categorize(bid, { type: "orderUp", alone: true }, { type: "pass" })).toBe("loners");
     expect(categorize(bid, { type: "pass" }, { type: "orderUp", alone: true })).toBe("loners");
+  });
+});
+
+describe("what a player asked about", () => {
+  const about = (id: string) => {
+    const d = puzzleDecision(PACK.find((p) => p.id === id)!);
+    const view = observe(d.before, 0);
+    const play = (key: string) => parseAction(key);
+    return { view, d, said: (worse: string) => [why(view, play(worse), d.best, d.values), insightFor(view, play(worse), d.best, d.values)] };
+  };
+
+  it("says that trumping in now is what loses all five, not that it is the only chance of a trick", () => {
+    const { d, said } = about("g8lfh-14");
+    expect(actionToken(d.best)).toBe("JS");
+    expect(said("AD")).toEqual([
+      "Left could still beat the ace of diamonds. Play it now and they take all five tricks about three times in ten. Save it and they almost never do.",
+      "The A♦ could still be beaten here. After it the other side takes all five tricks 27% of the time; with the A♦ held back for a later trick, 1%.",
+    ]);
+  });
+
+  it("says what could still beat the lower trump, and that the right bower keeps", () => {
+    const { view, d, said } = about("g4abw-7");
+    expect(actionToken(d.best)).toBe("KS");
+    expect(said("JS")).toEqual([
+      "Left could only beat the king of spades with the ace of spades, and only with no hearts. Save the right bower. It wins any time you play it.",
+      "The K♠ is enough here: only the A♠ could beat it. The right bower (J♠) takes a trick whenever it is played.",
+    ]);
+    // The left bower is out of it only because it was turned down: that has to have been shown.
+    expect(openingLine(openingOf(view))).toBe("The jack of clubs was turned up. Nobody wanted it, so it was turned down.");
   });
 });
 

@@ -129,6 +129,9 @@ export function fateText({ pickedUpBy, leftLying, yourDiscard, upcard, dealer }:
   return cardEquals(yourDiscard, upcard) ? "You picked it up, then threw it away." : `You picked it up and threw away the ${cardName(yourDiscard)}.`;
 }
 
+/** Both in one, where there is less time for it: before a puzzle. */
+export const openingLine = (opening: Opening): string => `The ${cardName(opening.upcard)} was turned up. ${fateText(opening)}`;
+
 /** The hand as it was dealt, with the card turned up; after everyone had passed on it, if they did; and just after the call. */
 export function openingSteps({ seed, state }: WatchedHand): { dealt: HandState; passed: HandState | null; called: HandState } {
   const dealt = createMatch({ seed }).hand;

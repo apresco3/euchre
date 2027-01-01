@@ -15,11 +15,11 @@ import { feedbackEnabled, feedbackFacts, sendFeedback } from "../launch/feedback
 import { botSearch } from "../game/botSeed";
 import { type Mistake, goodMove, mistakeIn, worstMistake } from "./mistake";
 import { countPuzzle, nextCount } from "../puzzles/count";
-import { isRight, memoryRound } from "../lessons/lessons";
+import { isRight, memoryRound, openingOf } from "../lessons/lessons";
 import { type PickQuestion, pickHint, pickText, practiceQuestion } from "../lessons/picks";
 import type { Question, WatchedHand } from "../lessons/types";
 import { LESSON_NAMES, ROUND_NAME, explanation, optionText, questionText as lessonText } from "../lessons/words";
-import { EXPLAINERS, type Studied, TAUGHT, type Taught, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingSteps, proofCards, partsText, proofText, turnedUpText } from "./lesson";
+import { EXPLAINERS, type Studied, TAUGHT, type Taught, answerLesson, answerMemory, fateText, givenAway, memoryText, newLesson, newMemory, nextRound, openingLine, openingSteps, proofCards, partsText, proofText, turnedUpText } from "./lesson";
 import { CALLED, waitOrTap } from "./pace";
 import { type Note, TITLE, answered, attachedText, newNote, pressedSend, written } from "./note";
 import { PUZZLES, mark, openPuzzle, puzzleAt } from "./puzzles";
@@ -698,12 +698,22 @@ async function playPuzzle(earlier = true): Promise<void> {
   if (!open) return start();
   puzzle = open.index;
   write(PUZZLE_KEY, PUZZLES[puzzle]!.id);
-  const { decision } = open;
+  const { decision, dealt } = open;
   const state = decision.before;
   // The pack is judged on the points of the hand, which is right for the start of a game.
   const top = `Puzzle. ${scoreText([0, 0])}`;
   const id = PUZZLES[puzzle]!.id;
 
+  if (earlier && state.phase === "play") {
+    // The turned-up card first, and who took it: it can be what the answer hangs on.
+    const line = openingLine(openingOf(observe(state, YOU)));
+    say(line);
+    await new Promise<void>((on) => {
+      showTable(tableOf(id, dealt, top, line, { asking: false, passed: [], buttons: [press("Next", on)] }));
+      focusFirst();
+    });
+    if (now !== visit) return;
+  }
   if (earlier && state.trump && !(await leadUp(id, state, top, now))) return;
   if (state.trick?.plays.length) say(state.trick.plays.map(playText).join(". "));
 

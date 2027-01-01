@@ -463,6 +463,21 @@ export function marchShares(values: readonly ActionValue[], worse: Action, bette
   return to > from + 0.05 ? [from, to] : null;
 }
 
+/** A move this much likelier to let the other side take all five tricks is told so. */
+const SWEPT_MORE = 0.1;
+
+/**
+ * How often the other side takes all five tricks after each of two moves, the worse one's first, where
+ * that is much of what tells them apart. Null otherwise.
+ */
+export function sweptShares(values: readonly ActionValue[], worse: Action, better: Action): readonly [number, number] | null {
+  const [from, to] = [worse, better].map((action) => {
+    const o = values.find((v) => actionEquals(v.action, action))?.outcomes;
+    return o ? o.oppMarch + o.oppLoner : null;
+  });
+  return from != null && to != null && from - to >= SWEPT_MORE ? [from, to] : null;
+}
+
 function playInsight(view: PlayerView, chosen: Card, best: Card, values: readonly ActionValue[], who: Voice): string | null {
   const me = view.seat;
   const trump = view.trump!;
@@ -629,6 +644,11 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, values: readonl
         const when = toCome.length === 0 ? `, who plays last,` : "";
         return `The ${trumpName(chosen, trump)} is the highest trump left and takes a trick whenever it is played. Throwing the ${cardName(best)} keeps it and gives ${who.possessive} partner${when} the chance to win this trick as well.`;
       }
+      const swept = sweptShares(values, { type: "play", card: chosen }, { type: "play", card: best });
+      if (swept) {
+        const risk = beaters(chosen).length > 0 ? `The ${cardName(chosen)} could still be beaten here. ` : "";
+        return `${risk}After it the other side takes all five tricks ${pct(swept[0])} of the time; with the ${cardName(chosen)} held back for a later trick, ${pct(swept[1])}.`;
+      }
       if (beaters(chosen).length > 0) return `The ${cardName(chosen)} could still be beaten here, and was worth more held back for a later trick.`;
       return `Winning this trick cost the ${cardName(chosen)}, which was worth more held back for a later one.`;
     }
@@ -640,8 +660,10 @@ function playInsight(view: PlayerView, chosen: Card, best: Card, values: readonl
     const risk = overtaken(chosen, `the ${cardName(chosen)}`);
     if (risk) return risk;
     // The dearer card was no surer to hold than it had to be.
-    if (holder !== partner && isTrump(chosen) && isTrump(best) && power(chosen) > power(best)) {
-      return beaters(best).length === 0
+    if (isTrump(chosen) && isTrump(best) && power(chosen) > power(best)) {
+      const over = beaters(best);
+      if (over.length === 1 && boss(chosen)) return `The ${trumpName(best, trump)} is enough here: only the ${trumpName(over[0]!, trump)} could beat it. The ${trumpName(chosen, trump)} takes a trick whenever it is played.`;
+      return over.length === 0
         ? `The ${trumpName(best, trump)} wins the trick just as surely and keeps the ${trumpName(chosen, trump)} for later.`
         : `The ${trumpName(best, trump)} takes the lead in this trick too, and keeps the ${trumpName(chosen, trump)}, worth more, for later.`;
     }

@@ -1,7 +1,7 @@
 import type { DecisionReview } from "../analysis/analyze";
-import { type Action, actionEquals } from "../engine/hand";
+import { type Action, type HandState, actionEquals } from "../engine/hand";
 import pack from "../puzzles/pack.json";
-import { puzzleDecision } from "../puzzles/puzzle";
+import { puzzleDecision, puzzleState } from "../puzzles/puzzle";
 import type { PuzzleData } from "../puzzles/types";
 import { observe } from "../engine/view";
 import type { Mistake } from "./mistake";
@@ -48,14 +48,14 @@ export function puzzleAt(id: string | null, step = 0, puzzles: readonly PuzzleDa
   return at < 0 ? 0 : (at + step) % puzzles.length;
 }
 
-/** The first puzzle from `index` on that can be read; null if none can. */
-export function openPuzzle(index: number, puzzles: readonly PuzzleData[] = PUZZLES): { index: number; decision: DecisionReview } | null {
+/** The first puzzle from `index` on that can be read, with its hand as it was dealt; null if none can. */
+export function openPuzzle(index: number, puzzles: readonly PuzzleData[] = PUZZLES): { index: number; decision: DecisionReview; dealt: HandState } | null {
   for (let i = 0; i < puzzles.length; i++) {
     const at = (index + i) % puzzles.length;
     try {
       const decision = puzzleDecision(puzzles[at]!);
       // An answer nobody can give a reason for teaches nothing.
-      if (reason(observe(decision.before, decision.seat), decision.chosen, decision.best, decision.values)) return { index: at, decision };
+      if (reason(observe(decision.before, decision.seat), decision.chosen, decision.best, decision.values)) return { index: at, decision, dealt: puzzleState({ ...puzzles[at]!, acts: "" }) };
     } catch {
       // One that can't be read is passed over.
     }

@@ -4,7 +4,7 @@ import type { PlayerView } from "../engine/view";
 import { bestDiscard, handValue } from "../ai/heuristic";
 import { knownVoids } from "../ai/sampler";
 import type { ActionValue, Outcomes } from "../ai/search";
-import { drawsPartner, marchShares, mayHold, opponentsOf, partnersCard, singletons, turnedDown, unseenCards } from "../analysis/reasons";
+import { drawsPartner, marchShares, mayHold, opponentsOf, partnersCard, singletons, sweptShares, turnedDown, unseenCards } from "../analysis/reasons";
 import { capital, cardName, list, number, oneOf, seatName, trumpName } from "./words";
 
 /**
@@ -138,6 +138,7 @@ function discardReason(view: PlayerView, worse: Card, better: Card): string | nu
   return null;
 }
 
+const times = (n: number): string => `${number(n)} ${n === 1 ? "time" : "times"}`;
 const power = (c: Card, trump: Suit) => cardStrength(c, trump, effectiveSuit(c, trump));
 
 /** "You need both of the last two tricks. ", when that is how it stands; said as an opening. */
@@ -292,6 +293,12 @@ function playReason(view: PlayerView, worse: Card, better: Card, values: readonl
     if (!worseWins && betterWins) return last ? `${need}The ${name(better)} wins this trick, and nobody plays after you.` : `${need}The ${name(better)} beats everything on the table. The ${name(worse)} can't win this trick.`;
     if (worseWins && !betterWins) {
       if (isTrump(worse) && boss(worse) && partnerToCome && !isTrump(trick.plays[0]!.card)) return `The ${name(worse)} wins any time you play it. Save it, and let Partner try to win this trick.`;
+      const swept = sweptShares(values, { type: "play", card: worse }, { type: "play", card: better });
+      if (swept) {
+        const risk = beaters(worse).length > 0 ? `${list(toCome.map(seatName))} could still beat the ${name(worse)}. ` : "";
+        const [often, still] = swept.map((share) => Math.round(10 * share)) as [number, number];
+        return `${risk}Play ${risk ? "it" : `the ${cardName(worse)}`} now and they take all five tricks about ${times(often)} in ten. Save it and they ${still === 0 ? "almost never do" : `do about ${times(still)} in ten`}.`;
+      }
       return `Winning this trick costs you the ${name(worse)}. It is worth more later in the hand.`;
     }
   }
@@ -300,7 +307,15 @@ function playReason(view: PlayerView, worse: Card, better: Card, values: readonl
     if (risk) return risk;
   }
   if (worseWins && betterWins && pow(worse) > pow(better)) {
-    return last ? `You play last, so the ${name(better)} is enough to win. Save the ${name(worse)}.` : `The ${name(better)} beats everything on the table too. Save the ${name(worse)} for later.`;
+    if (last) return `You play last, so the ${name(better)} is enough to win. Save the ${name(worse)}.`;
+    const save = isTrump(worse) && boss(worse) ? `Save the ${name(worse)}. It wins any time you play it.` : `Save the ${name(worse)} for later.`;
+    const risk = beaters(better);
+    if (risk.length === 1 && toCome.length === 1 && !(view.pickedUp && cardEquals(risk[0]!, view.upcard))) {
+      // A trump can only come from somebody who has none of the suit led.
+      const only = isTrump(risk[0]!) && led !== trump && !voids[toCome[0]!]!.has(led) ? `, and only with no ${led}` : "";
+      return `${seatName(toCome[0]!)} could only beat the ${name(better)} with the ${name(risk[0]!)}${only}. ${save}`;
+    }
+    return `The ${name(better)} beats everything on the table too. ${save}`;
   }
   if (!worseWins && !betterWins) {
     if (isTrump(worse) && !isTrump(better)) return `The ${name(worse)} can't win this trick, so don't waste a trump on it. Throw the ${cardName(better)}.`;
