@@ -1,0 +1,420 @@
+/* The chat of a friends' table: in the lobby, beside the game, and under the result. */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  text-align: left;
+}
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.chat-log:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.chat.empty .chat-log::before {
+  content: "Everyone at the table can read what you say here.";
+  color: var(--muted);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+
+/* A word as long as a link breaks rather than pushing the box apart. */
+.chat-line {
+  overflow-wrap: anywhere;
+}
+
+.chat-who {
+  margin-right: 3px;
+  color: #8fb8e8;
+  font-weight: 600;
+}
+
+.chat-line.mine .chat-who {
+  color: var(--gold);
+}
+
+.chat-line.sending {
+  opacity: 0.6;
+}
+
+.chat-line.failed .chat-text {
+  color: #ff9d8a;
+}
+
+.chat-line .link-btn {
+  padding: 2px 6px;
+  font-size: 13px;
+}
+
+.chat-status {
+  color: #ff9d8a;
+  font-size: 13px;
+}
+
+.chat-status:empty {
+  display: none;
+}
+
+/* One row to push along with a thumb: it takes no height from the lines. */
+.chat-quick {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin: 0 -2px;
+  padding: 2px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.chat-quick::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-quick .chip {
+  flex: none;
+  min-height: 34px;
+}
+
+.chat-form {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+/* (16px: a phone zooms the page to a field with smaller letters.) */
+.chat-form .chat-field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  font-size: 16px;
+}
+
+.chat-send {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+/* In the lobby and under the result: the last few lines. */
+.chat.in-sheet .chat-log {
+  max-height: 128px;
+}
+
+.online-chat[hidden] {
+  display: none;
+}
+
+/* (As wide as the words above it: one long line would stretch the whole result.) */
+.after-table .chat {
+  max-width: 440px;
+  margin: 12px auto 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* During a game. The dock covers the table without being in its way: only the button and the box take taps. */
+.chat-dock {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.chat-dock[hidden] {
+  display: none;
+}
+
+.chat-btn {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 7px 14px;
+  color: var(--ink);
+  background: rgba(18, 22, 20, 0.86);
+}
+
+.chat-count {
+  min-width: 20px;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #23190a;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-count:empty {
+  display: none;
+}
+
+.chat-panel {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 320px;
+  height: min(400px, calc(100% - 150px));
+  padding: 12px 14px 14px;
+  background: rgba(18, 22, 20, 0.97);
+}
+
+.chat-panel .chat {
+  flex: 1;
+}
+
+.chat-panel .chat-log {
+  flex: 1;
+}
+
+.chat-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-head .link-btn {
+  min-height: 34px;
+  padding: 4px 8px;
+}
+
+.chat-title {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.chat-people {
+  flex: none;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.chat-people[hidden],
+.chat-people:empty {
+  display: none;
+}
+
+.chat-person {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+}
+
+.chat-person-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-person .link-btn {
+  flex: none;
+  min-height: 38px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+.chat-remove.sure,
+.online-seat-remove.sure {
+  color: #ff9d8a;
+}
+
+/* What somebody has just said, under their name. */
+.chat-pop {
+  position: absolute;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(230px, calc(100% - 16px));
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #e7f0fb;
+  color: #17202b;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  animation: chat-pop 0.18s ease-out;
+}
+
+/* Three lines of it: the rest is in the chat. (The padding is outside the cut, or a fourth would show through it.) */
+.chat-pop-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-pop {
+    animation: none;
+  }
+}
+
+/* A phone held upright: the button on your name's line, and the box at the top, where no keyboard covers it and
+   your cards and the bid buttons stay in reach. */
+.hud.name-above .chat-btn {
+  right: 10px;
+  bottom: auto;
+  top: var(--hand-top, 80%);
+  transform: translateY(-50%);
+}
+
+.hud.name-above .chat-panel {
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  right: 8px;
+  bottom: auto;
+  left: 8px;
+  width: auto;
+  height: min(46%, 380px);
+}
+
+/* The list of players takes the box's whole room on a phone: what is said comes back when it is closed. */
+.hud.name-above .chat-panel:has(> .chat-people:not([hidden])) {
+  height: auto;
+}
+
+.hud.name-above .chat-panel:has(> .chat-people:not([hidden])) > .chat {
+  display: none;
+}
+
+/* On your name's line there is room for both only if the button is no more than its sign, and on the narrowest
+   phones if your own tag says who dealt and called as shortly as those at the sides do. */
+@media (max-width: 380px) {
+  .hud.name-above .chat-btn > span:first-of-type {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .online-live .seat[data-place="0"] .caller-word {
+    display: none;
+  }
+
+  .online-live .seat.dealer[data-place="0"] .dealer-chip {
+    width: 20px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .online-live .seat.dealer[data-place="0"] .dealer-chip::before {
+    content: "D";
+    font-size: 11px;
+  }
+}
+
+/* Your partner's words end above the card turned up in the middle. */
+@media (max-height: 700px) {
+  .chat-pop[data-place="2"] {
+    max-width: min(300px, calc(100% - 16px));
+  }
+
+  .chat-pop[data-place="2"] .chat-pop-text {
+    -webkit-line-clamp: 2;
+  }
+}
+
+@media (max-height: 380px) {
+  .chat-pop[data-place="2"] .chat-pop-text {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .chat-dock .chat-line .link-btn {
+    min-height: 34px;
+  }
+}
+
+/* A phone held sideways: the whole height beside the table. */
+@media (max-height: 540px) {
+  .hud:not(.name-above) .chat-panel:has(> .chat-people:not([hidden])) > .chat {
+    display: none;
+  }
+
+  .hud:not(.name-above) .chat-panel {
+    top: 8px;
+    bottom: 8px;
+    height: auto;
+    width: min(300px, 44%);
+  }
+
+  .hud:not(.name-above) .chat-dock.open .chat-btn {
+    visibility: hidden;
+  }
+}
+
+/* A dialog has the screen: its buttons can be where this one is. What is being written stays. */
+.hud:has(> .overlay.show) .chat-btn {
+  visibility: hidden;
+}
+
+body.reviewing .chat-dock,
+body.replaying .chat-dock {
+  display: none;
+}
+
+/* The host's way to free a chair, in the lobby. */
+.online-seat-remove {
+  align-self: center;
+  margin: 2px 0 -2px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.online-seat-remove:hover {
+  color: var(--ink);
+}
+
+.online-seat-remove:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.online-waiting .chat {
+  width: min(360px, calc(90vw - 58px));
+  margin: 14px 0;
+}

@@ -9,7 +9,7 @@ import type { TableAnswer, TableCall } from "./calls";
 import type { OpenPacket } from "./openHands";
 import { askAfter } from "./pace";
 import { type Frame, type OpenNotice, type PrivateHand, type PublicState, buildFrame, localMatch, stepsIn } from "./protocol";
-import { type SeatRow, TableFeed, type TableRow, askTable, closeTable, leaveSeat, seatNames, takeSeat } from "./tables";
+import { type SeatRow, TableFeed, type TableRow, askTable, closeTable, leaveSeat, removePlayer, seatNames, takeSeat } from "./tables";
 
 /**
  * One player's place at a friend table: it follows the table's rows, turns what arrives into frames
@@ -388,6 +388,12 @@ export class TableSession {
   async begin(): Promise<void> {
     const { ok, why } = await this.ask({ do: "begin" });
     if (!ok) throw new Error(why);
+  }
+
+  /** The host takes somebody off the table; for good, unless they were only away (`back`). */
+  async remove(user: string, back: boolean): Promise<void> {
+    await removePlayer(this.table.id, user, back);
+    await this.feed.refresh();
   }
 
   setPace(pace: number): void {

@@ -13,6 +13,8 @@ export interface Chair {
   /** What sitting here would do for the player. Null where it is taken, or where it would change nothing about who plays with whom. */
   readonly move: string | null;
   readonly taken: boolean;
+  /** Who the host can take off the table from here. Null for anyone else, and for a chair nobody has. */
+  readonly remove: { readonly user: string; readonly name: string; readonly away: boolean } | null;
 }
 
 export interface Chairs {
@@ -31,13 +33,15 @@ export function chairsFor(seats: readonly Pick<SeatRow, "seat" | "user_id" | "na
     const who = at(local);
     const role = local === 0 ? "" : local === 2 ? "Your partner" : "Opponent";
     if (who) {
-      const note = who.user_id === host ? "Host" : who.user_id !== me && !present.has(who.user_id) ? "Away" : "";
-      return { seat, name: local === 0 ? "You" : who.name, role, note, move: null, taken: true };
+      // (Nobody present, not even this player: the live connection isn't up yet, and nothing is known.)
+      const away = who.user_id !== me && present.size > 0 && !present.has(who.user_id);
+      const note = who.user_id === host ? "Host" : away ? "Away" : "";
+      return { seat, name: local === 0 ? "You" : who.name, role, note, move: null, taken: true, remove: me === host && who.user_id !== me ? { user: who.user_id, name: who.name, away } : null };
     }
     // Across from the player nothing would change but the side of the table they are on.
     const across = local === 2 ? undefined : at(local + 2);
     const move = local === 2 ? null : across ? `Play with ${across.name}` : partner ? `Play against ${partner.name}` : null;
-    return { seat, name: names[seat]!, role, note: "Open for a friend", move, taken: false };
+    return { seat, name: names[seat]!, role, note: "Open for a friend", move, taken: false, remove: null };
   };
   const around = [chair(0), chair(1), chair(2), chair(3)] as const;
   return { around, teams: `You and ${around[2].name} against ${around[1].name} and ${around[3].name}` };

@@ -794,6 +794,17 @@ export class Hud {
     });
   }
 
+  /** Where the name of the seat drawn at this place is on screen, for what belongs beside it. Null when it isn't shown. */
+  seatBox(seat: Seat): DOMRect | null {
+    const box = this.seats[seat]!.getBoundingClientRect();
+    return box.width > 0 ? box : null;
+  }
+
+  /** Where the bid buttons are on screen, while they are up. */
+  askedBox(): DOMRect | null {
+    return this.prompt.classList.contains("show") ? this.prompt.getBoundingClientRect() : null;
+  }
+
   private closePrompt(): void {
     this.prompt.classList.remove("show", "alone");
     this.prompt.replaceChildren();
@@ -1081,15 +1092,20 @@ export class Hud {
       const escapeId = options.escapeId ?? (buttons.length === 1 ? buttons[0]!.id : undefined);
       this.onEscape = escapeId === undefined ? null : () => choose(escapeId);
       this.backdropCloses = options.escapeId !== undefined;
-      (card.querySelector(".prompt-buttons .primary") as HTMLButtonElement | null)?.focus();
+      if (!this.chatting) (card.querySelector(".prompt-buttons .primary") as HTMLButtonElement | null)?.focus();
     });
   }
 
-  /** Puts a dialog up: everything behind it stops taking clicks and keys until it closes. */
+  /** Whether the player is writing to a friends' table: a dialog that comes up then (a hand's result) leaves them the keyboard. */
+  private get chatting(): boolean {
+    return document.activeElement?.matches(".chat-dock .chat-field") === true;
+  }
+
+  /** Puts a dialog up: everything behind it stops taking clicks and keys until it closes. (But for the chat of a friends' table, which lies over it.) */
   private openModal(card: HTMLElement, menuLive = false): void {
     if (!this.modalOpen) {
       this.focusBefore = document.activeElement;
-      const behind = [...document.body.children, ...this.root.children].filter((n) => n !== this.root && n !== this.overlay && !n.hasAttribute("inert"));
+      const behind = [...document.body.children, ...this.root.children].filter((n) => n !== this.root && n !== this.overlay && !n.classList.contains("chat-dock") && !n.hasAttribute("inert"));
       for (const node of behind) node.setAttribute("inert", "");
       this.inerted = behind;
     }
@@ -1110,7 +1126,7 @@ export class Hud {
     this.overlay.replaceChildren(card);
     this.modalOpened = performance.now();
     this.overlay.classList.add("show");
-    card.focus();
+    if (!this.chatting) card.focus();
   }
 
   private closeModal(): void {

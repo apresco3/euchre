@@ -100,6 +100,12 @@ export async function leaveSeat(id: string): Promise<void> {
   await supabase.rpc("leave_table", { p_table: id });
 }
 
+/** The host takes somebody off the table. The game goes on, with a bot in their chair; `back`: they may sit down again. */
+export async function removePlayer(id: string, user: string, back: boolean): Promise<void> {
+  const { error } = await supabase.rpc("remove_player", { p_table: id, p_user: user, p_back: back });
+  if (error) fail(error);
+}
+
 /** The host closes a table that hasn't begun, for everyone. */
 export async function closeTable(id: string): Promise<void> {
   await supabase.from("tables").delete().eq("id", id);

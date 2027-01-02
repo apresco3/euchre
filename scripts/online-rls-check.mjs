@@ -198,6 +198,115 @@ check("either can end it, for both", names((await look(ann)).friends) === "Eve" 
 await ann.client.rpc("leave_table", { p_table: theirs.id });
 await eve.client.rpc("leave_table", { p_table: theirs.id });
 
+// One person, one chair: a guest who opens the link again in another browser. (Their first browser is made to have been quiet for a while.)
+const quiet = async (tableId, who) => server.from("table_here").update({ at: new Date(Date.now() - 40_000).toISOString() }).eq("table_id", tableId).eq("user_id", who.id);
+const here = (who, tableId) => who.client.rpc("table_here", { p_table: tableId });
+const sitting = async (tableId) => ((await server.from("table_seats").select("seat, user_id, name").eq("table_id", tableId).order("seat")).data ?? []).map((s) => `${s.seat}:${s.name}:${s.user_id}`);
+const join = (who, code, name, seat) => who.client.rpc("join_table", { p_code: code, p_name: name, ...(seat === undefined ? {} : { p_seat: seat }) });
+const [boss, pop1, pop2, pop3, other] = [await guest(), await guest(), await guest(), await guest(), await guest()];
+const room = (await boss.client.rpc("create_table", { p_name: "Boss", p_bot_level: "strong" })).data;
+await here(boss, room.id);
+await join(pop1, room.code, "sammy");
+await join(pop2, room.code, "Sammy");
+check("two guests of one name who are both there both sit", (await sitting(room.id)).length === 3);
+await quiet(room.id, pop1);
+await here(pop2, room.id);
+check("the one who has gone quiet makes way in the lobby", (await sitting(room.id)).join() === [`0:Boss:${boss.id}`, `2:Sammy:${pop2.id}`].join());
+await quiet(room.id, pop2);
+await here(boss, room.id);
+check("...but someone who is alone in their name keeps the chair, however quiet", (await sitting(room.id)).length === 2);
+await join(pop3, room.code, "sammy");
+check("sitting down again under the name of a quiet guest takes their chair", (await sitting(room.id)).join() === [`0:Boss:${boss.id}`, `2:sammy:${pop3.id}`].join());
+await join(other, room.code, "Player");
+await quiet(room.id, other);
+const unnamed = await guest();
+await join(unnamed, room.code, "Player");
+check("a name nobody has picked says nothing", (await sitting(room.id)).length === 4);
+await unnamed.client.rpc("leave_table", { p_table: room.id });
+await quiet(room.id, boss);
+const boss2 = await guest();
+const back = await join(boss2, room.code, "boss");
+check("the host in another browser has their chair and the table", back.data?.host_id === boss2.id && (await sitting(room.id))[0] === `0:boss:${boss2.id}`);
+// Before a later game somebody of the same name may still be looking at the last one's result: their chair waits ten minutes.
+const [mike0, mike1, mike2] = [await guest(), await guest(), await guest()];
+const later = (await mike0.client.rpc("create_table", { p_name: "Hostess", p_bot_level: "strong" })).data;
+await server.from("tables").update({ same_cards: false }).eq("id", later.id);
+await join(mike1, later.code, "Mike");
+await join(mike2, later.code, "Mike");
+const quietFor = (who, ms) => server.from("table_here").update({ at: new Date(Date.now() - ms).toISOString() }).eq("table_id", later.id).eq("user_id", who.id);
+await quietFor(mike1, 120_000);
+await here(mike2, later.id);
+check("after a game a namesake reading the result keeps the chair", (await sitting(later.id)).length === 3, (await sitting(later.id)).join());
+await quietFor(mike1, 700_000);
+await here(mike2, later.id);
+check("...for ten minutes", (await sitting(later.id)).length === 2 && !(await sitting(later.id)).some((s) => s.endsWith(mike1.id)));
+for (const who of [mike2, mike0]) await who.client.rpc("leave_table", { p_table: later.id });
+const signedBen = ben;
+await join(signedBen, room.code, "Ben");
+await quiet(room.id, signedBen);
+const falseBen = await guest();
+check("nobody takes the chair of a signed-in player by using their name", (await join(falseBen, room.code, "Ben")).error !== null && (await sitting(room.id)).some((s) => s.endsWith(signedBen.id)));
+
+// Taken off the table.
+check("only the host takes someone off", (await pop3.client.rpc("remove_player", { p_table: room.id, p_user: other.id })).error !== null && (await boss.client.rpc("remove_player", { p_table: room.id, p_user: other.id })).error !== null && (await anon.rpc("remove_player", { p_table: room.id, p_user: other.id })).error !== null);
+check("...and not themselves", (await boss2.client.rpc("remove_player", { p_table: room.id, p_user: boss2.id })).error !== null);
+check("no browser deletes a chair itself", (await boss2.client.from("table_seats").delete().eq("table_id", room.id).select()).error !== null && (await sitting(room.id)).length === 4);
+await boss2.client.rpc("remove_player", { p_table: room.id, p_user: other.id });
+check("someone taken off for good may not come back, and nobody else is kept out", (await sitting(room.id)).length === 3 && /taken you off/.test((await join(other, room.code, "Player")).error?.message ?? "") && (await server.from("table_removed").delete().eq("table_id", room.id)).error === null);
+await join(other, room.code, "Player");
+await boss2.client.rpc("remove_player", { p_table: room.id, p_user: other.id, p_back: true });
+check("someone whose chair alone is wanted may come back", (await sitting(room.id)).length === 3 && !(await join(other, room.code, "Player")).error);
+await quiet(room.id, signedBen);
+await boss2.client.rpc("remove_player", { p_table: room.id, p_user: ben.id });
+check("...and for good is for good, however quiet they were", (await sitting(room.id)).length === 3 && /taken you off/.test((await join(ben, room.code, "Ben")).error?.message ?? ""));
+check("nobody reads who was taken off", (await boss2.client.from("table_removed").select("*")).error !== null);
+await denied(ben.client.from("tables").select("id").eq("id", room.id)).then((ok) => check("...and they read the table no more", ok));
+
+// The chat.
+const say = (who, text, tableId = room.id) => who.client.rpc("table_say", { p_table: tableId, p_body: text });
+const reads = async (who) => ((await who.client.from("table_chat").select("name, body, user_id").eq("table_id", room.id).order("id")).data ?? []).map((l) => `${l.name}: ${l.body}`);
+const chatHeard = { in: [], out: [] };
+const overhear = (who, name) =>
+  new Promise((resolve) => {
+    who.client
+      .channel(`chat-check:${name}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "table_chat", filter: `table_id=eq.${room.id}` }, (change) => chatHeard[name].push(change.new.body))
+      .subscribe((status) => status === "SUBSCRIBED" && resolve());
+  });
+await Promise.all([overhear(pop3, "in"), overhear(ben, "out")]);
+await new Promise((resolve) => setTimeout(resolve, 1500));
+const first = await say(boss2, "  nice\n\u202E hand <b>!</b> ");
+check("a player says something, kept as one clean line", first.data?.body === "nice hand <b>!</b>", JSON.stringify(first));
+check("the table reads it, under the name of the chair", (await reads(pop3)).join() === "boss: nice hand <b>!</b>");
+check("nobody else does, nor can speak", (await reads(ben)).length === 0 && ((await anon.from("table_chat").select("*")).data ?? []).length === 0 && (await say(ben, "hi")).error !== null && (await say(anon.auth ? { client: anon } : ben, "hi")).error !== null);
+check("nobody writes, changes or takes back a line but by saying it", (await pop3.client.from("table_chat").insert({ table_id: room.id, user_id: boss2.id, name: "boss", body: "fake" })).error !== null && (await boss2.client.from("table_chat").update({ body: "x" }).eq("table_id", room.id).select()).error !== null && (await boss2.client.from("table_chat").delete().eq("table_id", room.id).select()).error !== null);
+check("nothing and only marks are not a line", (await say(pop3, " \n ")).error !== null && (await say(pop3, "\u202E\uFEFF")).error !== null);
+check("a long line is cut, by letters", [...((await say(pop3, "👍".repeat(300))).data?.body ?? "")].length === 200);
+const many = await Promise.all(Array.from({ length: 12 }, (_, i) => say(pop3, `n${i}`)));
+check("no more than six lines in ten seconds, sent one by one or all at once", many.filter((m) => !m.error).length === 5 && /a lot at once/.test(many.find((m) => m.error)?.error.message ?? ""), String(many.filter((m) => !m.error).length));
+await new Promise((resolve) => setTimeout(resolve, 1500));
+check("Realtime brings the chat to the table", chatHeard.in.length === 7 && chatHeard.in[0] === "nice hand <b>!</b>", JSON.stringify(chatHeard.in).slice(0, 200));
+check("...and to nobody else", chatHeard.out.length === 0, JSON.stringify(chatHeard.out));
+const lineCount = async () => (await server.from("table_chat").select("id", { count: "exact", head: true }).eq("table_id", room.id)).count;
+const oldLines = (minutes) => server.from("table_chat").insert(Array.from({ length: 230 }, (_, i) => ({ table_id: room.id, user_id: boss.id, name: "old", body: `o${i}`, at: new Date(Date.now() - minutes * 60_000).toISOString() })));
+await server.from("table_chat").update({ at: new Date(Date.now() - 20 * 60_000).toISOString() }).eq("table_id", room.id);
+await oldLines(20);
+await say(boss2, "last");
+check("the last 200 lines are kept", (await lineCount()) === 200, String(await lineCount()));
+await oldLines(5);
+await say(boss2, "last of all");
+check("...and those of the last ten minutes, which the limit counts", (await lineCount()) === 232, String(await lineCount()));
+// Taken off while speaking: neither is held up by the other.
+const crossed = await guest();
+await join(crossed, room.code, "Crosser");
+const both2 = await Promise.all([...Array.from({ length: 5 }, (_, i) => say(crossed, `x${i}`)), boss2.client.rpc("remove_player", { p_table: room.id, p_user: crossed.id })]);
+check("a line and a removal at the same moment don't lock each other", !both2.some((x) => /deadlock/.test(x.error?.message ?? "")) && both2[5].error === null && !(await sitting(room.id)).some((s) => s.endsWith(crossed.id)));
+await pop3.client.rpc("leave_table", { p_table: room.id });
+check("whoever has left reads it no more", (await reads(pop3)).length === 0);
+await Promise.all([pop3, ben].map((who) => who.client.removeAllChannels()));
+for (const who of [other, boss2]) await who.client.rpc("leave_table", { p_table: room.id });
+check("it goes with the table", (await server.from("table_chat").select("id", { count: "exact", head: true }).eq("table_id", room.id)).count === 0);
+
 // Sync rows.
 const game = { code: "A".repeat(40), at: Date.now(), level: "strong", score_us: 10, score_them: 4, won: true, tally: {} };
 check("a player stores a game", !(await player.client.from("games").upsert(game, { onConflict: "user_id,code_hash" })).error);

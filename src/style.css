@@ -2081,10 +2081,10 @@ button.recap-trick.selected {
 
 /* A finger gets 44px of height on a sheet's smaller buttons and links; what is drawn stays the size it is. */
 @media (pointer: coarse) {
-  :is(.overlay, .lab) :is(.btn, .link-btn, .chip-btn, .lab-chip) {
+  :is(.overlay, .lab) :is(.btn, .link-btn, .chip-btn, .lab-chip, .online-seat-remove) {
     position: relative;
   }
-  :is(.overlay, .lab) :is(.btn, .link-btn, .chip-btn, .lab-chip)::after {
+  :is(.overlay, .lab) :is(.btn, .link-btn, .chip-btn, .lab-chip, .online-seat-remove)::after {
     content: "";
     position: absolute;
     inset: min(0px, calc((100% - 44px) / 2)) 0;

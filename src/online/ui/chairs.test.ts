@@ -29,4 +29,10 @@ describe("the chairs in the lobby", () => {
     const seats = sat([0, "Ann"], [1, "Ben"]);
     expect(look(seats, "Ann", ["Ann"]).around.map((c) => c.note)).toEqual(["Host", "Away", "Open for a friend", "Open for a friend"]);
   });
+
+  it("lets the host, and nobody else, take the others off the table", () => {
+    const seats = sat([0, "Ann"], [1, "Ben"], [2, "Cy"]);
+    expect(look(seats, "Ann", ["Ann", "Ben"]).around.map((c) => c.remove)).toEqual([null, { user: "Ben", name: "Ben", away: false }, { user: "Cy", name: "Cy", away: true }, null]);
+    expect(look(seats, "Ben").around.every((c) => c.remove === null)).toBe(true);
+  });
 });

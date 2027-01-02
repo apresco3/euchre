@@ -67,6 +67,7 @@ export type Sound =
   | "unlock"
   | "up"
   | "knock"
+  | "said"
   | "trump"
   | "alone"
   | "euchre"
@@ -88,6 +89,8 @@ export const SOUNDS: Record<Sound, readonly Voice[]> = {
   tick: [brush(3200, 0.03, 0.06)],
   // A pass: two soft knocks on the table, as players do.
   knock: [thump(150, 0.06, 0.1), thump(140, 0.06, 0.085, 0.12)],
+  // Somebody at a friends' table has said something: one small, short note.
+  said: [bell(C6, 0.22, 0.035)],
   // Two notes up: a badge. One: the rating counting up.
   unlock: [bell(G5, 0.5, 0.07), bell(D6, 0.7, 0.06, 0.11)],
   up: [bell(880, 0.35, 0.05)],
